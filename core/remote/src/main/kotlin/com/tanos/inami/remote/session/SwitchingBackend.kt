@@ -169,7 +169,10 @@ class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServ
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
         autoLinked: Boolean,
         followOnly: Boolean,
-    ) = current.linkYouTubeMusicPlaylist(localPlaylistId, remotePlaylistId, missingTrackPolicy, autoLinked, followOnly)
+        fromYouTubeMusic: Boolean,
+    ) = current.linkYouTubeMusicPlaylist(localPlaylistId, remotePlaylistId, missingTrackPolicy, autoLinked, followOnly, fromYouTubeMusic)
+    override fun observeOnlineCopies() = active.follow { it.playlists.observeOnlineCopies() }
+    override suspend fun reorderRows(playlistId: Long, shown: List<com.tanos.inami.data.PlaylistRowId>) = current.reorderRows(playlistId, shown)
     override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = current.unlinkYouTubeMusicPlaylist(localPlaylistId)
     override suspend fun markYouTubeMusicPlaylistSynced(localPlaylistId: Long, syncedAtSec: Long) =
         current.markYouTubeMusicPlaylistSynced(localPlaylistId, syncedAtSec)

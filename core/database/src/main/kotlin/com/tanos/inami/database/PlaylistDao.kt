@@ -1,5 +1,7 @@
 package com.tanos.inami.database
 
+import com.tanos.inami.data.PlaylistRowId
+import com.tanos.inami.common.reorderedLike
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -211,6 +213,51 @@ interface PlaylistDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCrossSyncLink(link: CrossSyncPlaylistLinkEntity)
+
+    @Query("SELECT * FROM online_playlist_copies")
+    fun observeOnlineCopies(): Flow<List<OnlinePlaylistCopyEntity>>
+
+    @Query("SELECT * FROM online_playlist_copies")
+    suspend fun onlineCopies(): List<OnlinePlaylistCopyEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertOnlineCopy(copy: OnlinePlaylistCopyEntity)
+
+    @Query("DELETE FROM online_playlist_copies WHERE localPlaylistId = :localPlaylistId")
+    suspend fun deleteOnlineCopy(localPlaylistId: Long)
+
+    @Query(
+        "UPDATE cross_sync_playlist_links SET orderChangedAtMs = :atMs " +
+            "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'",
+    )
+    suspend fun markOrderChanged(localPlaylistId: Long, atMs: Long)
+
+    /** Leaves a change alone that the user made after the one of [sentAtMs] was sent. */
+    @Query(
+        "UPDATE cross_sync_playlist_links SET orderChangedAtMs = 0 " +
+            "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC' AND orderChangedAtMs = :sentAtMs",
+    )
+    suspend fun clearOrderChange(localPlaylistId: Long, sentAtMs: Long)
+
+    @Query(
+        "UPDATE cross_sync_playlist_links SET nameChangedAtMs = :atMs " +
+            "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'",
+    )
+    suspend fun markNameChanged(localPlaylistId: Long, atMs: Long)
+
+    @Query(
+        "UPDATE cross_sync_playlist_links SET nameChangedAtMs = 0 " +
+            "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC' AND nameChangedAtMs = :sentAtMs",
+    )
+    suspend fun clearNameChange(localPlaylistId: Long, sentAtMs: Long)
+
+    /** A playlist that came from YouTube Music has one name, so a new one goes online too. */
+    @Transaction
+    suspend fun renameByUser(playlistId: Long, name: String, nowMs: Long) {
+        renamePlaylist(playlistId, name)
+        val link = youtubeMusicLink(playlistId) ?: return
+        if (link.onlineOrigin && !link.autoLinked && !link.followOnly) markNameChanged(playlistId, nowMs)
+    }
 
     @Query("DELETE FROM cross_sync_playlist_links WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'")
     suspend fun deleteYouTubeMusicLink(localPlaylistId: Long)
@@ -568,6 +615,7 @@ interface PlaylistDao {
         )
         deleteYouTubeMusicLink(playlistId)
         clearOutgoing(playlistId)
+        if (link.cameFromOnline) upsertOnlineCopy(OnlinePlaylistCopyEntity(playlistId, link.remotePlaylistId))
     }
 
     /** A song that reached the online playlist: it gets the row the next load would bring, already backed. */
@@ -606,10 +654,12 @@ interface PlaylistDao {
         loadedAtSec: Long,
         justAddedIds: Set<String> = emptySet(),
         justRemovedIds: Set<String> = emptySet(),
+        orderJustSent: Boolean = false,
     ) {
         val existing = youtubeMusicRemoteItems(remotePlaylistId)
         val link = youtubeMusicLinks().firstOrNull { it.remotePlaylistId == remotePlaylistId }
         val outgoing = link?.let { outgoing(it.localPlaylistId) }.orEmpty()
+        val keepOrder = orderJustSent || (link != null && link.orderChangedAtMs > 0)
         val planned = planRemotePlaylistItems(
             remotePlaylistId = remotePlaylistId,
             existing = existing,
@@ -619,10 +669,19 @@ interface PlaylistDao {
             removingIds = outgoing.filter { it.kind == OutgoingKind.REMOVE.name || it.kind == OutgoingKind.HIDDEN.name }
                 .mapNotNullTo(justRemovedIds.toHashSet()) { it.remoteTrackId },
             justAddedIds = justAddedIds,
+            keepOrder = keepOrder,
         )
         deleteYouTubeMusicRemoteItems(remotePlaylistId)
         insertRemoteItems(planned)
-        if (link != null && !link.autoLinked) settleRemovedOnline(link, existing, planned, outgoing, loadedAtSec)
+        if (link == null || link.autoLinked) return
+        settleRemovedOnline(link, existing, planned, outgoing, loadedAtSec)
+        if (link.cameFromOnline && !keepOrder) followOnlineOrder(link.localPlaylistId, planned)
+    }
+
+    private suspend fun followOnlineOrder(playlistId: Long, rows: List<CrossSyncRemoteItemEntity>) {
+        val current = playlistSongIds(playlistId)
+        val wanted = current.reorderedLike(rows.mapNotNull { it.localSongId })
+        if (wanted != current) reorder(playlistId, wanted)
     }
 
     private suspend fun settleRemovedOnline(
@@ -645,8 +704,8 @@ interface PlaylistDao {
         }
         val gone = before.filter { it.remoteTrackId !in present && it.localSongId in members && it.localSongId !in backed }
         if (gone.isEmpty()) return
-        // A copy the app made of an online playlist follows it; in the user's own playlists nothing goes unasked.
-        if (link.autoDownloadCreatedPlaylist) {
+        // A playlist that came from YouTube Music follows it; in the user's own playlists nothing goes unasked.
+        if (link.cameFromOnline) {
             gone.forEach { removeMember(playlistId, it.localSongId!!) }
         } else {
             upsertOutgoing(
@@ -790,6 +849,23 @@ interface PlaylistDao {
             },
         )
     }
+
+    /** Saves the order in which a synced playlist is [shown], files and online songs mixed, and queues it to go online. */
+    @Transaction
+    suspend fun reorderRows(playlistId: Long, shown: List<PlaylistRowId>, nowMs: Long) {
+        val link = youtubeMusicLink(playlistId) ?: return
+        val rows = youtubeMusicRemoteItems(link.remotePlaylistId)
+        val rowById = rows.associateBy { it.remoteTrackId }
+        val rowBySong = rows.filter { it.localSongId != null }.associateBy { it.localSongId }
+        val songs = playlistSongIds(playlistId)
+        reorder(playlistId, songs.reorderedLike(shown.mapNotNull { it.songId ?: rowById[it.trackId]?.localSongId }))
+        val current = rows.map { it.remoteTrackId }
+        val wanted = current.reorderedLike(shown.mapNotNull { it.trackId ?: rowBySong[it.songId]?.remoteTrackId })
+        if (wanted == current) return
+        deleteYouTubeMusicRemoteItems(link.remotePlaylistId)
+        insertRemoteItems(wanted.mapIndexed { index, id -> rowById.getValue(id).copy(position = index) })
+        if (!link.followOnly) markOrderChanged(playlistId, nowMs)
+    }
 }
 
 private fun SongEntity.toOutgoingAdd(playlistId: Long, nowSec: Long) = CrossSyncOutgoingEntity(
@@ -893,6 +969,7 @@ internal fun planRemotePlaylistItems(
     loadedAtSec: Long,
     removingIds: Set<String> = emptySet(),
     justAddedIds: Set<String> = emptySet(),
+    keepOrder: Boolean = false,
 ): List<CrossSyncRemoteItemEntity> {
     val existingByTrack = existing.associateBy { it.remoteTrackId }
     val listed = incoming.distinctBy { it.remoteTrackId }.filterNot { it.remoteTrackId in removingIds }
@@ -901,7 +978,12 @@ internal fun planRemotePlaylistItems(
     val justAdded = existing.filter {
         it.remoteTrackId in justAddedIds && it.remoteTrackId !in listedIds && it.remoteTrackId !in removingIds
     }
-    return (listed + justAdded).mapIndexed { index, item ->
+    val items = if (keepOrder) {
+        (listed + justAdded).sortedBy { existingByTrack[it.remoteTrackId]?.position ?: Int.MAX_VALUE }
+    } else {
+        listed + justAdded
+    }
+    return items.mapIndexed { index, item ->
         item.copy(
             provider = "YOUTUBE_MUSIC",
             remotePlaylistId = remotePlaylistId,

@@ -101,7 +101,13 @@ interface PlaylistRepository {
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
         autoLinked: Boolean = false,
         followOnly: Boolean = false,
+        fromYouTubeMusic: Boolean = false,
     )
+
+    /** Online playlists kept as a local copy, by the copy's id. */
+    fun observeOnlineCopies(): Flow<Map<Long, String>> = flowOf(emptyMap())
+
+    suspend fun reorderRows(playlistId: Long, shown: List<PlaylistRowId>) = Unit
 
     /** Stops syncing. Every song stays: online ones become this playlist's own rows. */
     suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long)

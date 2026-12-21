@@ -1,5 +1,10 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.canOnlyFollow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.tanos.inami.data.findRecording
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.LibraryStreams
@@ -54,14 +59,25 @@ internal class PlaylistChangePusher @Inject constructor(
     private val started = AtomicBoolean(false)
     private val syncEnabled = settingsRepository.observeSettings().map { it.crossSyncEnabled }.distinctUntilChanged()
     private val locks = ConcurrentHashMap<Long, Mutex>()
+    private val _problems = MutableStateFlow<Map<Long, String>>(emptyMap())
+
+    /** Why a new name or order could not go online. Songs keep their own reasons. */
+    val problems: StateFlow<Map<Long, String>> = _problems.asStateFlow()
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
         appScope.launch {
             playlistDao.requeueOutgoing(playlistId = null, includeNoMatch = false)
-            combine(playlistDao.observeAllOutgoing(), syncEnabled) { items, enabled ->
-                if (!enabled) emptyMap()
-                else items.filter { it.waits }.groupBy({ it.playlistId }, { it.itemKey to it.kind })
+            combine(playlistDao.observeAllOutgoing(), playlistDao.observeYouTubeMusicLinks(), syncEnabled) { items, links, enabled ->
+                if (!enabled) {
+                    emptyMap()
+                } else {
+                    items.filter { it.waits }.groupBy({ it.playlistId }, { it.itemKey to it.kind }) +
+                        links.filter { it.hasUnsentDetails }.associate { link ->
+                            link.localPlaylistId to listOf(link.nameChangedAtMs to link.orderChangedAtMs) +
+                                items.filter { it.playlistId == link.localPlaylistId && it.waits }.map { it.itemKey to it.kind }
+                        }
+                }
             }
                 .distinctUntilChanged()
                 .collectLatest { waiting ->
@@ -74,7 +90,12 @@ internal class PlaylistChangePusher @Inject constructor(
         appScope.launch {
             youtubeMusic.connection.map { it is YouTubeMusicConnection.Connected }.distinctUntilChanged()
                 .drop(1).filter { it }
-                .collect { playlistDao.requeueOutgoing(playlistId = null, includeNoMatch = false) }
+                .collect {
+                    playlistDao.requeueOutgoing(playlistId = null, includeNoMatch = false)
+                    playlistDao.youtubeMusicLinks().filter { it.hasUnsentDetails }.forEach { link ->
+                        appScope.launch { push(link.localPlaylistId) }
+                    }
+                }
         }
     }
 
@@ -85,19 +106,25 @@ internal class PlaylistChangePusher @Inject constructor(
             return@withLock Outcome()
         }
         val waiting = playlistDao.outgoing(playlistId).filter { it.waits }
-        if (waiting.isEmpty()) return@withLock Outcome()
-        val link = playlistDao.youtubeMusicLink(playlistId) ?: run {
+        val linked = playlistDao.youtubeMusicLink(playlistId)
+        if (waiting.isEmpty() && linked?.hasUnsentDetails != true) return@withLock Outcome()
+        val link = linked ?: run {
             CrossSyncLog.step("push playlist=$playlistId dropped ${waiting.size} changes: no online playlist")
             playlistDao.clearOutgoing(playlistId)
             return@withLock Outcome()
         }
         val library = accountLibrary().getOrElse { error ->
             CrossSyncLog.problem("push playlist=$playlistId: no account library", error)
-            return@withLock fail(waiting, error.toUserMessage("Connect YouTube Music to update this playlist online."))
+            val reason = error.toUserMessage("Connect YouTube Music to update this playlist online.")
+            if (link.hasUnsentDetails) _problems.update { it + (playlistId to reason) }
+            return@withLock fail(waiting, reason)
         }
         if (library.canOnlyFollow(link.remotePlaylistId)) {
             CrossSyncLog.step("push playlist=$playlistId kept ${waiting.size} changes here: online=${link.remotePlaylistId} can't be edited")
             playlistDao.setLinkFollowOnly(playlistId, true)
+            playlistDao.clearNameChange(playlistId, link.nameChangedAtMs)
+            playlistDao.clearOrderChange(playlistId, link.orderChangedAtMs)
+            _problems.update { it - playlistId }
             playlistDao.deleteOutgoing(playlistId, waiting.filter { it.kind == OutgoingKind.ADD.name }.map { it.itemKey })
             playlistDao.upsertOutgoing(
                 waiting.filter { it.kind == OutgoingKind.REMOVE.name }.map { it.copy(kind = OutgoingKind.HIDDEN.name) },
@@ -106,11 +133,47 @@ internal class PlaylistChangePusher @Inject constructor(
         }
         val removed = sendRemovals(link, waiting.filter { it.kind == OutgoingKind.REMOVE.name })
         val added = sendAdditions(link, waiting.filter { it.kind == OutgoingKind.ADD.name })
+        if (link.hasUnsentDetails) sendDetails(playlistId)
         CrossSyncLog.step(
             "push playlist=$playlistId online=${link.remotePlaylistId}: ${waiting.groupingBy { it.kind }.eachCount()}, " +
                 "added=${added.pushed} addFailed=${added.failed} removed=${removed.pushed} removeFailed=${removed.failed}",
         )
         Outcome(pushed = added.pushed, failed = added.failed + removed.failed)
+    }
+
+    /** The order goes last, so songs that were just added or removed are part of it. */
+    private suspend fun sendDetails(playlistId: Long) {
+        val link = playlistDao.youtubeMusicLink(playlistId) ?: return
+        val remoteId = link.remotePlaylistId
+        var problem: String? = null
+        if (link.nameChangedAtMs > 0) {
+            val name = playlistDao.observePlaylist(playlistId).first()?.name.orEmpty()
+            youtubeMusic.renamePlaylist(remoteId, name)
+                .onSuccess {
+                    linkedPlaylists.noteNameSent(remoteId)
+                    playlistDao.clearNameChange(playlistId, link.nameChangedAtMs)
+                }
+                .onFailure { error ->
+                    CrossSyncLog.problem("rename online=$remoteId failed", error)
+                    problem = error.toUserMessage("Couldn't change the name on YouTube Music.")
+                }
+        }
+        if (link.orderChangedAtMs > 0) {
+            youtubeMusic.reorderPlaylist(remoteId, playlistDao.youtubeMusicRemoteItems(remoteId).map { it.remoteTrackId })
+                .onSuccess {
+                    linkedPlaylists.noteOrderSent(remoteId)
+                    playlistDao.clearOrderChange(playlistId, link.orderChangedAtMs)
+                }
+                .onFailure { error ->
+                    CrossSyncLog.problem("reorder online=$remoteId failed", error)
+                    problem = error.toUserMessage("Couldn't change the order on YouTube Music.")
+                }
+        }
+        CrossSyncLog.step(
+            "push playlist=$playlistId online=$remoteId: name=${link.nameChangedAtMs > 0} order=${link.orderChangedAtMs > 0} " +
+                "failed=${problem != null}",
+        )
+        _problems.update { current -> problem?.let { current + (playlistId to it) } ?: (current - playlistId) }
     }
 
     private suspend fun accountLibrary(): Result<YouTubeMusicLibrary> =
@@ -272,6 +335,9 @@ internal class PlaylistChangePusher @Inject constructor(
         minimum = TrackMatching.SameRecording,
     )
 
+    private val CrossSyncPlaylistLinkEntity.hasUnsentDetails: Boolean
+        get() = nameChangedAtMs > 0 || orderChangedAtMs > 0
+
     private val CrossSyncOutgoingEntity.waits: Boolean
         get() = kind == OutgoingKind.ADD.name || (kind == OutgoingKind.REMOVE.name && errorReason == null)
 
@@ -282,11 +348,4 @@ internal class PlaylistChangePusher @Inject constructor(
         const val LINKED_PROVIDER = "YOUTUBE_MUSIC"
         val VideoIdInName = Regex("""\[([A-Za-z0-9_-]{11})]""")
     }
-}
-
-/** Playlists of other people, mixes, albums and Liked songs take no edits. */
-internal fun YouTubeMusicLibrary.canOnlyFollow(remotePlaylistId: String): Boolean {
-    val id = remotePlaylistId.removePrefix("VL")
-    val own = playlists.firstOrNull { it.id.removePrefix("VL") == id } ?: return true
-    return own.isLikedSongs || id == "LM" || id.startsWith("RD") || id.startsWith("OLAK")
 }

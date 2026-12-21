@@ -1,5 +1,9 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.canOnlyFollow
+import com.tanos.inami.common.UserFacingException
+import com.tanos.inami.data.YouTubeMusicConnection
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -140,6 +144,46 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
             }
         }
     }
+
+    override suspend fun keepSynced(playlist: YouTubeMusicPlaylist): Result<Long> = deciding(playlist) { playlistId ->
+        val link = linkOf(playlistId) ?: throw UserFacingException("Couldn't keep this playlist in sync.")
+        val library = (youtubeMusicRepository.connection.value as? YouTubeMusicConnection.Connected)?.library
+        playlistRepository.linkYouTubeMusicPlaylist(
+            localPlaylistId = playlistId,
+            remotePlaylistId = link.remotePlaylistId,
+            missingTrackPolicy = link.missingTrackPolicy,
+            followOnly = library?.canOnlyFollow(link.remotePlaylistId) ?: link.followOnly,
+            fromYouTubeMusic = true,
+        )
+        playlist.thumbnailUrl?.let { playlistRepository.setPlaylistCover(playlistId, it) }
+        crossSyncRepository.syncInBackground(playlistId)
+    }
+
+    override suspend fun makeLocalCopy(playlist: YouTubeMusicPlaylist): Result<Long> = deciding(playlist) { playlistId ->
+        // The copy is the last thing that ever comes from the online playlist, so it should be the current one.
+        youtubeMusicRepository.currentPlaylistTracks(playlist.id).onSuccess { tracks ->
+            linkOf(playlistId)?.let { link ->
+                playlistRepository.recordYouTubeMusicRemoteItems(
+                    link.remotePlaylistId, tracks, firstLoad = false, loadedAtSec = Instant.now().epochSecond,
+                )
+            }
+        }
+        playlist.thumbnailUrl?.let { playlistRepository.setPlaylistCover(playlistId, it) }
+        playlistRepository.unlinkYouTubeMusicPlaylist(playlistId)
+    }
+
+    /** Runs to its end even when the user leaves the screen that asked. */
+    private suspend fun deciding(playlist: YouTubeMusicPlaylist, decide: suspend (Long) -> Unit): Result<Long> =
+        appScope.async(ioDispatcher) {
+            try {
+                Result.success(localCopyOf(playlist).also { decide(it) })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                CrossSyncLog.problem("deciding on online=${playlist.id} failed", error)
+                Result.failure(error)
+            }
+        }.await()
 
     private suspend fun keepOffline(playlistId: Long) {
         val link = linkOf(playlistId)

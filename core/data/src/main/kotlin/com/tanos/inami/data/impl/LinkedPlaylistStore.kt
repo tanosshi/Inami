@@ -27,12 +27,26 @@ internal class LinkedPlaylistStore @Inject constructor(
     private class SentChange(val added: Boolean, val atMs: Long)
 
     private val sentChanges = ConcurrentHashMap<Pair<String, String>, SentChange>()
+    private val sentNames = ConcurrentHashMap<String, Long>()
+    private val sentOrders = ConcurrentHashMap<String, Long>()
 
     /** The service can go on listing a playlist as it was before a change it just accepted. */
     fun noteSent(remotePlaylistId: String, trackIds: Collection<String>, added: Boolean) {
         val nowMs = System.currentTimeMillis()
         sentChanges.values.removeAll { nowMs - it.atMs > STALE_LISTING_MS }
         trackIds.forEach { sentChanges[remotePlaylistId to it] = SentChange(added, nowMs) }
+    }
+
+    fun noteNameSent(remotePlaylistId: String) {
+        sentNames[remotePlaylistId.removePrefix("VL")] = System.currentTimeMillis()
+    }
+
+    /** YouTube Music can still list the old name for a while. */
+    fun nameJustSent(remotePlaylistId: String): Boolean =
+        sentNames[remotePlaylistId.removePrefix("VL")]?.let { System.currentTimeMillis() - it <= STALE_LISTING_MS } == true
+
+    fun noteOrderSent(remotePlaylistId: String) {
+        sentOrders[remotePlaylistId] = System.currentTimeMillis()
     }
 
     /** Saves what the online playlist lists now, except for changes from this phone it doesn't show yet. */
@@ -61,6 +75,7 @@ internal class LinkedPlaylistStore @Inject constructor(
             loadedAtSec = loadedAtSec,
             justAddedIds = recent.filter { it.value.added }.mapTo(HashSet()) { it.key.second },
             justRemovedIds = recent.filterNot { it.value.added }.mapTo(HashSet()) { it.key.second },
+            orderJustSent = sentOrders[remotePlaylistId]?.let { nowMs - it <= STALE_LISTING_MS } == true,
         )
     }
 

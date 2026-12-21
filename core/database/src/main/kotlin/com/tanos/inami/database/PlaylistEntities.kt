@@ -112,6 +112,32 @@ data class CrossSyncPlaylistLinkEntity(
     @ColumnInfo(defaultValue = "0") val restoreAutoLinked: Boolean = false,
     /** The online playlist can't be edited from this account, so changes only ever come down. */
     @ColumnInfo(defaultValue = "0") val followOnly: Boolean = false,
+    /** The playlist came from YouTube Music, so this phone shows that playlist instead of pairing two of them. */
+    @ColumnInfo(defaultValue = "0") val onlineOrigin: Boolean = false,
+    /** When the user last changed the order or the name here, until YouTube Music has it; 0 when it does. */
+    @ColumnInfo(defaultValue = "0") val orderChangedAtMs: Long = 0,
+    @ColumnInfo(defaultValue = "0") val nameChangedAtMs: Long = 0,
+)
+
+/** Every way a playlist can have come from YouTube Music, also one that was only opened so far. */
+val CrossSyncPlaylistLinkEntity.cameFromOnline: Boolean
+    get() = onlineOrigin || autoLinked || autoDownloadCreatedPlaylist || restoreAutoLinked
+
+/** A playlist the user took from YouTube Music as a local copy, so the online one isn't listed next to it. */
+@Entity(
+    tableName = "online_playlist_copies",
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["localPlaylistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class OnlinePlaylistCopyEntity(
+    @PrimaryKey val localPlaylistId: Long,
+    val remotePlaylistId: String,
 )
 
 @Entity(

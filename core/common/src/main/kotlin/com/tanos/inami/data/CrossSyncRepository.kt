@@ -30,7 +30,12 @@ data class CrossSyncPlaylistLink(
     val autoDownloadCopy: Boolean = false,
     /** The online playlist can't be edited from this account, so songs only ever come from it. */
     val followOnly: Boolean = false,
+    /** The playlist came from YouTube Music and stays that playlist for as long as it syncs, downloaded or not. */
+    val fromYouTubeMusic: Boolean = false,
 ) {
+    /** The user keeps it in sync. An opened online playlist, or a copy a download switch made, still has that choice. */
+    val synced: Boolean get() = !autoLinked && !autoDownloadCopy
+    val editsOnline: Boolean get() = synced && !followOnly
     val keepsOffline: Boolean get() = missingTrackPolicy == CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD
 }
 
@@ -70,6 +75,9 @@ data class PlaylistOnlineRow(
     /** The row belongs to the linked online playlist; false when only this phone lists it. */
     val linked: Boolean,
 )
+
+/** One row of a playlist as it is shown: a file by its library id, or an online song by its track id. */
+data class PlaylistRowId(val songId: Long? = null, val trackId: String? = null)
 
 enum class PlaylistChangeKind { UPLOADING, UPLOAD_FAILED, NOT_FOUND_ONLINE, REMOVING, REMOVED_ONLINE }
 
@@ -153,6 +161,12 @@ interface PlaylistOfflineController {
     fun download(playlist: YouTubeMusicPlaylist, tracks: List<RemoteTrack>)
 
     fun retryFailed(playlistId: Long)
+
+    /** Keeps an online playlist in sync with itself: changes here go online and the other way round. Returns its id. */
+    suspend fun keepSynced(playlist: YouTubeMusicPlaylist): Result<Long>
+
+    /** Turns an online playlist into one of this phone that no longer follows it. Returns its id. */
+    suspend fun makeLocalCopy(playlist: YouTubeMusicPlaylist): Result<Long>
 
     companion object {
         /** A playlist that follows an online one has the same key in both places it is shown. */

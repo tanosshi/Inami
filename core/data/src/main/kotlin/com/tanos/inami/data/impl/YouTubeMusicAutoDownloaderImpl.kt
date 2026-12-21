@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.database.cameFromOnline
 import com.tanos.inami.data.DownloadFolderAccess
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
@@ -144,7 +145,8 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
             _messages.tryEmit(error.toUserMessage("Couldn't load your YouTube Music library."))
             return
         }
-        val selected = library.playlists.filter { it.scope in scopes }
+        val copied = playlistDao.onlineCopies().mapTo(HashSet()) { it.remotePlaylistId.withoutBrowsePrefix() }
+        val selected = library.playlists.filter { it.scope in scopes && it.id.withoutBrowsePrefix() !in copied }
         if (selected.isEmpty()) {
             _messages.tryEmit(
                 if (scopes == setOf(AutoDownloadScope.LIKED)) "No Liked songs playlist was found."
@@ -224,6 +226,7 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
             existing.copy(
                 missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD.name,
                 autoLinked = false,
+                onlineOrigin = existing.cameFromOnline,
                 autoDownloadOwner = owner,
                 autoDownloadCreatedPlaylist = false,
                 restorePrimarySource = existing.primarySource,

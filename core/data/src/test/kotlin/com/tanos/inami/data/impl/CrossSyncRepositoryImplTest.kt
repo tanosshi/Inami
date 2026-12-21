@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.PlaylistRowId
 import org.junit.Assert.assertFalse
 import com.tanos.inami.data.PlaylistOfflineController
 import java.io.File
@@ -375,6 +376,83 @@ class CrossSyncRepositoryImplTest {
         assertTrue(playlists.crossSyncLinks().isEmpty())
     }
 
+    @Test
+    fun `a synced online playlist follows every change made online without asking`() = run {
+        listOf("First", "Second", "Third").forEach { song(it) }
+        online.tracks["PL1"] = mutableListOf(track("id000000001", "First"), track("id000000002", "Second"), track("id000000003", "Third"))
+        val id = offline.keepSynced(YouTubeMusicPlaylist(id = "PL1", title = "Online")).getOrThrow()
+        eventually { memberIds(id).size == 3 && id !in sync.status.value.syncing }
+        assertTrue(playlists.crossSyncLinks().single().let { it.synced && it.fromYouTubeMusic && it.editsOnline })
+
+        val before = memberIds(id)
+        online.tracks["PL1"] = mutableListOf(track("id000000003", "Third"), track("id000000001", "First"))
+        online.library = YouTubeMusicLibrary(listOf(YouTubeMusicPlaylist(id = "PL1", title = "New name")))
+        sync.syncYouTubeMusicPlaylist(id).getOrThrow()
+
+        assertEquals(listOf(before[2], before[0]), memberIds(id))
+        assertTrue(changes(id).isEmpty())
+        assertEquals("New name", playlists.observePlaylist(id).first()?.name)
+    }
+
+    @Test
+    fun `a new name and order go online and a lagging list does not undo them`() = run {
+        val first = song("First")
+        val stale = mutableListOf(track("id000000001", "First"), track("id000000002", "Second"), track("id000000003", "Third"))
+        online.tracks["PL1"] = stale.toMutableList()
+        val id = offline.keepSynced(YouTubeMusicPlaylist(id = "PL1", title = "Online")).getOrThrow()
+        eventually { backing(id)["id000000001"] == first && id !in sync.status.value.syncing }
+
+        playlists.renamePlaylist(id, "Mine now")
+        playlists.reorderRows(
+            id,
+            listOf(PlaylistRowId(trackId = "id000000003"), PlaylistRowId(songId = first), PlaylistRowId(trackId = "id000000002")),
+        )
+        val wanted = listOf("id000000003", "id000000001", "id000000002")
+        eventually { online.ids("PL1") == wanted && online.names["PL1"] == "Mine now" }
+        eventually { db.playlistDao().youtubeMusicLink(id)!!.let { it.orderChangedAtMs == 0L && it.nameChangedAtMs == 0L } }
+
+        online.tracks["PL1"] = stale
+        sync.syncYouTubeMusicPlaylist(id).getOrThrow()
+
+        assertEquals(wanted, backing(id).keys.toList())
+        assertEquals("Mine now", playlists.observePlaylist(id).first()?.name)
+    }
+
+    @Test
+    fun `a local copy keeps its songs, forgets the online playlist and can sync again`() = run {
+        online.tracks["PL1"] = mutableListOf(track("id000000001", "First"), track("id000000002", "Second"))
+        val id = offline.makeLocalCopy(YouTubeMusicPlaylist(id = "PL1", title = "Online")).getOrThrow()
+
+        assertTrue(playlists.crossSyncLinks().isEmpty())
+        assertEquals(2, backing(id).size)
+        assertEquals(mapOf(id to "PL1"), playlists.observeOnlineCopies().first())
+
+        playlists.linkYouTubeMusicPlaylist(id, "PL1", CrossSyncMissingTrackPolicy.SHOW_ONLINE)
+        assertTrue(playlists.crossSyncLinks().single().fromYouTubeMusic)
+        assertTrue(playlists.observeOnlineCopies().first().isEmpty())
+    }
+
+    @Test
+    fun `downloading keeps a synced playlist the YouTube Music one until syncing stops`() = run {
+        online.tracks["PL1"] = mutableListOf(track("id000000001", "First"))
+        val id = offline.keepSynced(YouTubeMusicPlaylist(id = "PL1", title = "Online")).getOrThrow()
+
+        offline.setKeepOffline(id, enabled = true)
+        eventually { downloader.queued.isNotEmpty() }
+        assertTrue(playlists.crossSyncLinks().single().let { it.fromYouTubeMusic && it.synced && it.keepsOffline })
+
+        playlists.unlinkYouTubeMusicPlaylist(id)
+        assertTrue(playlists.crossSyncLinks().isEmpty())
+        assertEquals(setOf(id), playlists.observeOnlineCopies().first().keys)
+    }
+
+    @Test
+    fun `an online playlist that cannot load leaves nothing behind`() = run {
+        online.loadFailure = "offline"
+        assertTrue(offline.makeLocalCopy(YouTubeMusicPlaylist(id = "PL1", title = "Online")).isFailure)
+        assertTrue(playlists.observePlaylists().first().isEmpty())
+    }
+
     private fun run(block: suspend () -> Unit) = runBlocking { withTimeout(20_000) { block() } }
 
     private suspend fun eventually(condition: suspend () -> Boolean) = withTimeout(8_000) {
@@ -470,6 +548,15 @@ private class FakeYouTubeMusic : YouTubeMusicRepository {
     }
     override suspend fun removeFromPlaylist(remotePlaylistId: String, videoIds: Set<String>): Result<Unit> {
         synchronized(tracks) { tracks[remotePlaylistId]?.removeAll { it.sourceId in videoIds } }
+        return Result.success(Unit)
+    }
+    val names = java.util.concurrent.ConcurrentHashMap<String, String>()
+    override suspend fun renamePlaylist(remotePlaylistId: String, title: String): Result<Unit> {
+        names[remotePlaylistId] = title
+        return Result.success(Unit)
+    }
+    override suspend fun reorderPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Unit> {
+        synchronized(tracks) { tracks[remotePlaylistId]?.sortBy { videoIds.indexOf(it.sourceId) } }
         return Result.success(Unit)
     }
     override suspend fun diagnosticReport() = "{}"

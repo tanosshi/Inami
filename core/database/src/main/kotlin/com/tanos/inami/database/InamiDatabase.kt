@@ -48,8 +48,9 @@ import androidx.room.TypeConverters
         LastFmSongLinkEntity::class,
         StreamUrlCacheEntity::class,
         SpotifyPlaylistLinkEntity::class,
+        OnlinePlaylistCopyEntity::class,
     ],
-    version = 60,
+    version = 61,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
@@ -81,6 +82,7 @@ import androidx.room.TypeConverters
         AutoMigration(from = 56, to = 57),
         AutoMigration(from = 58, to = 59),
         AutoMigration(from = 59, to = 60),
+        AutoMigration(from = 60, to = 61),
     ],
     exportSchema = true,
 )

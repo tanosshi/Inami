@@ -1,5 +1,7 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.database.cameFromOnline
+import com.tanos.inami.data.PlaylistRowId
 import com.tanos.inami.common.DistributionFeatures
 import android.content.Context
 import com.tanos.inami.data.AutoPlaylistRepository
@@ -366,6 +368,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
         autoLinked: Boolean,
         followOnly: Boolean,
+        fromYouTubeMusic: Boolean,
     ) = withContext(ioDispatcher) {
         val links = playlistDao.youtubeMusicLinks()
         val remoteKey = remotePlaylistId.removePrefix("VL")
@@ -381,6 +384,9 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         val current = links.firstOrNull { it.localPlaylistId == localPlaylistId }
         val same = current?.takeIf { it.remotePlaylistId.removePrefix("VL") == remoteKey }
         if (current != null && same == null) playlistDao.unlinkKeepingOnlineItems(localPlaylistId)
+        val copyOfSame = playlistDao.onlineCopies()
+            .any { it.localPlaylistId == localPlaylistId && it.remotePlaylistId.removePrefix("VL") == remoteKey }
+        playlistDao.deleteOnlineCopy(localPlaylistId)
         CrossSyncLog.step(
             "link playlist=$localPlaylistId online=$remotePlaylistId policy=$missingTrackPolicy auto=$autoLinked " +
                 "followOnly=$followOnly new=${same == null}",
@@ -390,6 +396,13 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 missingTrackPolicy = missingTrackPolicy.name,
                 autoLinked = autoLinked,
                 followOnly = followOnly,
+                onlineOrigin = same.cameFromOnline || fromYouTubeMusic,
+                // The user's own choice for this playlist outlives a download switch that had claimed it.
+                autoDownloadOwner = null,
+                autoDownloadCreatedPlaylist = false,
+                restorePrimarySource = null,
+                restoreMissingTrackPolicy = null,
+                restoreAutoLinked = false,
             ) ?: CrossSyncPlaylistLinkEntity(
                 localPlaylistId = localPlaylistId,
                 provider = LINKED_PROVIDER,
@@ -399,8 +412,16 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 missingTrackPolicy = missingTrackPolicy.name,
                 autoLinked = autoLinked,
                 followOnly = followOnly,
+                onlineOrigin = autoLinked || fromYouTubeMusic || copyOfSame,
             ),
         )
+    }
+
+    override fun observeOnlineCopies(): Flow<Map<Long, String>> =
+        playlistDao.observeOnlineCopies().map { copies -> copies.associate { it.localPlaylistId to it.remotePlaylistId } }
+
+    override suspend fun reorderRows(playlistId: Long, shown: List<PlaylistRowId>) = withContext(ioDispatcher) {
+        playlistDao.reorderRows(playlistId, shown, System.currentTimeMillis())
     }
 
     override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = withContext(ioDispatcher) {
@@ -590,8 +611,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     }
 
     override suspend fun renamePlaylist(playlistId: Long, name: String) = withContext(ioDispatcher) {
-        val existing = playlistDao.observePlaylist(playlistId).firstOrNull() ?: return@withContext
-        playlistDao.updatePlaylist(existing.copy(name = name))
+        playlistDao.renameByUser(playlistId, name, System.currentTimeMillis())
     }
 
     override suspend fun deletePlaylist(playlistId: Long) = withContext(ioDispatcher) {
@@ -634,6 +654,7 @@ private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
     autoLinked = autoLinked,
     autoDownloadCopy = autoDownloadOwner != null && (autoDownloadCreatedPlaylist || restoreAutoLinked),
     followOnly = followOnly,
+    fromYouTubeMusic = cameFromOnline,
 )
 
 private fun CrossSyncOutgoingEntity.toModel(): PlaylistChange? {

@@ -1,5 +1,8 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.canOnlyFollow
+import kotlinx.coroutines.flow.first
+import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -57,6 +60,16 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
 
     init {
         pusher.start()
+        appScope.launch {
+            var shown = emptyMap<Long, String>()
+            pusher.problems.collect { problems ->
+                val settled = shown.filter { (id, reason) -> problems[id] != reason }
+                _status.update { status ->
+                    status.copy(failures = status.failures.filterNot { (id, reason) -> settled[id] == reason } + problems)
+                }
+                shown = problems
+            }
+        }
     }
 
     override suspend fun syncYouTubeMusic(): Result<CrossSyncReport> = sync(null)
@@ -154,7 +167,10 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
             total = if (outcome == null) {
                 total.copy(playlistsFailed = total.playlistsFailed + 1)
             } else {
-                _status.update { it.copy(failures = it.failures - id) }
+                _status.update { status ->
+                    val unsent = pusher.problems.value[id]
+                    status.copy(failures = if (unsent == null) status.failures - id else status.failures + (id to unsent))
+                }
                 total + outcome
             }
             _status.update { it.copy(syncing = it.syncing - id, done = it.done + 1) }
@@ -190,6 +206,10 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
             "playlist=$playlistId online=${link.remotePlaylistId}: ${tracks.size} songs online, followOnly=$followOnly, " +
                 "keepsOffline=${link.keepsOffline}, firstLoad=${link.lastSyncedAtSec == null}",
         )
+        if (link.fromYouTubeMusic) {
+            run.library?.playlists?.firstOrNull { it.id.removePrefix("VL") == link.remotePlaylistId.removePrefix("VL") }
+                ?.let { followOnlineDetails(playlistId, it, followOnly) }
+        }
         val nowSec = Instant.now().epochSecond
         linkedPlaylists.recordListing(
             remotePlaylistId = link.remotePlaylistId,
@@ -234,6 +254,19 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
             downloadsPaused = paused,
             downloadsPausedReason = blocked,
         )
+    }
+
+    private suspend fun followOnlineDetails(playlistId: Long, online: YouTubeMusicPlaylist, followOnly: Boolean) {
+        val here = playlistDao.observePlaylist(playlistId).first() ?: return
+        // The name of a playlist that can't be edited online is the user's own; so is a cover they picked.
+        val renamedHere = followOnly || linkedPlaylists.nameJustSent(online.id) ||
+            (playlistDao.youtubeMusicLink(playlistId)?.nameChangedAtMs ?: 0) > 0
+        if (!renamedHere && online.title.isNotBlank() && online.title != here.name) {
+            playlistDao.renamePlaylist(playlistId, online.title)
+        }
+        val cover = online.thumbnailUrl ?: return
+        val followsCover = here.customArtworkUri?.startsWith("http") ?: true
+        if (followsCover && cover != here.customArtworkUri) playlistDao.setCustomArtwork(playlistId, cover)
     }
 
     private operator fun CrossSyncReport.plus(other: CrossSyncReport) = CrossSyncReport(

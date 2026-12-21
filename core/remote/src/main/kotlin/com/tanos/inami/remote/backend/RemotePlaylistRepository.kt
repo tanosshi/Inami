@@ -210,6 +210,7 @@ class RemotePlaylistRepository(private val context: RemoteBackendContext) : Play
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
         autoLinked: Boolean,
         followOnly: Boolean,
+        fromYouTubeMusic: Boolean,
     ): Unit = throw RemoteUnsupportedException("YouTube Music cross-sync")
 
     override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = Unit
