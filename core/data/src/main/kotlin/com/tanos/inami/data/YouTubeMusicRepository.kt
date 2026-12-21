@@ -54,6 +54,13 @@ interface YouTubeMusicRepository {
     /** Makes a new private playlist in the account and lists it in [connection] at once. */
     suspend fun createPlaylist(title: String): Result<YouTubeMusicPlaylist> =
         Result.failure(UnsupportedOperationException("Creating YouTube Music playlists is unavailable."))
+    suspend fun renamePlaylist(remotePlaylistId: String, title: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Renaming YouTube Music playlists is unavailable."))
+
+    /** Puts the songs of an online playlist in the order of [videoIds]. Songs that aren't in it stay where they are. */
+    suspend fun reorderPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Reordering YouTube Music playlists is unavailable."))
+
     suspend fun deletePlaylist(remotePlaylistId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Deleting YouTube Music playlists is unavailable."))
     suspend fun diagnosticReport(): String
@@ -81,4 +88,11 @@ suspend fun YouTubeMusicRepository.findRecording(title: String, artist: String, 
         )?.let { return Result.success(it) }
     }
     return Result.success(null)
+}
+
+/** Playlists of other people, mixes, albums and Liked songs take no edits. */
+fun YouTubeMusicLibrary.canOnlyFollow(remotePlaylistId: String): Boolean {
+    val id = remotePlaylistId.removePrefix("VL")
+    val own = playlists.firstOrNull { it.id.removePrefix("VL") == id } ?: return true
+    return own.isLikedSongs || id == "LM" || id.startsWith("RD") || id.startsWith("OLAK")
 }

@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.data.impl
 
+import com.tanos.inami.common.reorderedLike
 import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.Dispatcher
@@ -243,9 +244,14 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             }
             Log.d(TAG, "playlistTracks: fetching playlist=$playlistId")
             runCatchingCancellable {
+                var listedEmpty = false
                 val apiAttempt = runCatchingCancellable {
                     fetchPlaylistTrackPages(
-                        firstPage = { fetchBrowse(cookies, "VL$id", "innertube_playlist") },
+                        firstPage = {
+                            fetchBrowse(cookies, "VL$id", "innertube_playlist").also {
+                                listedEmpty = YouTubeMusicParser.parsePlaylistMetadata(it, id)?.trackCount == 0
+                            }
+                        },
                         nextPage = { token ->
                             postInnertube(
                                 cookies = cookies,
@@ -261,6 +267,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     cachePlaylistTracks(id, it)
                     return@runCatchingCancellable it
                 }
+                if (listedEmpty) return@runCatchingCancellable emptyList()
 
                 when (
                     val flat = ytDlpEngine.getFlatPlaylist(
@@ -316,7 +323,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     tracks to complete
                 }
                 htmlAttempt.getOrNull()?.let { (tracks, complete) ->
-                    if (tracks.isNotEmpty()) {
+                    // A sync would take the songs missing from half a list for removed ones.
+                    if (tracks.isNotEmpty() && (complete || allowStale)) {
                         Log.d(TAG, "playlistTracks: html loaded ${tracks.size} tracks for playlist=$playlistId")
                         if (complete) cachePlaylistTracks(id, tracks)
                         return@runCatchingCancellable tracks
@@ -674,21 +682,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             if (videoIds.isEmpty()) return@runCatchingCancellable
             val cookies = savedCookies() ?: error("YouTube Music is not linked.")
             val playlistId = remotePlaylistId.removePrefix("VL")
-            // An entry is removed by its own id inside the playlist, which only a fresh listing knows.
-            val entries = LinkedHashSet<PlaylistEntryId>()
-            fetchPlaylistTrackPages(
-                firstPage = {
-                    fetchBrowse(cookies, "VL$playlistId", "innertube_playlist").also { entries += parsePlaylistEntryIds(it) }
-                },
-                nextPage = { token ->
-                    postInnertube(
-                        cookies = cookies,
-                        endpoint = "browse",
-                        payload = buildContinuationBody(token),
-                        transport = "innertube_playlist_continuation",
-                    ).also { entries += parsePlaylistEntryIds(it) }
-                },
-            )
+            val entries = playlistEntries(cookies, playlistId)
             val targets = entries.filter { it.videoId in videoIds }
             Log.i(
                 TAG,
@@ -705,6 +699,58 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             }
             expirePlaylistTracksCache(playlistId)
         }
+    }
+
+    override suspend fun reorderPlaylist(
+        remotePlaylistId: String,
+        videoIds: List<String>,
+    ): Result<Unit> = withContext(ioDispatcher) {
+        runCatchingCancellable {
+            val cookies = savedCookies() ?: error("YouTube Music is not linked.")
+            val playlistId = remotePlaylistId.removePrefix("VL")
+            val moves = planPlaylistMoves(playlistEntries(cookies, playlistId).toList(), videoIds)
+            Log.i(TAG, "reorderPlaylist: playlist=$playlistId songs=${videoIds.size} moves=${moves.size}")
+            moves.chunked(MAX_PLAYLIST_EDITS).forEach { batch ->
+                requirePlaylistEditAccepted(
+                    postInnertube(cookies, "browse/edit_playlist", buildEditPlaylistMoveBody(playlistId, batch), "innertube_playlist_move"),
+                )
+            }
+            expirePlaylistTracksCache(playlistId)
+        }
+    }
+
+    override suspend fun renamePlaylist(remotePlaylistId: String, title: String): Result<Unit> = withContext(ioDispatcher) {
+        runCatchingCancellable {
+            val cookies = savedCookies() ?: error("YouTube Music is not linked.")
+            val playlistId = remotePlaylistId.removePrefix("VL")
+            val name = title.trim().take(MAX_PLAYLIST_TITLE).ifBlank { throw UserFacingException("The playlist needs a name.") }
+            requirePlaylistEditAccepted(
+                postInnertube(cookies, "browse/edit_playlist", buildEditPlaylistNameBody(playlistId, name), "innertube_playlist_rename"),
+            )
+            Log.i(TAG, "renamePlaylist: renamed playlist=$playlistId")
+            updateCachedLibrary { playlists ->
+                playlists.map { if (it.id.removePrefix("VL") == playlistId) it.copy(title = name) else it }
+            }
+        }
+    }
+
+    /** Entries are edited by their own id inside the playlist, which only a fresh listing knows. */
+    private suspend fun playlistEntries(cookies: String, playlistId: String): Set<PlaylistEntryId> {
+        val entries = LinkedHashSet<PlaylistEntryId>()
+        fetchPlaylistTrackPages(
+            firstPage = {
+                fetchBrowse(cookies, "VL$playlistId", "innertube_playlist").also { entries += parsePlaylistEntryIds(it) }
+            },
+            nextPage = { token ->
+                postInnertube(
+                    cookies = cookies,
+                    endpoint = "browse",
+                    payload = buildContinuationBody(token),
+                    transport = "innertube_playlist_continuation",
+                ).also { entries += parsePlaylistEntryIds(it) }
+            },
+        )
+        return entries
     }
 
     private fun requirePlaylistEditAccepted(root: JsonElement) {
@@ -1383,6 +1429,63 @@ internal fun buildEditPlaylistRemoveBody(
 
 internal data class PlaylistEntryId(val videoId: String, val setVideoId: String)
 
+/** Moves [entry] right in front of [before], or to the end of the playlist. */
+internal data class PlaylistMove(val entry: PlaylistEntryId, val before: PlaylistEntryId?)
+
+internal fun buildEditPlaylistMoveBody(playlistId: String, moves: List<PlaylistMove>): JsonObject = buildJsonObject {
+    put("playlistId", playlistId)
+    put("actions", buildJsonArray {
+        moves.forEach { (entry, before) ->
+            add(buildJsonObject {
+                put("action", "ACTION_MOVE_VIDEO_BEFORE")
+                put("setVideoId", entry.setVideoId)
+                before?.let { put("movedSetVideoIdSuccessor", it.setVideoId) }
+            })
+        }
+    })
+}
+
+internal fun buildEditPlaylistNameBody(playlistId: String, name: String): JsonObject = buildJsonObject {
+    put("playlistId", playlistId)
+    put("actions", buildJsonArray {
+        add(buildJsonObject {
+            put("action", "ACTION_SET_PLAYLIST_NAME")
+            put("playlistName", name)
+        })
+    })
+}
+
+/**
+ * The fewest moves that bring [entries] into the order of [videoIds]: the longest run that is in order already stays
+ * put. The moves are in the order they have to be made, from the end of the playlist to its start, so every entry goes
+ * in front of one that is in place.
+ */
+internal fun planPlaylistMoves(entries: List<PlaylistEntryId>, videoIds: List<String>): List<PlaylistMove> {
+    val firstEntry = HashMap<String, PlaylistEntryId>()
+    entries.forEach { firstEntry.putIfAbsent(it.videoId, it) }
+    val target = entries.reorderedLike(videoIds.mapNotNull(firstEntry::get))
+    if (target == entries) return emptyList()
+    val indexNow = entries.withIndex().associate { (index, entry) -> entry to index }
+    // Patience sorting: tails[n] ends the best run of length n + 1 found so far.
+    val tails = ArrayList<PlaylistEntryId>()
+    val previous = HashMap<PlaylistEntryId, PlaylistEntryId?>()
+    target.forEach { entry ->
+        val found = tails.binarySearchBy(indexNow.getValue(entry)) { indexNow.getValue(it) }
+        val at = if (found < 0) -found - 1 else found
+        previous[entry] = tails.getOrNull(at - 1)
+        if (at == tails.size) tails += entry else tails[at] = entry
+    }
+    val staying = HashSet<PlaylistEntryId>()
+    var entry = tails.lastOrNull()
+    while (entry != null) {
+        staying += entry
+        entry = previous[entry]
+    }
+    return target.indices.reversed()
+        .filter { target[it] !in staying }
+        .map { PlaylistMove(entry = target[it], before = target.getOrNull(it + 1)) }
+}
+
 internal fun parsePlaylistEntryIds(root: JsonElement): Set<PlaylistEntryId> {
     val entries = LinkedHashSet<PlaylistEntryId>()
     with(YouTubeMusicParser) {
@@ -1418,6 +1521,7 @@ internal suspend fun fetchPlaylistTrackPages(
 }
 
 private const val MAX_PLAYLIST_CONTINUATION_PAGES = 100
+private const val MAX_PLAYLIST_EDITS = 50
 
 internal fun parseSetVideoIds(root: JsonElement): Map<String, String> {
     val map = LinkedHashMap<String, String>()

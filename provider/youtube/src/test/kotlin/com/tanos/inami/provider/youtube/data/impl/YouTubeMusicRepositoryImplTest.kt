@@ -204,6 +204,47 @@ class YouTubeMusicRepositoryImplTest {
     }
 
     @Test
+    fun `a new order takes the fewest moves, each in front of an entry that is in place`() {
+        fun entries(ids: String) = ids.mapIndexed { index, id -> PlaylistEntryId(id.toString(), "$id$index") }
+        fun ids(text: String) = text.map(Char::toString)
+        fun applied(now: String, order: String): Pair<String, Int> {
+            val list = entries(now).toMutableList()
+            val moves = planPlaylistMoves(list.toList(), ids(order))
+            moves.forEach { move ->
+                list.remove(move.entry)
+                list.add(move.before?.let(list::indexOf) ?: list.size, move.entry)
+            }
+            return list.joinToString("") { it.videoId } to moves.size
+        }
+        assertEquals("abcde" to 0, applied("abcde", "abcde"))
+        assertEquals("eabcd" to 1, applied("abcde", "eabcd"))
+        assertEquals("edcba" to 4, applied("abcde", "edcba"))
+        assertEquals("bcdea" to 1, applied("abcde", "bcdea"))
+        // Unknown and unlisted songs, and the second copy of a song, stay behind their neighbour.
+        assertEquals("caxb" to 1, applied("axbc", "czab"))
+        assertEquals("baa" to 1, applied("aab", "ba"))
+        val random = kotlin.random.Random(7)
+        repeat(200) {
+            val now = ('a'..'p').shuffled(random).joinToString("")
+            val wanted = ('a'..'p').shuffled(random).joinToString("")
+            assertEquals(wanted, applied(now, wanted).first)
+        }
+    }
+
+    @Test
+    fun `builds move and rename bodies`() {
+        val move = PlaylistMove(PlaylistEntryId("a", "setA"), before = PlaylistEntryId("b", "setB"))
+        assertEquals(
+            """{"playlistId":"PL9","actions":[{"action":"ACTION_MOVE_VIDEO_BEFORE","setVideoId":"setA","movedSetVideoIdSuccessor":"setB"}]}""",
+            buildEditPlaylistMoveBody("PL9", listOf(move)).toString(),
+        )
+        assertEquals(
+            """{"playlistId":"PL9","actions":[{"action":"ACTION_SET_PLAYLIST_NAME","playlistName":"New"}]}""",
+            buildEditPlaylistNameBody("PL9", "New").toString(),
+        )
+    }
+
+    @Test
     fun `new playlists are private`() {
         val body = buildCreatePlaylistBody("Road trip").toString()
         assertTrue(body.contains("\"title\":\"Road trip\""))
