@@ -19,6 +19,7 @@ import androidx.room.TypeConverters
         CrossSyncPlaylistLinkEntity::class,
         CrossSyncRemoteItemEntity::class,
         CrossSyncPendingDownloadEntity::class,
+        CrossSyncOutgoingEntity::class,
         PlaylistImportLogEntity::class,
         PlaylistImportItemEntity::class,
         SmartPlaylistEntity::class,
@@ -48,7 +49,7 @@ import androidx.room.TypeConverters
         StreamUrlCacheEntity::class,
         SpotifyPlaylistLinkEntity::class,
     ],
-    version = 59,
+    version = 60,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
@@ -79,6 +80,7 @@ import androidx.room.TypeConverters
         AutoMigration(from = 55, to = 56),
         AutoMigration(from = 56, to = 57),
         AutoMigration(from = 58, to = 59),
+        AutoMigration(from = 59, to = 60),
     ],
     exportSchema = true,
 )

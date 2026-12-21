@@ -8,10 +8,7 @@ import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HeadGestureSettings
-import com.tanos.inami.model.SyncProvider
-import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
-import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
@@ -130,10 +127,7 @@ interface SettingsRepository {
 
     suspend fun setPlaylistShowCovers(enabled: Boolean)
     suspend fun setCrossSyncEnabled(enabled: Boolean)
-    suspend fun setCrossSyncProviders(providers: Set<SyncProvider>)
-    suspend fun setCrossSyncStrategy(strategy: CrossSyncStrategy)
     suspend fun setCrossSyncTrigger(trigger: CrossSyncTrigger)
-    suspend fun setCrossSyncMethod(method: CrossSyncMethod)
     suspend fun setCrossfadeDurationMs(ms: Int)
 
     suspend fun setImproveStreamedAlbumCovers(enabled: Boolean) = Unit

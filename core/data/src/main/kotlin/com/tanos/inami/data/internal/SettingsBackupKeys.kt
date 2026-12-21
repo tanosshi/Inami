@@ -66,12 +66,11 @@ internal object SettingsBackupKeys {
         add(playback, Kind.STRING_SET, "auto_sleep_timer_inactivity_checks")
 
         val library = BackupSettingsGroup.LIBRARY
-        add(library, Kind.STRING, "listening_habits_settings", "library_display_settings", "cross_sync_strategy",
-            "cross_sync_trigger", "cross_sync_method", "home_layout", "duplicate_rules")
+        add(library, Kind.STRING, "listening_habits_settings", "library_display_settings",
+            "cross_sync_trigger", "home_layout", "duplicate_rules")
         add(library, Kind.BOOLEAN, "playlist_show_covers", "cross_sync_enabled", "auto_rescan_on_permission_grant",
             "minimal_quick_filter", "hide_duplicates")
         add(library, Kind.INT, "recycle_bin_retention_days")
-        add(library, Kind.STRING_SET, "cross_sync_providers")
 
         val metadata = BackupSettingsGroup.METADATA_AND_LYRICS
         add(metadata, Kind.STRING, "floating_lyrics_font", "floating_lyrics_animation", "lyrics_source", "translation_provider_order",

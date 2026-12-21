@@ -162,8 +162,13 @@ internal class MetadataRepositoryImpl @Inject constructor(
     ): Pair<MetadataResult, List<MetadataDiff>> =
         enrichSong(songId, input, batchCompleted, batchTotal, options, customProviderCategories, onProgress, tracked = true)
 
-    override suspend fun enrichQuietly(songId: Long, input: MetadataInput, options: Set<MetadataEnricherOption>) {
-        enrichSong(songId, input, 0, 0, options, null, { _, _ -> }, tracked = false)
+    override suspend fun enrichQuietly(
+        songId: Long,
+        input: MetadataInput,
+        options: Set<MetadataEnricherOption>,
+        customProviderCategories: Set<CustomProviderCategory>?,
+    ) {
+        enrichSong(songId, input, 0, 0, options, customProviderCategories, { _, _ -> }, tracked = false)
     }
 
     /** Untracked runs (other features' background work) stay out of the enrichment status, stop and skip. */

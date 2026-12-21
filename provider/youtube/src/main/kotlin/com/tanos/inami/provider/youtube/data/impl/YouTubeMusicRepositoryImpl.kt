@@ -5,6 +5,7 @@ import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.ProviderDiagnostics
+import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.*
@@ -148,7 +149,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             } else {
                 ProviderDiagnostics.redact(error.message ?: "Could not link YouTube Music")
             }
-            Log.w(TAG, "connect: library validation failed (${error.javaClass.simpleName})")
+            Log.w(TAG, "connect: failed: ${error.logSummary()}")
             _connection.value = YouTubeMusicConnection.Error(message)
         }
     }
@@ -189,7 +190,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 )
             }
             .onFailure { error ->
-                Log.w(TAG, "refreshLibrary: failed (${error.javaClass.simpleName})")
+                Log.w(TAG, "refreshLibrary: failed: ${error.logSummary()}")
                 val message = if (isYouTubeMusicAuthenticationFailure(error)) {
                     "Your YouTube Music session expired. Reconnect with fresh cookies."
                 } else {
@@ -222,6 +223,15 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     override suspend fun playlistTracks(
         playlistId: String,
         preferCache: Boolean,
+    ): Result<List<RemoteTrack>> = loadPlaylistTracks(playlistId, preferCache, allowStale = true)
+
+    override suspend fun currentPlaylistTracks(playlistId: String): Result<List<RemoteTrack>> =
+        loadPlaylistTracks(playlistId, preferCache = false, allowStale = false)
+
+    private suspend fun loadPlaylistTracks(
+        playlistId: String,
+        preferCache: Boolean,
+        allowStale: Boolean,
     ): Result<List<RemoteTrack>> =
         withContext(ioDispatcher) {
             val cookies = savedCookies().orEmpty()
@@ -318,7 +328,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                         "API: ${apiAttempt.exceptionOrNull()?.message ?: "no tracks returned"}. " +
                         "HTML fallback: ${htmlAttempt.exceptionOrNull()?.message ?: "no tracks returned"}.",
                 )
-            }.preserveCachedValue(cachedBefore ?: cachedPlaylistTracks(id, allowStale = true)) { error, cached ->
+            }.preserveCachedValue(if (allowStale) cachedBefore ?: cachedPlaylistTracks(id, allowStale = true) else null) { error, cached ->
                 Log.w(TAG, "playlistTracks: refresh failed; keeping ${cached.size} cached tracks", error)
             }
         }
@@ -470,11 +480,13 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun searchTrack(query: String): Result<RemoteTrack?> = withContext(ioDispatcher) {
+    override suspend fun searchTracks(query: String, videos: Boolean): Result<List<RemoteTrack>> = withContext(ioDispatcher) {
         runCatchingCancellable {
             val cookies = savedCookies() ?: error("YouTube Music is not linked.")
-            val root = postInnertube(cookies, "search", buildSearchBody(query), "innertube_search")
-            YouTubeMusicParser.parseTracks(root).firstOrNull()
+            val root = postInnertube(cookies, "search", buildSearchBody(query, videos), "innertube_search")
+            YouTubeMusicParser.parseTracks(root).also { tracks ->
+                Log.i(TAG, "searchTracks: videos=$videos found ${tracks.size}, first ${tracks.take(3).map { it.sourceId }}")
+            }
         }
     }
 
@@ -645,26 +657,72 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 buildEditPlaylistAddBody(playlistId, videoIds.distinct()),
                 "innertube_playlist_add",
             )
-            parseSetVideoIds(root)
+            val status = root.findFirstString("status")
+            requirePlaylistEditAccepted(root)
+            expirePlaylistTracksCache(playlistId)
+            parseSetVideoIds(root).also {
+                Log.i(TAG, "addToPlaylist: playlist=$playlistId sent=${videoIds.distinct().size} confirmed=${it.size} status=$status")
+            }
         }
     }
 
     override suspend fun removeFromPlaylist(
         remotePlaylistId: String,
-        setVideoIdByVideoId: Map<String, String>,
-    ): Result<Int> = withContext(ioDispatcher) {
+        videoIds: Set<String>,
+    ): Result<Unit> = withContext(ioDispatcher) {
         runCatchingCancellable {
-            if (setVideoIdByVideoId.isEmpty()) return@runCatchingCancellable 0
+            if (videoIds.isEmpty()) return@runCatchingCancellable
             val cookies = savedCookies() ?: error("YouTube Music is not linked.")
             val playlistId = remotePlaylistId.removePrefix("VL")
-            postInnertube(
-                cookies,
-                "browse/edit_playlist",
-                buildEditPlaylistRemoveBody(playlistId, setVideoIdByVideoId),
-                "innertube_playlist_remove",
+            // An entry is removed by its own id inside the playlist, which only a fresh listing knows.
+            val entries = LinkedHashSet<PlaylistEntryId>()
+            fetchPlaylistTrackPages(
+                firstPage = {
+                    fetchBrowse(cookies, "VL$playlistId", "innertube_playlist").also { entries += parsePlaylistEntryIds(it) }
+                },
+                nextPage = { token ->
+                    postInnertube(
+                        cookies = cookies,
+                        endpoint = "browse",
+                        payload = buildContinuationBody(token),
+                        transport = "innertube_playlist_continuation",
+                    ).also { entries += parsePlaylistEntryIds(it) }
+                },
             )
-            setVideoIdByVideoId.size
+            val targets = entries.filter { it.videoId in videoIds }
+            Log.i(
+                TAG,
+                "removeFromPlaylist: playlist=$playlistId asked=${videoIds.size} found=${targets.size} of ${entries.size} entries",
+            )
+            if (targets.isNotEmpty()) {
+                val root = postInnertube(
+                    cookies,
+                    "browse/edit_playlist",
+                    buildEditPlaylistRemoveBody(playlistId, targets),
+                    "innertube_playlist_remove",
+                )
+                requirePlaylistEditAccepted(root)
+            }
+            expirePlaylistTracksCache(playlistId)
         }
+    }
+
+    private fun requirePlaylistEditAccepted(root: JsonElement) {
+        if (root.findFirstString("status") == "STATUS_FAILED") {
+            throw UserFacingException("YouTube Music didn't accept the change. You can only edit your own playlists.")
+        }
+    }
+
+    /** Keeps the list as an offline fallback, but the next load asks again. */
+    private fun expirePlaylistTracksCache(id: String) {
+        val encoded = preferences.getString(TRACKS_CACHE_KEY_PREFIX + id, null) ?: return
+        val cached = runCatching { ytmJson.decodeFromString(CachedPlaylistTracks.serializer(), encoded) }.getOrNull() ?: return
+        preferences.edit()
+            .putString(
+                TRACKS_CACHE_KEY_PREFIX + id,
+                ytmJson.encodeToString(CachedPlaylistTracks.serializer(), cached.copy(savedAtSec = 0L)),
+            )
+            .apply()
     }
 
     override suspend fun deletePlaylist(remotePlaylistId: String): Result<Unit> = withContext(ioDispatcher) {
@@ -676,9 +734,43 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 payload = buildDeletePlaylistBody(remotePlaylistId.removePrefix("VL")),
                 transport = "innertube_playlist_delete",
             )
-            refreshLibrary().getOrThrow()
-            Unit
-        }
+            Log.i(TAG, "deletePlaylist: deleted playlist=$remotePlaylistId")
+            updateCachedLibrary { playlists ->
+                playlists.filterNot { it.id.removePrefix("VL") == remotePlaylistId.removePrefix("VL") }
+            }
+        }.onFailure { Log.w(TAG, "deletePlaylist: playlist=$remotePlaylistId failed: ${it.logSummary()}") }
+    }
+
+    override suspend fun createPlaylist(title: String): Result<YouTubeMusicPlaylist> = withContext(ioDispatcher) {
+        runCatchingCancellable {
+            val cookies = savedCookies() ?: throw UserFacingException("Connect YouTube Music first.")
+            val name = title.trim().take(MAX_PLAYLIST_TITLE).ifBlank { "Inami playlist" }
+            val root = postInnertube(
+                cookies = cookies,
+                endpoint = "playlist/create",
+                payload = buildCreatePlaylistBody(name),
+                transport = "innertube_playlist_create",
+            )
+            val id = root.findFirstString("playlistId")?.takeIf(String::isNotBlank)
+                ?: throw UserFacingException("YouTube Music didn't create the playlist.")
+            Log.i(TAG, "createPlaylist: created playlist=$id")
+            YouTubeMusicPlaylist(id = id.removePrefix("VL"), title = name, trackCount = 0).also { created ->
+                updateCachedLibrary { playlists ->
+                    playlists.filter { it.isLikedSongs } + created + playlists.filterNot { it.isLikedSongs }
+                }
+            }
+        }.onFailure { Log.w(TAG, "createPlaylist: failed: ${it.logSummary()}") }
+    }
+
+    /** The account's own list lags behind an edit, and a refresh would return the cached copy, so the edit goes in here. */
+    private fun updateCachedLibrary(change: (List<YouTubeMusicPlaylist>) -> List<YouTubeMusicPlaylist>) {
+        val library = cachedLibrary() ?: return
+        val updated = library.copy(playlists = change(library.playlists))
+        cacheLibrary(updated)
+        _connection.value = YouTubeMusicConnection.Connected(
+            library = updated,
+            lastSuccessfulUpdateMillis = cachedLibraryUpdatedAt(),
+        )
     }
 
     private suspend fun postInnertube(
@@ -1143,6 +1235,9 @@ internal fun isYouTubeMusicLibraryCacheFresh(cachedAtMs: Long, nowMs: Long): Boo
         nowMs >= cachedAtMs &&
         nowMs - cachedAtMs < 3 * 60 * 1_000L
 
+private fun Throwable.logSummary(): String =
+    "${javaClass.simpleName}(${ProviderDiagnostics.redact(message.orEmpty())})"
+
 internal fun isYouTubeMusicAuthenticationFailure(error: Throwable): Boolean {
     val message = generateSequence(error) { it.cause }
         .mapNotNull(Throwable::message)
@@ -1219,9 +1314,12 @@ fun extractAuthUser(input: String): String {
         ?: "0"
 }
 
-internal fun buildSearchBody(query: String): JsonObject = buildJsonObject {
+private const val MAX_PLAYLIST_TITLE = 150
+
+/** The "params" value picks one kind of result: the catalogue's songs, or videos. */
+internal fun buildSearchBody(query: String, videos: Boolean = false): JsonObject = buildJsonObject {
     put("query", query)
-    put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
+    put("params", if (videos) "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D" else "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
 }
 
 internal fun buildTrackLookupBody(videoId: String): JsonObject = buildJsonObject {
@@ -1245,6 +1343,11 @@ internal fun buildPlaylistSearchBody(query: String): JsonObject = buildJsonObjec
     put("params", "EgWKAQIoAWoKEAkQChAFEAMQBA%3D%3D")
 }
 
+internal fun buildCreatePlaylistBody(title: String): JsonObject = buildJsonObject {
+    put("title", title)
+    put("privacyStatus", "PRIVATE")
+}
+
 internal fun buildDeletePlaylistBody(playlistId: String): JsonObject = buildJsonObject {
     put("playlistId", playlistId)
 }
@@ -1264,11 +1367,11 @@ internal fun buildEditPlaylistAddBody(playlistId: String, videoIds: List<String>
 
 internal fun buildEditPlaylistRemoveBody(
     playlistId: String,
-    setVideoIdByVideoId: Map<String, String>,
+    entries: List<PlaylistEntryId>,
 ): JsonObject = buildJsonObject {
     put("playlistId", playlistId)
     put("actions", buildJsonArray {
-        setVideoIdByVideoId.forEach { (videoId, setVideoId) ->
+        entries.forEach { (videoId, setVideoId) ->
             add(buildJsonObject {
                 put("action", "ACTION_REMOVE_VIDEO")
                 put("removedVideoId", videoId)
@@ -1276,6 +1379,20 @@ internal fun buildEditPlaylistRemoveBody(
             })
         }
     })
+}
+
+internal data class PlaylistEntryId(val videoId: String, val setVideoId: String)
+
+internal fun parsePlaylistEntryIds(root: JsonElement): Set<PlaylistEntryId> {
+    val entries = LinkedHashSet<PlaylistEntryId>()
+    with(YouTubeMusicParser) {
+        root.walkObjects { obj ->
+            val setVideoId = (obj["playlistSetVideoId"] ?: obj["setVideoId"])?.stringValue()
+            val videoId = (obj["videoId"] ?: obj["removedVideoId"])?.stringValue()
+            if (setVideoId != null && videoId != null) entries += PlaylistEntryId(videoId, setVideoId)
+        }
+    }
+    return entries
 }
 
 internal suspend fun fetchPlaylistTrackPages(

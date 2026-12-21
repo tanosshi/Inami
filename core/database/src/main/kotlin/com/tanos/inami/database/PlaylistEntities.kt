@@ -110,6 +110,8 @@ data class CrossSyncPlaylistLinkEntity(
     val restorePrimarySource: String? = null,
     val restoreMissingTrackPolicy: String? = null,
     @ColumnInfo(defaultValue = "0") val restoreAutoLinked: Boolean = false,
+    /** The online playlist can't be edited from this account, so changes only ever come down. */
+    @ColumnInfo(defaultValue = "0") val followOnly: Boolean = false,
 )
 
 @Entity(
@@ -128,6 +130,8 @@ data class CrossSyncRemoteItemEntity(
     val artist: String?,
     val durationMs: Long,
     val thumbnailUrl: String?,
+    /** The library song that plays in this row's place while its file is there; the row stays and takes over again. */
+    val localSongId: Long? = null,
 )
 
 @Entity(
@@ -156,6 +160,51 @@ data class CrossSyncPendingDownloadEntity(
     val errorReason: String? = null,
     val replacementJson: String? = null,
 )
+
+/** A change made on this phone that the linked online playlist does not have yet, or one that needs the user. */
+@Entity(
+    tableName = "cross_sync_outgoing",
+    primaryKeys = ["playlistId", "itemKey"],
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class CrossSyncOutgoingEntity(
+    val playlistId: Long,
+    /** `song:<library id>` or `video:<remote track id>`. */
+    val itemKey: String,
+    val songId: Long? = null,
+    val remoteTrackId: String? = null,
+    val kind: String,
+    val title: String,
+    val artist: String? = null,
+    val errorReason: String? = null,
+    val createdAtSec: Long,
+)
+
+enum class OutgoingKind {
+    ADD,
+
+    /** Adding failed; the next sync or a retry tries again. */
+    ADD_FAILED,
+
+    NO_MATCH,
+
+    REMOVE,
+
+    /** Taken out of the online playlist elsewhere; the user decides whether it goes here too. */
+    REMOVED_ONLINE,
+
+    KEPT_LOCAL,
+
+    /** Left out here although the online playlist, which this account can't edit, still has it. */
+    HIDDEN,
+}
 
 @Entity(
     tableName = "playlist_import_logs",

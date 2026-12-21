@@ -170,9 +170,7 @@ class DatabaseDaoContractTest {
             ),
         )
         playlistDao.markYouTubeMusicLinkSynced(playlistId, 42)
-        playlistDao.updateYouTubeMusicLinkPrimary(playlistId, "LOCAL")
         val updatedLink = playlistDao.youtubeMusicLinks().single()
-        assertEquals("LOCAL", updatedLink.primarySource)
         assertEquals(42, updatedLink.lastSyncedAtSec)
 
         playlistDao.insertRemoteItems(
@@ -203,12 +201,12 @@ class DatabaseDaoContractTest {
 
         assertEquals("download", playlistDao.observePendingCrossSyncDownloads(playlistId).first().single().downloadId)
         assertTrue(
-            playlistDao.replaceOnlineTrackWithLocal(
+            playlistDao.backPendingDownload(
                 playlistId = playlistId,
-                resolvedKey = "local:$playlistId",
                 remoteTrackId = "track",
                 localSongId = songId,
-                pendingDownloadId = "download",
+                downloadId = "download",
+                addedAtSec = 1,
             ),
         )
         assertTrue(playlistDao.observePendingCrossSyncDownloads(playlistId).first().isEmpty())

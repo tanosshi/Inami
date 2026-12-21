@@ -13,10 +13,7 @@ import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HeadGestureSettings
-import com.tanos.inami.model.SyncProvider
-import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
-import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
@@ -233,10 +230,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setPlaylistShowCovers(enabled: Boolean) =
         store.edit { it.setPlaylistShowCovers(enabled) }
     override suspend fun setCrossSyncEnabled(enabled: Boolean) = store.edit { it.setCrossSyncEnabled(enabled) }
-    override suspend fun setCrossSyncProviders(providers: Set<SyncProvider>) = store.edit { it.setCrossSyncProviders(providers) }
-    override suspend fun setCrossSyncStrategy(strategy: CrossSyncStrategy) = store.edit { it.setCrossSyncStrategy(strategy) }
     override suspend fun setCrossSyncTrigger(trigger: CrossSyncTrigger) = store.edit { it.setCrossSyncTrigger(trigger) }
-    override suspend fun setCrossSyncMethod(method: CrossSyncMethod) = store.edit { it.setCrossSyncMethod(method) }
 
     override suspend fun setImproveStreamedAlbumCovers(enabled: Boolean) = store.edit { it.setImproveStreamedAlbumCovers(enabled) }
 

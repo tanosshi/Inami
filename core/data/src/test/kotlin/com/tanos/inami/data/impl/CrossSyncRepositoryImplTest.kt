@@ -1,379 +1,477 @@
 package com.tanos.inami.data.impl
 
-import com.tanos.inami.data.PlaylistRepository
-import com.tanos.inami.data.CrossSyncPlaylistLink
-import com.tanos.inami.data.CrossSyncTrackDownloader
-import com.tanos.inami.data.CrossSyncPrimary
-import com.tanos.inami.data.CrossSyncMissingTrackPolicy
+import org.junit.Assert.assertFalse
+import com.tanos.inami.data.PlaylistOfflineController
+import java.io.File
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import androidx.room.Room
+import com.tanos.inami.common.DistributionFeatures
 import com.tanos.inami.data.CrossSyncDownloadRequest
+import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncRetry
-import com.tanos.inami.data.PendingCrossSyncState
+import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.PendingPlaylistTrack
+import com.tanos.inami.data.PlaylistChangeKind
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
-import com.tanos.inami.model.CrossSyncMethod
-import com.tanos.inami.model.CrossSyncStrategy
-import com.tanos.inami.model.Playlist
-import com.tanos.inami.model.PlaylistImportItem
-import com.tanos.inami.model.PlaylistImportLog
+import com.tanos.inami.database.InamiDatabase
+import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.model.Song
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
 class CrossSyncRepositoryImplTest {
+    private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), InamiDatabase::class.java)
+        .allowMainThreadQueries()
+        .build()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val settings = MutableStateFlow(AppSettings(crossSyncEnabled = true))
+    private val online = FakeYouTubeMusic()
+    private val downloader = FakeDownloader()
+    private val settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns settings }
+    private val store = LinkedPlaylistStore(db.playlistDao(), db.songDao(), Dispatchers.Default)
+    private val playlists = PlaylistRepositoryImpl(
+        context = RuntimeEnvironment.getApplication(),
+        playlistDao = db.playlistDao(),
+        songDao = db.songDao(),
+        settingsRepository = settingsRepository,
+        autoPlaylists = { mockk(relaxed = true) },
+        features = DistributionFeatures(onlineMusic = true),
+        linkedPlaylists = store,
+        ioDispatcher = Dispatchers.IO,
+    )
+    private val pusher = PlaylistChangePusher(online, db.playlistDao(), db.songDao(), settingsRepository, store, scope)
+    private val sync = CrossSyncRepositoryImpl(
+        youtubeMusicRepository = online,
+        playlistRepository = playlists,
+        trackDownloader = downloader,
+        linkedPlaylists = store,
+        pusher = pusher,
+        playlistDao = db.playlistDao(),
+        songDao = db.songDao(),
+        appScope = scope,
+        ioDispatcher = Dispatchers.IO,
+    )
+
+    private val offline = PlaylistOfflineControllerImpl(
+        playlistRepository = playlists,
+        youtubeMusicRepository = online,
+        crossSyncRepository = sync,
+        downloader = downloader,
+        linkedPlaylists = store,
+        dataStore = PreferenceDataStoreFactory.create(scope = scope) { File.createTempFile("bars", ".preferences_pb").apply { delete() } },
+        appScope = scope,
+        ioDispatcher = Dispatchers.IO,
+    )
+
     @Test
-    fun `sync updates linked playlists and distinguishes their first load`() = runTest {
-        val youtube = FakeYouTubeMusicRepository()
-        val playlists = FakePlaylistRepository()
-        val repository = CrossSyncRepositoryImpl(youtube, playlists, FakeTrackDownloader())
+    fun `a download bar that was swiped away stays away for that playlist`() = runBlocking {
+        offline.hideBar(PlaylistOfflineController.barKey(4, "VLPL1"))
+        val hidden = withTimeout(5_000) { offline.hiddenBars.first { !it.isNullOrEmpty() } }
+        assertEquals(setOf(PlaylistOfflineController.barKey(-1, "PL1")), hidden)
+        assertFalse(PlaylistOfflineController.barKey(4, null) in hidden!!)
+    }
 
-        val report = repository.syncYouTubeMusic(CrossSyncStrategy.MAIN_SOURCE).getOrThrow()
-
-        assertEquals(2, report.playlistsSynced)
-        assertEquals(2, report.tracksMatched)
-        assertEquals(1, report.tracksNotFound)
-        assertEquals(0, report.playlistsFailed)
-        assertEquals(listOf(1L, 2L), playlists.syncedPlaylistIds)
-        assertTrue(playlists.replaceExisting.all { it })
-        assertEquals(listOf(true, false), playlists.firstSync)
-        assertEquals(listOf(true, false), playlists.remoteFirstLoad)
-        assertTrue(playlists.contents.all { it.startsWith("#EXTM3U") })
+    @After
+    fun tearDown() {
+        scope.cancel()
+        db.close()
     }
 
     @Test
-    fun `playlist sync only updates the requested link`() = runTest {
-        val youtube = FakeYouTubeMusicRepository()
-        val playlists = FakePlaylistRepository()
-        val repository = CrossSyncRepositoryImpl(youtube, playlists, FakeTrackDownloader())
+    fun `the first sync merges both sides and removes nothing`() = run {
+        val mine = song("Only Here")
+        val shared = song("Shared")
+        online.tracks["PL1"] = mutableListOf(track("shared00001", "Shared"), track("online00001", "Only Online"))
+        online.findable += track("found000001", "Only Here")
+        val playlist = linked(mine, shared)
 
-        val report = repository.syncYouTubeMusicPlaylist(
-            localPlaylistId = 2,
-            strategy = CrossSyncStrategy.MAIN_SOURCE,
-        ).getOrThrow()
+        val report = sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
 
-        assertEquals(1, report.playlistsSynced)
-        assertEquals(listOf(2L), playlists.syncedPlaylistIds)
+        assertEquals(listOf("shared00001", "online00001", "found000001"), online.ids("PL1"))
+        assertEquals(setOf(mine, shared), memberIds(playlist).toSet())
+        assertEquals(1, report.tracksPushed)
+        assertEquals(mapOf("shared00001" to shared, "online00001" to null, "found000001" to mine), backing(playlist))
+        assertTrue(changes(playlist).isEmpty())
     }
 
     @Test
-    fun `youtube primary mirrors locally and queues unmatched downloads`() = runTest {
-        val link = CrossSyncPlaylistLink(
-            localPlaylistId = 1,
-            remotePlaylistId = "PL1",
-            createdAtSec = 1,
-            primary = CrossSyncPrimary.YOUTUBE_MUSIC,
-            missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD,
-        )
-        val playlists = FakePlaylistRepository(listOf(link))
-        val downloader = FakeTrackDownloader()
+    fun `an added song is here at once and is appended online once`() = run {
+        online.tracks["PL1"] = mutableListOf(track("online00001", "Only Online"))
+        val playlist = linked()
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        val added = song("New Song")
+        online.findable += track("found000001", "New Song")
 
-        val report = CrossSyncRepositoryImpl(
-            FakeYouTubeMusicRepository(),
-            playlists,
-            downloader,
-        ).syncYouTubeMusic().getOrThrow()
+        playlists.addToPlaylist(playlist, listOf(added))
+        assertEquals(listOf(added), memberIds(playlist))
 
-        assertTrue(playlists.replaceExisting.single())
+        eventually { online.ids("PL1") == listOf("online00001", "found000001") && changes(playlist).isEmpty() }
+        assertEquals(added, backing(playlist)["found000001"])
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        assertEquals(listOf("online00001", "found000001"), online.ids("PL1"))
+    }
+
+    @Test
+    fun `a song that exists online only as a video is found, and one that doesn't is reported`() = run {
+        val playlist = linked()
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        online.findable += track("video000001", "Only A Video")
+        online.videoOnly += "video000001"
+
+        playlists.addToPlaylist(playlist, listOf(song("Only A Video"), song("Nowhere")))
+
+        eventually { online.ids("PL1") == listOf("video000001") && changes(playlist).size == 1 }
+        assertEquals(PlaylistChangeKind.NOT_FOUND_ONLINE, changes(playlist).single().kind)
+    }
+
+    @Test
+    fun `a failed upload says why and a retry sends it`() = run {
+        val playlist = linked()
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        online.findable += track("found000001", "New Song")
+        online.addFailure = "No connection"
+        playlists.addToPlaylist(playlist, listOf(song("New Song")))
+        eventually { changes(playlist).singleOrNull()?.kind == PlaylistChangeKind.UPLOAD_FAILED }
+        assertTrue(changes(playlist).single().errorReason != null)
+
+        online.addFailure = null
+        sync.retryChanges(playlist)
+
+        eventually { online.ids("PL1") == listOf("found000001") && changes(playlist).isEmpty() }
+    }
+
+    @Test
+    fun `changes wait while sync is off and go out when it is on again`() = run {
+        val playlist = linked()
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        settings.value = settings.value.copy(crossSyncEnabled = false)
+        online.findable += track("found000001", "New Song")
+        playlists.addToPlaylist(playlist, listOf(song("New Song")))
+        kotlinx.coroutines.delay(1_000)
+        assertTrue(online.ids("PL1").isEmpty())
+
+        settings.value = settings.value.copy(crossSyncEnabled = true)
+
+        eventually { online.ids("PL1") == listOf("found000001") }
+    }
+
+    @Test
+    fun `a song removed online stays here until the user decides`() = run {
+        val shared = song("Shared")
+        online.tracks["PL1"] = mutableListOf(track("shared00001", "Shared"))
+        val playlist = linked(shared)
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+
+        online.tracks.getValue("PL1").clear()
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        assertEquals(listOf(shared), memberIds(playlist))
+        assertEquals(PlaylistChangeKind.REMOVED_ONLINE, changes(playlist).single().kind)
+        assertTrue(online.ids("PL1").isEmpty())
+
+        sync.settleRemovedOnline(playlist, removeHere = true)
+        eventually { memberIds(playlist).isEmpty() && changes(playlist).isEmpty() }
+    }
+
+    @Test
+    fun `keeping a song that was removed online never uploads it again`() = run {
+        val shared = song("Shared")
+        online.findable += track("shared00001", "Shared")
+        online.tracks["PL1"] = mutableListOf(track("shared00001", "Shared"))
+        val playlist = linked(shared)
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        online.tracks.getValue("PL1").clear()
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+
+        assertEquals(PlaylistChangeKind.REMOVED_ONLINE, changes(playlist).single().kind)
+        sync.settleRemovedOnline(playlist, removeHere = false)
+        eventually { changes(playlist).isEmpty() }
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+
+        assertEquals(listOf(shared), memberIds(playlist))
+        assertTrue(online.ids("PL1").isEmpty())
+    }
+
+    @Test
+    fun `removing a synced song removes it online too`() = run {
+        val shared = song("Shared")
+        online.tracks["PL1"] = mutableListOf(track("shared00001", "Shared"), track("online00001", "Only Online"))
+        val playlist = linked(shared)
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+
+        playlists.removeFromPlaylist(playlist, shared)
+
+        eventually { online.ids("PL1") == listOf("online00001") && changes(playlist).isEmpty() }
+        assertEquals(setOf("online00001"), backing(playlist).keys)
+    }
+
+    @Test
+    fun `an online list that lags behind changes nothing here`() = run {
+        val kept = track("shared00001", "Shared")
+        online.tracks["PL1"] = mutableListOf(kept)
+        val playlist = linked(song("Shared"))
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        val added = song("New Song")
+        online.findable += track("found000001", "New Song")
+        playlists.addToPlaylist(playlist, listOf(added))
+        playlists.removeOnlineTracks(playlist, setOf("shared00001"))
+        eventually { online.ids("PL1") == listOf("found000001") && changes(playlist).isEmpty() }
+
+        online.tracks["PL1"] = mutableListOf(kept)
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+
+        assertEquals(listOf(added), memberIds(playlist))
+        assertEquals(mapOf<String, Long?>("found000001" to added), backing(playlist))
+        assertTrue(changes(playlist).isEmpty())
+    }
+
+    @Test
+    fun `keeping offline queues only songs without a file`() = run {
+        val owned = song("Shared")
+        online.tracks["PL1"] = mutableListOf(track("shared00001", "Shared"), track("online00001", "Only Online"))
+        val playlist = linked(policy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD)
+
+        val report = sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+
+        assertEquals(listOf("online00001"), downloader.queued)
         assertEquals(1, report.downloadsQueued)
-        assertEquals(1, downloader.queued)
+        assertEquals(1, report.tracksMatched)
+        assertEquals(listOf(owned), memberIds(playlist))
     }
 
     @Test
-    fun `missing downloads pause with one reason when downloads cannot start`() = runTest {
-        val links = listOf(1L, 2L).map { id ->
-            CrossSyncPlaylistLink(
-                localPlaylistId = id,
-                remotePlaylistId = "PL$id",
-                createdAtSec = 1,
-                primary = CrossSyncPrimary.YOUTUBE_MUSIC,
-                missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD,
-            )
-        }
-        val downloader = FakeTrackDownloader(blockedReason = "Choose a download folder")
+    fun `a blocked download pauses with its reason`() = run {
+        online.tracks["PL1"] = mutableListOf(track("online00001", "Only Online"))
+        downloader.blocked = "Choose a download folder"
+        val playlist = linked(policy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD)
 
-        val report = CrossSyncRepositoryImpl(
-            FakeYouTubeMusicRepository(),
-            FakePlaylistRepository(links),
-            downloader,
-        ).syncYouTubeMusic().getOrThrow()
+        val report = sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
 
-        assertEquals(0, downloader.queued)
-        assertEquals(1, downloader.blockChecks)
-        assertEquals(0, report.downloadsQueued)
-        assertEquals(2, report.playlistsSynced)
-        assertTrue(report.downloadsPaused > 0)
+        assertTrue(downloader.queued.isEmpty())
+        assertEquals(1, report.downloadsPaused)
         assertEquals("Choose a download folder", report.downloadsPausedReason)
     }
 
     @Test
-    fun `local primary pushes missing songs using stored ids with method A`() = runTest {
-        val link = CrossSyncPlaylistLink(
-            localPlaylistId = 1,
-            remotePlaylistId = "PL1",
-            createdAtSec = 1,
-            primary = CrossSyncPrimary.LOCAL,
-        )
-        val songs = listOf(
-            song(1, "https://music.youtube.com/watch?v=video-PL1"),
-            song(2, "https://music.youtube.com/watch?v=newVid"),
-            song(3, "https://music.youtube.com/watch?v=anotherVid"),
-        )
-        val youtube = FakeYouTubeMusicRepository()
-        val playlists = FakePlaylistRepository(listOf(link), mapOf(1L to songs))
+    fun `a downloaded song is linked to its online row and becomes online again without its file`() = run {
+        online.tracks["PL1"] = mutableListOf(track("online00001", "Only Online"))
+        val playlist = linked()
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        val file = song("Only Online")
+        playlists.recordPendingCrossSyncDownload(playlist, CrossSyncDownloadRequest(track("online00001", "Only Online"), 0), "d1")
 
-        val report = CrossSyncRepositoryImpl(youtube, playlists, FakeTrackDownloader())
-            .syncYouTubeMusic(CrossSyncStrategy.MAIN_SOURCE, CrossSyncMethod.METHOD_A)
-            .getOrThrow()
+        assertTrue(playlists.replacePendingCrossSyncDownload(playlist, "online00001", file, "d1"))
+        assertEquals(file, backing(playlist)["online00001"])
+        assertTrue(store.missingFiles(playlist).isEmpty())
 
-        assertEquals(listOf("newVid", "anotherVid"), youtube.addedVideoIds)
-        assertEquals(2, report.tracksPushed)
+        db.songDao().update(db.songDao().getByIds(listOf(file)).single().copy(isUnavailable = true))
+        assertEquals(setOf(file), playlists.observeUnavailableSongIds(playlist).first())
+        assertEquals(listOf("online00001"), store.missingFiles(playlist).map { it.track.sourceId })
+        assertEquals(listOf("online00001"), online.ids("PL1"))
     }
 
     @Test
-    fun `local primary re-searches for a match with method B`() = runTest {
-        val link = CrossSyncPlaylistLink(
-            localPlaylistId = 1,
-            remotePlaylistId = "PL1",
-            createdAtSec = 1,
-            primary = CrossSyncPrimary.LOCAL,
-        )
-        val songs = listOf(
-            song(2, "https://music.youtube.com/watch?v=staleVid", title = "Title", artist = "Artist"),
-        )
-        val searchHit = RemoteTrack(
-            sourceId = "freshVid",
-            sourceUrl = "https://music.youtube.com/watch?v=freshVid",
-            title = "Title",
+    fun `a playlist of someone else only comes in`() = run {
+        online.library = YouTubeMusicLibrary(emptyList())
+        online.tracks["PL1"] = mutableListOf(track("online00001", "Only Online"))
+        online.findable += track("found000001", "Only Here")
+        val playlist = linked(song("Only Here"))
+
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+
+        assertEquals(listOf("online00001"), online.ids("PL1"))
+        assertTrue(playlists.crossSyncLinks().single().followOnly)
+        assertTrue(changes(playlist).isEmpty())
+    }
+
+    @Test
+    fun `unlinking keeps the online songs`() = run {
+        online.tracks["PL1"] = mutableListOf(track("online00001", "Only Online"))
+        val playlist = linked()
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+
+        playlists.unlinkYouTubeMusicPlaylist(playlist)
+
+        assertEquals(setOf("online00001"), backing(playlist).keys)
+        assertTrue(playlists.crossSyncLinks().isEmpty())
+    }
+
+    @Test
+    fun `a playlist that cannot load keeps its songs and reports why`() = run {
+        val mine = song("Only Here")
+        val playlist = linked(mine)
+        online.loadFailure = "offline"
+
+        assertTrue(sync.syncYouTubeMusicPlaylist(playlist).isFailure)
+
+        assertTrue(playlist in sync.status.value.failures)
+        assertEquals(listOf(mine), memberIds(playlist))
+        online.loadFailure = null
+        sync.syncYouTubeMusicPlaylist(playlist).getOrThrow()
+        assertNull(sync.status.value.failures[playlist])
+    }
+
+    @Test
+    fun `an online playlist becomes a local one that downloads what is missing`() = run {
+        val owned = song("Shared")
+        online.tracks["PL1"] = mutableListOf(track("shared00001", "Shared"), track("online00001", "Only Online"))
+
+        offline.keepOffline(YouTubeMusicPlaylist(id = "PL1", title = "Online"))
+        eventually { downloader.queued == listOf("online00001") }
+
+        val link = playlists.crossSyncLinks().single()
+        assertTrue(link.keepsOffline && !link.autoLinked)
+        assertEquals(listOf(owned), memberIds(link.localPlaylistId))
+        assertEquals(listOf("shared00001", "online00001"), online.ids("PL1"))
+    }
+
+    @Test
+    fun `one download from an online playlist leaves the rest online`() = run {
+        val tracks = listOf(track("online00001", "First"), track("online00002", "Second"))
+        online.tracks["PL1"] = tracks.toMutableList()
+
+        offline.download(YouTubeMusicPlaylist(id = "PL1", title = "Online"), tracks.take(1))
+        eventually { downloader.queued == listOf("online00001") }
+
+        val link = playlists.crossSyncLinks().single()
+        assertTrue(link.autoLinked && !link.keepsOffline)
+        assertEquals(mapOf("online00001" to null, "online00002" to null), backing(link.localPlaylistId))
+    }
+
+    @Test
+    fun `nothing is created when downloads can't start`() = run {
+        downloader.blocked = "Choose a download folder"
+        val said = scope.async(start = CoroutineStart.UNDISPATCHED) { offline.messages.first() }
+
+        offline.keepOffline(YouTubeMusicPlaylist(id = "PL1", title = "Online"))
+
+        assertEquals("Choose a download folder", said.await())
+        assertTrue(playlists.crossSyncLinks().isEmpty())
+    }
+
+    private fun run(block: suspend () -> Unit) = runBlocking { withTimeout(20_000) { block() } }
+
+    private suspend fun eventually(condition: suspend () -> Boolean) = withTimeout(8_000) {
+        while (!condition()) kotlinx.coroutines.delay(25)
+    }
+
+    private suspend fun linked(
+        vararg songs: Long,
+        policy: CrossSyncMissingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
+    ): Long {
+        val id = playlists.createPlaylist("Mine")
+        playlists.addToPlaylist(id, songs.toList())
+        playlists.linkYouTubeMusicPlaylist(id, "PL1", policy)
+        return id
+    }
+
+    private suspend fun song(title: String): Long = db.songDao().insert(
+        SongEntity(
+            mediaUri = "content://music/$title.mp3",
+            displayName = "$title.mp3",
+            title = title,
             artist = "Artist",
-            backend = StreamSource.NEWPIPE,
-        )
-        val youtube = FakeYouTubeMusicRepository(mapOf("Artist Title" to searchHit))
-        val playlists = FakePlaylistRepository(listOf(link), mapOf(1L to songs))
+            album = "Album",
+            durationMs = 200_000,
+        ),
+    )
 
-        CrossSyncRepositoryImpl(youtube, playlists, FakeTrackDownloader())
-            .syncYouTubeMusic(CrossSyncStrategy.MAIN_SOURCE, CrossSyncMethod.METHOD_B)
-            .getOrThrow()
+    private suspend fun memberIds(playlistId: Long) = playlists.observePlaylistTracks(playlistId).first().map { it.id }
 
-        assertEquals(listOf("freshVid"), youtube.addedVideoIds)
-    }
+    private suspend fun backing(playlistId: Long): Map<String, Long?> =
+        playlists.observeOnlineRows(playlistId).first().associate { it.track.sourceId to it.localSongId }
 
-    @Test
-    fun `merge strategy adds both ways and removes nothing`() = runTest {
-        val link = CrossSyncPlaylistLink(
-            localPlaylistId = 1,
-            remotePlaylistId = "PL1",
-            createdAtSec = 1,
-            primary = CrossSyncPrimary.YOUTUBE_MUSIC,
-        )
-        val songs = listOf(song(1, "https://music.youtube.com/watch?v=localOnly"))
-        val youtube = FakeYouTubeMusicRepository()
-        val playlists = FakePlaylistRepository(listOf(link), mapOf(1L to songs))
-
-        val report = CrossSyncRepositoryImpl(youtube, playlists, FakeTrackDownloader())
-            .syncYouTubeMusic(CrossSyncStrategy.ADDED_DATE, CrossSyncMethod.METHOD_A)
-            .getOrThrow()
-
-        assertEquals(listOf("localOnly"), youtube.addedVideoIds)
-        assertEquals(listOf(false), playlists.replaceExisting)
-        assertEquals(1, report.playlistsSynced)
-    }
+    private suspend fun changes(playlistId: Long) =
+        playlists.observePlaylistChanges().first().filter { it.playlistId == playlistId }
 }
 
-private fun song(
-    id: Long,
-    streamUrl: String,
-    title: String = "T$id",
-    artist: String = "A$id",
-) = Song(
-    id = id,
+private fun track(id: String, title: String) = RemoteTrack(
+    sourceId = id,
+    sourceUrl = "https://music.youtube.com/watch?v=$id",
     title = title,
-    artist = artist,
-    album = "Album",
-    durationMs = 1_000,
-    sourceUri = "file://song-$id",
-    streamSourceUrl = streamUrl,
+    artist = "Artist",
+    durationMs = 200_000,
+    backend = StreamSource.NEWPIPE,
 )
 
-private class FakeTrackDownloader(private val blockedReason: String? = null) : CrossSyncTrackDownloader {
-    var queued = 0
-    var blockChecks = 0
+private class FakeDownloader : CrossSyncTrackDownloader {
+    val queued = java.util.concurrent.CopyOnWriteArrayList<String>()
+    var blocked: String? = null
 
-    override suspend fun downloadBlockedReason(): String? = blockedReason.also { blockChecks++ }
-    override suspend fun enqueue(playlistId: Long, requests: List<CrossSyncDownloadRequest>): Int =
-        requests.size.also { queued += it }
-
+    override suspend fun downloadBlockedReason() = blocked
+    override suspend fun enqueue(playlistId: Long, requests: List<CrossSyncDownloadRequest>): Int {
+        queued += requests.map { it.track.sourceId }
+        return requests.size
+    }
     override suspend fun retry(pending: PendingPlaylistTrack, retry: CrossSyncRetry) = false
-
     override suspend fun remove(pending: PendingPlaylistTrack) = Unit
 }
 
-private class FakeYouTubeMusicRepository(
-    private val searchResults: Map<String, RemoteTrack> = emptyMap(),
-) : YouTubeMusicRepository {
-    val addedVideoIds = mutableListOf<String>()
-    private val library = YouTubeMusicLibrary(
-        playlists = listOf(
-            YouTubeMusicPlaylist(id = "PL1", title = "First"),
-            YouTubeMusicPlaylist(id = "PL2", title = "Second"),
-        ),
-    )
-    override val connection = MutableStateFlow<YouTubeMusicConnection>(
-        YouTubeMusicConnection.Connected(library),
-    )
+private class FakeYouTubeMusic : YouTubeMusicRepository {
+    val tracks = java.util.concurrent.ConcurrentHashMap<String, MutableList<RemoteTrack>>()
+    val findable = java.util.concurrent.CopyOnWriteArrayList<RemoteTrack>()
+    val videoOnly = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile var addFailure: String? = null
+    @Volatile var loadFailure: String? = null
+    var library = YouTubeMusicLibrary(listOf(YouTubeMusicPlaylist(id = "PL1", title = "Online")))
+        set(value) {
+            field = value
+            connection.value = YouTubeMusicConnection.Connected(value)
+        }
+    override val connection = MutableStateFlow<YouTubeMusicConnection>(YouTubeMusicConnection.Connected(library))
+
+    fun ids(playlistId: String): List<String> = synchronized(tracks) { tracks[playlistId].orEmpty().map { it.sourceId } }
 
     override suspend fun connect(cookieText: String) = Result.success(library)
     override suspend fun refreshLibrary() = Result.success(library)
+    override suspend fun playlistTracks(playlistId: String, preferCache: Boolean): Result<List<RemoteTrack>> =
+        loadFailure?.let { Result.failure(IllegalStateException(it)) }
+            ?: Result.success(synchronized(tracks) { tracks[playlistId].orEmpty().toList() })
+    override suspend fun playlistMetadata(playlistId: String) = Result.success(library.playlists.first())
     override suspend fun warmPlaylistTracksCache() = Unit
     override suspend fun onStreamingEngineState(enabled: Boolean) = Unit
-    override suspend fun playlistMetadata(playlistId: String) = Result.success(
-        library.playlists.firstOrNull { it.id == playlistId }
-            ?: YouTubeMusicPlaylist(id = playlistId, title = "Playlist $playlistId"),
-    )
-    override suspend fun playlistTracks(playlistId: String, preferCache: Boolean) = Result.success(
-        listOf(
-            RemoteTrack(
-                sourceId = "video-$playlistId",
-                sourceUrl = "https://music.youtube.com/watch?v=video-$playlistId",
-                title = "Song $playlistId",
-                artist = "Artist",
-                durationMs = 123_000,
-                backend = StreamSource.NEWPIPE,
-            ),
-        ),
-    )
-    override suspend fun searchTrack(query: String) = Result.success(searchResults[query])
+    override suspend fun searchTracks(query: String, videos: Boolean): Result<List<RemoteTrack>> {
+        val hits = findable.filter { query == "${it.artist} ${it.title}" && (it.sourceId in videoOnly) == videos }
+        return Result.success(listOf(track("other000001", "Another Song Entirely")) + hits)
+    }
     override suspend fun addToPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Map<String, String>> {
-        addedVideoIds += videoIds
+        addFailure?.let { return Result.failure(IllegalStateException(it)) }
+        synchronized(tracks) {
+            tracks.getOrPut(remotePlaylistId) { mutableListOf() } +=
+                videoIds.map { id -> findable.firstOrNull { it.sourceId == id } ?: track(id, id) }
+        }
         return Result.success(videoIds.associateWith { "set-$it" })
     }
-    override suspend fun removeFromPlaylist(
-        remotePlaylistId: String,
-        setVideoIdByVideoId: Map<String, String>,
-    ) = Result.success(setVideoIdByVideoId.size)
+    override suspend fun removeFromPlaylist(remotePlaylistId: String, videoIds: Set<String>): Result<Unit> {
+        synchronized(tracks) { tracks[remotePlaylistId]?.removeAll { it.sourceId in videoIds } }
+        return Result.success(Unit)
+    }
     override suspend fun diagnosticReport() = "{}"
     override suspend fun disconnect() = Unit
-}
-
-private class FakePlaylistRepository(
-    initialLinks: List<CrossSyncPlaylistLink> = listOf(
-        CrossSyncPlaylistLink(1L, "PL1", 1L),
-        CrossSyncPlaylistLink(2L, "PL2", 1L, lastSyncedAtSec = 2L),
-    ),
-    private val localTracks: Map<Long, List<Song>> = emptyMap(),
-) : PlaylistRepository {
-    val syncedPlaylistIds = mutableListOf<Long>()
-    val contents = mutableListOf<String>()
-    val replaceExisting = mutableListOf<Boolean>()
-    val firstSync = mutableListOf<Boolean>()
-    val remoteFirstLoad = mutableListOf<Boolean>()
-    private val links = initialLinks.toMutableList()
-
-    override fun observePlaylists() = flowOf(emptyList<Playlist>())
-    override fun observePlaylist(playlistId: Long) = flowOf<Playlist?>(null)
-    override fun observePlaylistTracks(playlistId: Long) = flowOf(localTracks[playlistId] ?: emptyList())
-    override fun observeCrossSyncLinks() = flowOf(links)
-    override fun observeCrossSyncOnlineTracks(localPlaylistId: Long) = flowOf(emptyList<RemoteTrack>())
-    override fun observePendingCrossSyncDownloads(playlistId: Long) = flowOf(emptyList<PendingPlaylistTrack>())
-    override suspend fun pendingCrossSyncDownloads() = emptyList<PendingPlaylistTrack>()
-    override suspend fun recordPendingCrossSyncDownload(
-        playlistId: Long,
-        request: CrossSyncDownloadRequest,
-        downloadId: String,
-    ) = Unit
-    override suspend fun markPendingCrossSyncDownloadTerminal(
-        downloadId: String,
-        state: PendingCrossSyncState,
-        errorReason: String?,
-    ) = Unit
-    override suspend fun removePendingCrossSyncDownload(downloadId: String) = Unit
-    override suspend fun reconcilePendingCrossSyncDownloads() = Unit
-    override fun observeResolvedOnlineTracks(playlistId: Long) = flowOf(emptyList<RemoteTrack>())
-    override suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>) = Unit
-    override suspend fun clearResolvedOnlineTracks(playlistId: Long) = Unit
-    override suspend fun spotifyPlaylistLink(spotifyPlaylistId: String): com.tanos.inami.model.SpotifyPlaylistLink? = null
-    override fun observeSpotifyPlaylistLink(localPlaylistId: Long) = flowOf<com.tanos.inami.model.SpotifyPlaylistLink?>(null)
-    override suspend fun saveSpotifyPlaylistLink(link: com.tanos.inami.model.SpotifyPlaylistLink) = Unit
-    override suspend fun replaceOnlineTrackWithLocal(
-        playlistId: Long,
-        remoteTrackId: String,
-        localSongId: Long,
-    ) = false
-    override suspend fun replacePendingCrossSyncDownload(
-        playlistId: Long,
-        remoteTrackId: String,
-        localSongId: Long,
-        downloadId: String,
-    ) = false
-    override suspend fun backfillOnlineTrackArtist(remoteTrackId: String, artist: String) = Unit
-    override suspend fun crossSyncLinks() = links.toList()
-    override suspend fun linkYouTubeMusicPlaylist(
-        localPlaylistId: Long,
-        remotePlaylistId: String,
-        primary: CrossSyncPrimary,
-        missingTrackPolicy: CrossSyncMissingTrackPolicy,
-        autoLinked: Boolean,
-    ) = Unit
-    override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = Unit
-    override suspend fun markYouTubeMusicPlaylistSynced(localPlaylistId: Long, syncedAtSec: Long) = Unit
-    override suspend fun recordYouTubeMusicRemoteItems(
-        remotePlaylistId: String,
-        tracks: List<RemoteTrack>,
-        firstLoad: Boolean,
-        loadedAtSec: Long,
-    ) {
-        remoteFirstLoad += firstLoad
-    }
-    override suspend fun createPlaylist(name: String) = 1L
-    override suspend fun importPlaylist(name: String, sourceName: String, m3uContent: String) =
-        error("Not used")
-
-    override suspend fun syncImportedPlaylist(
-        name: String,
-        sourceName: String,
-        m3uContent: String,
-        replaceExisting: Boolean,
-    ): Pair<Long, PlaylistImportLog> {
-        contents += m3uContent
-        this.replaceExisting += replaceExisting
-        val items = buildList {
-            add(PlaylistImportItem(sourceEntry = name, matchedSongId = contents.size.toLong()))
-            if (name == "First") add(PlaylistImportItem(sourceEntry = "missing"))
-        }
-        return contents.size.toLong() to PlaylistImportLog(sourceName, 1L, items)
-    }
-
-    override suspend fun syncLinkedPlaylist(
-        playlistId: Long,
-        m3uContent: String,
-        replaceExisting: Boolean,
-        firstSync: Boolean,
-        syncedAtSec: Long,
-    ): PlaylistImportLog {
-        syncedPlaylistIds += playlistId
-        contents += m3uContent
-        this.replaceExisting += replaceExisting
-        this.firstSync += firstSync
-        val items = buildList {
-            add(PlaylistImportItem(sourceEntry = "matched", matchedSongId = playlistId))
-            if (playlistId == 1L) {
-                add(PlaylistImportItem(sourceEntry = "https://music.youtube.com/watch?v=video-PL1"))
-            }
-        }
-        return PlaylistImportLog("YouTube Music", syncedAtSec, items)
-    }
-
-    override suspend fun renamePlaylist(playlistId: Long, name: String) = Unit
-    override suspend fun setPlaylistCover(playlistId: Long, uri: String?) = Unit
-    override suspend fun deletePlaylist(playlistId: Long) = Unit
-    override suspend fun addToPlaylist(playlistId: Long, songIds: List<Long>) = Unit
-    override suspend fun removeFromPlaylist(playlistId: Long, songId: Long) = Unit
-    override suspend fun reorder(playlistId: Long, orderedSongIds: List<Long>) = Unit
 }

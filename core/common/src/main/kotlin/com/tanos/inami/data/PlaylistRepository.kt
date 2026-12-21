@@ -28,9 +28,19 @@ interface PlaylistRepository {
 
     fun observeCrossSyncOnlineTracks(localPlaylistId: Long): Flow<List<RemoteTrack>>
 
+    /** Every online row of the playlist in order: its linked online playlist's, then the ones only this phone lists. */
+    fun observeOnlineRows(playlistId: Long): Flow<List<PlaylistOnlineRow>> = flowOf(emptyList())
+
+    fun observePlaylistChanges(): Flow<List<PlaylistChange>> = flowOf(emptyList())
+
+    /** Takes rows out of the playlist, and out of the linked online playlist when this account can edit it. */
+    suspend fun removeOnlineTracks(playlistId: Long, remoteTrackIds: Set<String>) = Unit
+
     fun observePendingCrossSyncDownloads(playlistId: Long): Flow<List<PendingPlaylistTrack>>
 
     suspend fun pendingCrossSyncDownloads(): List<PendingPlaylistTrack>
+
+    fun observeAllPendingCrossSyncDownloads(): Flow<List<PendingPlaylistTrack>> = flowOf(emptyList())
 
     suspend fun recordPendingCrossSyncDownload(
         playlistId: Long,
@@ -43,6 +53,9 @@ interface PlaylistRepository {
         state: PendingCrossSyncState,
         errorReason: String? = null,
     )
+
+    /** The download runs again, for example after a retry from the downloads list. */
+    suspend fun markPendingCrossSyncDownloadActive(downloadId: String) = Unit
 
     suspend fun removePendingCrossSyncDownload(downloadId: String)
 
@@ -61,6 +74,7 @@ interface PlaylistRepository {
 
     suspend fun saveSpotifyPlaylistLink(link: SpotifyPlaylistLink)
 
+    /** Lets a library song play in place of an online row. The row stays and takes over when the file goes missing. */
     suspend fun replaceOnlineTrackWithLocal(
         playlistId: Long,
         remoteTrackId: String,
@@ -84,22 +98,12 @@ interface PlaylistRepository {
     suspend fun linkYouTubeMusicPlaylist(
         localPlaylistId: Long,
         remotePlaylistId: String,
-        primary: CrossSyncPrimary,
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
         autoLinked: Boolean = false,
+        followOnly: Boolean = false,
     )
 
-    suspend fun updateCrossSyncPrimary(localPlaylistId: Long, primary: CrossSyncPrimary) {
-        val link = crossSyncLinks().firstOrNull { it.localPlaylistId == localPlaylistId } ?: return
-        linkYouTubeMusicPlaylist(
-            localPlaylistId = link.localPlaylistId,
-            remotePlaylistId = link.remotePlaylistId,
-            primary = primary,
-            missingTrackPolicy = link.missingTrackPolicy,
-            autoLinked = link.autoLinked,
-        )
-    }
-
+    /** Stops syncing. Every song stays: online ones become this playlist's own rows. */
     suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long)
 
     suspend fun markYouTubeMusicPlaylistSynced(localPlaylistId: Long, syncedAtSec: Long)

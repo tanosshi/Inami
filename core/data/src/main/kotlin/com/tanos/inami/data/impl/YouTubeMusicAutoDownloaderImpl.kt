@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.DownloadFolderAccess
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -8,7 +9,6 @@ import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.AutoDownloadActivity
 import com.tanos.inami.data.AutoDownloadScope
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
-import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlaylistRepository
@@ -62,6 +62,7 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
     @param:LocalBackend private val playlistRepository: PlaylistRepository,
     private val playlistDao: PlaylistDao,
     private val downloadRepository: DownloadRepository,
+    private val downloadFolder: DownloadFolderAccess,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : YouTubeMusicAutoDownloader {
@@ -134,9 +135,8 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
     }
 
     private suspend fun prepare(scopes: Set<AutoDownloadScope>, manual: Boolean) {
-        val settings = settingsRepository.observeSettings().first()
-        if (settings.downloadTreeUri.isNullOrBlank()) {
-            _messages.tryEmit("Choose a download folder before starting YouTube Music downloads.")
+        downloadFolder.check()?.let { problem ->
+            _messages.tryEmit(problem.message)
             return
         }
         val library = youtubeMusicRepository.refreshLibrary().getOrElse { error ->
@@ -170,11 +170,7 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
                 // A switch and "Download everything now" can reach the same playlist; one sync per playlist.
                 if (!syncing.add(playlistId)) return@forEachIndexed
                 try {
-                    crossSyncRepository.syncYouTubeMusicPlaylist(
-                        localPlaylistId = playlistId,
-                        strategy = settings.crossSyncStrategy,
-                        method = settings.crossSyncMethod,
-                    ).onSuccess { report ->
+                    crossSyncRepository.syncYouTubeMusicPlaylist(playlistId).onSuccess { report ->
                         queued += report.downloadsQueued
                         matched += report.tracksMatched
                         paused += report.downloadsPaused
@@ -216,7 +212,7 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
                     provider = YOUTUBE_MUSIC,
                     remotePlaylistId = playlist.id,
                     createdAtSec = now,
-                    primarySource = CrossSyncPrimary.YOUTUBE_MUSIC.name,
+                    primarySource = YOUTUBE_MUSIC,
                     missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD.name,
                     autoDownloadOwner = owner,
                     autoDownloadCreatedPlaylist = true,
@@ -224,10 +220,8 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
             )
         }
         if (existing.autoDownloadOwner != null) return existing.localPlaylistId
-        // A playlist the user leads from this device keeps leading; only an opened online playlist switches over.
         playlistDao.upsertCrossSyncLink(
             existing.copy(
-                primarySource = if (existing.autoLinked) CrossSyncPrimary.YOUTUBE_MUSIC.name else existing.primarySource,
                 missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD.name,
                 autoLinked = false,
                 autoDownloadOwner = owner,
@@ -249,14 +243,12 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
         var removed = 0
         try {
             linkLock.withLock {
+                val pending = claims.flatMap { playlistDao.pendingCrossSyncDownloadsFor(it.localPlaylistId) }
+                val running = pending.filter { it.terminalState == null }.map { it.downloadId }
+                runCatching { downloadRepository.cancel(running) }
+                cancelled = running.size
+                pending.forEach { playlistDao.deletePendingCrossSyncDownload(it.downloadId) }
                 claims.forEach { link ->
-                    playlistDao.pendingCrossSyncDownloadsFor(link.localPlaylistId).forEach { pending ->
-                        if (pending.terminalState == null) {
-                            runCatching { downloadRepository.cancel(pending.downloadId) }
-                            cancelled++
-                        }
-                        playlistDao.deletePendingCrossSyncDownload(pending.downloadId)
-                    }
                     if (link.autoDownloadCreatedPlaylist) {
                         playlistDao.deleteYouTubeMusicRemoteItems(link.remotePlaylistId)
                         playlistRepository.deletePlaylist(link.localPlaylistId)

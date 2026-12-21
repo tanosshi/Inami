@@ -227,5 +227,8 @@ object TrackMatching {
     private const val MinTitleOverlap = 0.6f
     private const val MaxDurationDrift = 0.08f
     const val DefaultMinimum = 0.5f
+
+    /** An exact title and artist pass on their own; anything looser also needs the length to agree. */
+    const val SameRecording = 0.8f
     private const val PreviewMaxMs = 45_000L
 }

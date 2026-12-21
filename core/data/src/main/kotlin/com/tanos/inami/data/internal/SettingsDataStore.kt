@@ -22,10 +22,7 @@ import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.LyricsIndexSnapshot
-import com.tanos.inami.model.SyncProvider
-import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
-import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -324,10 +321,7 @@ internal class SettingsDataStore(
             prefs[Keys.LIBRARY_DISPLAY_SETTINGS] = settingsJson.encodeToString(transform(current))
         }
         fun setCrossSyncEnabled(enabled: Boolean) { prefs[Keys.CROSS_SYNC_ENABLED] = enabled }
-        fun setCrossSyncProviders(providers: Set<SyncProvider>) { prefs[Keys.CROSS_SYNC_PROVIDERS] = providers.mapTo(mutableSetOf()) { it.name } }
-        fun setCrossSyncStrategy(strategy: CrossSyncStrategy) { prefs[Keys.CROSS_SYNC_STRATEGY] = strategy.name }
         fun setCrossSyncTrigger(trigger: CrossSyncTrigger) { prefs[Keys.CROSS_SYNC_TRIGGER] = trigger.name }
-        fun setCrossSyncMethod(method: CrossSyncMethod) { prefs[Keys.CROSS_SYNC_METHOD] = method.name }
         fun setImproveStreamedAlbumCovers(enabled: Boolean) { prefs[Keys.IMPROVE_STREAMED_COVERS] = enabled }
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
         fun setAutoEnrichOnlineOnly(enabled: Boolean) { prefs[Keys.AUTO_ENRICH_ONLINE_ONLY] = enabled }
@@ -641,10 +635,7 @@ internal class SettingsDataStore(
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
         val PLAYLIST_SHOW_COVERS = androidx.datastore.preferences.core.booleanPreferencesKey("playlist_show_covers")
         val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
-        val CROSS_SYNC_PROVIDERS = stringSetPreferencesKey("cross_sync_providers")
-        val CROSS_SYNC_STRATEGY = stringPreferencesKey("cross_sync_strategy")
         val CROSS_SYNC_TRIGGER = stringPreferencesKey("cross_sync_trigger")
-        val CROSS_SYNC_METHOD = stringPreferencesKey("cross_sync_method")
         val IMPROVE_STREAMED_COVERS = booleanPreferencesKey("improve_streamed_covers")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
         val AUTO_ENRICH_ONLINE_ONLY = booleanPreferencesKey("auto_enrich_online_only")
@@ -917,12 +908,7 @@ internal class SettingsDataStore(
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<LibraryDisplaySettings>(encoded) }.getOrNull() }
                 ?: defaults.libraryDisplay,
             crossSyncEnabled = this[Keys.CROSS_SYNC_ENABLED] ?: defaults.crossSyncEnabled,
-            crossSyncProviders = this[Keys.CROSS_SYNC_PROVIDERS]
-                ?.mapNotNullTo(mutableSetOf()) { runCatching { SyncProvider.valueOf(it) }.getOrNull() }
-                ?: defaults.crossSyncProviders,
-            crossSyncStrategy = enumOrDefault(this[Keys.CROSS_SYNC_STRATEGY], defaults.crossSyncStrategy),
             crossSyncTrigger = enumOrDefault(this[Keys.CROSS_SYNC_TRIGGER], defaults.crossSyncTrigger),
-            crossSyncMethod = enumOrDefault(this[Keys.CROSS_SYNC_METHOD], defaults.crossSyncMethod),
             improveStreamedAlbumCovers = this[Keys.IMPROVE_STREAMED_COVERS] ?: defaults.improveStreamedAlbumCovers,
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
             autoEnrichOnlineOnly = this[Keys.AUTO_ENRICH_ONLINE_ONLY] ?: defaults.autoEnrichOnlineOnly,

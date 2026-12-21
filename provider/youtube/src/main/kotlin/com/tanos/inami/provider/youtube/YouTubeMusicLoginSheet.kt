@@ -1,5 +1,10 @@
 package com.tanos.inami.provider.youtube
 
+import android.webkit.WebResourceResponse
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
+import android.net.Uri
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -28,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.tanos.inami.designsystem.LocalHapticController
+
+private const val TAG = "YouTubeMusicLogin"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
@@ -65,6 +72,22 @@ internal fun YouTubeMusicLoginSheet(
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 currentUrl = url.orEmpty()
+                                // Host only: sign-in addresses carry account data.
+                                Log.i(TAG, "page loaded: ${url?.let { Uri.parse(it).host }}")
+                            }
+
+                            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                                if (!request.isForMainFrame) return
+                                Log.w(TAG, "page failed: ${request.url.host}, code ${error.errorCode}")
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                errorResponse: WebResourceResponse,
+                            ) {
+                                if (!request.isForMainFrame) return
+                                Log.w(TAG, "page failed: ${request.url.host}, HTTP ${errorResponse.statusCode}")
                             }
                         }
                         CookieManager.getInstance().setAcceptCookie(true)
@@ -82,6 +105,7 @@ internal fun YouTubeMusicLoginSheet(
                     haptic.quickClick()
                     CookieManager.getInstance().flush()
                     val cookies = CookieManager.getInstance().getCookie("https://music.youtube.com").orEmpty()
+                    Log.i(TAG, "use login: ${if ("PAPISID=" in cookies) "signed in" else "no sign-in cookie yet"}")
                     onUseLogin(cookies)
                 },
                 enabled = currentUrl.contains("music.youtube.com"),

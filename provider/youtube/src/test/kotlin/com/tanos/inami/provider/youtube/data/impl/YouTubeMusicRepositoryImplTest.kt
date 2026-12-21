@@ -182,11 +182,32 @@ class YouTubeMusicRepositoryImplTest {
 
     @Test
     fun `builds a remove-video edit_playlist body pairing videoId with setVideoId`() {
-        val body = buildEditPlaylistRemoveBody("PL9", mapOf("vidA" to "setA")).toString()
+        val body = buildEditPlaylistRemoveBody("PL9", listOf(PlaylistEntryId("vidA", "setA"))).toString()
         assertTrue(body.contains("\"playlistId\":\"PL9\""))
         assertTrue(body.contains("ACTION_REMOVE_VIDEO"))
         assertTrue(body.contains("\"removedVideoId\":\"vidA\""))
         assertTrue(body.contains("\"setVideoId\":\"setA\""))
+    }
+
+    @Test
+    fun `reads the entry id of every copy of a song from a listing`() {
+        val listing = Json.parseToJsonElement(
+            """
+            {"contents": [
+              {"playlistItemData": {"playlistSetVideoId": "set1", "videoId": "vidA"}},
+              {"playlistItemData": {"playlistSetVideoId": "set2", "videoId": "vidA"}},
+              {"watchEndpoint": {"videoId": "vidB"}}
+            ]}
+            """.trimIndent(),
+        )
+        assertEquals(setOf(PlaylistEntryId("vidA", "set1"), PlaylistEntryId("vidA", "set2")), parsePlaylistEntryIds(listing))
+    }
+
+    @Test
+    fun `new playlists are private`() {
+        val body = buildCreatePlaylistBody("Road trip").toString()
+        assertTrue(body.contains("\"title\":\"Road trip\""))
+        assertTrue(body.contains("\"privacyStatus\":\"PRIVATE\""))
     }
 
     @Test

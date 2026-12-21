@@ -10,7 +10,10 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.CrossSyncPlaylistLink
-import com.tanos.inami.data.CrossSyncPrimary
+import com.tanos.inami.data.PlaylistChange
+import com.tanos.inami.data.PlaylistChangeKind
+import com.tanos.inami.data.PlaylistOnlineRow
+import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.PendingCrossSyncState
@@ -21,7 +24,8 @@ import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistMemberArtworkRow
 import com.tanos.inami.database.PlaylistImportItemEntity
 import com.tanos.inami.database.PlaylistImportLogWithItems
-import com.tanos.inami.database.PlaylistSongEntity
+import com.tanos.inami.database.CrossSyncOutgoingEntity
+import com.tanos.inami.database.OutgoingKind
 import com.tanos.inami.database.CrossSyncPlaylistLinkEntity
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
 import com.tanos.inami.database.SpotifyPlaylistLinkEntity
@@ -63,6 +67,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val autoPlaylists: Lazy<AutoPlaylistRepository>,
     private val features: DistributionFeatures,
+    private val linkedPlaylists: LinkedPlaylistStore,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlaylistRepository {
 
@@ -80,11 +85,8 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             playlistDao.observeYouTubeMusicLinks(),
         ) { entities, links ->
             val hidden = links.filter { it.autoLinked }.mapTo(hashSetOf()) { it.localPlaylistId }
-            val showOnline = links
-                .filter { it.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE.name }
-                .mapTo(hashSetOf()) { it.localPlaylistId }
-            entities.filterNot { it.id in hidden } to showOnline
-        }.distinctUntilChanged().flatMapLatest { (entities, showOnline) ->
+            entities.filterNot { it.id in hidden }
+        }.distinctUntilChanged().flatMapLatest { entities ->
             if (entities.isEmpty()) {
                 flowOf(emptyList())
             } else {
@@ -95,7 +97,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                     .distinctUntilChanged()
                     .flowOn(ioDispatcher)
                 val onlineMembers = combine(
-                    entities.map { entity -> playlistDao.observeYouTubeMusicRemoteItems(entity.id) },
+                    entities.map { entity -> playlistDao.observeUnbackedYouTubeMusicItems(entity.id) },
                 ) { rows -> rows.toList() }
                 val resolvedMembers = combine(
                     playlistDao.observeResolvedItemCounts(),
@@ -107,20 +109,17 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                     localMembers,
                     onlineMembers,
                     resolvedMembers,
-                    playlistDao.observePendingItemCounts(),
                     settingsRepository.observeSettings().map { it.streamingEnabled }.distinctUntilChanged(),
-                ) { local, online, (resolved, resolvedArtwork), pending, streamingEnabled ->
+                ) { local, online, (resolved, resolvedArtwork), streamingEnabled ->
                     val resolvedById = resolved.associate { it.playlistId to it.count }
-                    val pendingById = pending.associate { it.playlistId to it.count }
                     entities.mapIndexed { index, entity ->
                         playlistSummary(
                             entity = entity,
                             localMembers = local[entity.id] ?: LocalPlaylistMembers.EMPTY,
                             onlineTracks = online[index],
-                            onlineVisible = streamingEnabled && entity.id in showOnline,
+                            onlineVisible = streamingEnabled,
                             resolvedCount = if (streamingEnabled) resolvedById[entity.id] ?: 0 else 0,
                             resolvedArtwork = if (streamingEnabled) resolvedArtwork[entity.id].orEmpty() else emptyList(),
-                            pendingCount = pendingById[entity.id] ?: 0,
                         )
                     }
                 }
@@ -170,10 +169,45 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             items.map { it.toRemoteTrack() }
         }
 
+    override fun observeOnlineRows(playlistId: Long): Flow<List<PlaylistOnlineRow>> =
+        playlistDao.observeOnlineItems(playlistId).map { items ->
+            items.distinctBy { it.remoteTrackId }.map { item ->
+                PlaylistOnlineRow(
+                    track = item.toRemoteTrack(),
+                    localSongId = item.localSongId,
+                    linked = item.provider == LINKED_PROVIDER,
+                )
+            }
+        }.distinctUntilChanged()
+
+    override fun observePlaylistChanges(): Flow<List<PlaylistChange>> =
+        playlistDao.observeAllOutgoing().map { items -> items.mapNotNull { it.toModel() } }.distinctUntilChanged()
+
+    override suspend fun removeOnlineTracks(playlistId: Long, remoteTrackIds: Set<String>): Unit =
+        withContext(ioDispatcher) {
+            if (remoteTrackIds.isEmpty()) return@withContext
+            playlistDao.removeOnlineItems(playlistId, remoteTrackIds, Instant.now().epochSecond)
+        }
+
+    override fun observeAllPendingCrossSyncDownloads(): Flow<List<PendingPlaylistTrack>> =
+        playlistDao.observeAllPendingCrossSyncDownloads().map { it.withTracks() }
+
+    private suspend fun List<CrossSyncPendingDownloadEntity>.withTracks(): List<PendingPlaylistTrack> {
+        val items = map { it.playlistId }.distinct()
+            .associateWith { id -> playlistDao.onlineItems(id).associateBy { it.remoteTrackId } }
+        return mapNotNull { pending ->
+            items[pending.playlistId]?.get(pending.remoteTrackId)?.let { pending.toModel(it) }
+        }
+    }
+
+    override suspend fun markPendingCrossSyncDownloadActive(downloadId: String): Unit = withContext(ioDispatcher) {
+        playlistDao.markPendingCrossSyncDownloadTerminal(downloadId, terminalState = null, errorReason = null)
+    }
+
     override fun observePendingCrossSyncDownloads(playlistId: Long): Flow<List<PendingPlaylistTrack>> =
         combine(
             playlistDao.observePendingCrossSyncDownloads(playlistId),
-            playlistDao.observeYouTubeMusicRemoteItems(playlistId),
+            playlistDao.observeOnlineItems(playlistId),
         ) { pending, remoteItems ->
             val remoteById = remoteItems.associateBy { it.remoteTrackId }
             pending.mapNotNull { association ->
@@ -183,12 +217,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
 
     override suspend fun pendingCrossSyncDownloads(): List<PendingPlaylistTrack> = withContext(ioDispatcher) {
         playlistDao.deleteOrphanedPendingCrossSyncDownloads()
-        playlistDao.pendingCrossSyncDownloads().mapNotNull { association ->
-            playlistDao.crossSyncRemoteItem(
-                playlistId = association.playlistId,
-                remoteTrackId = association.remoteTrackId,
-            )?.let { remote -> association.toModel(remote) }
-        }
+        playlistDao.pendingCrossSyncDownloads().withTracks()
     }
 
     override suspend fun recordPendingCrossSyncDownload(
@@ -235,16 +264,17 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         tracks: List<RemoteTrack>,
     ): Unit = withContext(ioDispatcher) {
         if (tracks.isEmpty()) return@withContext
-        val key = resolvedKey(playlistId)
-        val basePosition = playlistDao.maxResolvedPosition(key) + 1
         val nowSec = Instant.now().epochSecond
-        playlistDao.upsertResolvedItems(
-            tracks.mapIndexed { index, track ->
+        playlistDao.addOwnOnlineItems(
+            playlistId = playlistId,
+            uploadable = tracks.filter { it.isYouTubeVideo() }.mapTo(HashSet()) { it.sourceId },
+            nowSec = nowSec,
+            items = tracks.distinctBy { it.sourceId }.map { track ->
                 CrossSyncRemoteItemEntity(
                     provider = RESOLVED_PROVIDER,
-                    remotePlaylistId = key,
+                    remotePlaylistId = resolvedKey(playlistId),
                     remoteTrackId = track.sourceId,
-                    position = basePosition + index,
+                    position = 0,
                     addedAtSec = nowSec,
                     sourceUrl = track.sourceUrl,
                     title = track.title,
@@ -286,12 +316,9 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         localSongId: Long,
     ): Boolean = withContext(ioDispatcher) {
         if (remoteTrackId.isBlank()) return@withContext false
-        playlistDao.replaceOnlineTrackWithLocal(
-            playlistId = playlistId,
-            resolvedKey = resolvedKey(playlistId),
-            remoteTrackId = remoteTrackId,
-            localSongId = localSongId,
-        )
+        if (playlistDao.onlineItems(playlistId).none { it.remoteTrackId == remoteTrackId }) return@withContext false
+        playlistDao.backOnlineItems(playlistId, mapOf(remoteTrackId to localSongId), Instant.now().epochSecond)
+        true
     }
 
     override suspend fun replacePendingCrossSyncDownload(
@@ -301,12 +328,12 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         downloadId: String,
     ): Boolean = withContext(ioDispatcher) {
         if (remoteTrackId.isBlank() || downloadId.isBlank()) return@withContext false
-        playlistDao.replaceOnlineTrackWithLocal(
+        playlistDao.backPendingDownload(
             playlistId = playlistId,
-            resolvedKey = resolvedKey(playlistId),
             remoteTrackId = remoteTrackId,
             localSongId = localSongId,
-            pendingDownloadId = downloadId,
+            downloadId = downloadId,
+            addedAtSec = Instant.now().epochSecond,
         )
     }
 
@@ -326,6 +353,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
 
     private companion object {
         const val RESOLVED_PROVIDER = "RESOLVED"
+        const val LINKED_PROVIDER = "YOUTUBE_MUSIC"
     }
 
     override suspend fun crossSyncLinks(): List<CrossSyncPlaylistLink> = withContext(ioDispatcher) {
@@ -335,42 +363,49 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     override suspend fun linkYouTubeMusicPlaylist(
         localPlaylistId: Long,
         remotePlaylistId: String,
-        primary: CrossSyncPrimary,
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
         autoLinked: Boolean,
+        followOnly: Boolean,
     ) = withContext(ioDispatcher) {
-        val previousRemoteId = playlistDao.youtubeMusicLinks()
-            .firstOrNull { it.localPlaylistId == localPlaylistId }
-            ?.remotePlaylistId
+        val links = playlistDao.youtubeMusicLinks()
+        val remoteKey = remotePlaylistId.removePrefix("VL")
+        val taken = links.firstOrNull {
+            it.localPlaylistId != localPlaylistId && it.remotePlaylistId.removePrefix("VL") == remoteKey
+        }
+        if (taken != null) {
+            // An opened online playlist keeps a hidden stand-in; the user's own playlist takes over from it.
+            if (!taken.autoLinked) throw UserFacingException("That online playlist already syncs with another playlist.")
+            playlistDao.deleteYouTubeMusicRemoteItems(taken.remotePlaylistId)
+            playlistDao.observePlaylist(taken.localPlaylistId).firstOrNull()?.let { playlistDao.deletePlaylist(it) }
+        }
+        val current = links.firstOrNull { it.localPlaylistId == localPlaylistId }
+        val same = current?.takeIf { it.remotePlaylistId.removePrefix("VL") == remoteKey }
+        if (current != null && same == null) playlistDao.unlinkKeepingOnlineItems(localPlaylistId)
+        CrossSyncLog.step(
+            "link playlist=$localPlaylistId online=$remotePlaylistId policy=$missingTrackPolicy auto=$autoLinked " +
+                "followOnly=$followOnly new=${same == null}",
+        )
         playlistDao.upsertCrossSyncLink(
-            CrossSyncPlaylistLinkEntity(
-                localPlaylistId = localPlaylistId,
-                provider = "YOUTUBE_MUSIC",
-                remotePlaylistId = remotePlaylistId,
-                createdAtSec = Instant.now().epochSecond,
-                primarySource = primary.name,
+            same?.copy(
                 missingTrackPolicy = missingTrackPolicy.name,
                 autoLinked = autoLinked,
+                followOnly = followOnly,
+            ) ?: CrossSyncPlaylistLinkEntity(
+                localPlaylistId = localPlaylistId,
+                provider = LINKED_PROVIDER,
+                remotePlaylistId = remotePlaylistId,
+                createdAtSec = Instant.now().epochSecond,
+                primarySource = LINKED_PROVIDER,
+                missingTrackPolicy = missingTrackPolicy.name,
+                autoLinked = autoLinked,
+                followOnly = followOnly,
             ),
         )
-        if (previousRemoteId != null && previousRemoteId != remotePlaylistId) {
-            playlistDao.deleteYouTubeMusicRemoteItems(previousRemoteId)
-        }
-    }
-
-    override suspend fun updateCrossSyncPrimary(
-        localPlaylistId: Long,
-        primary: CrossSyncPrimary,
-    ) = withContext(ioDispatcher) {
-        playlistDao.updateYouTubeMusicLinkPrimary(localPlaylistId, primary.name)
     }
 
     override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = withContext(ioDispatcher) {
-        val remotePlaylistId = playlistDao.youtubeMusicLinks()
-            .firstOrNull { it.localPlaylistId == localPlaylistId }
-            ?.remotePlaylistId
-        playlistDao.deleteYouTubeMusicLink(localPlaylistId)
-        if (remotePlaylistId != null) playlistDao.deleteYouTubeMusicRemoteItems(remotePlaylistId)
+        CrossSyncLog.step("unlink playlist=$localPlaylistId")
+        playlistDao.unlinkKeepingOnlineItems(localPlaylistId)
     }
 
     override suspend fun markYouTubeMusicPlaylistSynced(
@@ -385,26 +420,15 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         tracks: List<RemoteTrack>,
         firstLoad: Boolean,
         loadedAtSec: Long,
-    ) = withContext(ioDispatcher) {
-        playlistDao.recordYouTubeMusicRemoteItems(
-            remotePlaylistId = remotePlaylistId,
-            incoming = tracks.mapIndexed { index, track ->
-                CrossSyncRemoteItemEntity(
-                    provider = "YOUTUBE_MUSIC",
-                    remotePlaylistId = remotePlaylistId,
-                    remoteTrackId = track.sourceId,
-                    position = index,
-                    addedAtSec = loadedAtSec,
-                    sourceUrl = track.sourceUrl,
-                    title = track.title,
-                    artist = track.artist,
-                    durationMs = track.durationMs,
-                    thumbnailUrl = track.thumbnailUrl,
-                )
-            },
-            firstLoad = firstLoad,
-            loadedAtSec = loadedAtSec,
-        )
+    ): Unit = withContext(ioDispatcher) {
+        val known = playlistDao.youtubeMusicRemoteItems(remotePlaylistId).mapTo(HashSet()) { it.remoteTrackId }
+        linkedPlaylists.recordListing(remotePlaylistId, tracks, firstLoad, loadedAtSec)
+        // Opened online playlists are only looked through when they are synced or downloaded.
+        val link = playlistDao.youtubeMusicLinks().firstOrNull { it.remotePlaylistId == remotePlaylistId && !it.autoLinked }
+        val fresh = tracks.mapNotNullTo(HashSet()) { track -> track.sourceId.takeIf { it !in known } }
+        if (link != null && fresh.isNotEmpty()) {
+            linkedPlaylists.backOwnedSongs(link.localPlaylistId, linkedPlaylists.libraryMatcher(), fresh)
+        }
     }
 
     override suspend fun createPlaylist(name: String): Long = withContext(ioDispatcher) {
@@ -577,29 +601,21 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             return@withContext
         }
         val existing = playlistDao.observePlaylist(playlistId).firstOrNull() ?: return@withContext
-        // No FK cascade covers resolved online rows — remove them with their playlist.
+        // No FK cascade covers online rows — remove them with their playlist.
+        playlistDao.youtubeMusicLink(playlistId)?.let { playlistDao.deleteYouTubeMusicRemoteItems(it.remotePlaylistId) }
         playlistDao.deleteResolvedItems(resolvedKey(playlistId))
         playlistDao.deletePlaylist(existing)
     }
 
     override suspend fun addToPlaylist(playlistId: Long, songIds: List<Long>) = withContext(ioDispatcher) {
         if (songIds.isEmpty()) return@withContext
-        val start = playlistDao.maxPosition(playlistId) + 1
-        playlistDao.insertMembers(
-            songIds.mapIndexed { offset, songId ->
-                PlaylistSongEntity(
-                    playlistId = playlistId,
-                    songId = songId,
-                    position = start + offset,
-                    addedAtSec = Instant.now().epochSecond,
-                )
-            },
-        )
+        val songs = songIds.distinct().chunked(SONG_LOOKUP_CHUNK).flatMap { songDao.getByIds(it) }.associateBy { it.id }
+        playlistDao.addMembers(playlistId, songIds.distinct().mapNotNull(songs::get), Instant.now().epochSecond)
         PlaybackHaptics.playAddLibrary(context)
     }
 
     override suspend fun removeFromPlaylist(playlistId: Long, songId: Long) = withContext(ioDispatcher) {
-        playlistDao.removeMember(playlistId, songId)
+        playlistDao.removeSongAndItsOnlineItem(playlistId, songId, Instant.now().epochSecond)
         PlaybackHaptics.playDeleteItem(context)
     }
 
@@ -613,13 +629,34 @@ private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
     remotePlaylistId = remotePlaylistId,
     createdAtSec = createdAtSec,
     lastSyncedAtSec = lastSyncedAtSec,
-    primary = runCatching { CrossSyncPrimary.valueOf(primarySource) }
-        .getOrDefault(CrossSyncPrimary.YOUTUBE_MUSIC),
     missingTrackPolicy = runCatching { CrossSyncMissingTrackPolicy.valueOf(missingTrackPolicy) }
         .getOrDefault(CrossSyncMissingTrackPolicy.SHOW_ONLINE),
     autoLinked = autoLinked,
     autoDownloadCopy = autoDownloadOwner != null && (autoDownloadCreatedPlaylist || restoreAutoLinked),
+    followOnly = followOnly,
 )
+
+private fun CrossSyncOutgoingEntity.toModel(): PlaylistChange? {
+    val shown = when (runCatching { OutgoingKind.valueOf(kind) }.getOrNull()) {
+        OutgoingKind.ADD -> PlaylistChangeKind.UPLOADING
+        OutgoingKind.ADD_FAILED -> PlaylistChangeKind.UPLOAD_FAILED
+        OutgoingKind.NO_MATCH -> PlaylistChangeKind.NOT_FOUND_ONLINE
+        OutgoingKind.REMOVE -> PlaylistChangeKind.REMOVING
+        OutgoingKind.REMOVED_ONLINE -> PlaylistChangeKind.REMOVED_ONLINE
+        OutgoingKind.KEPT_LOCAL, OutgoingKind.HIDDEN, null -> return null
+    }
+    return PlaylistChange(
+        playlistId = playlistId,
+        key = itemKey,
+        songId = songId,
+        kind = shown,
+        title = title,
+        artist = artist,
+        errorReason = errorReason,
+    )
+}
+
+private const val SONG_LOOKUP_CHUNK = 500
 
 internal data class LocalPlaylistMembers(
     val count: Int,
@@ -671,11 +708,10 @@ internal fun playlistSummary(
     onlineTracks: List<CrossSyncRemoteItemEntity>,
     onlineVisible: Boolean = true,
     resolvedCount: Int = 0,
-    pendingCount: Int = 0,
     resolvedArtwork: List<String> = emptyList(),
 ): Playlist = entity.toPlaylist(
-    trackCount = localMembers.count + pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
-    onlineTrackCount = pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
+    trackCount = localMembers.count + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
+    onlineTrackCount = resolvedCount + if (onlineVisible) onlineTracks.size else 0,
     // Hidden linked rows are not counted above, so their artwork must not stand in for the cover either.
     artworkUris = (
         localMembers.artworkUris +
@@ -773,7 +809,7 @@ private fun CrossSyncPendingDownloadEntity.toModel(remote: CrossSyncRemoteItemEn
 
 private val PendingReplacementJson = Json { ignoreUnknownKeys = true }
 
-private fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
+internal fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
     val safeSourceId = remoteTrackId.ifBlank {
         sourceUrl.substringAfter("watch?v=", missingDelimiterValue = "")
             .substringBefore("&")

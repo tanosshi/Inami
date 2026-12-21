@@ -336,11 +336,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             val stored = playlistRepository.observeResolvedOnlineTracks(playlist.playlistId).first()
             if (stored.any { it.sourceId == trackId }) {
-                playlistRepository.clearResolvedOnlineTracks(playlist.playlistId)
-                playlistRepository.addResolvedOnlineTracks(
-                    playlist.playlistId,
-                    stored.filterNot { it.sourceId == trackId },
-                )
+                playlistRepository.removeOnlineTracks(playlist.playlistId, setOf(trackId))
                 return@launch
             }
             playlistRepository.addResolvedOnlineTracks(

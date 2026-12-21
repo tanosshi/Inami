@@ -1,8 +1,11 @@
 package com.tanos.inami.data.impl
 
-import com.tanos.inami.common.LocalBackend
+import com.tanos.inami.common.ProviderDiagnostics
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.DownloadFolderAccess
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncRetry
@@ -15,25 +18,46 @@ import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
-import java.util.Optional
-import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.TrackDownloadStart
 import com.tanos.inami.data.internal.pickAnotherCopy
+import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.StreamSource
 import java.time.Instant
+import java.util.Optional
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.jvm.optionals.getOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Downloads songs for playlist rows. Every download is a saved row first, so progress, failures and switching off all
+ * work from the same list, also after a restart.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     private val downloadControllerSlot: Optional<SoulseekDownloadController>,
@@ -43,83 +67,111 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     @param:LocalBackend private val playlistRepository: PlaylistRepository,
     private val metadataRepository: MetadataRepository,
     private val streamingRepository: dagger.Lazy<StreamingRepository>,
+    private val linkedPlaylists: LinkedPlaylistStore,
+    private val downloadFolder: DownloadFolderAccess,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : CrossSyncTrackDownloader {
 
+    private class SoulseekJob(val pending: PendingPlaylistTrack, val format: DownloadFormat)
+
+    private val soulseekJobs = Channel<SoulseekJob>(Channel.UNLIMITED)
+    private val enqueueLock = Mutex()
+
+    /** Finished downloads whose file never turned up; scanning for them again each time would not help. */
+    private val unlinkable: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     init {
-        appScope.launch { reconcilePendingDownloads() }
+        appScope.launch {
+            playlistRepository.reconcilePendingCrossSyncDownloads()
+            failInterruptedSoulseekDownloads()
+            launch { for (job in soulseekJobs) runSoulseekDownload(job) }
+            followDownloads()
+        }
     }
 
     override suspend fun downloadBlockedReason(): String? {
         val settings = settingsRepository.observeSettings().first()
-        val downloadController = downloadControllerSlot.getOrNull() ?: return "Downloads aren't part of this version of Inami."
-        return when {
-            settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK ->
-                "Sign in to Soulseek to download the missing songs."
-                    .takeIf { downloadController.soulseekAccount.first() == null }
-            settings.downloadTreeUri.isNullOrBlank() ->
-                "Choose a download folder in Settings, Downloads to download the missing songs."
-            else -> null
+        val controller = downloadControllerSlot.getOrNull() ?: return "Downloads aren't part of this version of Inami."
+        if (settings.networking.offlineMode) return "Turn offline mode off to download songs."
+        val soulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK
+        if (soulseek && controller.soulseekAccount.first() == null) return "Sign in to Soulseek to download songs."
+        // Soulseek has a place of its own while no folder is chosen.
+        return downloadFolder.check()?.takeUnless { soulseek && it == DownloadFolderProblem.NOT_CHOSEN }?.message
+    }
+
+    override suspend fun enqueue(playlistId: Long, requests: List<CrossSyncDownloadRequest>): Int =
+        enqueueLock.withLock {
+            val controller = downloadControllerSlot.getOrNull() ?: return 0
+            val settings = settingsRepository.observeSettings().first()
+            // Overlapping requests for one playlist must not download the same song twice.
+            val running = playlistRepository.observePendingCrossSyncDownloads(playlistId).first()
+                .filter { it.state == PendingCrossSyncState.ACTIVE }
+                .mapTo(HashSet()) { it.remoteTrack.sourceId }
+            val fresh = requests.distinctBy { it.track.sourceId }.filterNot { it.track.sourceId in running }
+            CrossSyncLog.step(
+                "downloads playlist=$playlistId: asked=${requests.size} new=${fresh.size} running=${running.size} " +
+                    "source=${settings.streamLikeDownloadSource}",
+            )
+            fresh.forEach { request ->
+                currentCoroutineContext().ensureActive()
+                val download = request.replacement ?: request.track
+                val soulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK ||
+                    download.backend == StreamSource.SOULSEEK
+                if (soulseek) {
+                    val pending = record(playlistId, request, SOULSEEK_ID + UUID.randomUUID())
+                    soulseekJobs.send(SoulseekJob(pending, settings.defaultDownloadFormat))
+                } else {
+                    // A started download is always recorded, even when cancelled now, so switching off can find it.
+                    withContext(NonCancellable) {
+                        settle(playlistId, request, controller.startQuietDownload(download, settings.defaultDownloadFormat))
+                    }
+                }
+            }
+            fresh.size
+        }
+
+    private suspend fun settle(playlistId: Long, request: CrossSyncDownloadRequest, start: TrackDownloadStart) {
+        when (start) {
+            is TrackDownloadStart.Queued -> try {
+                record(playlistId, request, start.downloadId)
+            } catch (error: Exception) {
+                downloadRepository.cancel(start.downloadId)
+                throw error
+            }
+            is TrackDownloadStart.Failed -> fail(record(playlistId, request, FAILED_ID + UUID.randomUUID()), start.reason)
+            is TrackDownloadStart.Saved -> {
+                val pending = record(playlistId, request, SOULSEEK_ID + UUID.randomUUID())
+                linkFinished(listOf(Finished(pending, start.libraryUri)))
+            }
         }
     }
 
-    override suspend fun enqueue(
+    private suspend fun record(
         playlistId: Long,
-        requests: List<CrossSyncDownloadRequest>,
-    ): Int {
-        val downloadController = downloadControllerSlot.getOrNull() ?: return 0
-        val settings = settingsRepository.observeSettings().first()
-        val format = settings.defaultDownloadFormat
-        // Overlapping syncs of one playlist must not download the same song twice.
-        val alreadyDownloading = playlistRepository.observePendingCrossSyncDownloads(playlistId).first()
-            .filter { it.state == PendingCrossSyncState.ACTIVE }
-            .mapTo(HashSet()) { it.remoteTrack.sourceId }
-        val fresh = requests.filterNot { it.track.sourceId in alreadyDownloading }
-        fresh.forEach { request ->
-            currentCoroutineContext().ensureActive()
-            val download = request.replacement ?: request.track
-            val downloadId = downloadController.startDownload(
-                track = download,
-                format = format,
-                // Soulseek saves into app storage without a folder; yt-dlp can't, so it only backs Soulseek up then.
-                fallbackToYtDlpIfNoMatch = !settings.downloadTreeUri.isNullOrBlank(),
-                quiet = true,
-            )
-            // A started download is always recorded, even when cancelled now, so switching downloads off can find it.
-            if (downloadId != null) {
-                withContext(NonCancellable) {
-                    runCatching {
-                        playlistRepository.recordPendingCrossSyncDownload(
-                            playlistId = playlistId,
-                            request = request,
-                            downloadId = downloadId,
-                        )
-                    }.onFailure {
-                        downloadRepository.cancel(downloadId)
-                    }.getOrThrow()
-                }
-            }
-            if (downloadId == null) {
-                addDownloadedTrackToPlaylist(
-                    playlistId = playlistId,
-                    track = request.track,
-                    downloaded = download,
-                    pendingDownloadId = null,
-                )
-            } else {
-                observePendingDownload(
-                    PendingPlaylistTrack(
-                        playlistId = playlistId,
-                        remoteTrack = request.track,
-                        downloadId = downloadId,
-                        position = request.position,
-                        createdAtSec = Instant.now().epochSecond,
-                        replacement = request.replacement,
-                    ),
-                )
-            }
-        }
-        return fresh.size
+        request: CrossSyncDownloadRequest,
+        downloadId: String,
+    ): PendingPlaylistTrack {
+        playlistRepository.recordPendingCrossSyncDownload(playlistId, request, downloadId)
+        return PendingPlaylistTrack(
+            playlistId = playlistId,
+            remoteTrack = request.track,
+            downloadId = downloadId,
+            position = request.position,
+            createdAtSec = Instant.now().epochSecond,
+            replacement = request.replacement,
+        )
+    }
+
+    private suspend fun fail(pending: PendingPlaylistTrack, reason: String) {
+        CrossSyncLog.problem(
+            "download ${pending.remoteTrack.sourceId} for playlist=${pending.playlistId} failed: " +
+                ProviderDiagnostics.redact(reason),
+        )
+        playlistRepository.markPendingCrossSyncDownloadTerminal(
+            downloadId = pending.downloadId,
+            state = PendingCrossSyncState.FAILED,
+            errorReason = reason,
+        )
     }
 
     override suspend fun retry(pending: PendingPlaylistTrack, retry: CrossSyncRetry): Boolean {
@@ -127,11 +179,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
             CrossSyncRetry.SameCopy -> pending.replacement
             is CrossSyncRetry.AnotherCopy -> {
                 val copy = findAnotherCopy(pending) ?: run {
-                    playlistRepository.markPendingCrossSyncDownloadTerminal(
-                        downloadId = pending.downloadId,
-                        state = PendingCrossSyncState.FAILED,
-                        errorReason = "No other copy of this song was found.",
-                    )
+                    fail(pending, "No other copy of this song was found.")
                     return false
                 }
                 if (retry.keepDetails) {
@@ -163,104 +211,174 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     }
 
     override suspend fun remove(pending: PendingPlaylistTrack) {
-        runCatching { downloadRepository.cancel(pending.downloadId) }
+        if (!pending.isSoulseek) runCatching { downloadRepository.cancel(pending.downloadId) }
         playlistRepository.removePendingCrossSyncDownload(pending.downloadId)
     }
 
-    private suspend fun reconcilePendingDownloads() {
-        playlistRepository.reconcilePendingCrossSyncDownloads()
-        val records = downloadRepository.observeAllDownloads().first().associateBy { it.id }
+    override suspend fun removeAll(pending: List<PendingPlaylistTrack>) {
+        runCatching { downloadRepository.cancel(pending.filterNot { it.isSoulseek }.map { it.downloadId }) }
+        pending.forEach { playlistRepository.removePendingCrossSyncDownload(it.downloadId) }
+    }
+
+    // Soulseek transfers live in this process only; one that a restart cut off can't go on by itself.
+    private suspend fun failInterruptedSoulseekDownloads() {
+        playlistRepository.pendingCrossSyncDownloads()
+            .filter { it.isSoulseek && it.state == PendingCrossSyncState.ACTIVE }
+            .forEach { fail(it, "Inami closed before the song was saved.") }
+    }
+
+    private suspend fun runSoulseekDownload(job: SoulseekJob) {
+        val pending = job.pending
+        val controller = downloadControllerSlot.getOrNull() ?: return
+        try {
+            coroutineScope {
+                val transfer = launch {
+                    val start = controller.startQuietDownload(pending.replacement ?: pending.remoteTrack, job.format)
+                    withContext(NonCancellable) {
+                        when (start) {
+                            is TrackDownloadStart.Saved -> linkFinished(listOf(Finished(pending, start.libraryUri)))
+                            is TrackDownloadStart.Failed -> fail(pending, start.reason)
+                            is TrackDownloadStart.Queued -> settle(
+                                pending.playlistId,
+                                CrossSyncDownloadRequest(pending.remoteTrack, pending.position, pending.replacement),
+                                start,
+                            )
+                        }
+                    }
+                }
+                // Its row going away is how switching off or removing the song stops the transfer.
+                val watcher = launch {
+                    playlistRepository.observeAllPendingCrossSyncDownloads()
+                        .first { all -> all.none { it.downloadId == pending.downloadId } }
+                    transfer.cancel()
+                }
+                transfer.join()
+                watcher.cancel()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            fail(pending, error.toUserMessage("The Soulseek download failed."))
+        }
+    }
+
+    private suspend fun followDownloads() {
+        val pending = playlistRepository.observeAllPendingCrossSyncDownloads()
+        val states = pending.map { it.isNotEmpty() }.distinctUntilChanged().flatMapLatest { any ->
+            if (!any) {
+                flowOf(emptyMap())
+            } else {
+                downloadRepository.observeAllDownloads().map { records -> records.associate { it.id to it.state.step() } }
+            }
+        }.distinctUntilChanged()
+        combine(pending, states) { rows, steps -> rows.takeIf { it.isNotEmpty() }?.let { steps } }
+            .conflate()
+            .collect { steps ->
+                if (steps == null) return@collect
+                try {
+                    applySteps(steps)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "Following playlist downloads failed", error)
+                }
+            }
+    }
+
+    /** Progress updates arrive many times a second; only a change of step matters here. */
+    private fun DownloadState.step(): DownloadState = if (this is DownloadState.Running) DownloadState.Queued else this
+
+    private suspend fun applySteps(steps: Map<String, DownloadState>) {
+        val nowSec = Instant.now().epochSecond
+        val finished = ArrayList<Finished>()
+        // Read again: the rows may have changed while the last batch was scanned in.
         playlistRepository.pendingCrossSyncDownloads().forEach { pending ->
-            when (val state = records[pending.downloadId]?.state) {
-                null -> playlistRepository.removePendingCrossSyncDownload(pending.downloadId)
-                DownloadState.Queued, is DownloadState.Running, DownloadState.Paused -> observePendingDownload(pending)
-                else -> handleTerminalState(pending, state)
-            }
-        }
-    }
-
-    private fun observePendingDownload(pending: PendingPlaylistTrack) {
-        appScope.launch {
-            val terminal = downloadRepository.observeDownload(pending.downloadId).first { state ->
-                state is DownloadState.Completed ||
-                    state is DownloadState.Failed ||
-                    state is DownloadState.WaitingForPermission ||
-                    state is DownloadState.Cancelled
-            }
-            handleTerminalState(pending, terminal)
-        }
-    }
-
-    private suspend fun handleTerminalState(
-        pending: PendingPlaylistTrack,
-        terminal: DownloadState,
-    ) {
-        when (terminal) {
-            is DownloadState.Completed -> {
-                val result = runCatching {
-                    addDownloadedTrackToPlaylist(
-                        playlistId = pending.playlistId,
-                        track = pending.remoteTrack,
-                        downloaded = pending.replacement ?: pending.remoteTrack,
-                        pendingDownloadId = pending.downloadId,
+            val active = pending.state == PendingCrossSyncState.ACTIVE
+            when (val step = steps[pending.downloadId]) {
+                null -> if (active && !pending.isSoulseek && nowSec - pending.createdAtSec > UNKNOWN_GRACE_SEC) {
+                    fail(pending, "The download stopped before the song was saved.")
+                }
+                is DownloadState.Completed ->
+                    if (pending.downloadId !in unlinkable) finished += Finished(pending, step.libraryUri)
+                is DownloadState.Failed -> if (active) fail(pending, step.reason)
+                is DownloadState.WaitingForPermission -> if (active) fail(pending, step.reason)
+                DownloadState.Cancelled -> if (active) {
+                    playlistRepository.markPendingCrossSyncDownloadTerminal(
+                        downloadId = pending.downloadId,
+                        state = PendingCrossSyncState.CANCELLED,
+                        errorReason = "Download cancelled",
                     )
                 }
-                if (result.getOrDefault(false)) return
-                val error = result.exceptionOrNull()
-                if (error is CancellationException) throw error
-                playlistRepository.markPendingCrossSyncDownloadTerminal(
-                    downloadId = pending.downloadId,
-                    state = PendingCrossSyncState.FAILED,
-                    errorReason = error
-                        ?.toUserMessage("Downloaded track was not found after library scan")
-                        ?: "Downloaded track was not found after library scan",
-                )
+                DownloadState.Queued, is DownloadState.Running ->
+                    if (!active) playlistRepository.markPendingCrossSyncDownloadActive(pending.downloadId)
+                DownloadState.Paused -> Unit
             }
-            is DownloadState.Failed -> playlistRepository.markPendingCrossSyncDownloadTerminal(
+        }
+        if (finished.isNotEmpty()) linkFinished(finished)
+    }
+
+    private class Finished(val pending: PendingPlaylistTrack, val libraryUri: String?)
+
+    /** Saved files are in the library already; one scan looks for those that aren't. */
+    private suspend fun linkFinished(finished: List<Finished>) {
+        var songs = linkedPlaylists.downloadedSongs()
+        val unseen = finished.any {
+            it.pending.state == PendingCrossSyncState.ACTIVE &&
+                songs.find(it.libraryUri, it.pending.replacement ?: it.pending.remoteTrack) == null
+        }
+        if (unseen) {
+            libraryRepository.rescanAndAwaitSettled()
+            songs = linkedPlaylists.downloadedSongs()
+        }
+        val linked = ArrayList<Pair<Long, RemoteTrack>>()
+        finished.forEach { item ->
+            val pending = item.pending
+            val downloaded = pending.replacement ?: pending.remoteTrack
+            val songId = songs.find(item.libraryUri, downloaded)?.id
+            if (songId == null) {
+                unlinkable += pending.downloadId
+                fail(pending, "The song was downloaded, but didn't show up in your library.")
+                return@forEach
+            }
+            val added = playlistRepository.replacePendingCrossSyncDownload(
+                playlistId = pending.playlistId,
+                remoteTrackId = pending.remoteTrack.sourceId,
+                localSongId = songId,
                 downloadId = pending.downloadId,
-                state = PendingCrossSyncState.FAILED,
-                errorReason = terminal.reason,
             )
-            DownloadState.Cancelled -> playlistRepository.markPendingCrossSyncDownloadTerminal(
-                downloadId = pending.downloadId,
-                state = PendingCrossSyncState.CANCELLED,
-                errorReason = "Download cancelled",
+            CrossSyncLog.step(
+                "download ${pending.remoteTrack.sourceId} for playlist=${pending.playlistId} is song=$songId, inPlaylist=$added",
             )
-            DownloadState.Queued,
-            DownloadState.Paused,
-            is DownloadState.Running,
-            is DownloadState.WaitingForPermission,
-            -> Unit
+            if (added) {
+                linked += songId to downloaded
+            } else {
+                // The row left the playlist while the song was downloading; the song stays in the library.
+                playlistRepository.removePendingCrossSyncDownload(pending.downloadId)
+            }
+        }
+        if (linked.isEmpty()) return
+        appScope.launch {
+            val settings = settingsRepository.observeSettings().first()
+            linked.forEach { (songId, track) ->
+                try {
+                    metadataRepository.enrichDownloadedTrack(settings, songId, track)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "Metadata for a downloaded song failed", error)
+                }
+            }
         }
     }
 
-    private suspend fun addDownloadedTrackToPlaylist(
-        playlistId: Long,
-        track: RemoteTrack,
-        downloaded: RemoteTrack,
-        pendingDownloadId: String?,
-    ): Boolean {
-        libraryRepository.rescanAndAwaitSettled()
-        // The file carries the downloaded copy's details; the playlist row stays keyed to the original track.
-        val m3uContent = singleTrackM3u(downloaded.title, downloaded.artist, downloaded.durationMs, downloaded.sourceUrl)
-        val localSongId = playlistRepository.matchLinkedPlaylistEntry(m3uContent)
-            .added.singleOrNull()?.matchedSongId ?: return false
-        metadataRepository.enrichDownloadedTrack(settingsRepository.observeSettings().first(), localSongId, downloaded)
-        return if (pendingDownloadId == null) {
-            playlistRepository.replaceOnlineTrackWithLocal(
-                playlistId = playlistId,
-                remoteTrackId = track.sourceId,
-                localSongId = localSongId,
-            )
-        } else {
-            playlistRepository.replacePendingCrossSyncDownload(
-                playlistId = playlistId,
-                remoteTrackId = track.sourceId,
-                localSongId = localSongId,
-                downloadId = pendingDownloadId,
-            )
-        }
+    private val PendingPlaylistTrack.isSoulseek: Boolean
+        get() = downloadId.startsWith(SOULSEEK_ID)
+
+    private companion object {
+        const val TAG = "PlaylistDownloads"
+        const val SOULSEEK_ID = "soulseek:"
+        const val FAILED_ID = "failed:"
+        const val UNKNOWN_GRACE_SEC = 60L
+        const val ANOTHER_COPY_SEARCH_LIMIT = 15
     }
 }
-
-private const val ANOTHER_COPY_SEARCH_LIMIT = 15

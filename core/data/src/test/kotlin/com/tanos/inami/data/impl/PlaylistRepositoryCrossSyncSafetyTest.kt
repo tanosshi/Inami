@@ -1,5 +1,8 @@
 package com.tanos.inami.data.impl
 
+import org.robolectric.annotation.Config
+import org.robolectric.RobolectricTestRunner
+import org.junit.runner.RunWith
 import android.content.Context
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.SongDao
@@ -10,6 +13,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
 class PlaylistRepositoryCrossSyncSafetyTest {
 
     @Test
@@ -24,6 +29,7 @@ class PlaylistRepositoryCrossSyncSafetyTest {
             settingsRepository = mockk(relaxed = true),
             autoPlaylists = { mockk(relaxed = true) },
             features = com.tanos.inami.common.DistributionFeatures(onlineMusic = true),
+            linkedPlaylists = mockk(relaxed = true),
             ioDispatcher = StandardTestDispatcher(testScheduler),
         )
 

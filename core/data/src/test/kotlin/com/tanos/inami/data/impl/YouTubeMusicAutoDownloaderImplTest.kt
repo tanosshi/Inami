@@ -42,7 +42,7 @@ class YouTubeMusicAutoDownloaderImplTest {
         )
     }
     private val crossSync = mockk<CrossSyncRepository> {
-        coEvery { syncYouTubeMusicPlaylist(any(), any(), any()) } returns
+        coEvery { syncYouTubeMusicPlaylist(any()) } returns
             Result.success(CrossSyncReport(playlistsSynced = 1, tracksMatched = 0, tracksNotFound = 0, playlistsFailed = 0))
     }
 
@@ -70,7 +70,7 @@ class YouTubeMusicAutoDownloaderImplTest {
         coVerify(exactly = 1) {
             playlistDao.insertAutoDownloadCopy(any(), match { it.autoDownloadOwner == "PLAYLISTS" && it.autoDownloadCreatedPlaylist })
         }
-        coVerify(exactly = 1) { crossSync.syncYouTubeMusicPlaylist(42, any(), any()) }
+        coVerify(exactly = 1) { crossSync.syncYouTubeMusicPlaylist(42) }
 
         coEvery { playlistDao.autoDownloadClaims("PLAYLISTS") } returns listOf(
             link(localId = 42, owner = "PLAYLISTS", created = true),
@@ -82,8 +82,7 @@ class YouTubeMusicAutoDownloaderImplTest {
         downloader.setEnabled(AutoDownloadScope.PLAYLISTS, false)
         settle()
 
-        coVerify(exactly = 1) { downloads.cancel("running") }
-        coVerify(exactly = 0) { downloads.cancel("failed") }
+        coVerify(exactly = 1) { downloads.cancel(listOf("running")) }
         coVerify { playlistDao.deletePendingCrossSyncDownload("failed") }
         coVerify(exactly = 1) { playlistRepository.deletePlaylist(42) }
     }
@@ -103,7 +102,7 @@ class YouTubeMusicAutoDownloaderImplTest {
         coVerify {
             playlistDao.upsertCrossSyncLink(
                 match {
-                    it.localPlaylistId == 5L && !it.autoLinked && it.primarySource == "YOUTUBE_MUSIC" &&
+                    it.localPlaylistId == 5L && !it.autoLinked &&
                         it.missingTrackPolicy == "DOWNLOAD_AND_ADD" && it.restoreAutoLinked &&
                         it.restorePrimarySource == "LOCAL"
                 },
@@ -112,7 +111,6 @@ class YouTubeMusicAutoDownloaderImplTest {
 
         coEvery { playlistDao.autoDownloadClaims("PLAYLISTS") } returns listOf(
             opened.copy(
-                primarySource = "YOUTUBE_MUSIC",
                 missingTrackPolicy = "DOWNLOAD_AND_ADD",
                 autoLinked = false,
                 autoDownloadOwner = "PLAYLISTS",
@@ -152,6 +150,7 @@ class YouTubeMusicAutoDownloaderImplTest {
             playlistRepository = playlistRepository,
             playlistDao = playlistDao,
             downloadRepository = downloads,
+            downloadFolder = mockk(relaxed = true) { coEvery { check() } returns null },
             appScope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
         )

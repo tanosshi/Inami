@@ -250,11 +250,8 @@ data class AppSettings(
     val recycleBinRetentionDays: Int = 3,
     val playlistShowCovers: Boolean = false,
     val libraryDisplay: LibraryDisplaySettings = LibraryDisplaySettings(),
-    val crossSyncEnabled: Boolean = false,
-    val crossSyncProviders: Set<SyncProvider> = emptySet(),
-    val crossSyncStrategy: CrossSyncStrategy = CrossSyncStrategy.MAIN_SOURCE,
-    val crossSyncTrigger: CrossSyncTrigger = CrossSyncTrigger.MANUAL,
-    val crossSyncMethod: CrossSyncMethod = CrossSyncMethod.METHOD_A,
+    val crossSyncEnabled: Boolean = true,
+    val crossSyncTrigger: CrossSyncTrigger = CrossSyncTrigger.ON_LAUNCH,
 ) {
     val hasPlayableOnlineSource: Boolean
         get() = streamingEnabled || soundCloudSearchEnabled || soulseekSearchEnabled
@@ -301,28 +298,10 @@ enum class AutomaticSleepTimerInactivityCheck {
 }
 
 @Serializable
-enum class SyncProvider {
-    YOUTUBE_MUSIC,
-    SPOTIFY,
-}
-
-@Serializable
-enum class CrossSyncStrategy {
-    ADDED_DATE,
-    MAIN_SOURCE,
-}
-
-@Serializable
 enum class CrossSyncTrigger {
     MANUAL,
     ON_LAUNCH,
     PERIODIC,
-}
-
-@Serializable
-enum class CrossSyncMethod {
-    METHOD_A,
-    METHOD_B,
 }
 
 @Serializable

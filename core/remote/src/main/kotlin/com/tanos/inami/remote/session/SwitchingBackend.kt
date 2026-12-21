@@ -138,6 +138,11 @@ class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServ
     override fun observeCrossSyncLinks() = active.follow { it.playlists.observeCrossSyncLinks() }
     override fun observeCrossSyncOnlineTracks(localPlaylistId: Long) = active.follow { it.playlists.observeCrossSyncOnlineTracks(localPlaylistId) }
     override fun observePendingCrossSyncDownloads(playlistId: Long) = active.follow { it.playlists.observePendingCrossSyncDownloads(playlistId) }
+    override fun observeOnlineRows(playlistId: Long) = active.follow { it.playlists.observeOnlineRows(playlistId) }
+    override fun observePlaylistChanges() = active.follow { it.playlists.observePlaylistChanges() }
+    override suspend fun removeOnlineTracks(playlistId: Long, remoteTrackIds: Set<String>) = current.removeOnlineTracks(playlistId, remoteTrackIds)
+    override fun observeAllPendingCrossSyncDownloads() = active.follow { it.playlists.observeAllPendingCrossSyncDownloads() }
+    override suspend fun markPendingCrossSyncDownloadActive(downloadId: String) = current.markPendingCrossSyncDownloadActive(downloadId)
     override suspend fun pendingCrossSyncDownloads() = current.pendingCrossSyncDownloads()
     override suspend fun recordPendingCrossSyncDownload(playlistId: Long, request: CrossSyncDownloadRequest, downloadId: String) =
         current.recordPendingCrossSyncDownload(playlistId, request, downloadId)
@@ -161,11 +166,10 @@ class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServ
     override suspend fun linkYouTubeMusicPlaylist(
         localPlaylistId: Long,
         remotePlaylistId: String,
-        primary: CrossSyncPrimary,
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
         autoLinked: Boolean,
-    ) = current.linkYouTubeMusicPlaylist(localPlaylistId, remotePlaylistId, primary, missingTrackPolicy, autoLinked)
-    override suspend fun updateCrossSyncPrimary(localPlaylistId: Long, primary: CrossSyncPrimary) = current.updateCrossSyncPrimary(localPlaylistId, primary)
+        followOnly: Boolean,
+    ) = current.linkYouTubeMusicPlaylist(localPlaylistId, remotePlaylistId, missingTrackPolicy, autoLinked, followOnly)
     override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = current.unlinkYouTubeMusicPlaylist(localPlaylistId)
     override suspend fun markYouTubeMusicPlaylistSynced(localPlaylistId: Long, syncedAtSec: Long) =
         current.markYouTubeMusicPlaylistSynced(localPlaylistId, syncedAtSec)

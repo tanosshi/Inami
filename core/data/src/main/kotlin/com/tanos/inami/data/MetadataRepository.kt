@@ -29,8 +29,13 @@ interface MetadataRepository {
     ): Pair<MetadataResult, List<MetadataDiff>>
 
     /** Enriches one song outside the enrichment queue: no status updates, and the queue's stop or skip never touch it. */
-    suspend fun enrichQuietly(songId: Long, input: MetadataInput, options: Set<MetadataEnricherOption>) {
-        enrich(songId, input, options = options)
+    suspend fun enrichQuietly(
+        songId: Long,
+        input: MetadataInput,
+        options: Set<MetadataEnricherOption>,
+        customProviderCategories: Set<CustomProviderCategory>? = null,
+    ) {
+        enrich(songId, input, options = options, customProviderCategories = customProviderCategories)
     }
 
     fun observe(songId: Long): Flow<MetadataResult?>

@@ -3,7 +3,6 @@ package com.tanos.inami.remote.backend
 import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncPlaylistLink
-import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.PlaylistRepository
@@ -208,9 +207,9 @@ class RemotePlaylistRepository(private val context: RemoteBackendContext) : Play
     override suspend fun linkYouTubeMusicPlaylist(
         localPlaylistId: Long,
         remotePlaylistId: String,
-        primary: CrossSyncPrimary,
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
         autoLinked: Boolean,
+        followOnly: Boolean,
     ): Unit = throw RemoteUnsupportedException("YouTube Music cross-sync")
 
     override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = Unit

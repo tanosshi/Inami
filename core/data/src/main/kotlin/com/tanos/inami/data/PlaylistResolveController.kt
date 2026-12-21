@@ -368,7 +368,7 @@ class PlaylistResolveController @Inject constructor(
         val result = soulseek().download(soulseekItem, downloadTreeUri)
         if (result.ok) {
             val fileName = soulseekItem.fileName.substringAfterLast('\\').substringAfterLast('/')
-            mergeDownloadedIntoPlaylist(playlistId, item, locationLine = fileName)
+            mergeDownloadedIntoPlaylist(playlistId, item, locationLine = fileName, savedFile = result.localFile)
             updateItem(item.id) { ResolveItemState.Downloaded }
             log("Downloaded from Soulseek: ${item.displayTitle}")
         } else {
@@ -392,23 +392,33 @@ class PlaylistResolveController @Inject constructor(
             return
         }
         updateItem(item.id) { ResolveItemState.Downloading }
-        val downloadId = downloads.enqueue(
-            DownloadRequest(track = track, format = format, destTreeUri = tree, embedThumbnail = true),
-        )
+        val downloadId = try {
+            downloads.enqueue(DownloadRequest(track = track, format = format, destTreeUri = tree, embedThumbnail = true))
+        } catch (error: DownloadFolderException) {
+            updateItem(item.id) { ResolveItemState.Failed(error.problem.message) }
+            log("Failed: ${item.displayTitle} — ${error.problem.reason}", isError = true)
+            return
+        }
         val terminal = downloads.observeDownload(downloadId).first { state ->
-            state is DownloadState.Completed || state is DownloadState.Failed || state is DownloadState.Cancelled
+            state is DownloadState.Completed || state is DownloadState.Failed || state is DownloadState.Cancelled ||
+                state is DownloadState.WaitingForPermission
         }
         if (terminal is DownloadState.Completed) {
             mergeDownloadedIntoPlaylist(
                 playlistId = playlistId,
                 item = item,
                 locationLine = track.sourceUrl,
+                savedFile = terminal.libraryUri,
                 resolvedSourceId = track.sourceId,
             )
             updateItem(item.id) { ResolveItemState.Downloaded }
             log("Downloaded: ${item.displayTitle}")
         } else {
-            val reason = (terminal as? DownloadState.Failed)?.reason ?: "Download did not complete"
+            val reason = when (terminal) {
+                is DownloadState.Failed -> terminal.reason
+                is DownloadState.WaitingForPermission -> terminal.reason
+                else -> "Download did not complete"
+            }
             updateItem(item.id) { ResolveItemState.Failed(reason) }
             log("Failed: ${item.displayTitle} — $reason", isError = true)
         }
@@ -431,14 +441,15 @@ class PlaylistResolveController @Inject constructor(
         } ?: log("Library scan is taking long — continuing without waiting")
     }
 
-    /** Rescans the download tree, then merge-syncs a one-song M3U so the new file joins the playlist. */
+    /** Makes sure the saved file is in the library, then merge-syncs a one-song M3U so the new file joins the playlist. */
     private suspend fun mergeDownloadedIntoPlaylist(
         playlistId: Long,
         item: ResolveItem,
         locationLine: String,
+        savedFile: String?,
         resolvedSourceId: String? = null,
     ) {
-        rescanAndAwaitSettled(ScanSource.SAF_TREE)
+        if (savedFile == null || !library.hasFile(savedFile)) rescanAndAwaitSettled(ScanSource.SAF_TREE)
         val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
         val syncResult = runCatching {
             playlists.syncLinkedPlaylist(

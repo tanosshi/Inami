@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RecommendationFailure
 import com.tanos.inami.model.RecommendationProviderResult
@@ -13,13 +14,20 @@ interface YouTubeMusicRepository {
     suspend fun connect(cookieText: String): Result<YouTubeMusicLibrary>
     suspend fun refreshLibrary(): Result<YouTubeMusicLibrary>
     suspend fun playlistTracks(playlistId: String, preferCache: Boolean = true): Result<List<RemoteTrack>>
+
+    /** The playlist as it is online right now; unlike [playlistTracks] it fails rather than fall back to an old copy. */
+    suspend fun currentPlaylistTracks(playlistId: String): Result<List<RemoteTrack>> =
+        playlistTracks(playlistId, preferCache = false)
     suspend fun playlistMetadata(playlistId: String): Result<YouTubeMusicPlaylist>
     suspend fun warmPlaylistTracksCache()
 
     suspend fun listeningHistory(preferCache: Boolean = true): Result<List<RemoteTrack>> = Result.success(emptyList())
 
     suspend fun onStreamingEngineState(enabled: Boolean)
-    suspend fun searchTrack(query: String): Result<RemoteTrack?>
+    suspend fun searchTrack(query: String): Result<RemoteTrack?> = searchTracks(query).map { it.firstOrNull() }
+
+    /** What a search lists, best first: catalogue songs, or with [videos] the uploads that never became one. */
+    suspend fun searchTracks(query: String, videos: Boolean = false): Result<List<RemoteTrack>>
 
     suspend fun trackArtist(videoId: String): String? = null
 
@@ -39,10 +47,38 @@ interface YouTubeMusicRepository {
     suspend fun searchPlaylists(query: String, limit: Int = 8): Result<List<YouTubeMusicPlaylist>> =
         Result.success(emptyList())
     suspend fun addToPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Map<String, String>>
-    suspend fun removeFromPlaylist(remotePlaylistId: String, setVideoIdByVideoId: Map<String, String>): Result<Int>
+    
+    /** Takes the songs out of an online playlist this account can edit. Songs it no longer has count as removed. */
+    suspend fun removeFromPlaylist(remotePlaylistId: String, videoIds: Set<String>): Result<Unit>
+
+    /** Makes a new private playlist in the account and lists it in [connection] at once. */
+    suspend fun createPlaylist(title: String): Result<YouTubeMusicPlaylist> =
+        Result.failure(UnsupportedOperationException("Creating YouTube Music playlists is unavailable."))
     suspend fun deletePlaylist(remotePlaylistId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Deleting YouTube Music playlists is unavailable."))
     suspend fun diagnosticReport(): String
     suspend fun exportSession(): String? = null
     suspend fun disconnect()
+}
+
+/**
+ * The same recording on YouTube Music, or null when it has none. Looks at every result, since the first one is often
+ * another song of the artist, and at videos last, since some songs exist only as one.
+ */
+suspend fun YouTubeMusicRepository.findRecording(title: String, artist: String, durationMs: Long): Result<RemoteTrack?> {
+    val query = listOf(artist, title).filter(String::isNotBlank).joinToString(" ")
+    for (videos in listOf(false, true)) {
+        val results = searchTracks(query, videos).getOrElse { return Result.failure(it) }
+        TrackMatching.best(
+            targetTitle = title,
+            targetArtist = artist,
+            targetDurationMs = durationMs,
+            candidates = if (videos) results.filterNot { TrackMatching.isOtherVersion(title, it.title) } else results,
+            title = RemoteTrack::title,
+            artist = RemoteTrack::artist,
+            durationMs = RemoteTrack::durationMs,
+            minimum = TrackMatching.SameRecording,
+        )?.let { return Result.success(it) }
+    }
+    return Result.success(null)
 }

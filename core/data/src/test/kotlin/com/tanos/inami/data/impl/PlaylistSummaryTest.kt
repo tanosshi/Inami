@@ -27,16 +27,15 @@ class PlaylistSummaryTest {
     }
 
     @Test
-    fun `resolved and pending rows count alongside local songs`() {
+    fun `resolved online rows count alongside local songs`() {
         val playlist = playlistSummary(
             entity = PlaylistEntity(id = 7, name = "Imported", createdAtSec = 1),
             localMembers = LocalPlaylistMembers(count = 3, artworkUris = emptyList()),
             onlineTracks = emptyList(),
             resolvedCount = 3,
-            pendingCount = 1,
         )
 
-        assertEquals(7, playlist.trackCount)
+        assertEquals(6, playlist.trackCount)
     }
 
     @Test
