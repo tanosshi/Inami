@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.model.SpotifyIds
 import com.tanos.inami.database.cameFromOnline
 import com.tanos.inami.data.PlaylistRowId
 import com.tanos.inami.common.DistributionFeatures
@@ -267,9 +268,10 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     ): Unit = withContext(ioDispatcher) {
         if (tracks.isEmpty()) return@withContext
         val nowSec = Instant.now().epochSecond
+        val service = playlistDao.youtubeMusicLink(playlistId)?.service
         playlistDao.addOwnOnlineItems(
             playlistId = playlistId,
-            uploadable = tracks.filter { it.isYouTubeVideo() }.mapTo(HashSet()) { it.sourceId },
+            uploadable = tracks.filter { service != null && it.canGoTo(service) }.mapTo(HashSet()) { it.sourceId },
             nowSec = nowSec,
             items = tracks.distinctBy { it.sourceId }.map { track ->
                 CrossSyncRemoteItemEntity(
@@ -842,12 +844,13 @@ internal fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
     return RemoteTrack(
         sourceId = safeSourceId,
         sourceUrl = safeSourceUrl,
-        title = title.ifBlank { "YouTube Music track" },
+        title = title.ifBlank { "Unknown song" },
         // Rows saved before uploader names were cleaned can still read "Artist - Topic".
         artist = artist?.uploaderArtistOrNull(),
         durationMs = durationMs,
         thumbnailUrl = thumbnailUrl,
         backend = StreamSource.NEWPIPE,
+        namedByCatalog = SpotifyIds.trackUriIn(safeSourceUrl) != null,
     )
 }
 

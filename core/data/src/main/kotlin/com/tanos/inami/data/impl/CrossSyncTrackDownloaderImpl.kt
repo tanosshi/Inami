@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.model.spotifyUri
 import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.data.DownloadFolderProblem
 import com.tanos.inami.data.DownloadFolderAccess
@@ -202,7 +203,8 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
 
     private suspend fun findAnotherCopy(pending: PendingPlaylistTrack): RemoteTrack? {
         val original = pending.remoteTrack
-        val failedIds = setOfNotNull(original.sourceId, pending.replacement?.sourceId)
+        val played = original.takeIf { it.spotifyUri != null }?.let { streamingRepository.get().playableTrack(it).getOrNull() }
+        val failedIds = setOfNotNull(original.sourceId, pending.replacement?.sourceId, played?.sourceId)
         val query = listOfNotNull(original.artist?.takeIf(String::isNotBlank), original.title).joinToString(" ")
         val results = streamingRepository.get().search(query, ANOTHER_COPY_SEARCH_LIMIT)
             .first { it !is InamiResult.Loading }

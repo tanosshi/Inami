@@ -1,5 +1,7 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.canOnlyFollow
 import kotlinx.coroutines.flow.first
 import com.tanos.inami.model.YouTubeMusicPlaylist
@@ -17,7 +19,6 @@ import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.NoTelemetry
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.TelemetryRepository
-import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.database.OutgoingKind
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.SongDao
@@ -39,7 +40,7 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 internal class CrossSyncRepositoryImpl @Inject constructor(
-    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     @param:LocalBackend private val playlistRepository: PlaylistRepository,
     private val trackDownloader: CrossSyncTrackDownloader,
     private val linkedPlaylists: LinkedPlaylistStore,
@@ -145,12 +146,14 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
         CrossSyncLog.step("sync starts: playlists=$ids")
         _status.update { it.copy(syncing = it.syncing + ids, done = 0, total = links.size, lastError = null) }
         // Public playlists load without an account, so a library that can't be read only stops what needs it.
-        val library = youtubeMusicRepository.refreshLibrary().getOrElse { error ->
-            if (error is CancellationException) throw error
-            CrossSyncLog.problem("sync goes on without the account's library", error)
-            null
+        val libraries = links.mapTo(LinkedHashSet()) { it.service }.associateWith { service ->
+            accounts.of(service).refreshLibrary().getOrElse { error ->
+                if (error is CancellationException) throw error
+                CrossSyncLog.problem("sync goes on without the ${service.label} library", error)
+                null
+            }
         }
-        val run = SyncRun(library, linkedPlaylists.libraryMatcher())
+        val run = SyncRun(libraries, linkedPlaylists.libraryMatcher())
         var total = CrossSyncReport(playlistsSynced = 0, tracksMatched = 0, tracksNotFound = 0, playlistsFailed = 0)
         links.forEach { link ->
             val id = link.localPlaylistId
@@ -159,7 +162,7 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                val reason = error.toUserMessage("Couldn't load this playlist from YouTube Music.")
+                val reason = error.toUserMessage("Couldn't load this playlist from ${link.service.label}.")
                 CrossSyncLog.problem("sync playlist=$id online=${link.remotePlaylistId} failed", error)
                 _status.update { it.copy(failures = it.failures + (id to reason)) }
                 null
@@ -178,13 +181,13 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
         if (total.playlistsSynced == 0) {
             throw UserFacingException(
                 _status.value.failures[links.first().localPlaylistId].takeIf { links.size == 1 }
-                    ?: "None of your playlists could be loaded from YouTube Music.",
+                    ?: "None of your playlists could be loaded.",
             )
         }
         return total
     }
 
-    private inner class SyncRun(val library: YouTubeMusicLibrary?, val matcher: OwnedSongMatcher) {
+    private inner class SyncRun(val libraries: Map<OnlineService, YouTubeMusicLibrary?>, val matcher: OwnedSongMatcher) {
         private var blockChecked = false
         private var blockedReason: String? = null
 
@@ -199,15 +202,16 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
 
     private suspend fun syncPlaylist(link: CrossSyncPlaylistLink, run: SyncRun): CrossSyncReport {
         val playlistId = link.localPlaylistId
-        val followOnly = run.library?.canOnlyFollow(link.remotePlaylistId) ?: link.followOnly
+        val library = run.libraries[link.service]
+        val followOnly = library?.canOnlyFollow(link.remotePlaylistId) ?: link.followOnly
         if (followOnly != link.followOnly) playlistDao.setLinkFollowOnly(playlistId, followOnly)
-        val tracks = youtubeMusicRepository.currentPlaylistTracks(link.remotePlaylistId).getOrThrow()
+        val tracks = accounts.of(link.service).currentPlaylistTracks(link.remotePlaylistId).getOrThrow()
         CrossSyncLog.step(
             "playlist=$playlistId online=${link.remotePlaylistId}: ${tracks.size} songs online, followOnly=$followOnly, " +
                 "keepsOffline=${link.keepsOffline}, firstLoad=${link.lastSyncedAtSec == null}",
         )
         if (link.fromYouTubeMusic) {
-            run.library?.playlists?.firstOrNull { it.id.removePrefix("VL") == link.remotePlaylistId.removePrefix("VL") }
+            library?.playlists?.firstOrNull { it.id.removePrefix("VL") == link.remotePlaylistId.removePrefix("VL") }
                 ?.let { followOnlineDetails(playlistId, it, followOnly) }
         }
         val nowSec = Instant.now().epochSecond
@@ -224,7 +228,7 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
         } else {
             val members = playlistDao.playlistSongIds(playlistId).chunked(LOOKUP_CHUNK).flatMap { songDao.getByIds(it) }
             val uploadable = playlistDao.onlineItems(playlistId).map { it.toRemoteTrack() }
-                .filter { it.isYouTubeVideo() }.mapTo(HashSet()) { it.sourceId }
+                .filter { it.canGoTo(link.service) }.mapTo(HashSet()) { it.sourceId }
             playlistDao.queueUnlistedForUpload(playlistId, members, uploadable, nowSec)
             playlistDao.requeueOutgoing(playlistId, includeNoMatch = false)
             pusher.push(playlistId)
@@ -259,7 +263,7 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
     private suspend fun followOnlineDetails(playlistId: Long, online: YouTubeMusicPlaylist, followOnly: Boolean) {
         val here = playlistDao.observePlaylist(playlistId).first() ?: return
         // The name of a playlist that can't be edited online is the user's own; so is a cover they picked.
-        val renamedHere = followOnly || linkedPlaylists.nameJustSent(online.id) ||
+        val renamedHere = followOnly || !online.isOwn || linkedPlaylists.nameJustSent(online.id) ||
             (playlistDao.youtubeMusicLink(playlistId)?.nameChangedAtMs ?: 0) > 0
         if (!renamedHere && online.title.isNotBlank() && online.title != here.name) {
             playlistDao.renamePlaylist(playlistId, online.title)

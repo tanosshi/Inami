@@ -1,5 +1,9 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.model.spotifyUri
+import com.tanos.inami.model.SpotifyIds
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.database.CrossSyncPlaylistLinkEntity
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
 import java.util.concurrent.ConcurrentHashMap
 import com.tanos.inami.common.Dispatcher
@@ -181,6 +185,22 @@ internal class OwnedSongMatcher(library: List<SongEntity>) {
         private val NonWord = Regex("""[^\p{L}\p{N}]+""")
     }
 }
+
+internal val CrossSyncPlaylistLinkEntity.service: OnlineService get() = OnlineService.ofPlaylist(remotePlaylistId)
+
+internal fun OnlineService.trackIdIn(url: String?): String? = when (this) {
+    OnlineService.YOUTUBE_MUSIC -> youTubeVideoIdIn(url)
+    OnlineService.SPOTIFY -> SpotifyIds.trackUriIn(url)
+}
+
+internal fun OnlineService.trackPage(trackId: String): String = when (this) {
+    OnlineService.YOUTUBE_MUSIC -> "https://music.youtube.com/watch?v=$trackId"
+    OnlineService.SPOTIFY -> SpotifyIds.trackPage(trackId)
+}
+
+/** The online song is on the service itself, or has the names of a music catalog to look it up by there. */
+internal fun RemoteTrack.canGoTo(service: OnlineService): Boolean =
+    isYouTubeVideo() || service.trackIdIn(sourceUrl) != null || spotifyUri != null
 
 private val YouTubeVideoId = Regex("""[A-Za-z0-9_-]{11}""")
 

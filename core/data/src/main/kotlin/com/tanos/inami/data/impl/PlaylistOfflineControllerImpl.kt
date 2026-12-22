@@ -1,8 +1,8 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.canOnlyFollow
 import com.tanos.inami.common.UserFacingException
-import com.tanos.inami.data.YouTubeMusicConnection
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
@@ -24,7 +24,6 @@ import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PlaylistOfflineController
 import com.tanos.inami.data.PlaylistRepository
-import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import java.time.Instant
@@ -52,7 +51,7 @@ import kotlinx.coroutines.sync.withLock
 @Singleton
 internal class PlaylistOfflineControllerImpl @Inject constructor(
     @param:LocalBackend private val playlistRepository: PlaylistRepository,
-    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     private val crossSyncRepository: CrossSyncRepository,
     private val downloader: CrossSyncTrackDownloader,
     private val linkedPlaylists: LinkedPlaylistStore,
@@ -147,7 +146,7 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
 
     override suspend fun keepSynced(playlist: YouTubeMusicPlaylist): Result<Long> = deciding(playlist) { playlistId ->
         val link = linkOf(playlistId) ?: throw UserFacingException("Couldn't keep this playlist in sync.")
-        val library = (youtubeMusicRepository.connection.value as? YouTubeMusicConnection.Connected)?.library
+        val library = accounts.current.library(link.service)
         playlistRepository.linkYouTubeMusicPlaylist(
             localPlaylistId = playlistId,
             remotePlaylistId = link.remotePlaylistId,
@@ -161,7 +160,7 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
 
     override suspend fun makeLocalCopy(playlist: YouTubeMusicPlaylist): Result<Long> = deciding(playlist) { playlistId ->
         // The copy is the last thing that ever comes from the online playlist, so it should be the current one.
-        youtubeMusicRepository.currentPlaylistTracks(playlist.id).onSuccess { tracks ->
+        accounts.ofPlaylist(playlist.id).currentPlaylistTracks(playlist.id).onSuccess { tracks ->
             linkOf(playlistId)?.let { link ->
                 playlistRepository.recordYouTubeMusicRemoteItems(
                     link.remotePlaylistId, tracks, firstLoad = false, loadedAtSec = Instant.now().epochSecond,
@@ -253,7 +252,7 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
         val existing = playlistRepository.crossSyncLinks().firstOrNull { it.remotePlaylistId.removePrefix("VL") == remoteId }
         if (existing?.lastSyncedAtSec != null) return existing.localPlaylistId
         // Loaded first, so a playlist that can't be read leaves no empty copy behind.
-        val tracks = youtubeMusicRepository.playlistTracks(playlist.id, preferCache = true).getOrThrow()
+        val tracks = accounts.ofPlaylist(playlist.id).playlistTracks(playlist.id, preferCache = true).getOrThrow()
         val playlistId = existing?.localPlaylistId ?: playlistRepository.createPlaylist(playlist.title).also { id ->
             playlistRepository.linkYouTubeMusicPlaylist(
                 localPlaylistId = id,

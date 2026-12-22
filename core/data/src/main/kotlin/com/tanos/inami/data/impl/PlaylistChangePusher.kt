@@ -1,18 +1,18 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.canOnlyFollow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import com.tanos.inami.data.findRecording
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.YouTubeMusicConnection
-import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.database.CrossSyncOutgoingEntity
 import com.tanos.inami.database.CrossSyncPlaylistLinkEntity
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
@@ -47,7 +47,7 @@ import kotlinx.coroutines.sync.withLock
  */
 @Singleton
 internal class PlaylistChangePusher @Inject constructor(
-    private val youtubeMusic: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     private val playlistDao: PlaylistDao,
     private val songDao: SongDao,
     private val settingsRepository: SettingsRepository,
@@ -87,15 +87,17 @@ internal class PlaylistChangePusher @Inject constructor(
                     waiting.keys.forEach { playlistId -> appScope.launch { push(playlistId) } }
                 }
         }
-        appScope.launch {
-            youtubeMusic.connection.map { it is YouTubeMusicConnection.Connected }.distinctUntilChanged()
-                .drop(1).filter { it }
-                .collect {
-                    playlistDao.requeueOutgoing(playlistId = null, includeNoMatch = false)
-                    playlistDao.youtubeMusicLinks().filter { it.hasUnsentDetails }.forEach { link ->
-                        appScope.launch { push(link.localPlaylistId) }
+        OnlineService.entries.forEach { service ->
+            appScope.launch {
+                accounts.of(service).connection.map { it is YouTubeMusicConnection.Connected }.distinctUntilChanged()
+                    .drop(1).filter { it }
+                    .collect {
+                        playlistDao.youtubeMusicLinks().filter { it.service == service }.forEach { link ->
+                            playlistDao.requeueOutgoing(link.localPlaylistId, includeNoMatch = false)
+                            if (link.hasUnsentDetails) appScope.launch { push(link.localPlaylistId) }
+                        }
                     }
-                }
+            }
         }
     }
 
@@ -113,9 +115,9 @@ internal class PlaylistChangePusher @Inject constructor(
             playlistDao.clearOutgoing(playlistId)
             return@withLock Outcome()
         }
-        val library = accountLibrary().getOrElse { error ->
+        val library = accountLibrary(link.service).getOrElse { error ->
             CrossSyncLog.problem("push playlist=$playlistId: no account library", error)
-            val reason = error.toUserMessage("Connect YouTube Music to update this playlist online.")
+            val reason = error.toUserMessage("Connect ${link.service.label} to update this playlist online.")
             if (link.hasUnsentDetails) _problems.update { it + (playlistId to reason) }
             return@withLock fail(waiting, reason)
         }
@@ -133,7 +135,7 @@ internal class PlaylistChangePusher @Inject constructor(
         }
         val removed = sendRemovals(link, waiting.filter { it.kind == OutgoingKind.REMOVE.name })
         val added = sendAdditions(link, waiting.filter { it.kind == OutgoingKind.ADD.name })
-        if (link.hasUnsentDetails) sendDetails(playlistId)
+        if (link.hasUnsentDetails) sendDetails(playlistId, library)
         CrossSyncLog.step(
             "push playlist=$playlistId online=${link.remotePlaylistId}: ${waiting.groupingBy { it.kind }.eachCount()}, " +
                 "added=${added.pushed} addFailed=${added.failed} removed=${removed.pushed} removeFailed=${removed.failed}",
@@ -142,31 +144,36 @@ internal class PlaylistChangePusher @Inject constructor(
     }
 
     /** The order goes last, so songs that were just added or removed are part of it. */
-    private suspend fun sendDetails(playlistId: Long) {
+    private suspend fun sendDetails(playlistId: Long, library: YouTubeMusicLibrary) {
         val link = playlistDao.youtubeMusicLink(playlistId) ?: return
         val remoteId = link.remotePlaylistId
+        val account = accounts.of(link.service)
         var problem: String? = null
-        if (link.nameChangedAtMs > 0) {
+        val ownsName = library.playlists.firstOrNull { it.id.removePrefix("VL") == remoteId.removePrefix("VL") }?.isOwn != false
+        if (link.nameChangedAtMs > 0 && !ownsName) {
+            // Friends may share the songs, but the name is the owner's; the new one is for this phone only.
+            playlistDao.clearNameChange(playlistId, link.nameChangedAtMs)
+        } else if (link.nameChangedAtMs > 0) {
             val name = playlistDao.observePlaylist(playlistId).first()?.name.orEmpty()
-            youtubeMusic.renamePlaylist(remoteId, name)
+            account.renamePlaylist(remoteId, name)
                 .onSuccess {
                     linkedPlaylists.noteNameSent(remoteId)
                     playlistDao.clearNameChange(playlistId, link.nameChangedAtMs)
                 }
                 .onFailure { error ->
                     CrossSyncLog.problem("rename online=$remoteId failed", error)
-                    problem = error.toUserMessage("Couldn't change the name on YouTube Music.")
+                    problem = error.toUserMessage("Couldn't change the name on ${link.service.label}.")
                 }
         }
         if (link.orderChangedAtMs > 0) {
-            youtubeMusic.reorderPlaylist(remoteId, playlistDao.youtubeMusicRemoteItems(remoteId).map { it.remoteTrackId })
+            account.reorderPlaylist(remoteId, playlistDao.youtubeMusicRemoteItems(remoteId).map { it.remoteTrackId })
                 .onSuccess {
                     linkedPlaylists.noteOrderSent(remoteId)
                     playlistDao.clearOrderChange(playlistId, link.orderChangedAtMs)
                 }
                 .onFailure { error ->
                     CrossSyncLog.problem("reorder online=$remoteId failed", error)
-                    problem = error.toUserMessage("Couldn't change the order on YouTube Music.")
+                    problem = error.toUserMessage("Couldn't change the order on ${link.service.label}.")
                 }
         }
         CrossSyncLog.step(
@@ -176,14 +183,13 @@ internal class PlaylistChangePusher @Inject constructor(
         _problems.update { current -> problem?.let { current + (playlistId to it) } ?: (current - playlistId) }
     }
 
-    private suspend fun accountLibrary(): Result<YouTubeMusicLibrary> =
-        (youtubeMusic.connection.value as? YouTubeMusicConnection.Connected)?.let { Result.success(it.library) }
-            ?: youtubeMusic.refreshLibrary()
+    private suspend fun accountLibrary(service: OnlineService): Result<YouTubeMusicLibrary> =
+        accounts.current.library(service)?.let { Result.success(it) } ?: accounts.of(service).refreshLibrary()
 
     private suspend fun sendRemovals(link: CrossSyncPlaylistLinkEntity, items: List<CrossSyncOutgoingEntity>): Outcome {
         if (items.isEmpty()) return Outcome()
         val ids = items.mapNotNullTo(HashSet()) { it.remoteTrackId }
-        return youtubeMusic.removeFromPlaylist(link.remotePlaylistId, ids).fold(
+        return accounts.of(link.service).removeFromPlaylist(link.remotePlaylistId, ids).fold(
             onSuccess = {
                 linkedPlaylists.noteSent(link.remotePlaylistId, ids, added = false)
                 playlistDao.deleteOutgoing(link.localPlaylistId, items.map { it.itemKey })
@@ -229,7 +235,7 @@ internal class PlaylistChangePusher @Inject constructor(
         }
         var pushed = 0
         ready.chunked(PUSH_CHUNK).forEach { batch ->
-            youtubeMusic.addToPlaylist(link.remotePlaylistId, batch.map { it.row.remoteTrackId }.distinct()).fold(
+            accounts.of(link.service).addToPlaylist(link.remotePlaylistId, batch.map { it.row.remoteTrackId }.distinct()).fold(
                 onSuccess = {
                     linkedPlaylists.noteSent(link.remotePlaylistId, batch.map { it.row.remoteTrackId }, added = true)
                     batch.forEach { complete(it) }
@@ -251,29 +257,30 @@ internal class PlaylistChangePusher @Inject constructor(
         song: SongEntity,
     ): Ready? {
         val stream = LibraryStreams.parse(song.mediaUri)
-        val embedded = youTubeVideoIdIn(stream?.sourceUrl) ?: VideoIdInName.find(song.displayName)?.groupValues?.get(1)
+        val service = link.service
+        val embedded = service.trackIdIn(stream?.sourceUrl)
+            ?: VideoIdInName.find(song.displayName)?.groupValues?.get(1).takeIf { service == OnlineService.YOUTUBE_MUSIC }
         val linked = playlistDao.youtubeMusicRemoteItems(link.remotePlaylistId)
-        val listed = linked.firstOrNull { it.remoteTrackId == embedded } ?: song.sameRecordingIn(linked.map { it.toRemoteTrack() })
-            ?.let { match -> linked.first { it.remoteTrackId == match.sourceId } }
+        val listed = linked.firstOrNull { it.remoteTrackId == embedded } ?: linked.sameRecording(song.title, song.artist, song.durationMs)
         if (listed != null) {
             CrossSyncLog.step("song=${song.id} is online already as ${listed.remoteTrackId}")
             settle(item, listed.copy(localSongId = song.id.takeIf { stream == null }), song.id.takeIf { stream != null })
             return null
         }
-        val track = if (embedded != null) null else findOnline(song)
+        val track = if (embedded != null) null else findOnline(service, song.title, song.artist, song.durationMs)
         if (embedded == null && track == null) {
             CrossSyncLog.step("song=${song.id} has no match online")
             playlistDao.upsertOutgoing(listOf(item.copy(kind = OutgoingKind.NO_MATCH.name, errorReason = null)))
             return null
         }
-        val videoId = embedded ?: track!!.sourceId
+        val trackId = embedded ?: track!!.sourceId
         val row = CrossSyncRemoteItemEntity(
             provider = LINKED_PROVIDER,
             remotePlaylistId = link.remotePlaylistId,
-            remoteTrackId = videoId,
+            remoteTrackId = trackId,
             position = 0,
             addedAtSec = Instant.now().epochSecond,
-            sourceUrl = "https://music.youtube.com/watch?v=$videoId",
+            sourceUrl = service.trackPage(trackId),
             title = track?.title ?: song.title,
             artist = track?.artist ?: song.artist,
             durationMs = track?.durationMs?.takeIf { it > 0 } ?: song.durationMs,
@@ -290,19 +297,41 @@ internal class PlaylistChangePusher @Inject constructor(
             playlistDao.deleteOutgoing(link.localPlaylistId, listOf(item.itemKey))
             return null
         }
+        val row = own.copy(
+            provider = LINKED_PROVIDER,
+            remotePlaylistId = link.remotePlaylistId,
+            addedAtSec = Instant.now().epochSecond,
+        )
+        if (link.service.trackIdIn(own.sourceUrl) != null) return Ready(item, row, streamSongId = null)
+        // The row plays from the other service, so its recording has to be found on this one first.
+        val artist = own.artist.orEmpty()
+        val listed = playlistDao.youtubeMusicRemoteItems(link.remotePlaylistId).sameRecording(own.title, artist, own.durationMs)
+        if (listed != null) {
+            settle(item, listed.copy(localSongId = own.localSongId ?: listed.localSongId), streamSongId = null)
+            return null
+        }
+        val track = findOnline(link.service, own.title, artist, own.durationMs)
+        if (track == null) {
+            CrossSyncLog.step("online song=${own.remoteTrackId} has no match on ${link.service.label}")
+            playlistDao.upsertOutgoing(listOf(item.copy(kind = OutgoingKind.NO_MATCH.name, errorReason = null)))
+            return null
+        }
         return Ready(
             item = item,
-            row = own.copy(
-                provider = LINKED_PROVIDER,
-                remotePlaylistId = link.remotePlaylistId,
-                addedAtSec = Instant.now().epochSecond,
+            row = row.copy(
+                remoteTrackId = track.sourceId,
+                sourceUrl = track.sourceUrl,
+                title = track.title,
+                artist = track.artist ?: own.artist,
+                durationMs = track.durationMs.takeIf { it > 0 } ?: own.durationMs,
+                thumbnailUrl = track.thumbnailUrl ?: own.thumbnailUrl,
             ),
             streamSongId = null,
         )
     }
 
-    private suspend fun findOnline(song: SongEntity): RemoteTrack? =
-        youtubeMusic.findRecording(song.title, song.artist, song.durationMs).getOrThrow()?.takeIf { it.isYouTubeVideo() }
+    private suspend fun findOnline(service: OnlineService, title: String, artist: String, durationMs: Long): RemoteTrack? =
+        accounts.findRecording(service, title, artist, durationMs).getOrThrow()?.takeIf { service.trackIdIn(it.sourceUrl) != null }
 
     private suspend fun complete(ready: Ready) = settle(ready.item, ready.row, ready.streamSongId)
 
@@ -324,14 +353,14 @@ internal class PlaylistChangePusher @Inject constructor(
         return Outcome(failed = items.size)
     }
 
-    private fun SongEntity.sameRecordingIn(candidates: List<RemoteTrack>): RemoteTrack? = TrackMatching.best(
+    private fun List<CrossSyncRemoteItemEntity>.sameRecording(title: String, artist: String, durationMs: Long) = TrackMatching.best(
         targetTitle = title,
         targetArtist = artist,
         targetDurationMs = durationMs,
-        candidates = candidates,
-        title = RemoteTrack::title,
-        artist = RemoteTrack::artist,
-        durationMs = RemoteTrack::durationMs,
+        candidates = this,
+        title = CrossSyncRemoteItemEntity::title,
+        artist = CrossSyncRemoteItemEntity::artist,
+        durationMs = CrossSyncRemoteItemEntity::durationMs,
         minimum = TrackMatching.SameRecording,
     )
 

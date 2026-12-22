@@ -1,5 +1,8 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.SpotifyRepository
+import com.tanos.inami.data.PlaylistAccount
+import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.PlaylistRowId
 import org.junit.Assert.assertFalse
 import com.tanos.inami.data.PlaylistOfflineController
@@ -54,6 +57,8 @@ class CrossSyncRepositoryImplTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val settings = MutableStateFlow(AppSettings(crossSyncEnabled = true))
     private val online = FakeYouTubeMusic()
+    private val spotify = FakeSpotify()
+    private val accounts = OnlineAccounts(online, spotify)
     private val downloader = FakeDownloader()
     private val settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns settings }
     private val store = LinkedPlaylistStore(db.playlistDao(), db.songDao(), Dispatchers.Default)
@@ -67,9 +72,9 @@ class CrossSyncRepositoryImplTest {
         linkedPlaylists = store,
         ioDispatcher = Dispatchers.IO,
     )
-    private val pusher = PlaylistChangePusher(online, db.playlistDao(), db.songDao(), settingsRepository, store, scope)
+    private val pusher = PlaylistChangePusher(accounts, db.playlistDao(), db.songDao(), settingsRepository, store, scope)
     private val sync = CrossSyncRepositoryImpl(
-        youtubeMusicRepository = online,
+        accounts = accounts,
         playlistRepository = playlists,
         trackDownloader = downloader,
         linkedPlaylists = store,
@@ -82,7 +87,7 @@ class CrossSyncRepositoryImplTest {
 
     private val offline = PlaylistOfflineControllerImpl(
         playlistRepository = playlists,
-        youtubeMusicRepository = online,
+        accounts = accounts,
         crossSyncRepository = sync,
         downloader = downloader,
         linkedPlaylists = store,
@@ -453,6 +458,66 @@ class CrossSyncRepositoryImplTest {
         assertTrue(playlists.observePlaylists().first().isEmpty())
     }
 
+    @Test
+    fun `a playlist syncs with Spotify the same way and asks only that account`() = run {
+        val mine = song("Only Here")
+        spotify.tracks[SPOTIFY_PLAYLIST] = mutableListOf(spotifyTrack("a", "Shared"))
+        spotify.findable += spotifyTrack("b", "Only Here")
+        online.findable += track("found000001", "Only Here")
+        val shared = song("Shared")
+        val playlist = linked(mine, shared, remote = SPOTIFY_PLAYLIST)
+
+        sync.syncYouTubeMusic().getOrThrow()
+
+        assertEquals(listOf("spotify:track:a", "spotify:track:b"), spotify.ids(SPOTIFY_PLAYLIST))
+        assertEquals(mapOf("spotify:track:a" to shared, "spotify:track:b" to mine), backing(playlist))
+        assertEquals(0, online.refreshes)
+        assertTrue(online.ids("PL1").isEmpty())
+    }
+
+    @Test
+    fun `a song from the other service goes online as its own recording there`() = run {
+        val toSpotify = linked(remote = SPOTIFY_PLAYLIST)
+        sync.syncYouTubeMusicPlaylist(toSpotify).getOrThrow()
+        spotify.findable += spotifyTrack("b", "New Song")
+
+        playlists.addResolvedOnlineTracks(toSpotify, listOf(track("video000001", "New Song")))
+        eventually { spotify.ids(SPOTIFY_PLAYLIST) == listOf("spotify:track:b") && changes(toSpotify).isEmpty() }
+        assertEquals(setOf("spotify:track:b"), backing(toSpotify).keys)
+
+        val toYouTube = linked()
+        sync.syncYouTubeMusicPlaylist(toYouTube).getOrThrow()
+        online.findable += track("found000001", "Second Song")
+        playlists.addResolvedOnlineTracks(toYouTube, listOf(spotifyTrack("c", "Second Song")))
+        eventually { online.ids("PL1") == listOf("found000001") && changes(toYouTube).isEmpty() }
+        assertEquals(setOf("found000001"), backing(toYouTube).keys)
+    }
+
+    @Test
+    fun `a shared playlist takes songs, and a new name for it stays on this phone`() = run {
+        spotify.library = YouTubeMusicLibrary(listOf(YouTubeMusicPlaylist(SPOTIFY_PLAYLIST, "Theirs", isOwn = false)))
+        spotify.tracks[SPOTIFY_PLAYLIST] = mutableListOf(spotifyTrack("a", "First"))
+        val id = offline.keepSynced(spotify.library.playlists.single()).getOrThrow()
+        eventually { backing(id).size == 1 && id !in sync.status.value.syncing }
+
+        playlists.renamePlaylist(id, "Mine")
+        eventually { db.playlistDao().youtubeMusicLink(id)!!.nameChangedAtMs == 0L }
+        sync.syncYouTubeMusicPlaylist(id).getOrThrow()
+
+        assertTrue(spotify.names.isEmpty())
+        assertEquals("Mine", playlists.observePlaylist(id).first()?.name)
+    }
+
+    @Test
+    fun `a Spotify playlist that may not be edited only comes in`() = run {
+        spotify.library = YouTubeMusicLibrary(listOf(YouTubeMusicPlaylist(SPOTIFY_PLAYLIST, "Theirs", canEdit = false, isOwn = false)))
+        spotify.tracks[SPOTIFY_PLAYLIST] = mutableListOf(spotifyTrack("a", "First"))
+        val id = linked(song("Only Here"), remote = SPOTIFY_PLAYLIST)
+        spotify.findable += spotifyTrack("b", "Only Here")
+        sync.syncYouTubeMusicPlaylist(id).getOrThrow()
+        assertEquals(listOf("spotify:track:a"), spotify.ids(SPOTIFY_PLAYLIST))
+    }
+
     private fun run(block: suspend () -> Unit) = runBlocking { withTimeout(20_000) { block() } }
 
     private suspend fun eventually(condition: suspend () -> Boolean) = withTimeout(8_000) {
@@ -462,10 +527,11 @@ class CrossSyncRepositoryImplTest {
     private suspend fun linked(
         vararg songs: Long,
         policy: CrossSyncMissingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
+        remote: String = "PL1",
     ): Long {
         val id = playlists.createPlaylist("Mine")
         playlists.addToPlaylist(id, songs.toList())
-        playlists.linkYouTubeMusicPlaylist(id, "PL1", policy)
+        playlists.linkYouTubeMusicPlaylist(id, remote, policy)
         return id
     }
 
@@ -511,43 +577,37 @@ private class FakeDownloader : CrossSyncTrackDownloader {
     override suspend fun remove(pending: PendingPlaylistTrack) = Unit
 }
 
-private class FakeYouTubeMusic : YouTubeMusicRepository {
+private abstract class FakeAccount(first: YouTubeMusicPlaylist) : PlaylistAccount {
     val tracks = java.util.concurrent.ConcurrentHashMap<String, MutableList<RemoteTrack>>()
     val findable = java.util.concurrent.CopyOnWriteArrayList<RemoteTrack>()
-    val videoOnly = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     @Volatile var addFailure: String? = null
     @Volatile var loadFailure: String? = null
-    var library = YouTubeMusicLibrary(listOf(YouTubeMusicPlaylist(id = "PL1", title = "Online")))
+    @Volatile var refreshes = 0
+    var library = YouTubeMusicLibrary(listOf(first))
         set(value) {
             field = value
             connection.value = YouTubeMusicConnection.Connected(value)
         }
-    override val connection = MutableStateFlow<YouTubeMusicConnection>(YouTubeMusicConnection.Connected(library))
+    final override val connection = MutableStateFlow<YouTubeMusicConnection>(YouTubeMusicConnection.Connected(library))
 
     fun ids(playlistId: String): List<String> = synchronized(tracks) { tracks[playlistId].orEmpty().map { it.sourceId } }
 
     override suspend fun connect(cookieText: String) = Result.success(library)
-    override suspend fun refreshLibrary() = Result.success(library)
+    override suspend fun refreshLibrary() = Result.success(library).also { refreshes++ }
     override suspend fun playlistTracks(playlistId: String, preferCache: Boolean): Result<List<RemoteTrack>> =
         loadFailure?.let { Result.failure(IllegalStateException(it)) }
             ?: Result.success(synchronized(tracks) { tracks[playlistId].orEmpty().toList() })
     override suspend fun playlistMetadata(playlistId: String) = Result.success(library.playlists.first())
-    override suspend fun warmPlaylistTracksCache() = Unit
-    override suspend fun onStreamingEngineState(enabled: Boolean) = Unit
-    override suspend fun searchTracks(query: String, videos: Boolean): Result<List<RemoteTrack>> {
-        val hits = findable.filter { query == "${it.artist} ${it.title}" && (it.sourceId in videoOnly) == videos }
-        return Result.success(listOf(track("other000001", "Another Song Entirely")) + hits)
-    }
-    override suspend fun addToPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Map<String, String>> {
+    override suspend fun addToPlaylist(remotePlaylistId: String, trackIds: List<String>): Result<Map<String, String>> {
         addFailure?.let { return Result.failure(IllegalStateException(it)) }
         synchronized(tracks) {
             tracks.getOrPut(remotePlaylistId) { mutableListOf() } +=
-                videoIds.map { id -> findable.firstOrNull { it.sourceId == id } ?: track(id, id) }
+                trackIds.map { id -> findable.firstOrNull { it.sourceId == id } ?: track(id, id) }
         }
-        return Result.success(videoIds.associateWith { "set-$it" })
+        return Result.success(trackIds.associateWith { "set-$it" })
     }
-    override suspend fun removeFromPlaylist(remotePlaylistId: String, videoIds: Set<String>): Result<Unit> {
-        synchronized(tracks) { tracks[remotePlaylistId]?.removeAll { it.sourceId in videoIds } }
+    override suspend fun removeFromPlaylist(remotePlaylistId: String, trackIds: Set<String>): Result<Unit> {
+        synchronized(tracks) { tracks[remotePlaylistId]?.removeAll { it.sourceId in trackIds } }
         return Result.success(Unit)
     }
     val names = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -555,10 +615,31 @@ private class FakeYouTubeMusic : YouTubeMusicRepository {
         names[remotePlaylistId] = title
         return Result.success(Unit)
     }
-    override suspend fun reorderPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Unit> {
-        synchronized(tracks) { tracks[remotePlaylistId]?.sortBy { videoIds.indexOf(it.sourceId) } }
+    override suspend fun reorderPlaylist(remotePlaylistId: String, trackIds: List<String>): Result<Unit> {
+        synchronized(tracks) { tracks[remotePlaylistId]?.sortBy { trackIds.indexOf(it.sourceId) } }
         return Result.success(Unit)
     }
-    override suspend fun diagnosticReport() = "{}"
     override suspend fun disconnect() = Unit
 }
+
+private class FakeSpotify : FakeAccount(YouTubeMusicPlaylist(id = SPOTIFY_PLAYLIST, title = "On Spotify")), SpotifyRepository {
+    override suspend fun findRecording(title: String, artist: String, durationMs: Long) =
+        Result.success(findable.firstOrNull { it.title == title && it.artist == artist })
+}
+
+private class FakeYouTubeMusic : FakeAccount(YouTubeMusicPlaylist(id = "PL1", title = "Online")), YouTubeMusicRepository {
+    val videoOnly = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    override suspend fun warmPlaylistTracksCache() = Unit
+    override suspend fun onStreamingEngineState(enabled: Boolean) = Unit
+    override suspend fun searchTracks(query: String, videos: Boolean): Result<List<RemoteTrack>> {
+        val hits = findable.filter { query == "${it.artist} ${it.title}" && (it.sourceId in videoOnly) == videos }
+        return Result.success(listOf(track("other000001", "Another Song Entirely")) + hits)
+    }
+    override suspend fun diagnosticReport() = "{}"
+}
+
+private const val SPOTIFY_PLAYLIST = "spotify:playlist:P1"
+
+private fun spotifyTrack(id: String, title: String) =
+    track(id, title).copy(sourceId = "spotify:track:$id", sourceUrl = "https://open.spotify.com/track/$id", namedByCatalog = true)
