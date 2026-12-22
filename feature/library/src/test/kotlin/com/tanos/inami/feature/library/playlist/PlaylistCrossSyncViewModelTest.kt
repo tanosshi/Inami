@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.data.SpotifyRepository
+import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.data.PlaylistOnlineRow
@@ -67,6 +70,11 @@ class PlaylistCrossSyncViewModelTest {
             ),
         )
     }
+    private val spotify = mockk<SpotifyRepository>(relaxed = true) {
+        every { connection } returns MutableStateFlow(
+            YouTubeMusicConnection.Connected(YouTubeMusicLibrary(listOf(YouTubeMusicPlaylist("spotify:playlist:1", "There")))),
+        )
+    }
     private val settings = mockk<SettingsRepository>(relaxed = true) {
         every { observeSettings() } returns flowOf(AppSettings(crossSyncEnabled = true))
     }
@@ -74,7 +82,7 @@ class PlaylistCrossSyncViewModelTest {
         every { preparing } returns MutableStateFlow(emptySet())
     }
 
-    private suspend fun TestScope.viewModel() = PlaylistCrossSyncViewModel(playlists, sync, youtube, settings, offline).also { vm ->
+    private suspend fun TestScope.viewModel() = PlaylistCrossSyncViewModel(playlists, sync, OnlineAccounts(youtube, spotify), settings, offline).also { vm ->
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         vm.load(7)
         withContext(Dispatchers.Default) { withTimeout(5_000) { vm.uiState.first { it.loaded } } }
@@ -85,6 +93,21 @@ class PlaylistCrossSyncViewModelTest {
     fun `an unlinked playlist offers online playlists nobody uses`() = runTest {
         links.value = listOf(CrossSyncPlaylistLink(8, "VLtaken", 1))
         assertEquals(listOf("free"), viewModel().uiState.value.partners.map { it.id })
+    }
+
+    @Test
+    fun `a chosen service offers its own playlists and gets the new one`() = runTest {
+        coEvery { spotify.createPlaylist("Local") } returns Result.success(YouTubeMusicPlaylist("spotify:playlist:2", "Local"))
+        val viewModel = viewModel()
+        viewModel.chooseService(OnlineService.SPOTIFY)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.uiState.first { state -> state.partners.map { it.id } == listOf("spotify:playlist:1") } }
+        }
+        advanceUntilIdle()
+        viewModel.syncWithNewPlaylist()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { spotify.createPlaylist("Local") }
+        coVerify(exactly = 0) { youtube.createPlaylist(any()) }
     }
 
     @Test

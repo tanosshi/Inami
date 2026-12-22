@@ -1,5 +1,10 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.provider.ui.accountServices
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.model.service
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
@@ -80,7 +85,7 @@ import com.tanos.inami.model.YouTubeMusicPlaylist
 fun PlaylistCrossSyncScreen(
     playlistId: Long,
     onNavigateUp: () -> Unit,
-    onConnectYouTubeMusic: () -> Unit,
+    onConnectAccount: (OnlineService) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: PlaylistCrossSyncViewModel = hiltViewModel(),
@@ -92,10 +97,11 @@ fun PlaylistCrossSyncScreen(
 
     PlaylistSyncContent(
         state = state,
-        actions = remember(viewModel, onConnectYouTubeMusic) {
+        actions = remember(viewModel, onConnectAccount) {
             PlaylistSyncActions(
                 onTurnOn = viewModel::turnOn,
-                onConnect = onConnectYouTubeMusic,
+                onConnect = onConnectAccount,
+                onChooseService = viewModel::chooseService,
                 onSyncNow = viewModel::syncNow,
                 onKeepOffline = viewModel::setKeepOffline,
                 onRetryDownloads = viewModel::retryDownloads,
@@ -115,7 +121,8 @@ fun PlaylistCrossSyncScreen(
 
 internal class PlaylistSyncActions(
     val onTurnOn: () -> Unit,
-    val onConnect: () -> Unit,
+    val onConnect: (OnlineService) -> Unit,
+    val onChooseService: (OnlineService) -> Unit,
     val onSyncNow: () -> Unit,
     val onKeepOffline: (Boolean) -> Unit,
     val onRetryDownloads: () -> Unit,
@@ -136,6 +143,7 @@ internal fun PlaylistSyncContent(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val bottom = contentPadding.calculateBottomPadding()
+    val services = LocalProviders.current.accountServices
     Scaffold(
         modifier = modifier,
         topBar = { InamiTopBar(title = "Playlist sync", onNavigateUp = onNavigateUp) },
@@ -155,7 +163,7 @@ internal fun PlaylistSyncContent(
             ),
             verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
         ) {
-            if (state.link == null) partnerPicker(state, actions) else linkedPlaylist(state, actions)
+            if (state.link == null) partnerPicker(state, services, actions) else linkedPlaylist(state, actions)
         }
     }
 }
@@ -170,7 +178,7 @@ private fun LazyListScope.linkedPlaylist(state: PlaylistSyncUiState, actions: Pl
     }
     val removed = state.removedOnline
     if (removed.isNotEmpty()) {
-        item(key = "removed-header") { SegmentedListHeader("Removed on YouTube Music") }
+        item(key = "removed-header") { SegmentedListHeader("Removed on ${state.service.label}") }
         itemsIndexed(removed, key = { _, change -> "removed-${change.key}" }) { index, change ->
             SongLine(index, removed.size + 1, change.title, change.artist, null, Modifier.animateItem())
         }
@@ -183,9 +191,9 @@ private fun LazyListScope.linkedPlaylist(state: PlaylistSyncUiState, actions: Pl
     }
     val notSent = state.notSent
     if (notSent.isNotEmpty()) {
-        item(key = "unsent-header") { SegmentedListHeader("Not on YouTube Music yet") }
+        item(key = "unsent-header") { SegmentedListHeader("Not on ${state.service.label} yet") }
         itemsIndexed(notSent, key = { _, change -> "unsent-${change.key}" }) { index, change ->
-            SongLine(index, notSent.size + 1, change.title, change.artist, change.reason(), Modifier.animateItem())
+            SongLine(index, notSent.size + 1, change.title, change.artist, change.reason(state.service), Modifier.animateItem())
         }
         item(key = "unsent-actions") {
             RowActions(index = notSent.size, count = notSent.size + 1) {
@@ -215,8 +223,8 @@ private fun LazyListScope.linkedPlaylist(state: PlaylistSyncUiState, actions: Pl
     item(key = "stop") { StopSyncing(link, onStop = actions.onStopSyncing) }
 }
 
-private fun PlaylistChange.reason(): String = when (kind) {
-    PlaylistChangeKind.NOT_FOUND_ONLINE -> "YouTube Music doesn't seem to have this song."
+private fun PlaylistChange.reason(service: OnlineService): String = when (kind) {
+    PlaylistChangeKind.NOT_FOUND_ONLINE -> "${service.label} doesn't seem to have this song."
     PlaylistChangeKind.REMOVING -> errorReason ?: "Couldn't remove it online."
     else -> errorReason ?: "Couldn't add it online."
 }
@@ -239,7 +247,7 @@ private fun SyncHero(state: PlaylistSyncUiState, actions: PlaylistSyncActions) {
             if (state.link?.fromYouTubeMusic == true) Row(verticalAlignment = Alignment.CenterVertically) {
                 HeroCover(state.playlist?.coverModel)
                 Column(Modifier.padding(start = 16.dp)) {
-                    Text("YouTube Music", style = MaterialTheme.typography.labelLargeEmphasized)
+                    Text(state.service.label, style = MaterialTheme.typography.labelLargeEmphasized)
                     Text(
                         state.playlist?.name.orEmpty(),
                         style = MaterialTheme.typography.titleLargeEmphasized,
@@ -282,7 +290,7 @@ private fun SyncHero(state: PlaylistSyncUiState, actions: PlaylistSyncActions) {
                     haptic.successPulse()
                     when (phase) {
                         PlaylistSyncPhase.OFF -> actions.onTurnOn()
-                        PlaylistSyncPhase.DISCONNECTED -> actions.onConnect()
+                        PlaylistSyncPhase.DISCONNECTED -> actions.onConnect(state.service)
                         else -> actions.onSyncNow()
                     }
                 },
@@ -325,7 +333,7 @@ internal fun PlaylistSyncUiState.headline(phase: PlaylistSyncPhase): String = wh
         val open = removedOnline.size + notSent.size + failedDownloads.size
         if (open == 1) "1 song needs you" else "$open songs need you"
     }
-    PlaylistSyncPhase.SENDING -> "Updating YouTube Music"
+    PlaylistSyncPhase.SENDING -> "Updating ${service.label}"
     PlaylistSyncPhase.DOWNLOADING -> "In sync, downloading"
     PlaylistSyncPhase.UP_TO_DATE -> "In sync"
     PlaylistSyncPhase.NEVER_SYNCED -> "Ready to sync"
@@ -336,8 +344,8 @@ private fun PlaylistSyncUiState.explanation(phase: PlaylistSyncPhase): String {
     val there = partner?.title?.takeIf { it != here }
     return when (phase) {
         PlaylistSyncPhase.OFF -> "Changes wait on this phone until you turn playlist sync on."
-        PlaylistSyncPhase.DISCONNECTED -> "Connect YouTube Music again to keep $here in sync."
-        PlaylistSyncPhase.SYNCING -> "Comparing $here with YouTube Music."
+        PlaylistSyncPhase.DISCONNECTED -> "Connect ${service.label} again to keep $here in sync."
+        PlaylistSyncPhase.SYNCING -> "Comparing $here with ${service.label}."
         PlaylistSyncPhase.FAILED -> failure.orEmpty()
         PlaylistSyncPhase.NEEDS_ANSWER -> "Everything else is in sync. See the songs below."
         PlaylistSyncPhase.SENDING -> if (waiting == 1) "Sending 1 change." else "Sending $waiting changes."
@@ -347,10 +355,10 @@ private fun PlaylistSyncUiState.explanation(phase: PlaylistSyncPhase): String {
                 DateUtils.getRelativeTimeSpanString(it * 1_000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
             }
             val pair = when {
-                link?.followOnly == true -> "$here follows the playlist on YouTube Music. New songs come from there."
-                link?.fromYouTubeMusic == true -> "$here is the same here and on YouTube Music. Changes go both ways."
-                there != null -> "$here and $there on YouTube Music have the same songs."
-                else -> "$here has the same songs here and on YouTube Music."
+                link?.followOnly == true -> "$here follows the playlist on ${service.label}. New songs come from there."
+                link?.fromYouTubeMusic == true -> "$here is the same here and on ${service.label}. Changes go both ways."
+                there != null -> "$here and $there on ${service.label} have the same songs."
+                else -> "$here has the same songs here and on ${service.label}."
             }
             if (synced == null) pair else "$pair Last checked $synced."
         }
@@ -449,9 +457,9 @@ private fun StopSyncing(link: CrossSyncPlaylistLink, onStop: () -> Unit) {
             text = {
                 Text(
                     if (link.fromYouTubeMusic) {
-                        "This becomes a normal playlist on this phone and keeps its songs. The one on YouTube Music stays as it is."
+                        "This becomes a normal playlist on this phone and keeps its songs. The one on ${link.service.label} stays as it is."
                     } else if (link.followOnly) {
-                        "This playlist keeps its songs, but new ones from YouTube Music no longer show up."
+                        "This playlist keeps its songs, but new ones from ${link.service.label} no longer show up."
                     } else {
                         "Both playlists keep their songs. From then on, changes in one stay out of the other."
                     },
@@ -474,14 +482,26 @@ private fun StopSyncing(link: CrossSyncPlaylistLink, onStop: () -> Unit) {
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun LazyListScope.partnerPicker(state: PlaylistSyncUiState, actions: PlaylistSyncActions) {
+private fun LazyListScope.partnerPicker(state: PlaylistSyncUiState, services: List<OnlineService>, actions: PlaylistSyncActions) {
     item(key = "intro") {
         Column(Modifier.padding(horizontal = 8.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Have ${state.playlist?.name ?: "this playlist"} on YouTube Music too", style = MaterialTheme.typography.displaySmallEmphasized)
+            Text("Have ${state.playlist?.name ?: "this playlist"} on ${state.service.label} too", style = MaterialTheme.typography.displaySmallEmphasized)
             Text(
                 "Add a song on either side and it shows up on the other. Nothing gets removed without asking you.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (state.enabled && services.size > 1) {
+        item(key = "service") {
+            InamiConnectedChoiceGroup(
+                options = services,
+                selected = state.service,
+                onSelect = actions.onChooseService,
+                label = { it.label },
+                disabledReason = { if (state.linking) "Wait until the playlists are connected" else null },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
             )
         }
     }
@@ -493,7 +513,7 @@ private fun LazyListScope.partnerPicker(state: PlaylistSyncUiState, actions: Pla
             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
         }
         state.connection == PlaylistSyncConnection.DISCONNECTED -> item(key = "disconnected") {
-            PickerNotice("Connect your YouTube Music account first.", "Connect", actions.onConnect)
+            PickerNotice("Connect your ${state.service.label} account first.", "Connect") { actions.onConnect(state.service) }
         }
         else -> {
             item(key = "create") { CreatePartner(state.linking, actions.onCreatePartner) }
@@ -563,10 +583,10 @@ private fun PartnerRow(index: Int, count: Int, partner: YouTubeMusicPlaylist, en
             Text(partner.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 text = when {
-                    partner.isLikedSongs -> "Songs come from here only"
+                    partner.isLikedSongs || !partner.canEdit -> "Songs come from here only"
                     partner.trackCount == 1 -> "1 song"
                     partner.trackCount != null -> "${partner.trackCount} songs"
-                    else -> "YouTube Music"
+                    else -> partner.service.label
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

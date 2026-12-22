@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.SpotifyIds
+import com.tanos.inami.model.OnlineService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -83,7 +85,14 @@ import kotlinx.coroutines.withContext
 /** Where a playlist lives online, so the share sheet can offer its link. */
 internal data class PlaylistLink(val service: String, val url: String)
 
-internal fun youtubeMusicPlaylistLink(remotePlaylistId: String) = PlaylistLink(
+/** Null for the liked songs, which nobody else can open. */
+internal fun onlinePlaylistLink(remotePlaylistId: String): PlaylistLink? = when {
+    remotePlaylistId == SpotifyIds.LIKED_SONGS -> null
+    OnlineService.ofPlaylist(remotePlaylistId) == OnlineService.SPOTIFY -> spotifyPlaylistLink(remotePlaylistId.substringAfterLast(':'))
+    else -> youtubeMusicPlaylistLink(remotePlaylistId)
+}
+
+private fun youtubeMusicPlaylistLink(remotePlaylistId: String) = PlaylistLink(
     service = "YouTube Music",
     url = "https://music.youtube.com/playlist?list=${remotePlaylistId.removePrefix("VL")}",
 )
@@ -171,7 +180,7 @@ internal fun OnlineLibraryPlaylistShareSheet(
     PlaylistShareSheet(
         name = playlist.title,
         artworkModel = playlist.thumbnailUrl,
-        link = youtubeMusicPlaylistLink(playlist.id),
+        link = onlinePlaylistLink(playlist.id),
         songs = songs,
         onRetrySongs = { attempt++ },
         onDismiss = onDismiss,

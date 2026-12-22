@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.data.OnlineAccounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import androidx.compose.runtime.Immutable
@@ -17,7 +19,6 @@ import com.tanos.inami.data.PlaylistOfflineController
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.YouTubeMusicConnection
-import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,12 +46,13 @@ import kotlinx.coroutines.withContext
 class PlaylistCrossSyncViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     private val crossSyncRepository: CrossSyncRepository,
-    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     private val settingsRepository: SettingsRepository,
     private val offlineController: PlaylistOfflineController,
 ) : ViewModel() {
     private val playlistId = MutableStateFlow<Long?>(null)
     private val linking = MutableStateFlow(false)
+    private val chosenService = MutableStateFlow<OnlineService?>(null)
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()
 
@@ -59,7 +61,7 @@ class PlaylistCrossSyncViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistSyncUiState())
 
     init {
-        viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
+        viewModelScope.launch { accounts.refreshLibraries() }
     }
 
     fun load(playlistId: Long) {
@@ -70,11 +72,16 @@ class PlaylistCrossSyncViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setCrossSyncEnabled(true) }
     }
 
+    fun chooseService(service: OnlineService) {
+        chosenService.value = service
+    }
+
     fun syncWith(partner: YouTubeMusicPlaylist) = link { partner }
 
     fun syncWithNewPlaylist() {
         val name = uiState.value.playlist?.name ?: return
-        link { youtubeMusicRepository.createPlaylist(name).getOrThrow() }
+        val service = uiState.value.service
+        link { accounts.of(service).createPlaylist(name).getOrThrow() }
     }
 
     private fun link(partner: suspend () -> YouTubeMusicPlaylist) {
@@ -89,7 +96,7 @@ class PlaylistCrossSyncViewModel @Inject constructor(
                         localPlaylistId = id,
                         remotePlaylistId = online.id,
                         missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
-                        followOnly = online.isLikedSongs,
+                        followOnly = online.isLikedSongs || !online.canEdit,
                     )
                     crossSyncRepository.syncInBackground(id)
                 }
@@ -166,19 +173,23 @@ class PlaylistCrossSyncViewModel @Inject constructor(
         }.distinctUntilChanged()
         return combine(
             combine(playlistRepository.observePlaylist(id), playlistRepository.observeCrossSyncLinks(), ::Pair),
-            youtubeMusicRepository.connection,
+            combine(accounts.connections, chosenService, ::Pair),
             settingsRepository.observeSettings().map { it.crossSyncEnabled }.distinctUntilChanged(),
             songs,
             activity,
-        ) { (playlist, links), connection, enabled, counts, (syncing, failure, busy) ->
-            val account = (connection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
+        ) { (playlist, links), (connections, chosen), enabled, counts, (syncing, failure, busy) ->
             val link = links.firstOrNull { it.localPlaylistId == id && !it.autoLinked }
+            val service = link?.service ?: chosen
+                ?: OnlineService.entries.firstOrNull { connections.library(it) != null }
+                ?: OnlineService.YOUTUBE_MUSIC
+            val account = connections.library(service)?.playlists.orEmpty()
             PlaylistSyncUiState(
                 loaded = true,
                 playlist = playlist?.copy(artworkUris = counts.artwork.ifEmpty { playlist.artworkUris }),
                 link = link,
                 partner = link?.let { current -> account.firstOrNull { it.id.sameRemoteId(current.remotePlaylistId) } },
-                connection = when (connection) {
+                service = service,
+                connection = when (connections[service]) {
                     is YouTubeMusicConnection.Connected -> PlaylistSyncConnection.CONNECTED
                     YouTubeMusicConnection.Loading -> PlaylistSyncConnection.LOADING
                     else -> PlaylistSyncConnection.DISCONNECTED
@@ -211,6 +222,8 @@ data class PlaylistSyncUiState(
     val playlist: Playlist? = null,
     val link: CrossSyncPlaylistLink? = null,
     val partner: YouTubeMusicPlaylist? = null,
+    /** The service it syncs with, or the one the user is picking a partner on. */
+    val service: OnlineService = OnlineService.YOUTUBE_MUSIC,
     val connection: PlaylistSyncConnection = PlaylistSyncConnection.LOADING,
     val enabled: Boolean = true,
     val syncing: Boolean = false,

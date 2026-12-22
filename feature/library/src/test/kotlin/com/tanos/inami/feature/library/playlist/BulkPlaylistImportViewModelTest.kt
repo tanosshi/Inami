@@ -238,6 +238,9 @@ class BulkPlaylistImportViewModelTest {
             coEvery { playlistMetadata(any()) } returnsMany metadataResults
             coEvery { playlistTracks(any(), any()) } returns Result.success(listOf(remoteTrack()))
         }
+        val spotifyAccount = mockk<com.tanos.inami.data.SpotifyRepository>(relaxed = true) {
+            every { connection } returns MutableStateFlow(YouTubeMusicConnection.Disconnected)
+        }
         val downloads = mockk<DownloadRepository>(relaxed = true) {
             every { observeAllDownloads() } returns flowOf(emptyList())
         }
@@ -262,6 +265,7 @@ class BulkPlaylistImportViewModelTest {
                 every { observeSettings() } returns flowOf(AppSettings(streamingEnabled = true))
             },
             youtubeMusicRepository = youtube,
+            accounts = com.tanos.inami.data.OnlineAccounts(youtube, spotifyAccount),
             spotifyPlaylistSource = spotify,
             streamingRepository = streaming,
             musicRepository = mockk<MusicRepository>(relaxed = true),

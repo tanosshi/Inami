@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.picker
 
-import com.tanos.inami.data.findRecording
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.data.OnlineAccounts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -10,7 +11,6 @@ import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SongPagingRequest
-import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.feature.library.playlist.PlaylistEditSignals
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
@@ -62,7 +62,7 @@ sealed interface PickerSaveState {
     data object Idle : PickerSaveState
     data object Saving : PickerSaveState
 
-    data class Matching(val done: Int, val total: Int) : PickerSaveState
+    data class Matching(val done: Int, val total: Int, val service: OnlineService) : PickerSaveState
 }
 
 sealed interface SongPickerEvent {
@@ -76,7 +76,7 @@ class SongPickerViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val favoritesRepository: FavoritesRepository,
     private val playlistRepository: PlaylistRepository,
-    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     private val playlistEdits: PlaylistEditSignals,
 ) : ViewModel() {
 
@@ -247,7 +247,7 @@ class SongPickerViewModel @Inject constructor(
         if (ids.isEmpty()) return
         val name = targetName.value ?: "the playlist"
         _saveState.value = if (destination is SongPickerTarget.OnlinePlaylist) {
-            PickerSaveState.Matching(0, ids.size)
+            PickerSaveState.Matching(0, ids.size, OnlineService.ofPlaylist(destination.remoteId))
         } else {
             PickerSaveState.Saving
         }
@@ -259,7 +259,7 @@ class SongPickerViewModel @Inject constructor(
                     is SongPickerTarget.OnlinePlaylist -> addToOnlinePlaylist(destination.remoteId, ids)
                 }
                 if (added == 0) {
-                    _events.send(SongPickerEvent.Message("No YouTube Music matches found for these songs"))
+                    _events.send(SongPickerEvent.Message("These songs weren't found online"))
                 } else {
                     _selected.value = emptySet()
                     _events.send(SongPickerEvent.Saved(added, ids.size, name))
@@ -275,21 +275,22 @@ class SongPickerViewModel @Inject constructor(
     }
 
     private suspend fun addToOnlinePlaylist(remoteId: String, songIds: List<Long>): Int {
-        val videoIds = ArrayList<String>(songIds.size)
+        val service = OnlineService.ofPlaylist(remoteId)
+        val trackIds = ArrayList<String>(songIds.size)
         songIds.forEachIndexed { index, songId ->
             runCatching { musicRepository.getSong(songId) }.getOrNull()?.let { song ->
-                youtubeMusicRepository.findRecording(song.title, song.artist, song.durationMs)
+                accounts.findRecording(service, song.title, song.artist, song.durationMs)
                     .getOrNull()
                     ?.sourceId
                     ?.takeIf { it.isNotBlank() }
-                    ?.let(videoIds::add)
+                    ?.let(trackIds::add)
             }
-            _saveState.value = PickerSaveState.Matching(index + 1, songIds.size)
+            _saveState.value = PickerSaveState.Matching(index + 1, songIds.size, service)
         }
-        if (videoIds.isEmpty()) return 0
-        youtubeMusicRepository.addToPlaylist(remoteId, videoIds).getOrThrow()
+        if (trackIds.isEmpty()) return 0
+        accounts.of(service).addToPlaylist(remoteId, trackIds).getOrThrow()
         playlistEdits.onlinePlaylistChanged(remoteId)
-        return videoIds.size
+        return trackIds.size
     }
 
     companion object {

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.service
+import com.tanos.inami.model.OnlineService
 import androidx.compose.material.icons.rounded.Sync
 import com.tanos.inami.designsystem.artwork.coverModel
 
@@ -36,7 +38,7 @@ import com.tanos.inami.model.songCountLabel
 internal fun PlaylistCollectionTile(
     playlist: Playlist,
     auto: Boolean,
-    synced: Boolean,
+    syncedWith: OnlineService?,
     layout: CollectionLayout,
     index: Int,
     count: Int,
@@ -54,13 +56,13 @@ internal fun PlaylistCollectionTile(
     val badge = when {
         auto -> Icons.Rounded.AutoAwesome
         playlist.isSmart -> Icons.Filled.AutoMode
-        synced -> Icons.Rounded.Sync
+        syncedWith != null -> Icons.Rounded.Sync
         else -> null
     }
     val badgeDescription = when {
         auto -> "Auto playlist"
         playlist.isSmart -> "Smart playlist"
-        synced -> "Synced with YouTube Music"
+        syncedWith != null -> "Synced with ${syncedWith.label}"
         else -> null
     }
     CollectionTile(
@@ -100,9 +102,9 @@ internal fun OnlinePlaylistCollectionTile(
         count = count,
         artwork = playlist.thumbnailUrl,
         title = playlist.title,
-        subtitle = playlist.trackCount?.let { "$it songs" } ?: "YouTube Music playlist",
+        subtitle = playlist.trackCount?.let { "$it songs" } ?: "${playlist.service.label} playlist",
         badge = Icons.Filled.Cloud,
-        badgeDescription = "YouTube Music playlist",
+        badgeDescription = "${playlist.service.label} playlist",
         fallback = fallback,
         onClick = onClick,
         onOptions = onOptions,

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.service
+import com.tanos.inami.model.OnlineService
 import androidx.compose.material.icons.rounded.Sync
 import com.tanos.inami.designsystem.artwork.coverModel
 
@@ -75,16 +77,22 @@ internal enum class PlaylistKind(val label: String) {
     YOURS("Yours"),
     SMART("Smart"),
     AUTO("Auto"),
-    ONLINE("YouTube Music"),
+    YOUTUBE_MUSIC(OnlineService.YOUTUBE_MUSIC.label),
+    SPOTIFY(OnlineService.SPOTIFY.label),
 }
 
-internal fun PlaylistListItem.kind(autoPlaylistIds: Set<Long>, youtubeMusicIds: Set<Long>): PlaylistKind = when (this) {
-    is PlaylistListItem.Online -> PlaylistKind.ONLINE
+private val OnlineService.kind: PlaylistKind
+    get() = when (this) {
+        OnlineService.YOUTUBE_MUSIC -> PlaylistKind.YOUTUBE_MUSIC
+        OnlineService.SPOTIFY -> PlaylistKind.SPOTIFY
+    }
+
+internal fun PlaylistListItem.kind(autoPlaylistIds: Set<Long>, onlineSources: Map<Long, OnlineService>): PlaylistKind = when (this) {
+    is PlaylistListItem.Online -> playlist.service.kind
     is PlaylistListItem.Local -> when {
         playlist.id in autoPlaylistIds -> PlaylistKind.AUTO
         playlist.isSmart -> PlaylistKind.SMART
-        playlist.id in youtubeMusicIds -> PlaylistKind.ONLINE
-        else -> PlaylistKind.YOURS
+        else -> onlineSources[playlist.id]?.kind ?: PlaylistKind.YOURS
     }
 }
 
@@ -164,8 +172,8 @@ fun PlaylistsLayoutAction(visible: Boolean, viewModel: LibraryViewModel = hiltVi
 internal fun LocalPlaylistListRow(
     playlist: Playlist,
     auto: Boolean,
-    synced: Boolean,
-    fromYouTubeMusic: Boolean,
+    syncedWith: OnlineService?,
+    source: OnlineService?,
     onClick: () -> Unit,
     onOptions: () -> Unit,
 ) {
@@ -173,17 +181,17 @@ internal fun LocalPlaylistListRow(
     val count = playlist.songCountLabel()
     PlaylistListRow(
         title = playlist.name,
-        subtitle = if (fromYouTubeMusic) "YouTube Music · $count" else playlist.artistSummary()?.let { "$count · $it" } ?: count,
+        subtitle = if (source != null) "${source.label} · $count" else playlist.artistSummary()?.let { "$count · $it" } ?: count,
         badge = when {
             auto -> Icons.Rounded.AutoAwesome
             playlist.isSmart -> Icons.Rounded.AutoMode
-            synced -> Icons.Rounded.Sync
+            syncedWith != null -> Icons.Rounded.Sync
             else -> null
         },
         badgeDescription = when {
             auto -> "Auto playlist"
             playlist.isSmart -> "Smart playlist"
-            synced -> "Synced with YouTube Music"
+            syncedWith != null -> "Synced with ${syncedWith.label}"
             else -> null
         },
         artwork = artwork,
@@ -202,8 +210,7 @@ internal fun OnlinePlaylistListRow(
 ) {
     PlaylistListRow(
         title = playlist.title,
-        subtitle = playlist.trackCount?.let { if (it == 1) "YouTube Music · 1 song" else "YouTube Music · $it songs" }
-            ?: "YouTube Music",
+        subtitle = playlist.service.label + playlist.trackCount?.let { if (it == 1) " · 1 song" else " · $it songs" }.orEmpty(),
         badge = null,
         badgeDescription = null,
         artwork = playlist.thumbnailUrl,

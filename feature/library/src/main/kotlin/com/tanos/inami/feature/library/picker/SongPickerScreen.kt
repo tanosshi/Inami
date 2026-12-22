@@ -373,7 +373,7 @@ private fun PickerFab(
         val description = when (saveState) {
             PickerSaveState.Idle -> "Add ${songCount(selected)} to ${targetName ?: "the playlist"}"
             PickerSaveState.Saving -> "Adding songs"
-            is PickerSaveState.Matching -> "Matching songs on YouTube Music, ${saveState.done} of ${saveState.total}"
+            is PickerSaveState.Matching -> "Matching songs on ${saveState.service.label}, ${saveState.done} of ${saveState.total}"
         }
         SmallExtendedFloatingActionButton(
             onClick = { if (!busy) onClick() },

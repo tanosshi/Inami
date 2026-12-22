@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.service
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.canOnlyFollow
 import com.tanos.inami.designsystem.util.keyedUniquely
@@ -285,7 +287,7 @@ fun PlaylistBuilderScreen(
         onResolveNotFound = detail.playlist?.importLog
             ?.takeIf { it.notFound.isNotEmpty() && resolveEnginesAvailable }
             ?.let { log -> { viewModel.startResolveNotFound(playlistId, log) } },
-        shareLink = detail.crossSyncLink?.let { youtubeMusicPlaylistLink(it.remotePlaylistId) }
+        shareLink = detail.crossSyncLink?.let { onlinePlaylistLink(it.remotePlaylistId) }
             ?: detail.spotifyLink?.let { spotifyPlaylistLink(it.spotifyPlaylistId) },
         modifier = modifier,
     )
@@ -434,11 +436,13 @@ fun OnlinePlaylistScreen(
         isRefreshing = ytm.refreshing,
         onRefresh = viewModel::refreshYouTubeMusicPlaylist,
         isOnlineOnly = true,
+        onlineService = OnlineService.ofPlaylist(playlistId),
         onPlayAllOverride = viewModel::playYouTubeMusicAll,
         onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
         choice = if (undecided) {
             { enabled ->
                 OnlinePlaylistChoice(
+                    service = OnlineService.ofPlaylist(playlistId),
                     ui = choice,
                     followOnly = library?.canOnlyFollow(playlistId) == true,
                     syncOn = appSettings.crossSyncEnabled,
@@ -452,11 +456,12 @@ fun OnlinePlaylistScreen(
         } else {
             null
         },
-        onlinePlaylistCanDelete = ytm.isAccountLibraryPlaylist,
+        onlinePlaylistCanDelete = ytm.isAccountLibraryPlaylist &&
+            library?.playlists?.none { it.isLikedSongs && it.id.removePrefix("VL") == playlistId.removePrefix("VL") } != false,
         onlinePlaylistInLibrary = ytm.isInLibrary.takeUnless { ytm.isAccountLibraryPlaylist },
         onlinePlaylistLibraryUpdating = ytm.libraryUpdating,
         onToggleOnlinePlaylistLibrary = viewModel::toggleYouTubeMusicPlaylistLibrary,
-        shareLink = youtubeMusicPlaylistLink(playlistId),
+        shareLink = onlinePlaylistLink(playlistId),
         modifier = modifier,
     )
     }
@@ -506,6 +511,7 @@ private fun PlaylistBuilderContent(
     onRemovePendingTrack: (com.tanos.inami.data.PendingPlaylistTrack) -> Unit = {},
     playingSongId: Long? = null,
     isOnlineOnly: Boolean = false,
+    onlineService: OnlineService = detail.crossSyncLink?.service ?: OnlineService.YOUTUBE_MUSIC,
     onPlayAllOverride: (() -> Unit)? = null,
     onShuffleAllOverride: (() -> Unit)? = null,
     onShufflePlaylistTracks: ((tracks: List<Song>) -> Unit)? = null,
@@ -738,7 +744,7 @@ private fun PlaylistBuilderContent(
                 offline = detail.offline,
                 offlineActions = offlineActions,
                 choice = choice,
-                fromYouTubeMusic = isOnlineOnly || detail.crossSyncLink?.let { it.synced && it.fromYouTubeMusic } == true,
+                source = onlineService.takeIf { isOnlineOnly || detail.crossSyncLink?.let { it.synced && it.fromYouTubeMusic } == true },
                 movesRows = detail.movesRows,
                 onlineError = detail.onlineError,
                 recommendations = recommendations,
@@ -945,7 +951,7 @@ private fun PlaylistBuilderContent(
         val track = item.pending.remoteTrack
         SongOptionsSheet(
             title = track.title,
-            subtitle = track.artist ?: "YouTube Music",
+            subtitle = track.artist ?: track.service.label,
             tertiary = if (item.isStopped) item.failureReason else null,
             artworkModel = track.thumbnailUrl,
             options = buildList {
@@ -988,7 +994,7 @@ private fun PlaylistBuilderContent(
     onlineOptions?.let { track ->
         SongOptionsSheet(
             title = track.title,
-            subtitle = track.artist ?: "YouTube Music",
+            subtitle = track.artist ?: track.service.label,
             tertiary = null,
             artworkModel = track.thumbnailUrl,
             options = buildList {
@@ -1059,7 +1065,7 @@ private fun PlaylistBuilderContent(
             text = {
                 Text(
                     if (isOnlineOnly || (detail.crossSyncLink != null && !detail.crossSyncLink.followOnly)) {
-                        "They leave this playlist here and on YouTube Music. Downloaded songs stay in your library."
+                        "They leave this playlist here and on ${onlineService.label}. Downloaded songs stay in your library."
                     } else {
                         "They leave this playlist, but stay in your library."
                     },
@@ -1184,11 +1190,11 @@ private fun PlaylistBuilderContent(
             text = {
                 Text(
                     if (isOnlineOnly && onOpenCrossSync != null) {
-                        "This deletes the playlist on YouTube Music for good. Your playlist on this phone stays, with its songs."
+                        onlineService.deleteOnlineText(localStays = true)
                     } else if (detail.crossSyncLink?.let { it.fromYouTubeMusic && it.editsOnline } == true) {
-                        "This deletes the playlist here and on YouTube Music for good. Downloaded songs stay in your library."
+                        onlineService.deleteEverywhereText()
                     } else if (isOnlineOnly) {
-                        "This YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
+                        onlineService.deleteOnlineText(localStays = false)
                     } else {
                         "This removes the playlist, but keeps its songs in your library."
                     },
@@ -1271,7 +1277,7 @@ private fun PlaylistTrackList(
     onDismissRecommendationMessage: () -> Unit = {},
     onlineLoading: Boolean,
     choice: (@Composable (enabled: Boolean) -> Unit)? = null,
-    fromYouTubeMusic: Boolean = false,
+    source: OnlineService? = null,
     movesRows: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
     onPlay: () -> Unit,
@@ -1371,7 +1377,7 @@ private fun PlaylistTrackList(
                 offline = offline,
                 offlineActions = offlineActions,
                 choice = choice,
-                fromYouTubeMusic = fromYouTubeMusic,
+                source = source,
                 onPlay = onPlay,
                 onShuffle = onShuffle,
                 onAddMusic = onAddMusic,
@@ -1521,7 +1527,7 @@ private fun PlaylistTrackList(
 @Composable
 private fun PlaylistHeader(
     choice: (@Composable (enabled: Boolean) -> Unit)?,
-    fromYouTubeMusic: Boolean,
+    source: OnlineService?,
     playlist: Playlist,
     artworkModel: String?,
     tracks: List<Song>,
@@ -1569,7 +1575,7 @@ private fun PlaylistHeader(
         onlineInLibrary = onlinePlaylistInLibrary,
         onlineLibraryUpdating = onlinePlaylistLibraryUpdating,
         owner = spotifyLink?.owner,
-        sourceName = if (spotifyLink != null) "Spotify" else "YouTube Music".takeIf { fromYouTubeMusic },
+        sourceName = if (spotifyLink != null) OnlineService.SPOTIFY.label else source?.label,
         sourceSongCount = spotifyLink?.totalSongs,
         sourceProgress = spotifySyncProgress,
     )
@@ -2019,7 +2025,7 @@ private fun OnlineTrackRow(
             Text(
                 text = buildString {
                     appendPlays(plays)
-                    append(track.artist ?: "YouTube Music")
+                    append(track.artist ?: track.service.label)
                     if (track.durationMs > 0L) append(" · ${formatDuration(track.durationMs)}")
                 },
                 style = MaterialTheme.typography.bodySmall,

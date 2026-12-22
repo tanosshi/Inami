@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
@@ -79,7 +78,7 @@ fun BulkPlaylistImportScreen(
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val connection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val loggedIn by viewModel.youtubeMusicLoggedIn.collectAsStateWithLifecycle()
     val items by viewModel.bulkImportItems.collectAsStateWithLifecycle()
     var urls by rememberSaveable { mutableStateOf("") }
     val haptic = LocalHapticController.current
@@ -129,7 +128,7 @@ fun BulkPlaylistImportScreen(
                         urls = urls,
                         onUrlsChange = { urls = it },
                         engineEnabled = settings.streamingEnabled,
-                        loggedIn = connection is YouTubeMusicConnection.Connected,
+                        loggedIn = loggedIn,
                         onOpenSettings = {
                             haptic.quickClick()
                             onOpenSettings()

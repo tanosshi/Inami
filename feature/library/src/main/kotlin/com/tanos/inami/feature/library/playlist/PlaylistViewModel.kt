@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.service
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.data.OnlineAccounts
+import com.tanos.inami.data.SpotifyTrackMatcher
 import com.tanos.inami.model.CrossSyncTrigger
 import kotlinx.coroutines.CoroutineDispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -105,6 +109,7 @@ class PlaylistViewModel @Inject constructor(
     private val playerController: PlayerController,
     settingsRepository: SettingsRepository,
     private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     private val spotifyPlaylistSource: SpotifyPlaylistSource,
     private val streamingRepository: StreamingRepository,
     private val musicRepository: MusicRepository,
@@ -147,9 +152,14 @@ class PlaylistViewModel @Inject constructor(
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> =
-        combine(youtubeMusicRepository.connection, settings) { connection, current ->
-            if (current.streamingEnabled) connection else YouTubeMusicConnection.Disconnected
+        combine(accounts.connections, settings) { connections, current ->
+            if (current.streamingEnabled) connections.merged() else YouTubeMusicConnection.Disconnected
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), YouTubeMusicConnection.Disconnected)
+
+    /** Playlist links to import are YouTube's, so only that account counts for them. */
+    val youtubeMusicLoggedIn: StateFlow<Boolean> = youtubeMusicRepository.connection
+        .map { it is YouTubeMusicConnection.Connected }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val playlists: StateFlow<UiState<List<Playlist>>> =
         playlistRepository.observePlaylists()
@@ -225,7 +235,7 @@ class PlaylistViewModel @Inject constructor(
                 loadRecommendations()
             }
         }
-        viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
+        viewModelScope.launch { accounts.refreshLibraries() }
         viewModelScope.launch {
             playlistEdits.onlineChanged.collect { remoteId ->
                 val open = _youtubeMusicDetail.value.playlist?.id ?: return@collect
@@ -249,7 +259,7 @@ class PlaylistViewModel @Inject constructor(
                 OnlinePlaylistDecision.COPY -> offlineController.makeLocalCopy(playlist)
             }
             _onlineChoice.value = OnlinePlaylistChoiceUi(
-                error = result.exceptionOrNull()?.let { it.userMessage ?: "Couldn't load this playlist from YouTube Music. Try again." },
+                error = result.exceptionOrNull()?.let { it.userMessage ?: "Couldn't load this playlist from ${playlist.service.label}. Try again." },
             )
             result.onSuccess(onDecided)
         }
@@ -257,7 +267,7 @@ class PlaylistViewModel @Inject constructor(
 
     fun refreshYouTubeMusic(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
-            youtubeMusicRepository.refreshLibrary()
+            accounts.refreshLibraries()
             onComplete()
         }
     }
@@ -266,7 +276,7 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 coroutineScope {
-                    launch { youtubeMusicRepository.refreshLibrary() }
+                    launch { accounts.refreshLibraries() }
                     launch { libraryRepository.rescan() }
                     launch { if (settings.value.streamingEnabled) refreshLinkedOnlinePlaylists(asked = true) }
                 }
@@ -348,13 +358,13 @@ class PlaylistViewModel @Inject constructor(
         _youtubeMusicDetail.update { it.copy(refreshing = true) }
         viewModelScope.launch {
             try {
-                youtubeMusicRepository.playlistMetadata(playlist.id).onSuccess { resolved ->
+                accounts.ofPlaylist(playlist.id).playlistMetadata(playlist.id).onSuccess { resolved ->
                     _youtubeMusicDetail.update { current ->
                         if (current.playlist?.id != playlist.id) current
                         else current.copy(playlist = playlist.withDetailsOf(resolved))
                     }
                 }
-                youtubeMusicRepository.currentPlaylistTracks(playlist.id)
+                accounts.ofPlaylist(playlist.id).currentPlaylistTracks(playlist.id)
                     .map { displayRows(it) }
                     .onSuccess { tracks ->
                         _youtubeMusicDetail.update { current ->
@@ -404,9 +414,7 @@ class PlaylistViewModel @Inject constructor(
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(playlist = playlist, loading = true)
         viewModelScope.launch {
             val isAccountLibraryPlaylist =
-                (youtubeMusicRepository.connection.value as? YouTubeMusicConnection.Connected)
-                    ?.library?.playlists
-                    ?.any { it.id.removePrefix("VL") == playlist.id.removePrefix("VL") } == true
+                accounts.current.playlists.any { it.id.removePrefix("VL") == playlist.id.removePrefix("VL") }
             val existingLink = playlistRepository.crossSyncLinks()
                 .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL") }
             val localPlaylistId = existingLink?.takeUnless { it.autoLinked }?.localPlaylistId
@@ -414,7 +422,7 @@ class PlaylistViewModel @Inject constructor(
                 isAccountLibraryPlaylist = isAccountLibraryPlaylist,
                 libraryPlaylistId = localPlaylistId,
             )
-            youtubeMusicRepository.playlistMetadata(playlist.id)
+            accounts.ofPlaylist(playlist.id).playlistMetadata(playlist.id)
                 .onSuccess { resolvedPlaylist ->
                     if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {
                         _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
@@ -422,7 +430,7 @@ class PlaylistViewModel @Inject constructor(
                         )
                     }
                 }
-            youtubeMusicRepository.playlistTracks(playlist.id)
+            accounts.ofPlaylist(playlist.id).playlistTracks(playlist.id)
                 .onSuccess { tracks ->
                     // Sync bookkeeping keeps the provider's own rows; only what the screen shows is cleaned.
                     val shown = displayRows(tracks)
@@ -451,7 +459,7 @@ class PlaylistViewModel @Inject constructor(
                 .onFailure { error ->
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                         loading = false,
-                        error = error.userMessage ?: "Could not load this YouTube Music playlist.",
+                        error = error.userMessage ?: "Could not load this playlist.",
                     )
                 }
         }
@@ -553,7 +561,7 @@ class PlaylistViewModel @Inject constructor(
                 )
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
-                    error.userMessage ?: "Could not open this YouTube Music playlist.",
+                    error.userMessage ?: "Could not open this playlist.",
                 )
             }
         }
@@ -565,7 +573,7 @@ class PlaylistViewModel @Inject constructor(
 
     fun playYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
         viewModelScope.launch {
-            youtubeMusicRepository.playlistTracks(playlist.id)
+            accounts.ofPlaylist(playlist.id).playlistTracks(playlist.id)
                 .map { displayRows(it) }
                 .onSuccess { tracks ->
                     val first = tracks.firstOrNull() ?: return@onSuccess
@@ -579,7 +587,7 @@ class PlaylistViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     _importState.value = PlaylistImportState.Error(
-                        error.userMessage ?: "Could not play this YouTube Music playlist.",
+                        error.userMessage ?: "Could not play this playlist.",
                     )
                 }
         }
@@ -619,7 +627,7 @@ class PlaylistViewModel @Inject constructor(
                 val normalizedRemoteId = playlist.id.removePrefix("VL")
                 val link = playlistRepository.crossSyncLinks()
                     .firstOrNull { it.remotePlaylistId.removePrefix("VL") == normalizedRemoteId }
-                youtubeMusicRepository.deletePlaylist(playlist.id).getOrThrow()
+                accounts.ofPlaylist(playlist.id).deletePlaylist(playlist.id).getOrThrow()
                 when {
                     link == null -> Unit
                     // The user's own playlist stays, with its songs; only the online one is gone.
@@ -631,7 +639,7 @@ class PlaylistViewModel @Inject constructor(
                 onDeleted()
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
-                    error.userMessage ?: "Could not delete this YouTube Music playlist.",
+                    error.userMessage ?: "Could not delete this playlist.",
                     title = "Couldn't delete",
                 )
             }
@@ -863,7 +871,7 @@ class PlaylistViewModel @Inject constructor(
             id = sourceId,
             uri = sourceUrl,
             title = title,
-            artist = artist ?: "YouTube Music",
+            artist = artist ?: service.label,
             artworkUri = thumbnailUrl,
             source = SongSource.STREAM,
             sourceUrl = sourceUrl,
@@ -1235,7 +1243,7 @@ class PlaylistViewModel @Inject constructor(
         onSearched: (Int) -> Unit,
         onMatched: suspend (List<Pair<String, RemoteTrack>>) -> Unit,
     ): SpotifySearchBacklog = coroutineScope {
-        val gate = Semaphore(SPOTIFY_MATCH_CONCURRENCY)
+        val gate = Semaphore(SpotifyTrackMatcher.PARALLEL_SEARCHES)
         val paused = AtomicReference<SongSearchUnavailableException?>(null)
         val results = tracks.map { track ->
             async {
@@ -1336,9 +1344,9 @@ class PlaylistViewModel @Inject constructor(
     fun removeOnlinePlaylistSelection(remotePlaylistId: String, onlineTrackIds: Set<String>) {
         if (onlineTrackIds.isEmpty()) return
         viewModelScope.launch {
-            youtubeMusicRepository.removeFromPlaylist(
+            accounts.ofPlaylist(remotePlaylistId).removeFromPlaylist(
                 remotePlaylistId = remotePlaylistId,
-                videoIds = onlineTrackIds,
+                trackIds = onlineTrackIds,
             ).onSuccess {
                 _youtubeMusicDetail.update { state ->
                     state.copy(tracks = state.tracks.filterNot { it.sourceId in onlineTrackIds })
@@ -1365,7 +1373,7 @@ class PlaylistViewModel @Inject constructor(
         val spotify = if (link == null) playlistRepository.observeSpotifyPlaylistLink(playlistId).first() else null
         PlaylistShareContent(
             songs = PlaylistShareSongs.Ready(plan.songs, onlineTracks),
-            link = link?.let { youtubeMusicPlaylistLink(it.remotePlaylistId) }
+            link = link?.let { onlinePlaylistLink(it.remotePlaylistId) }
                 ?: spotify?.let { spotifyPlaylistLink(it.spotifyPlaylistId) },
         )
     } catch (error: CancellationException) {
@@ -1375,7 +1383,7 @@ class PlaylistViewModel @Inject constructor(
     }
 
     internal suspend fun onlineShareSongs(remotePlaylistId: String): PlaylistShareSongs =
-        youtubeMusicRepository.playlistTracks(remotePlaylistId)
+        accounts.ofPlaylist(remotePlaylistId).playlistTracks(remotePlaylistId)
             .map { displayRows(it) }
             .fold(
                 onSuccess = { PlaylistShareSongs.Ready(emptyList(), it) },
@@ -1392,8 +1400,8 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             val link = playlistRepository.crossSyncLinks().firstOrNull { it.localPlaylistId == playlistId }
             if (link != null && link.fromYouTubeMusic && link.editsOnline) {
-                youtubeMusicRepository.deletePlaylist(link.remotePlaylistId).onFailure { error ->
-                    val message = (error.userMessage ?: "Couldn't delete this playlist on YouTube Music.") +
+                accounts.ofPlaylist(link.remotePlaylistId).deletePlaylist(link.remotePlaylistId).onFailure { error ->
+                    val message = (error.userMessage ?: "Couldn't delete this playlist on ${link.service.label}.") +
                         " Nothing was removed. To delete it only here, stop its sync first."
                     _notices.tryEmit(message)
                     _importState.value = PlaylistImportState.Error(message, title = "Couldn't delete")
@@ -1887,9 +1895,9 @@ class PlaylistViewModel @Inject constructor(
         return try {
             val syncedAtSec = Instant.now().epochSecond
             val tracks = if (preferCache) {
-                youtubeMusicRepository.playlistTracks(remotePlaylistId, preferCache = true).getOrThrow()
+                accounts.ofPlaylist(remotePlaylistId).playlistTracks(remotePlaylistId, preferCache = true).getOrThrow()
             } else {
-                youtubeMusicRepository.currentPlaylistTracks(remotePlaylistId).getOrThrow()
+                accounts.ofPlaylist(remotePlaylistId).currentPlaylistTracks(remotePlaylistId).getOrThrow()
             }
             playlistRepository.recordYouTubeMusicRemoteItems(
                 remotePlaylistId = remotePlaylistId,
@@ -1907,7 +1915,7 @@ class PlaylistViewModel @Inject constructor(
         } catch (error: Throwable) {
             completedInitialSyncs.value = completedInitialSyncs.value + playlistId
             updateDetailIfCurrent(playlistId) {
-                it.copy(onlineError = error.userMessage ?: "Couldn't load this playlist from YouTube Music.")
+                it.copy(onlineError = error.userMessage ?: "Couldn't load this playlist from ${OnlineService.ofPlaylist(remotePlaylistId).label}.")
             }
             Result.failure(error)
         } finally {

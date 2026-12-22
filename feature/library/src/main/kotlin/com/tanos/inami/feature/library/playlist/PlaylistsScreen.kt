@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.service
 import com.tanos.inami.data.canOnlyFollow
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.provider.ProviderCapability
@@ -97,9 +98,9 @@ fun PlaylistsScreen(
         onError = viewModel::reportImportError,
     )
     val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
-    val syncedIds = remember(crossSyncLinks) { crossSyncLinks.filterNot { it.autoLinked }.mapTo(HashSet()) { it.localPlaylistId } }
-    val youtubeMusicIds = remember(crossSyncLinks) {
-        crossSyncLinks.filter { it.synced && it.fromYouTubeMusic }.mapTo(HashSet()) { it.localPlaylistId }
+    val syncedWith = remember(crossSyncLinks) { crossSyncLinks.filterNot { it.autoLinked }.associate { it.localPlaylistId to it.service } }
+    val onlineSources = remember(crossSyncLinks) {
+        crossSyncLinks.filter { it.synced && it.fromYouTubeMusic }.associate { it.localPlaylistId to it.service }
     }
     val onlineCopies by viewModel.onlineCopies.collectAsStateWithLifecycle()
     val choice by viewModel.onlineChoice.collectAsStateWithLifecycle()
@@ -166,12 +167,12 @@ fun PlaylistsScreen(
         playlistItems.isEmpty() &&
         (entries.local.isNotEmpty() || entries.online.isNotEmpty())
     var kindFilter by rememberSaveable { mutableStateOf<PlaylistKind?>(null) }
-    val availableKinds = remember(playlistItems, autoPlaylistIds, youtubeMusicIds) {
-        playlistItems.mapTo(HashSet()) { it.kind(autoPlaylistIds, youtubeMusicIds) }.sortedBy(PlaylistKind::ordinal)
+    val availableKinds = remember(playlistItems, autoPlaylistIds, onlineSources) {
+        playlistItems.mapTo(HashSet()) { it.kind(autoPlaylistIds, onlineSources) }.sortedBy(PlaylistKind::ordinal)
     }
     val activeKind = kindFilter?.takeIf { it in availableKinds }
-    val visibleItems = remember(playlistItems, activeKind, autoPlaylistIds, youtubeMusicIds) {
-        if (activeKind == null) playlistItems else playlistItems.filter { it.kind(autoPlaylistIds, youtubeMusicIds) == activeKind }
+    val visibleItems = remember(playlistItems, activeKind, autoPlaylistIds, onlineSources) {
+        if (activeKind == null) playlistItems else playlistItems.filter { it.kind(autoPlaylistIds, onlineSources) == activeKind }
     }
 
     Box(modifier) {
@@ -240,8 +241,8 @@ fun PlaylistsScreen(
                                             LocalPlaylistListRow(
                                                 playlist = playlist,
                                                 auto = playlist.id in autoPlaylistIds,
-                                                synced = playlist.id in syncedIds,
-                                                fromYouTubeMusic = playlist.id in youtubeMusicIds,
+                                                syncedWith = syncedWith[playlist.id],
+                                                source = onlineSources[playlist.id],
                                                 onClick = {
                                                     haptic.microDialPrecision()
                                                     open()
@@ -255,7 +256,7 @@ fun PlaylistsScreen(
                                             PlaylistCollectionTile(
                                                 playlist = playlist,
                                                 auto = playlist.id in autoPlaylistIds,
-                                                synced = playlist.id in syncedIds,
+                                                syncedWith = syncedWith[playlist.id],
                                                 layout = layout,
                                                 index = index,
                                                 count = visibleItems.size,
@@ -380,7 +381,7 @@ fun PlaylistsScreen(
                 else -> PlaylistDownloadChoice.KEEP_OFFLINE
             },
             crossSyncEnabled = link != null && !link.autoLinked,
-            deleteAvailable = true,
+            deleteAvailable = !playlist.isLikedSongs,
             onPlay = { viewModel.playYouTubeMusicPlaylist(playlist) },
             onDownload = { choice ->
                 if (choice.startsDownloads) viewModel.keepOnlinePlaylistOffline(playlist)
@@ -403,6 +404,7 @@ fun PlaylistsScreen(
     choiceTarget?.let { playlist ->
         OnlinePlaylistChoiceSheet(
             title = playlist.title,
+            service = playlist.service,
             ui = choice,
             followOnly = (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.canOnlyFollow(playlist.id) == true,
             syncOn = settings.crossSyncEnabled,
@@ -458,9 +460,9 @@ fun PlaylistsScreen(
             text = {
                 Text(
                     if (link != null && link.fromYouTubeMusic && link.editsOnline) {
-                        "This deletes the playlist here and on YouTube Music for good. Downloaded songs stay in your library."
+                        link.service.deleteEverywhereText()
                     } else if (link != null) {
-                        "This deletes the playlist from this phone. Songs stay in your library, and the playlist stays on YouTube Music."
+                        "This deletes the playlist from this phone. Songs stay in your library, and the playlist stays on ${link.service.label}."
                     } else {
                         "The playlist will be permanently deleted. Songs remain in your library."
                     },
@@ -490,11 +492,7 @@ fun PlaylistsScreen(
             title = { Text("Delete online playlist?") },
             text = {
                 Text(
-                    if (linked) {
-                        "This deletes the playlist on YouTube Music for good. Your playlist on this phone stays, with its songs."
-                    } else {
-                        "This YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
-                    },
+                    playlist.service.deleteOnlineText(localStays = linked),
                 )
             },
             confirmButton = {

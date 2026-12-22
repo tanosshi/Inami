@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.service
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clip
 import com.tanos.inami.designsystem.component.InamiSwitch
@@ -113,7 +114,7 @@ internal fun PendingTrackRow(
     val errorColor = MaterialTheme.colorScheme.error
     val progressColor = MaterialTheme.colorScheme.primary
     val subtitle = buildAnnotatedString {
-        append(track.artist ?: "YouTube Music")
+        append(track.artist ?: track.service.label)
         append(" · ")
         when (val state = item.downloadState) {
             DownloadState.Queued -> withStyle(SpanStyle(color = progressColor)) { append("Queued") }

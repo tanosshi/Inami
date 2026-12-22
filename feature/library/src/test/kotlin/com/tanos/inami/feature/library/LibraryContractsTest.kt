@@ -98,6 +98,9 @@ class LibraryContractsTest {
         val youtubeMusicRepository = mockk<YouTubeMusicRepository>(relaxed = true) {
             every { connection } returns MutableStateFlow(YouTubeMusicConnection.Disconnected)
         }
+        val spotifyRepository = mockk<com.tanos.inami.data.SpotifyRepository>(relaxed = true) {
+            every { connection } returns MutableStateFlow(YouTubeMusicConnection.Disconnected)
+        }
         coEvery { repository.createPlaylist("Mix") } returns 9
         coEvery { repository.crossSyncLinks() } returns listOf(
             CrossSyncPlaylistLink(localPlaylistId = 9, remotePlaylistId = "remote", createdAtSec = 1),
@@ -107,6 +110,7 @@ class LibraryContractsTest {
             playerController = player,
             settingsRepository = settingsRepository,
             youtubeMusicRepository = youtubeMusicRepository,
+            accounts = com.tanos.inami.data.OnlineAccounts(youtubeMusicRepository, spotifyRepository),
             spotifyPlaylistSource = mockk<com.tanos.inami.data.SpotifyPlaylistSource>(relaxed = true),
             streamingRepository = mockk<StreamingRepository>(relaxed = true),
             musicRepository = mockk<MusicRepository>(relaxed = true),

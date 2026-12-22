@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.OnlineService
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -50,6 +51,7 @@ data class OnlinePlaylistChoiceUi(
 /** Asks what an online playlist of the account should be in Inami: the same playlist, or a copy that goes its own way. */
 @Composable
 internal fun OnlinePlaylistChoice(
+    service: OnlineService,
     ui: OnlinePlaylistChoiceUi,
     followOnly: Boolean,
     syncOn: Boolean,
@@ -69,11 +71,11 @@ internal fun OnlinePlaylistChoice(
             icon = Icons.Rounded.Sync,
             title = "Keep it in sync",
             description = if (!syncOn) {
-                "Playlist sync is off in the YouTube Music settings. This starts when you turn it on."
+                "Playlist sync is off in the settings. This starts when you turn it on."
             } else if (followOnly) {
-                "Songs added on YouTube Music show up here. This one can't be edited from Inami."
+                "Songs added on ${service.label} show up here. This one can't be edited from Inami."
             } else {
-                "What you change here also changes on YouTube Music, and the other way round."
+                "What you change here also changes on ${service.label}, and the other way round."
             },
             highlighted = true,
             enabled = enabled && ui.running == null,
@@ -84,7 +86,7 @@ internal fun OnlinePlaylistChoice(
             index = 1,
             icon = Icons.Rounded.PhoneAndroid,
             title = "Make a local copy",
-            description = "It becomes a normal playlist on this phone. YouTube Music stays as it is.",
+            description = "It becomes a normal playlist on this phone. The one on ${service.label} stays as it is.",
             highlighted = false,
             enabled = enabled && ui.running == null,
             running = ui.running == OnlinePlaylistDecision.COPY,
@@ -157,6 +159,7 @@ private fun ChoiceRow(
 @Composable
 internal fun OnlinePlaylistChoiceSheet(
     title: String,
+    service: OnlineService,
     ui: OnlinePlaylistChoiceUi,
     followOnly: Boolean,
     syncOn: Boolean,
@@ -177,7 +180,7 @@ internal fun OnlinePlaylistChoiceSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
-            OnlinePlaylistChoice(ui, followOnly, syncOn, onDecide)
+            OnlinePlaylistChoice(service, ui, followOnly, syncOn, onDecide)
         }
     }
 }

@@ -27,8 +27,14 @@ class PlaylistActionsTest {
         )
         assertEquals(
             "Mix\n\nArtist A - First\nArtist B - Second\nOnline\n\nhttps://music.youtube.com/playlist?list=PL1",
-            buildPlaylistShareText("Mix", tracks, online, youtubeMusicPlaylistLink("VLPL1")),
+            buildPlaylistShareText("Mix", tracks, online, onlinePlaylistLink("VLPL1")),
         )
+    }
+
+    @Test
+    fun `a Spotify playlist is shared with its own link and liked songs have none`() {
+        assertEquals("https://open.spotify.com/playlist/abc", onlinePlaylistLink("spotify:playlist:abc")?.url)
+        assertEquals(null, onlinePlaylistLink("spotify:collection:tracks"))
     }
 
     @Test
