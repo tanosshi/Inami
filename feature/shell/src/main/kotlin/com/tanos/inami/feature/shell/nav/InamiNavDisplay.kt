@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.feature.shell.settings.settingsCategory
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import com.tanos.inami.designsystem.InamiMotion
@@ -199,7 +201,7 @@ fun InamiNavDisplay(
                 com.tanos.inami.feature.library.playlist.BulkPlaylistImportScreen(
                     onNavigateUp = { onNavigateBack() },
                     onOpenSettings = { backStack.add(Settings) },
-                    onOpenYouTubeLogin = { backStack.add(YouTubeLogin) },
+                    onOpenYouTubeLogin = { backStack.add(AccountLogin(OnlineService.YOUTUBE_MUSIC)) },
                     onViewPlaylist = { playlist ->
                         backStack.add(
                             OnlinePlaylistDetail(
@@ -213,13 +215,13 @@ fun InamiNavDisplay(
                     onViewLocalPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                 )
             }
-            entry<YouTubeLogin> {
+            entry<AccountLogin> { key ->
                 SettingsRoute(
                     onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
-                    onConnectYouTubeMusic = {},
+                    onConnectAccount = { backStack.add(AccountLogin(it)) },
                     contentPadding = contentPadding,
-                    openYouTubeMusicLoginInitially = true,
-                    selectedCategory = SettingsCategory.YOUTUBE_MUSIC,
+                    openLoginInitially = key.service,
+                    selectedCategory = key.service.settingsCategory,
                     onOpenCategory = { category, targetSettingId ->
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
                     },
@@ -434,7 +436,7 @@ fun InamiNavDisplay(
                     key = key,
                     contentPadding = contentPadding,
                     onNavigateUp = { onNavigateBack() },
-                    onConnectYouTubeMusic = { backStack.add(YouTubeLogin) },
+                    onConnectAccount = { backStack.add(AccountLogin(it)) },
                 )
             }
             entry<TagEditor> { key ->
@@ -538,7 +540,7 @@ fun InamiNavDisplay(
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                     onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
                     onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
-                    onConnectYouTubeMusic = { backStack.add(YouTubeLogin) },
+                    onConnectAccount = { backStack.add(AccountLogin(it)) },
                     onOpenCategory = { category, targetSettingId ->
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
                     },
@@ -574,7 +576,7 @@ fun InamiNavDisplay(
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                     onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
                     onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
-                    onConnectYouTubeMusic = { backStack.add(YouTubeLogin) },
+                    onConnectAccount = { backStack.add(AccountLogin(it)) },
                 )
             }
             entry<HeadGestures> { key ->
@@ -587,7 +589,7 @@ fun InamiNavDisplay(
                 CrossSyncingScreen(
                     onNavigateUp = { onNavigateBack() },
                     onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
-                    onConnectYouTubeMusic = { backStack.add(YouTubeLogin) },
+                    onConnectAccount = { backStack.add(AccountLogin(it)) },
                 )
             }
             entry<LyricsAppearance> {
@@ -733,7 +735,7 @@ private fun ((NavKey) -> NavEntry<NavKey>).clearOfBottomChrome(bottom: Dp): (Nav
 
 private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
     Home, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle, Help,
-    YouTubeLogin, MostPlayed, MusicInsight, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
+    is AccountLogin, MostPlayed, MusicInsight, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
     is SettingsCategoryDetail, is AlbumDetail, is ArtistDetail, is ArtistOnlineSongs, is ArtistLocalSongs,
     is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, is SpotifyPlaylistOpen, is GenreDetail, is SongProperties,
     is OnlineSongProperties,

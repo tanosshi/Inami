@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.ProviderEnvironment
@@ -42,6 +43,10 @@ enum class SettingsCategory(
         title = "Lyrics",
         description = "Look, timing, sources and translation",
     ),
+    TRANSLATION(
+        title = "Translation",
+        description = "Lyrics and comments, engines and language",
+    ),
     EXTERNAL_AUDIO(
         title = "Audio output",
         description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",
@@ -74,6 +79,10 @@ enum class SettingsCategory(
         title = "YouTube Music",
         description = "Account, playlists and recommendations",
     ),
+    SPOTIFY(
+        title = "Spotify",
+        description = "Account and playlists",
+    ),
     SOULSEEK(
         title = "Soulseek",
         description = "Sharing, shared songs, messages and rooms",
@@ -85,10 +94,6 @@ enum class SettingsCategory(
     DISCORD(
         title = "Discord",
         description = "Show what you're listening to on your profile",
-    ),
-    TRANSLATION(
-        title = "Translation",
-        description = "Lyrics and comments, engines and language",
     ),
     NOTIFICATIONS(
         title = "Notifications",
@@ -116,7 +121,7 @@ enum class SettingsCategory(
     ),
     CROSS_SYNCING(
         title = "Playlist sync",
-        description = "Keep local and YouTube Music playlists in step",
+        description = "Keep playlists here and in your accounts in step",
     ),
     HEAD_GESTURES(
         title = "Head gestures",
@@ -169,9 +174,16 @@ internal object SettingsCategoryAliases {
 
 fun SettingsCategory.isAvailable(providers: ProviderEnvironment): Boolean = when (this) {
     SettingsCategory.YOUTUBE_MUSIC -> providers.has(ProviderIds.YOUTUBE)
+    SettingsCategory.SPOTIFY -> providers.has(ProviderIds.SPOTIFY)
     SettingsCategory.SOULSEEK -> providers.has(ProviderIds.SOULSEEK)
     SettingsCategory.PROVIDERS -> providers.hasProviders
     SettingsCategory.CROSS_SYNCING -> providers.supports(ProviderCapability.CROSS_SYNC)
     SettingsCategory.DOWNLOADS -> providers.supports(ProviderCapability.DOWNLOAD)
     else -> true
 }
+
+val OnlineService.settingsCategory: SettingsCategory
+    get() = when (this) {
+        OnlineService.YOUTUBE_MUSIC -> SettingsCategory.YOUTUBE_MUSIC
+        OnlineService.SPOTIFY -> SettingsCategory.SPOTIFY
+    }

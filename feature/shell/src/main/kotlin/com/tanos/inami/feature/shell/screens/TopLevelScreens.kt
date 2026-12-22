@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.background
@@ -460,7 +461,7 @@ fun PlaylistDetailScreen(
 fun PlaylistCrossSyncScreen(
     key: PlaylistCrossSync,
     onNavigateUp: () -> Unit,
-    onConnectYouTubeMusic: () -> Unit,
+    onConnectAccount: (OnlineService) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -468,7 +469,7 @@ fun PlaylistCrossSyncScreen(
         LibraryPlaylistCrossSyncScreen(
             playlistId = key.id,
             onNavigateUp = onNavigateUp,
-            onConnectYouTubeMusic = onConnectYouTubeMusic,
+            onConnectAccount = onConnectAccount,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         )

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ui.accountUi
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.DownloadFolderProblem
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tanos.inami.data.downloadFolderPickerStart
@@ -182,7 +184,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsRoute(
     onOpenPlaylistSync: (Long) -> Unit,
-    onConnectYouTubeMusic: () -> Unit,
+    onConnectAccount: (OnlineService) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     searchActive: Boolean = false,
@@ -213,7 +215,7 @@ fun SettingsRoute(
     onOpenTelemetry: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onOpenHeadGestures: (String?) -> Unit = {},
-    openYouTubeMusicLoginInitially: Boolean = false,
+    openLoginInitially: OnlineService? = null,
     selectedCategory: SettingsCategory? = null,
     selectedSettingId: String? = null,
     onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
@@ -234,6 +236,7 @@ fun SettingsRoute(
     val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
     val lyricsIndexState by viewModel.lyricsIndexState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val spotifyConnection by viewModel.spotifyConnection.collectAsStateWithLifecycle()
     val downloadFolderProblem by viewModel.downloadFolderProblem.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshDownloadFolder()
@@ -254,14 +257,13 @@ fun SettingsRoute(
     }
 
     var showSleepSheet by remember { mutableStateOf(false) }
-    var showYouTubeMusicBrowser by remember(openYouTubeMusicLoginInitially) {
-        mutableStateOf(openYouTubeMusicLoginInitially)
-    }
+    var loginService by rememberSaveable(openLoginInitially) { mutableStateOf(openLoginInitially) }
+    var cookieFileService by rememberSaveable { mutableStateOf(OnlineService.YOUTUBE_MUSIC) }
     var showDownloadFolderPrompt by remember { mutableStateOf(false) }
     var showLastFmLogout by remember { mutableStateOf(false) }
 
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.sectionOpen() }
-    LaunchedEffect(showYouTubeMusicBrowser) { if (showYouTubeMusicBrowser) haptic.sectionOpen() }
+    LaunchedEffect(loginService) { if (loginService != null) haptic.sectionOpen() }
     LaunchedEffect(showDownloadFolderPrompt) { if (showDownloadFolderPrompt) haptic.sectionOpen() }
     LaunchedEffect(showLastFmLogout) { if (showLastFmLogout) haptic.sectionOpen() }
     LaunchedEffect(showEnrichModal) { if (showEnrichModal) haptic.sectionOpen() }
@@ -290,7 +292,7 @@ fun SettingsRoute(
         }
     }
 
-    val youtubeMusicCookiePicker = rememberLauncherForActivityResult(
+    val cookieFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -299,7 +301,7 @@ fun SettingsRoute(
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                         ?: error("The selected cookies file could not be read.")
                 }
-            }.onSuccess(viewModel::connectYouTubeMusic)
+            }.onSuccess { viewModel.connectAccount(cookieFileService, it) }
                 .onFailure { viewModel.notify(it.userMessage ?: "The selected cookies file could not be read.") }
         }
     }
@@ -335,7 +337,7 @@ fun SettingsRoute(
 
     var showOverlayPermissionDialog by remember { mutableStateOf(false) }
     val settingsModalVisible = showSleepSheet ||
-        showYouTubeMusicBrowser ||
+        loginService != null ||
         showDownloadFolderPrompt ||
         showLastFmLogout ||
         showApplyFilesSheet ||
@@ -401,6 +403,7 @@ fun SettingsRoute(
             lyricsExportState = lyricsExportState,
             lyricsIndexState = lyricsIndexState,
             youtubeMusicConnection = youtubeMusicConnection,
+            spotifyConnection = spotifyConnection,
             youtubeMusicAutoDownloadState = youtubeMusicAutoDownloadState,
             downloadFolderProblem = downloadFolderProblem,
             searchActive = searchActive,
@@ -420,7 +423,7 @@ fun SettingsRoute(
             crossSyncingContent = {
                 CrossSyncingSettingsContent(
                     onOpenPlaylistSync = onOpenPlaylistSync,
-                    onConnectYouTubeMusic = onConnectYouTubeMusic,
+                    onConnectAccount = onConnectAccount,
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -573,10 +576,17 @@ fun SettingsRoute(
             onDownloadOnWifiOnlyChange = viewModel::setDownloadOnWifiOnly,
             onResolveImportDownloadsChange = viewModel::setResolveImportDownloadsEnabled,
             onPickDownloadFolder = { haptic.quickClick(); downloadTreePicker.launch(downloadFolderPickerStart(settings.downloadTreeUri)) },
-            onYouTubeMusicBrowserLogin = { haptic.quickClick(); showYouTubeMusicBrowser = true },
-            onYouTubeMusicCookieFile = { haptic.quickClick(); youtubeMusicCookiePicker.launch(arrayOf("text/plain", "application/json", "*/*")) },
-            onYouTubeMusicRefresh = { haptic.quickClick(); viewModel.refreshYouTubeMusic() },
-            onYouTubeMusicDisconnect = { haptic.quickClick(); viewModel.disconnectYouTubeMusic() },
+            accountActions = { service ->
+                OnlineAccountActions(
+                    onBrowserLogin = { loginService = service },
+                    onCookieFile = {
+                        cookieFileService = service
+                        cookieFilePicker.launch(arrayOf("text/plain", "application/json", "*/*"))
+                    },
+                    onRefresh = { viewModel.refreshAccount(service) },
+                    onDisconnect = { viewModel.disconnectAccount(service) },
+                )
+            },
             onYouTubeMusicLightMetadataChange = viewModel::setYouTubeMusicLightMetadata,
             onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
             onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
@@ -735,12 +745,12 @@ fun SettingsRoute(
         )
     }
 
-    if (showYouTubeMusicBrowser) {
-        LocalProviders.current.uis.firstOrNull { it.providerId == ProviderIds.YOUTUBE }?.AccountLoginSheet(
-            onDismiss = { showYouTubeMusicBrowser = false },
-            onLoggedIn = { cookies ->
-                showYouTubeMusicBrowser = false
-                viewModel.connectYouTubeMusic(cookies)
+    loginService?.let { service ->
+        LocalProviders.current.accountUi(service)?.AccountLoginSheet(
+            onDismiss = { loginService = null },
+            onLoggedIn = { session ->
+                loginService = null
+                viewModel.connectAccount(service, session)
             },
         )
     }

@@ -1,5 +1,10 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.layout.FlowRow
+import com.tanos.inami.provider.ui.accountServices
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.data.AccountConnections
+import com.tanos.inami.model.OnlineService
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -78,7 +83,7 @@ import com.tanos.inami.model.songCountLabel
 fun CrossSyncingScreen(
     onNavigateUp: () -> Unit,
     onOpenPlaylistSync: (Long) -> Unit,
-    onConnectYouTubeMusic: () -> Unit,
+    onConnectAccount: (OnlineService) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -89,7 +94,7 @@ fun CrossSyncingScreen(
     ) { innerPadding ->
         CrossSyncingSettingsContent(
             onOpenPlaylistSync = onOpenPlaylistSync,
-            onConnectYouTubeMusic = onConnectYouTubeMusic,
+            onConnectAccount = onConnectAccount,
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()
@@ -106,12 +111,14 @@ fun CrossSyncingScreen(
 @Composable
 fun CrossSyncingSettingsContent(
     onOpenPlaylistSync: (Long) -> Unit,
-    onConnectYouTubeMusic: () -> Unit,
+    onConnectAccount: (OnlineService) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val connection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val youtubeMusic by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val spotify by viewModel.spotifyConnection.collectAsStateWithLifecycle()
+    val services = LocalProviders.current.accountServices
     val status by viewModel.crossSyncStatus.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
     val links by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
@@ -120,20 +127,23 @@ fun CrossSyncingSettingsContent(
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
 
-    val connected = connection is YouTubeMusicConnection.Connected
+    val connections = AccountConnections(youtubeMusic, spotify)
+    val connected = services.any { connections.library(it) != null }
+    // One that still loads isn't missing yet.
+    val reachable = services.filterTo(HashSet()) { connections.library(it) != null || connections[it] == YouTubeMusicConnection.Loading }
     val hub = playlistSyncHub(
         enabled = settings.crossSyncEnabled,
-        connected = connected || connection is YouTubeMusicConnection.Loading,
+        missing = accountsToConnect(links, services, reachable),
         links = links,
         status = status,
         openSongs = openSongs,
     )
 
     Column(modifier = modifier) {
-        SyncHubHero(hub, status) {
+        SyncHubHero(hub, status, onConnect = onConnectAccount) {
             when (hub.phase) {
                 PlaylistSyncHubPhase.OFF -> viewModel.setCrossSyncEnabled(true)
-                PlaylistSyncHubPhase.DISCONNECTED -> onConnectYouTubeMusic()
+                PlaylistSyncHubPhase.DISCONNECTED -> Unit
                 PlaylistSyncHubPhase.EMPTY -> picking = true
                 else -> viewModel.syncNow()
             }
@@ -151,6 +161,7 @@ fun CrossSyncingSettingsContent(
                         count = links.size,
                         playlist = localPlaylists.firstOrNull { it.id == link.localPlaylistId },
                         link = link,
+                        showService = services.size > 1,
                         syncing = link.localPlaylistId in status.syncing,
                         failure = status.failures[link.localPlaylistId],
                         openSongs = openSongs[link.localPlaylistId] ?: 0,
@@ -225,8 +236,7 @@ fun CrossSyncingSettingsContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SyncHubHero(hub: PlaylistSyncHub, status: CrossSyncStatus, onAction: () -> Unit) {
-    val haptic = LocalHapticController.current
+private fun SyncHubHero(hub: PlaylistSyncHub, status: CrossSyncStatus, onConnect: (OnlineService) -> Unit, onAction: () -> Unit) {
     val motion = InamiMotion.current
     Surface(
         shape = HubHeroShape,
@@ -264,19 +274,34 @@ private fun SyncHubHero(hub: PlaylistSyncHub, status: CrossSyncStatus, onAction:
                 )
             }
             Spacer(Modifier.size(20.dp))
-            val height = ButtonDefaults.MediumContainerHeight
-            Button(
-                onClick = {
-                    haptic.successPulse()
-                    onAction()
-                },
-                enabled = hub.phase != PlaylistSyncHubPhase.SYNCING,
-                modifier = Modifier.heightIn(min = height),
-                shapes = ButtonDefaults.shapesFor(height),
-                contentPadding = ButtonDefaults.contentPaddingFor(height),
-            ) { Text(hub.action, style = ButtonDefaults.textStyleFor(height)) }
+            if (hub.phase == PlaylistSyncHubPhase.DISCONNECTED) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    hub.missing.forEach { service ->
+                        HeroButton(if (hub.missing.size == 1) hub.action else service.label) { onConnect(service) }
+                    }
+                }
+            } else {
+                HeroButton(hub.action, enabled = hub.phase != PlaylistSyncHubPhase.SYNCING, onClick = onAction)
+            }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HeroButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val haptic = LocalHapticController.current
+    val height = ButtonDefaults.MediumContainerHeight
+    Button(
+        onClick = {
+            haptic.successPulse()
+            onClick()
+        },
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = height),
+        shapes = ButtonDefaults.shapesFor(height),
+        contentPadding = ButtonDefaults.contentPaddingFor(height),
+    ) { Text(label, style = ButtonDefaults.textStyleFor(height)) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -286,6 +311,7 @@ private fun SyncedPlaylistRow(
     count: Int,
     playlist: Playlist?,
     link: CrossSyncPlaylistLink,
+    showService: Boolean,
     syncing: Boolean,
     failure: String?,
     openSongs: Int,
@@ -325,7 +351,11 @@ private fun SyncedPlaylistRow(
                 text = when {
                     syncing -> "Syncing"
                     problem != null -> problem
-                    else -> listOfNotNull("Kept offline".takeIf { link.keepsOffline }, checkedLabel(link.lastSyncedAtSec)).joinToString(" · ")
+                    else -> listOfNotNull(
+                        link.service.label.takeIf { showService },
+                        "Kept offline".takeIf { link.keepsOffline },
+                        checkedLabel(link.lastSyncedAtSec),
+                    ).joinToString(" · ")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (problem != null && !syncing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -412,11 +442,27 @@ internal data class PlaylistSyncHub(
     val title: String,
     val text: String,
     val action: String,
+    val missing: List<OnlineService> = emptyList(),
 )
+
+/**
+ * Empty as soon as one playlist can sync; the others then say themselves which account they lack. Public playlists on
+ * YouTube Music can be followed without one.
+ */
+internal fun accountsToConnect(
+    links: List<CrossSyncPlaylistLink>,
+    available: List<OnlineService>,
+    reachable: Set<OnlineService>,
+): List<OnlineService> =
+    when {
+        links.isEmpty() -> if (reachable.isEmpty()) available else emptyList()
+        links.any { it.service in reachable || it.followOnly && it.service == OnlineService.YOUTUBE_MUSIC } -> emptyList()
+        else -> links.map { it.service }.distinct()
+    }
 
 internal fun playlistSyncHub(
     enabled: Boolean,
-    connected: Boolean,
+    missing: List<OnlineService>,
     links: List<CrossSyncPlaylistLink>,
     status: CrossSyncStatus,
     openSongs: Map<Long, Int>,
@@ -428,25 +474,26 @@ internal fun playlistSyncHub(
         !enabled -> PlaylistSyncHub(
             PlaylistSyncHubPhase.OFF,
             "Sync is off",
-            "Turn it on to have the same playlists here and on YouTube Music.",
+            "Turn it on to have the same playlists here and in your online account.",
             "Turn on",
         )
-        !connected && links.none { it.followOnly } -> PlaylistSyncHub(
+        missing.isNotEmpty() -> PlaylistSyncHub(
             PlaylistSyncHubPhase.DISCONNECTED,
-            "Connect YouTube Music",
+            "Connect ${missing.singleOrNull()?.label ?: "an account"}",
             "Playlist sync needs your account to read and update your playlists there.",
             "Connect",
+            missing,
         )
         links.isEmpty() -> PlaylistSyncHub(
             PlaylistSyncHubPhase.EMPTY,
             "Same playlist, both places",
-            "Add a song here or on YouTube Music and it shows up on the other side.",
+            "Add a song here or online and it shows up on the other side.",
             "Pick a playlist",
         )
         status.running || status.syncing.isNotEmpty() -> PlaylistSyncHub(
             PlaylistSyncHubPhase.SYNCING,
             "Syncing",
-            if (status.total > 1) "${status.done} of ${status.total} playlists checked" else "Comparing with YouTube Music",
+            if (status.total > 1) "${status.done} of ${status.total} playlists checked" else "Comparing with the one online",
             "Sync now",
         )
         failed > 0 -> PlaylistSyncHub(

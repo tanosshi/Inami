@@ -8,7 +8,7 @@ fun backendSupports(route: NavKey, policy: BackendUiPolicy): Boolean {
     return when (route) {
         // This phone's own settings and looks, whichever library is on screen.
         Home, Settings, Help, PlayerLook, LyricsAppearance, NotificationStyle, ProgressBarStyles, EqualizerSettings,
-        MetadataEnricherSettings, YouTubeLogin, StorageSense, DeviceCapabilities, is HeadGestures,
+        MetadataEnricherSettings, is AccountLogin, StorageSense, DeviceCapabilities, is HeadGestures,
         is SettingsCategoryDetail -> true
         Tracks, Albums, Artists, Genres, GenresDetail, Folders, Favourites, FavouritesDetail, Search, RecentlyAdded,
         is AlbumDetail, is ArtistDetail, is ArtistLocalSongs, is GenreDetail, is SongProperties ->

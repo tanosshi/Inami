@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.model.OnlineService
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -94,7 +95,7 @@ data class PlaylistCrossSync(val id: Long) : NavKey
 data object BulkPlaylistImport : NavKey
 
 @Serializable
-data object YouTubeLogin : NavKey
+data class AccountLogin(val service: OnlineService) : NavKey
 
 @Serializable
 data class SpotifyPlaylistOpen(

@@ -93,6 +93,7 @@ enum class SettingsCategoryGroup(
             SettingsCategory.PLAYBACK,
             SettingsCategory.PLAYER,
             SettingsCategory.LYRICS,
+            SettingsCategory.TRANSLATION,
             SettingsCategory.EXTERNAL_AUDIO,
             SettingsCategory.AMBIENCE,
         ),
@@ -113,10 +114,10 @@ enum class SettingsCategoryGroup(
         listOf(
             SettingsCategory.PROVIDERS,
             SettingsCategory.YOUTUBE_MUSIC,
+            SettingsCategory.SPOTIFY,
             SettingsCategory.SOULSEEK,
             SettingsCategory.LAST_FM,
             SettingsCategory.DISCORD,
-            SettingsCategory.TRANSLATION,
         ),
     ),
     SYSTEM(
@@ -368,6 +369,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.PROVIDERS -> Icons.Filled.Stream
     SettingsCategory.SOULSEEK -> SoulseekLogo
     SettingsCategory.YOUTUBE_MUSIC -> YouTubeMusicLogo
+    SettingsCategory.SPOTIFY -> SpotifyLogo
     SettingsCategory.DOWNLOADS -> Icons.Filled.Download
     SettingsCategory.LAST_FM -> LastFmLogo
     SettingsCategory.NETWORKING -> Icons.Filled.WifiOff

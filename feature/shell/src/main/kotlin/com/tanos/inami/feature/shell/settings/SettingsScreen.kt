@@ -2,6 +2,7 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.DownloadFolderProblem
 import androidx.compose.ui.graphics.Shape
 import com.tanos.inami.designsystem.component.InamiSwitch
@@ -332,6 +333,7 @@ fun SettingsScreen(
     lyricsIndexState: IndexState = IndexState.Idle,
     translationBatchState: TranslationBatchState = TranslationBatchState.Idle,
     youtubeMusicConnection: YouTubeMusicConnection = YouTubeMusicConnection.Disconnected,
+    spotifyConnection: YouTubeMusicConnection = YouTubeMusicConnection.Disconnected,
     downloadFolderProblem: DownloadFolderProblem? = null,
     youtubeMusicAutoDownloadState: YouTubeMusicAutoDownloadState = YouTubeMusicAutoDownloadState(),
     contentPadding: PaddingValues = PaddingValues(),
@@ -473,10 +475,7 @@ fun SettingsScreen(
     onDownloadOnWifiOnlyChange: (Boolean) -> Unit = {},
     onResolveImportDownloadsChange: (Boolean) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
-    onYouTubeMusicBrowserLogin: () -> Unit = {},
-    onYouTubeMusicCookieFile: () -> Unit = {},
-    onYouTubeMusicRefresh: () -> Unit = {},
-    onYouTubeMusicDisconnect: () -> Unit = {},
+    accountActions: (OnlineService) -> OnlineAccountActions,
     onYouTubeMusicLightMetadataChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadPlaylistsChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadLikedChange: (Boolean) -> Unit = {},
@@ -645,6 +644,7 @@ fun SettingsScreen(
                                         profile = profile,
                                         downloadItems = downloadItems,
                                         youtubeMusicConnection = youtubeMusicConnection,
+                                        spotifyConnection = spotifyConnection,
                                         sleepTimerState = sleepTimerState,
                                     )
                                 },
@@ -1236,10 +1236,7 @@ fun SettingsScreen(
     }
 
     val youTubeMusicActions = YouTubeMusicSettingsActions(
-        onBrowserLogin = onYouTubeMusicBrowserLogin,
-        onCookieFile = onYouTubeMusicCookieFile,
-        onRefresh = onYouTubeMusicRefresh,
-        onDisconnect = onYouTubeMusicDisconnect,
+        account = accountActions(OnlineService.YOUTUBE_MUSIC),
         onAutoplaySimilarChange = onAutoplaySimilarSongsChange,
         onFreshMixSuggestionsChange = onFreshMixSuggestionsChange,
         onAutoDownloadPlaylistsChange = onYouTubeMusicAutoDownloadPlaylistsChange,
@@ -1261,6 +1258,15 @@ fun SettingsScreen(
             connection = youtubeMusicConnection,
             autoDownload = youtubeMusicAutoDownloadState,
             actions = youTubeMusicActions,
+        )
+    }
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Spotify") {
+        SpotifySettingsContent(
+            settings = settings,
+            connection = spotifyConnection,
+            actions = accountActions(OnlineService.SPOTIFY),
+            onOpenCrossSync = { onOpenCategory(SettingsCategory.CROSS_SYNCING, null) },
         )
     }
 
@@ -1718,29 +1724,30 @@ private fun LazyListScope.settingsSection(
     }
 }
 
+private fun accountRowState(settings: AppSettings, connection: YouTubeMusicConnection): SettingsDirectoryRowState = when {
+    !settings.streamingEnabled -> SettingsDirectoryRowState(
+        enabled = false,
+        description = "Turn on YouTube in Music sources first",
+    )
+    connection is YouTubeMusicConnection.Connected -> {
+        val playlists = connection.library.playlists.size
+        SettingsDirectoryRowState(description = "Signed in · $playlists ${if (playlists == 1) "playlist" else "playlists"}")
+    }
+    connection is YouTubeMusicConnection.Error -> SettingsDirectoryRowState(description = "Sign-in needs attention")
+    else -> SettingsDirectoryRowState()
+}
+
 private fun directoryRowState(
     category: SettingsCategory,
     settings: AppSettings,
     profile: ProfileUiState,
     downloadItems: List<DownloadItem>,
     youtubeMusicConnection: YouTubeMusicConnection,
+    spotifyConnection: YouTubeMusicConnection,
     sleepTimerState: SleepTimerState,
 ): SettingsDirectoryRowState = when (category) {
-    SettingsCategory.YOUTUBE_MUSIC -> when {
-        !settings.streamingEnabled -> SettingsDirectoryRowState(
-            enabled = false,
-            description = "Turn on YouTube in Music sources first",
-        )
-        youtubeMusicConnection is YouTubeMusicConnection.Connected -> {
-            val playlists = youtubeMusicConnection.library.playlists.size
-            SettingsDirectoryRowState(
-                description = "Signed in · $playlists ${if (playlists == 1) "playlist" else "playlists"}",
-            )
-        }
-        youtubeMusicConnection is YouTubeMusicConnection.Error ->
-            SettingsDirectoryRowState(description = "Sign-in needs attention")
-        else -> SettingsDirectoryRowState()
-    }
+    SettingsCategory.YOUTUBE_MUSIC -> accountRowState(settings, youtubeMusicConnection)
+    SettingsCategory.SPOTIFY -> accountRowState(settings, spotifyConnection)
     SettingsCategory.LAST_FM -> SettingsDirectoryRowState(
         description = when {
             !profile.isLoggedIn || profile.username.isBlank() -> null

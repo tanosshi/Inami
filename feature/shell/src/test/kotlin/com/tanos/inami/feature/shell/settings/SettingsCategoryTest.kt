@@ -26,6 +26,7 @@ class SettingsCategoryTest {
                 "Playback",
                 "Player",
                 "Lyrics",
+                "Translation",
                 "Audio output",
                 "Ambience",
                 "Library",
@@ -34,10 +35,10 @@ class SettingsCategoryTest {
                 "Storage",
                 "Music sources",
                 "YouTube Music",
+                "Spotify",
                 "Soulseek",
                 "Last.fm",
                 "Discord",
-                "Translation",
                 "Notifications",
                 "Data & offline",
                 "Backup & sync",
@@ -55,9 +56,9 @@ class SettingsCategoryTest {
     }
 
     @Test
-    fun `directory shows 26 rows in groups of at most six`() {
+    fun `directory shows 27 rows in groups of at most six`() {
         val grouped = SettingsCategoryGroup.entries.flatMap { it.members }
-        assertEquals(26, grouped.size)
+        assertEquals(27, grouped.size)
         assertEquals(grouped.size, grouped.toSet().size)
         SettingsCategoryGroup.entries.forEach { group ->
             assertTrue(group.name, group.members.size <= 6)

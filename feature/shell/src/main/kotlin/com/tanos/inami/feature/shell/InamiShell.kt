@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.feature.shell.settings.settingsCategory
 import android.util.Log
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import androidx.activity.compose.BackHandler
@@ -834,7 +835,7 @@ private fun InamiShellContent(
                 }
                 SettingsRoute(
                     onOpenPlaylistSync = { openFromSettings(PlaylistCrossSync(it)) },
-                    onConnectYouTubeMusic = { openCategory(SettingsCategory.YOUTUBE_MUSIC, null) },
+                    onConnectAccount = { openCategory(it.settingsCategory, null) },
                     contentPadding = padding,
                     searchActive = settingsSearchActive,
                     onSearchActiveChange = { settingsSearchActive = it },

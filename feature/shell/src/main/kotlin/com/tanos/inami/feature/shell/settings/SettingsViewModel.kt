@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.PlaylistChangeKind
 import com.tanos.inami.data.CrossSyncStatus
 import com.tanos.inami.common.userMessage
@@ -22,7 +24,6 @@ import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.TranslationBatchController
 import com.tanos.inami.data.YouTubeMusicConnection
-import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.AutoDownloadScope
 import com.tanos.inami.data.YouTubeMusicAutoDownloadState
 import com.tanos.inami.data.YouTubeMusicAutoDownloader
@@ -100,7 +101,7 @@ class SettingsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val metadataRepository: MetadataRepository,
     private val metadataFileApplyController: MetadataFileApplyController,
-    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     private val crossSyncRepository: CrossSyncRepository,
     private val playlistRepository: PlaylistRepository,
     private val translationBatchController: TranslationBatchController,
@@ -155,7 +156,8 @@ class SettingsViewModel @Inject constructor(
     val showBackupSheet: StateFlow<Boolean> = _showBackupSheet.asStateFlow()
     private val _backupUiState = MutableStateFlow<BackupUiState>(BackupUiState.Idle)
     val backupUiState: StateFlow<BackupUiState> = _backupUiState.asStateFlow()
-    val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = youtubeMusicRepository.connection
+    val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = accounts.of(OnlineService.YOUTUBE_MUSIC).connection
+    val spotifyConnection: StateFlow<YouTubeMusicConnection> = accounts.of(OnlineService.SPOTIFY).connection
     val downloadFolderProblem = downloadFolder.problem
 
     fun refreshDownloadFolder() {
@@ -193,7 +195,7 @@ class SettingsViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
+        viewModelScope.launch { accounts.refreshLibraries() }
         viewModelScope.launch { youtubeMusicAutoDownloader.messages.collect { _userMessage.value = it } }
     }
 
@@ -628,28 +630,30 @@ class SettingsViewModel @Inject constructor(
     fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) =
         youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.LIKED, enabled)
 
-    fun connectYouTubeMusic(cookieText: String) {
+    fun connectAccount(service: OnlineService, cookieText: String) {
         viewModelScope.launch {
-            youtubeMusicRepository.connect(cookieText)
-                .onSuccess { _userMessage.value = "YouTube Music linked. ${it.playlists.size} playlists loaded." }
+            accounts.of(service).connect(cookieText)
+                .onSuccess { _userMessage.value = "${service.label} linked. ${it.playlists.size} playlists loaded." }
                 .onFailure { _userMessage.value = it.readableMessage() }
         }
     }
 
-    fun refreshYouTubeMusic() {
+    fun refreshAccount(service: OnlineService) {
         viewModelScope.launch {
-            youtubeMusicRepository.refreshLibrary()
-                .onSuccess { _userMessage.value = "YouTube Music playlists refreshed." }
+            accounts.of(service).refreshLibrary()
+                .onSuccess { _userMessage.value = "${service.label} playlists refreshed." }
                 .onFailure { _userMessage.value = it.readableMessage() }
         }
     }
 
-    fun disconnectYouTubeMusic() {
+    fun disconnectAccount(service: OnlineService) {
         viewModelScope.launch {
-            youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.PLAYLISTS, false)
-            youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.LIKED, false)
-            youtubeMusicRepository.disconnect()
-            _userMessage.value = "YouTube Music disconnected."
+            if (service == OnlineService.YOUTUBE_MUSIC) {
+                youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.PLAYLISTS, false)
+                youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.LIKED, false)
+            }
+            accounts.of(service).disconnect()
+            _userMessage.value = "${service.label} disconnected."
         }
     }
 

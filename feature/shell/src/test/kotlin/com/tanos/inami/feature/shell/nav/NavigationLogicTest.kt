@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.provider.ui.HigherQualitySongs
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -40,7 +41,7 @@ class NavigationLogicTest {
             PlaylistDetail(42),
             PlaylistCrossSync(42),
             BulkPlaylistImport,
-            YouTubeLogin,
+            AccountLogin(OnlineService.SPOTIFY),
             OnlinePlaylistDetail("list|id", "Long | playlist", "https://example.com/art.jpg", 18),
             GenreDetail(7, "Alt | Rock"),
             TagEditor(7),

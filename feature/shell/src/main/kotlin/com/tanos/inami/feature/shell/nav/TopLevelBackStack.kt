@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.provider.ui.HigherQualitySongs
 import com.tanos.inami.provider.ui.PeerMessages
 import com.tanos.inami.provider.ui.PeerRoom
@@ -168,7 +169,7 @@ fun keyId(key: NavKey): String = when (key) {
         .let { "ytmPlaylistPicker:$it" }
     is PlaylistCrossSync -> "playlistCrossSync:${key.id}"
     BulkPlaylistImport -> "bulkPlaylistImport"
-    YouTubeLogin -> "youtubeLogin"
+    is AccountLogin -> "accountLogin:${key.service.name}"
     is OnlinePlaylistDetail -> listOf(
         key.playlistId,
         key.title,
@@ -272,7 +273,9 @@ fun resolveKey(id: String): NavKey? = when {
     id.startsWith("playlistCrossSync:") ->
         id.removePrefix("playlistCrossSync:").toLongOrNull()?.let(::PlaylistCrossSync)
     id == "bulkPlaylistImport" -> BulkPlaylistImport
-    id == "youtubeLogin" -> YouTubeLogin
+    id == "youtubeLogin" -> AccountLogin(OnlineService.YOUTUBE_MUSIC)
+    id.startsWith("accountLogin:") ->
+        OnlineService.entries.firstOrNull { it.name == id.removePrefix("accountLogin:") }?.let(::AccountLogin)
     id.startsWith("ytmPlaylist:") -> id.removePrefix("ytmPlaylist:").split('|').let { parts ->
         if (parts.size >= 2) {
             OnlinePlaylistDetail(
