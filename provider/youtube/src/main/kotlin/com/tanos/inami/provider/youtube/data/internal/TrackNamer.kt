@@ -59,6 +59,10 @@ internal class TrackNamer @Inject constructor(
         return dashed.also { SearchTrace.record("NAME", lane, info.artist, info.title, durationSeconds ?: 0, it?.title, it?.artist, it?.durationMs ?: 0) }
     }
 
+    /** The catalog's songs for the listener's own words; empty while Spotify is benched or failing. */
+    suspend fun songsFor(typed: String): List<CoverMatch> =
+        if (spotifyBenched()) emptyList() else candidates(spotify, typed).orEmpty()
+
     private suspend fun spotifyLane(
         query: String,
         info: SoulseekTrackInfo,
@@ -80,7 +84,9 @@ internal class TrackNamer @Inject constructor(
         query: String,
         info: SoulseekTrackInfo,
         durationSeconds: Int?,
-    ): CoverMatch? {
+    ): CoverMatch? = candidates(source, query)?.firstOrNull { accepts(info, durationSeconds, it) }
+
+    private suspend fun candidates(source: CatalogNameSource, query: String): List<CoverMatch>? {
         val candidates = try {
             withTimeoutOrNull(SOURCE_TIMEOUT_MS) { source.search(query) } ?: throw java.io.IOException("timed out")
         } catch (cancelled: CancellationException) {
@@ -94,7 +100,7 @@ internal class TrackNamer @Inject constructor(
             return null
         }
         if (source === spotify) spotifyFailures.set(0)
-        return candidates.firstOrNull { accepts(info, durationSeconds, it) }
+        return candidates
     }
 
     private fun spotifyFailed(error: Exception) {
@@ -129,6 +135,7 @@ internal class TrackNamer @Inject constructor(
         private const val ARTIST_MATCH_RATIO = 0.5
         private const val TITLE_COVER_RATIO = 0.6
         private val BRACKETED = Regex("[(\\[][^)\\]]*[)\\]]")
+        private val EDIT_BRACKET = Regex("[(\\[][^)\\]]*\\b(edit|mix|refix|vip|cut)\\s*[)\\]]", RegexOption.IGNORE_CASE)
         private val PACKAGING_WORDS = setOf(
             "official", "mv", "m", "v", "music", "video", "audio", "lyrics", "lyric", "visualizer", "hd", "hq", "4k",
             "dance", "practice", "performance", "mirrored", "teaser", "clip", "full", "ver", "version",
@@ -152,15 +159,24 @@ internal class TrackNamer @Inject constructor(
             if (TrackMatching.variantsOf(info.title) != TrackMatching.variantsOf(candidate.title)) return false
             // A broadcast stage or fancam is not the studio song, however close its length (dance practices still are).
             if (STAGE_CLIP.containsMatchIn(info.title) && !STAGE_CLIP.containsMatchIn(candidate.title)) return false
+            // "(Plexi. Edit)" or "(Club Mix)" is not the plain song.
+            val editWords = EDIT_BRACKET.findAll(info.title).map { it.groupValues[1].lowercase() }.toSet()
+            if (editWords.isNotEmpty() && !words(candidate.title).containsAll(editWords)) return false
+            val uploadMs = durationSeconds?.takeIf { it > 0 }?.times(1000L)
+            if (TypedCatalog.spells(info.artist.orEmpty(), info.title, candidate)) {
+                return uploadMs == null || lengthsAgree(uploadMs, candidate.durationMs)
+            }
             val candidateTitle = words(FEATURE_CREDIT.replace(candidate.title, " "))
             val uploadWords = words("${info.artist.orEmpty()} ${info.title}").toSet()
             if (candidateTitle.isNotEmpty() && candidateTitle.any { !uploadWords.containsLoosely(it) }) return false
             if (!coversUploadTitle(info, candidate)) return false
+            // "Dark Circus Woods" is another song than "Dark Woods Circus".
+            val uploadTitle = words(info.title)
+            if (candidateTitle != uploadTitle && candidateTitle.sorted() == uploadTitle.sorted()) return false
             val leadArtist = words(ArtistCredit.primary(candidate.artist))
             if (leadArtist.isEmpty() || leadArtist.count { uploadWords.containsLoosely(it) }.toDouble() / leadArtist.size < ARTIST_MATCH_RATIO) {
                 // A label channel never names the act; the full title and the length must vouch instead.
                 val labelUpload = LABEL_CHANNEL.containsMatchIn(info.artist.orEmpty())
-                val uploadMs = durationSeconds?.takeIf { it > 0 }?.times(1000L)
                 val lengthVouches = uploadMs != null && candidate.durationMs > 0L && lengthsAgree(uploadMs, candidate.durationMs)
                 // YouTube Music credits "Groovin' Magic" to the featured singer alone ("Nino"); the catalog's full
                 // credit "ROUND TABLE featuring Nino" still names her, and the length must agree.
@@ -174,9 +190,7 @@ internal class TrackNamer @Inject constructor(
             val uploadLead = words(ArtistCredit.primary(info.artist.orEmpty())).toSet()
             val fullCredit = words(candidate.artist).toSet()
             if (leadArtist.size < uploadLead.size && uploadLead.containsAll(leadArtist) && !fullCredit.containsAll(uploadLead)) return false
-            val uploadMs = durationSeconds?.takeIf { it > 0 }?.times(1000L) ?: return true
-            if (candidate.durationMs <= 0L) return true
-            return lengthsAgree(uploadMs, candidate.durationMs)
+            return uploadMs == null || lengthsAgree(uploadMs, candidate.durationMs)
         }
 
         /**

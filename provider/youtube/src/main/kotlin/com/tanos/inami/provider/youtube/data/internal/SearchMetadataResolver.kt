@@ -60,6 +60,10 @@ internal class SearchMetadataResolver @Inject constructor(
         return remembered(key, info)?.takeIf { durationsAgree(durationSeconds, it.durationMs) }
     }
 
+    /** Catalog songs for the typed query itself, see [TypedCatalog]. */
+    suspend fun songsFor(typed: String, settings: AppSettings): List<CoverMatch> =
+        if (settings.enricherBehavior.allows(EnrichmentContext.SEARCH)) namer.songsFor(typed) else emptyList()
+
     suspend fun resolve(info: SoulseekTrackInfo, durationSeconds: Int?, settings: AppSettings): CoverMatch? {
         val key = lookupKey(info, settings) ?: return null
         remembered(key, info)?.let { return it.takeIf { match -> durationsAgree(durationSeconds, match.durationMs) } }

@@ -23,15 +23,17 @@ internal object SearchNaming {
     fun keyOf(info: SoulseekTrackInfo): String? {
         val artist = info.artist?.takeIf { it.isNotBlank() } ?: return null
         val versions = TrackMatching.variantsOf(info.title).sorted().joinToString(",")
-        val title = keyWords(PACKAGING_BRACKET.replace(info.title, " ")).ifEmpty { keyWords(info.title) }
+        val title = keyWords(withoutPackaging(info.title)).ifEmpty { keyWords(info.title) }
         return keyWords(artist) + "|" + title + "|" + versions
     }
+
+    fun withoutPackaging(title: String): String = PACKAGING_BRACKET.replace(title, " ")
 
     private fun keyWords(text: String): String = text.lowercase().replace(NON_WORD, " ").trim()
 
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
     private val PACKAGING_BRACKET = Regex(
-        "[(\\[{【][^)\\]}】]*\\b(official|video|audio|lyrics?|m/?v|visuali[sz]er|hd|4k|hq)\\b[^)\\]}】]*[)\\]}】]",
+        "[(\\[{【][^)\\]}】]*\\b(official|video|audio|lyrics?|m/?v|visuali[sz]er|hd|4k|hq|1080p|high quality|subs?|subtitles?|subbed)\\b[^)\\]}】]*[)\\]}】]",
         RegexOption.IGNORE_CASE,
     )
 
@@ -47,6 +49,7 @@ internal object SearchNaming {
     fun namedBy(track: RemoteTrack, match: CoverMatch): RemoteTrack {
         if (match.title.isBlank() || match.artist.isBlank()) return track
         val title = match.displayTitle ?: match.title
+        if (track.youtubeInfo?.resultType == "song" && TypedCatalog.sameReading(track.title, title)) return track
         val sameTitle = track.title.equals(title, ignoreCase = true)
         val sameArtist = track.artist.orEmpty().equals(match.artist, ignoreCase = true)
         if (sameTitle && sameArtist) return track

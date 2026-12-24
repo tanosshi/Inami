@@ -105,6 +105,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -305,10 +306,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val streamCovers = ConcurrentHashMap<String, CoverMatch>()
         val coverRequests: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val coversSincePublish = AtomicBoolean(false)
+        val typedSongs = AtomicReference<List<CoverMatch>>(emptyList())
         val searchOutcomes = ConcurrentHashMap<String, SourceOutcome>()
         val emitLock = Mutex()
         // Credits are agreed on first, so catalog lookups ask for "Sidney Gish - Imposter Syndrome" and never for an
-        fun rankNamed(): List<RemoteTrack> = SearchPipeline.rank(query, resultsMap.toMap(), streamCovers.toMap())
+        fun rankNamed(): List<RemoteTrack> = SearchPipeline.rank(query, resultsMap.toMap(), streamCovers.toMap(), typedSongs.get())
         suspend fun emitRanked(): List<RemoteTrack> = emitLock.withLock {
             coversSincePublish.set(false)
             val ranked = rankNamed()
@@ -328,6 +330,15 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 null
             }
             coroutineScope {
+                if (withCovers && enabledStreamSources.isNotEmpty()) {
+                    launch {
+                        val songs = searchMetadata.songsFor(query.trim(), settings)
+                        if (songs.isNotEmpty()) {
+                            typedSongs.set(songs)
+                            coversSincePublish.set(true)
+                        }
+                    }
+                }
                 if (enabledStreamSources.isNotEmpty()) {
                     val activeExtractors = searchOrder.filter { it.backend in enabledStreamSources }
                     activeExtractors.forEach { extractor ->
@@ -1439,8 +1450,10 @@ internal fun applyStrictYouTubeSearch(
         if (track.youtubeInfo?.catalogRank == 0) return@filter true
         val text = java.text.Normalizer.normalize("${track.title} ${track.artist.orEmpty()}", java.text.Normalizer.Form.NFKC)
         val found = SEARCH_TOKEN_REGEX.findAll(text.lowercase()).map { it.value }.toList()
+        val reading = com.tanos.inami.model.searchReading("${track.title} ${track.artist.orEmpty()}")
+        val read = SEARCH_TOKEN_REGEX.findAll(reading.lowercase()).map { it.value }.toList()
         required.all { (token, count) ->
-            val hits = found.count { it == token || com.tanos.inami.model.searchWordsMatch(token, it) }
+            val hits = listOf(found, read).maxOf { words -> words.count { it == token || com.tanos.inami.model.searchWordsMatch(token, it) } }
             hits >= count || (track.backend == StreamSource.SOUNDCLOUD && hits == 0)
         }
     }

@@ -6,6 +6,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.searchFold
 import com.tanos.inami.model.searchPhrasesMatch
+import com.tanos.inami.model.searchReading
 import com.tanos.inami.model.searchWordsMatch
 import kotlin.math.abs
 import kotlin.math.log10
@@ -58,7 +59,8 @@ internal object SearchResultRanking {
     }
 
     private fun sameSong(a: Entry, b: Entry): Boolean {
-        if (a.titleKey.isEmpty() || a.titleKey != b.titleKey) return false
+        // "ゆめうつつ" reads "yumeutsutsu"; the same act's "Yume Utsutsu" is that song.
+        if (a.titleKey.isEmpty() || a.unspacedTitle != b.unspacedTitle) return false
         if (a.artistKeys.isEmpty() || b.artistKeys.isEmpty()) return false
         val artistsOverlap = a.artistKeys.first() in b.artistKeys || b.artistKeys.first() in a.artistKeys ||
             leadsNest(a.artistKeys.first(), b.artistKeys.first())
@@ -127,8 +129,13 @@ internal object SearchResultRanking {
         val artist = normalize(merged.artist)
         val primary = merged.lead.artistKeys.firstOrNull().orEmpty()
         val words = "$title $artist".split(' ').filter(String::isNotEmpty).toSet()
+        // Kana has no word breaks: "ゆめうつつ" reads "yumeutsutsu" and answers "yume utsutsu".
+        val unspaced = if (searchReading(track.title) == track.title) "" else title.replace(" ", "")
         var score = 0.0
-        val hits = queryTokens.filter { token -> token in words || words.any { it.startsWith(token) || searchWordsMatch(token, it) } }
+        val hits = queryTokens.filter { token ->
+            token in words || words.any { it.startsWith(token) || searchWordsMatch(token, it) } ||
+                (token.length >= UNSPACED_MIN_LENGTH && token in unspaced)
+        }
         val matched = hits.size
         val versionTokens = queryTokens.count { it in VERSION_WORDS }
         val coreTokens = queryTokens.size - versionTokens
@@ -150,7 +157,8 @@ internal object SearchResultRanking {
         if (primary == query || artist == query) score += ARTIST_EXACT_BONUS
         val titleKeyWords = merged.lead.titleKey.split(' ')
         if (merged.lead.titleKey == query || searchPhrasesMatch(queryTokens, titleKeyWords) ||
-            isVersionOf(queryTokens, titleKeyWords)
+            isVersionOf(queryTokens, titleKeyWords) ||
+            (unspaced.isNotEmpty() && merged.lead.unspacedTitle == query.replace(" ", ""))
         ) {
             score += TITLE_EXACT_BONUS
         }
@@ -191,7 +199,7 @@ internal object SearchResultRanking {
     }
 
     internal fun normalize(text: String): String =
-        NON_WORD.replace(searchFold(text.lowercase()), " ").trim().replace(MULTISPACE, " ")
+        NON_WORD.replace(searchFold(searchReading(text).lowercase()), " ").trim().replace(MULTISPACE, " ")
 
     private fun titleKey(title: String): String {
         val stripped = title.lowercase()
@@ -206,6 +214,7 @@ internal object SearchResultRanking {
 
     internal class Entry(val track: RemoteTrack, val position: Int) {
         val titleKey = titleKey(track.title)
+        val unspacedTitle = titleKey.replace(" ", "")
         val artistKeys = ArtistCredit.split(track.artist.orEmpty()).map(::normalize).filter(String::isNotEmpty)
         val songKey = "$titleKey|${artistKeys.firstOrNull().orEmpty()}"
     }
@@ -273,6 +282,7 @@ internal object SearchResultRanking {
         Regex("""\b(?:remix|edit|bootleg|flip|vip)\b""") to 6.0,
     )
 
+    private const val UNSPACED_MIN_LENGTH = 3
     private const val MATCH_WEIGHT = 60.0
     private const val CORE_MATCH_WEIGHT = 50.0
     private const val VERSION_MATCH_WEIGHT = 10.0

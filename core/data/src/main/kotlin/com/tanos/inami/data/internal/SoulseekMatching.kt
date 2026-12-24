@@ -114,6 +114,10 @@ object SoulseekMatching {
             "[^)\\]\\}]*[\\)\\]\\}]",
         RegexOption.IGNORE_CASE,
     )
+    private val TITLE_NOISE_WORD = Regex(
+        "\\b(?:official|music\\s+video|video|audio|lyrics?|m/?v|visuali[sz]er|colou?r\\s*coded|hd|4k)\\b",
+        RegexOption.IGNORE_CASE,
+    )
     private val TITLE_NOISE_BARE = Regex(
         "\\s+(M/V|MV|Official\\s+(Music\\s+)?Video|Official\\s+Audio)\\s*$",
         RegexOption.IGNORE_CASE,
@@ -130,6 +134,12 @@ object SoulseekMatching {
         s = SEPARATORS.replace(s, " ")
         s = NON_ALNUM.replace(s, " ")
         return MULTISPACE.replace(s, " ").trim()
+    }
+
+    // "(English Cover MV)" is packaging around a version: "(English Cover)" stays, or a cover reads as the original.
+    private fun versionInNoise(bracket: MatchResult): String {
+        val inner = MULTISPACE.replace(TITLE_NOISE_WORD.replace(bracket.value.drop(1).dropLast(1), " "), " ").trim()
+        return if ((TrackMatching.variantsOf(inner) - "clean").isEmpty()) " " else " ($inner) "
     }
 
     private fun cleanJapaneseUpload(title: String, artist: String): String {
@@ -159,7 +169,7 @@ object SoulseekMatching {
         romanizedAlias(title)?.let { return it }
         var resolvedArtist = ARTIST_CHANNEL_NOISE.replace(artist.trim(), "").trim()
         var resolvedTitle = cleanJapaneseUpload(FULLWIDTH_SLASH.replace(title.trim(), " - "), resolvedArtist)
-            .let { TITLE_NOISE_BRACKET.replace(it, " ") }
+            .let { TITLE_NOISE_BRACKET.replace(it, ::versionInNoise) }
             .let { TITLE_NOISE_BARE.replace(it, " ") }
             .let { MULTISPACE.replace(it, " ") }
             .trim()

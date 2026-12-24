@@ -9,12 +9,13 @@ import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicResultInfo
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.searchFold
+import com.tanos.inami.model.searchReading
 import com.tanos.inami.provider.youtube.data.impl.applyStrictYouTubeSearch
 
 internal object SearchPipeline {
 
     fun cleanProviderRows(query: String, rows: List<RemoteTrack>, strict: Boolean, musicOnly: Boolean): List<RemoteTrack> =
-        MusicResultFilter.apply(applyStrictYouTubeSearch(query, rows, strict), musicOnly).map { normalizedDisplay(it, query) }
+        MusicResultFilter.apply(applyStrictYouTubeSearch(query, rows, strict), musicOnly, query).map { normalizedDisplay(it, query) }
 
     /** The search screen's clean-up without its filters; the caller decides which rows fit. */
     fun cleanVideoRows(query: String, rows: List<RemoteTrack>): List<RemoteTrack> =
@@ -38,7 +39,7 @@ internal object SearchPipeline {
     fun normalizedDisplay(track: RemoteTrack, query: String? = null): RemoteTrack {
         if (track.namedByCatalog) return track
         if (track.youtubeInfo?.resultType == "song") return catalogSongDisplay(track, query)
-        val (cleanArtist, cleanTitle) = SoulseekMatching.normalizeArtistTitle(track.artist.orEmpty(), track.title.replace(SPACED_UNDERSCORE, " - "))
+        val (cleanArtist, cleanTitle) = SoulseekMatching.normalizeArtistTitle(track.artist.orEmpty(), withoutEcho(track.title.replace(LEADING_NOISE, "").replace(SPACED_UNDERSCORE, " - ")))
         val (artist, banded) = withBandFromChannel(cleanArtist, cleanTitle)
         val title = withoutByline(banded, artist)
         return track.copy(
@@ -113,9 +114,12 @@ internal object SearchPipeline {
     private fun songKey(title: String): String =
         title.replace(BRACKETED, " ").lowercase().replace(NON_WORD, " ").trim()
 
-    fun rank(query: String, results: Map<StreamSource, List<RemoteTrack>>, covers: Map<String, CoverMatch>): List<RemoteTrack> {
+    fun rank(query: String, results: Map<StreamSource, List<RemoteTrack>>, covers: Map<String, CoverMatch>, typed: List<CoverMatch> = emptyList()): List<RemoteTrack> {
         val agreed = agreed(results)
-        val named = if (covers.isEmpty()) agreed else agreed.mapValues { (_, tracks) -> tracks.map { SearchNaming.withCover(it, covers) } }
+        val songs = TypedCatalog.spelledLikeResults(query, typed, agreed.values.flatten())
+        val named = if (covers.isEmpty() && typed.isEmpty()) agreed else agreed.mapValues { (_, tracks) ->
+            tracks.map { TypedCatalog.apply(SearchNaming.withCover(it, covers), songs) }
+        }
         return SearchResultRanking.rank(query, withCatalogSpelling(named))
     }
 
@@ -155,12 +159,22 @@ internal object SearchPipeline {
             val (native, tail) = match.destructured
             if (native.isMostlyNonLatin() && !tail.isMostlyNonLatin() && tail.any { it.isLetter() }) {
                 // A romanization ("ままく - Mamaku") is how listeners type and scrobble it; a translation is not.
-                val typedNative = query != null && query.isMostlyNonLatin()
+                val typedNative = query != null && TypedCatalog.typedNative(query)
                 title = if (isRomaji(tail) && !typedNative) tail.trim() else native.trim()
             }
         }
+        title = withoutEcho(title)
         return if (title == track.title) track else track.copy(title = title)
     }
+
+    /** "ケロ⑨destiny - kero9destiny" says one name twice; the original spelling stays. */
+    private fun withoutEcho(title: String): String {
+        val (native, tail) = TRANSLATED_TAIL.matchEntire(title)?.destructured ?: return title
+        if (native.all { it.code <= 0x02FF } || tail.any { it.code > 0x02FF }) return title
+        return if (squashed(searchReading(native)) == squashed(tail)) native.trim() else title
+    }
+
+    private fun squashed(text: String): String = searchFold(text.lowercase()).replace(NON_WORD, "")
 
     private fun isRomaji(text: String): Boolean {
         val words = LATIN_WORD.findAll(text.lowercase()).map { it.value }.toList()
@@ -173,6 +187,8 @@ internal object SearchPipeline {
     }
 
     private const val CATALOG_SONG_LIMIT = 6
+    // A dangling dash or a playlist's track number ("10. ケロ⑨destiny").
+    private val LEADING_NOISE = Regex("^\\s*(?:[-–—]\\s+|\\d{1,3}\\.\\s+(?=\\p{L}))")
     private val SPACED_UNDERSCORE = Regex("\\s_\\s")
     private val BYLINE = Regex("^(.+?)\\s+by\\s+(\\S.*)$", RegexOption.IGNORE_CASE)
     private val DECORATIVE_BLOCKS = listOf(

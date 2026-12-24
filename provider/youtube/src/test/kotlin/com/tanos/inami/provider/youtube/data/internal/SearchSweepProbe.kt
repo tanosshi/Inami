@@ -24,14 +24,21 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.StreamingService
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Live search sweep: every "artist - title" line of a list goes through the app's own search (NewPipe YouTube and
  * SoundCloud, [SearchPipeline], catalog naming through LyricsPlus and Spotify with [TrackNamer.accepts]) and the
  * outcome lands in one report. Skipped unless INAMI_SWEEP_FILE names the list; INAMI_SWEEP_OUT names the report.
+ *
+ * INAMI_SWEEP_FILE takes several lists separated by ';' (then INAMI_SWEEP_OUT is a folder). INAMI_SWEEP_CACHE names a
+ * folder of recorded provider answers: a rerun reads them back, so two versions of the code see the same rows.
  *
  * iTunes is not asked (the app uses it as a race partner and fallback), so a few renames may differ from the app.
  */
@@ -42,7 +49,19 @@ class SearchSweepProbe {
     }
 
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
-    private val spotify = SpotifyNameSource(client, Dispatchers.IO)
+    private val recorded = System.getenv("INAMI_SWEEP_CACHE")?.takeIf(String::isNotBlank)?.let { File(it).apply(File::mkdirs) }
+    private val spotifyLive = SpotifyNameSource(client, Dispatchers.IO)
+    private val spotifyGate = Semaphore(6)
+    private val spotifyFailures = AtomicInteger()
+    private val spotify = object : CatalogNameSource {
+        override val label = spotifyLive.label
+
+        override suspend fun search(query: String): List<CoverMatch> = recorded("spotify|$query", ::coverToJson, ::coverFromJson) {
+            spotifyGate.withPermit {
+                runCatching { spotifyLive.search(query) }.onFailure { spotifyFailures.incrementAndGet() }.getOrThrow()
+            }
+        }
+    }
     private val names = ConcurrentHashMap<String, Result<CoverMatch?>>()
 
     @Test
@@ -50,12 +69,24 @@ class SearchSweepProbe {
         val input = System.getenv("INAMI_SWEEP_FILE")
         assumeTrue("set INAMI_SWEEP_FILE to run the sweep", !input.isNullOrBlank())
         val output = File(System.getenv("INAMI_SWEEP_OUT") ?: "search-sweep.md")
-        val cases = File(input!!).readLines().mapNotNull(::parse)
+        val lists = input!!.split(';').filter(String::isNotBlank).map { File(it.trim()) }
         NewPipeInitializer.ensureInitialized(client)
-        val gate = Semaphore(4)
-        val reports = runBlocking(Dispatchers.IO) {
-            cases.map { case -> async { gate.withPermit { runCatching { check(case) }.getOrElse { "ERROR ${it.javaClass.simpleName}: ${it.message}" } } } }.awaitAll()
+        val gate = Semaphore(6)
+        runBlocking(Dispatchers.IO) {
+            lists.map { list ->
+                async {
+                    val cases = list.readLines().mapNotNull(::parse)
+                    val reports = cases.map { case ->
+                        async { gate.withPermit { runCatching { check(case) }.getOrElse { "ERROR ${it.javaClass.simpleName}: ${it.message}" } } }
+                    }.awaitAll()
+                    write(if (lists.size == 1) output else File(output.apply(File::mkdirs), "${list.nameWithoutExtension}.md"), cases, reports)
+                }
+            }.awaitAll()
         }
+        println("Spotify failures: ${spotifyFailures.get()}")
+    }
+
+    private fun write(output: File, cases: List<Case>, reports: List<String>) {
         val ordered = cases.zip(reports).sortedBy { (_, report) -> STATUS_ORDER.indexOfFirst { report.startsWith(it) }.let { if (it < 0) 99 else it } }
         output.writeText(buildString {
             append("# Search sweep (${cases.size} queries)\n\n")
@@ -82,7 +113,7 @@ class SearchSweepProbe {
             val seconds = (track.durationMs / 1000).toInt().takeIf { it > 0 }
             name(key, info, seconds)?.let { covers[key] = it.copy(artworkUrl = it.artworkUrl ?: "cover") }
         }
-        val ranked = SearchPipeline.rank(case.query, cleaned, covers)
+        val ranked = SearchPipeline.rank(case.query, cleaned, covers, if (System.getenv("INAMI_SWEEP_SPOTIFY") == "off") emptyList() else spotify.search(case.query))
         val rawById = (youtube + soundCloud).associate { it.sourceId to "${it.title} ‖ ${it.artist.orEmpty()}" }
         val shown = System.getenv("INAMI_SWEEP_TOP")?.toIntOrNull() ?: TOP_SHOWN
         val showRaw = System.getenv("INAMI_SWEEP_RAW") != null
@@ -134,20 +165,45 @@ class SearchSweepProbe {
             }
         }.getOrNull()
 
-    private fun fetch(service: StreamingService, backend: StreamSource, query: String, musicSongs: Boolean = false): List<RemoteTrack> =
+    private suspend fun <T> recorded(key: String, write: (T) -> JSONObject, read: (JSONObject) -> T, fetch: suspend () -> List<T>): List<T> {
+        val file = recorded?.let { File(it, UUID.nameUUIDFromBytes(key.toByteArray()).toString() + ".json") }
+        if (file?.exists() == true) return JSONArray(file.readText()).let { rows -> List(rows.length()) { read(rows.getJSONObject(it)) } }
+        return fetch().also { rows -> file?.writeText(JSONArray(rows.map(write)).toString()) }
+    }
+
+    private fun coverToJson(match: CoverMatch) = JSONObject().put("artist", match.artist).put("title", match.title)
+        .putOpt("display", match.displayTitle).putOpt("album", match.album).putOpt("art", match.artworkUrl).put("ms", match.durationMs)
+
+    private fun coverFromJson(row: JSONObject) = CoverMatch(
+        artist = row.getString("artist"), title = row.getString("title"), album = row.opt("album") as String?,
+        artworkUrl = row.opt("art") as String?, durationMs = row.getLong("ms"), displayTitle = row.opt("display") as String?,
+    )
+
+    private data class Upload(val name: String, val uploader: String?, val url: String, val duration: Long, val views: Long)
+
+    private suspend fun uploads(service: StreamingService, query: String, musicSongs: Boolean): List<Upload> = recorded(
+        "${service.serviceInfo.name}|$musicSongs|$query",
+        { JSONObject().put("name", it.name).putOpt("uploader", it.uploader).put("url", it.url).put("duration", it.duration).put("views", it.views) },
+        { Upload(it.getString("name"), it.opt("uploader") as String?, it.getString("url"), it.getLong("duration"), it.getLong("views")) },
+    ) {
         (if (musicSongs) service.getSearchExtractor(query, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "") else service.getSearchExtractor(query))
             .also { it.fetchPage() }.initialPage.items
             .filterIsInstance<StreamInfoItem>()
             .take(SEARCH_LIMIT)
+            .map { Upload(it.name.orEmpty(), it.uploaderName, it.url, it.duration, it.viewCount) }
+    }
+
+    private suspend fun fetch(service: StreamingService, backend: StreamSource, query: String, musicSongs: Boolean = false): List<RemoteTrack> =
+        uploads(service, query, musicSongs)
             .mapIndexed { index, item ->
                 RemoteTrack(
                     sourceId = if (musicSongs) "$backend:m$index:${item.url}" else "$backend:$index:${item.url}",
                     sourceUrl = item.url,
-                    title = item.name.orEmpty(),
-                    artist = if (backend == StreamSource.NEWPIPE) item.uploaderName?.uploaderArtistOrNull() else item.uploaderName?.visibleTextOrNull(),
+                    title = item.name,
+                    artist = if (backend == StreamSource.NEWPIPE) item.uploader?.uploaderArtistOrNull() else item.uploader?.visibleTextOrNull(),
                     durationMs = item.duration.coerceAtLeast(0) * 1000L,
                     backend = backend,
-                    viewCount = item.viewCount.coerceAtLeast(0L),
+                    viewCount = item.views.coerceAtLeast(0L),
                     youtubeInfo = YouTubeMusicResultInfo(resultType = "song".takeIf { musicSongs }, videoId = item.url.substringAfter("v=").substringBefore('&'))
                         .takeIf { backend == StreamSource.NEWPIPE },
                 )

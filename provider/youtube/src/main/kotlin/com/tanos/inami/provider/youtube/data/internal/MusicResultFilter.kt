@@ -5,16 +5,19 @@ import com.tanos.inami.model.StreamSource
 
 internal object MusicResultFilter {
 
-    fun apply(tracks: List<RemoteTrack>, enabled: Boolean): List<RemoteTrack> =
-        if (!enabled) tracks else tracks.filter(::isMusic)
+    fun apply(tracks: List<RemoteTrack>, enabled: Boolean, query: String = ""): List<RemoteTrack> {
+        if (!enabled) return tracks
+        val gamesWanted = GAME_CLIP.containsMatchIn(query) || GAME_QUERY.containsMatchIn(query)
+        return tracks.filter { isMusic(it, gamesWanted) }
+    }
 
-    fun isMusic(track: RemoteTrack): Boolean {
+    fun isMusic(track: RemoteTrack, gamesWanted: Boolean = false): Boolean {
         if (track.backend == StreamSource.SOULSEEK || track.backend == StreamSource.SOUNDCLOUD) return true
         val info = track.youtubeInfo
         info?.resultType?.trim()?.lowercase()?.let { return it == "song" }
         info?.category?.trim()?.lowercase()?.let { return it == "songs" }
         if (info?.videoId.isNullOrBlank()) return false
-        return !looksLikeTalk(track)
+        return (gamesWanted || !GAME_CLIP.containsMatchIn(track.title)) && !looksLikeTalk(track)
     }
 
     /**
@@ -24,7 +27,7 @@ internal object MusicResultFilter {
     fun isTalk(track: RemoteTrack): Boolean {
         if (track.backend == StreamSource.SOULSEEK || track.backend == StreamSource.SOUNDCLOUD) return false
         if (track.namedByCatalog || track.youtubeInfo?.resultType?.trim()?.lowercase() == "song") return false
-        return looksLikeTalk(track)
+        return GAME_CLIP.containsMatchIn(track.title) || looksLikeTalk(track)
     }
 
     private fun looksLikeTalk(track: RemoteTrack): Boolean {
@@ -55,6 +58,13 @@ internal object MusicResultFilter {
         return lettered.count { it.first().isLowerCase() } * 2 > lettered.size
     }
 
+    // Rhythm game score clips: "Kero ⑨ Destiny [Klester's Lunatic] FC 99.76% +HD", "Camellia - Ghost | 91.6% Expert Plus".
+    private val GAME_CLIP = Regex(
+        "\\+(?:HD|HR|DT|NC|EZ|FL|HT){1,3}\\b|\\bFC\\s+\\d{2,3}[.,]\\d+\\s?%|\\bfull\\s?combo\\b|\\bbeat\\s?saber\\b|\\bSS Rank\\b|" +
+            "\\bexpert\\s?(?:\\+|plus\\b)",
+        RegexOption.IGNORE_CASE,
+    )
+    private val GAME_QUERY = Regex("\\bosu\\b", RegexOption.IGNORE_CASE)
     private val WORD = Regex("[\\p{L}\\p{N}']+")
     private val DASH = Regex("\\s[-–—]\\s")
     private val TALK_CHANNEL = Regex("\\bTED(x|-Ed)?\\b|podcast|business review|\\bnews\\b", RegexOption.IGNORE_CASE)

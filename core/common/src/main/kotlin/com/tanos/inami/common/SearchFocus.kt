@@ -4,6 +4,7 @@ import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.HangulAlias
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.searchFold
+import com.tanos.inami.model.searchReading
 import com.tanos.inami.model.searchWordsMatch
 import kotlin.math.abs
 
@@ -25,17 +26,20 @@ fun focusResults(query: String, groups: List<TrackGroup>): FocusedResults {
     if (queryWords.isEmpty()) return whole
     val lead = groups.first().lead
     val leadCore = coreWords(lead.title)
-    if (leadCore.isEmpty() || !leadCore.all { word -> queryWords.any { matches(it, word) } }) return whole
+    if (leadCore.isEmpty()) return whole
+    // Kana has no word breaks: "ゆめうつつ" reads "yumeutsutsu", typed as "yume utsutsu".
+    val unspaced = leadCore.joinToString("").takeIf { searchReading(lead.title) != lead.title && it in queryWords.joinToString("") }.orEmpty()
+    if (unspaced.isEmpty() && !leadCore.all { word -> queryWords.any { matches(it, word) } }) return whole
     val titleWords = words(lead.title)
     val creditWords = words(lead.artist.orEmpty())
-    val unexplained = queryWords.filterNot { typed -> titleWords.any { matches(typed, it) } || creditWords.any { matches(typed, it) } }
+    val unexplained = queryWords.filterNot { typed -> typed in unspaced || titleWords.any { matches(typed, it) } || creditWords.any { matches(typed, it) } }
     // One context word ("ddlc", "ost") may ride along when the rest of the query is the title itself.
     if (unexplained.size > MAX_CONTEXT_WORDS || (unexplained.isNotEmpty() && queryWords.size - unexplained.size < MIN_TITLE_WORDS)) {
         return whole
     }
     if (readsAsCatalog(groups, leadCore)) return whole
 
-    val namedCredit = queryWords.any { typed -> leadCore.none { matches(typed, it) } && creditWords.any { matches(typed, it) } }
+    val namedCredit = queryWords.any { typed -> typed !in unspaced && leadCore.none { matches(typed, it) } && creditWords.any { matches(typed, it) } }
     val kept = mutableListOf(0)
     fun copiesKept(index: Int) = kept.any { isSameRecording(groups[it].lead, groups[index].lead) }
     for (index in 1 until groups.size) {
@@ -125,7 +129,7 @@ private fun coreWords(title: String): List<String> {
 }
 
 private fun words(text: String): List<String> =
-    unstroked(searchFold(TrackMatching.normalize(text))).split(NON_WORD).filter(String::isNotEmpty)
+    unstroked(searchFold(TrackMatching.normalize(searchReading(text)))).split(NON_WORD).filter(String::isNotEmpty)
 
 // Letters with a stroke have no decomposed form, so "biały" never folds to "bialy" on its own.
 private fun unstroked(text: String): String =
