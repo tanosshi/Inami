@@ -18,6 +18,15 @@ data class LyricLine(
     val wordsEstimated: Boolean = false,
 )
 
+/** A song picked only for its [lines], to show what lyrics look like. */
+data class LyricsSample(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val lines: List<LyricLine>,
+)
+
 data class WordTiming(
     val startMs: Long,
     val endMs: Long,

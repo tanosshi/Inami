@@ -16,7 +16,10 @@ import com.tanos.inami.feature.lyrics.lyricsLanguageOf
 import com.tanos.inami.feature.lyrics.translationDiffers
 import com.tanos.inami.model.FloatingLyricsTranslation
 import com.tanos.inami.model.LyricLine
+import com.tanos.inami.model.FloatingLyricsLayout
+import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsSample
 import com.tanos.inami.model.activeTranslationProviders
 import com.tanos.inami.playback.PlaybackSessionListener
 import com.tanos.inami.playback.queue.MediaItemMapper
@@ -33,6 +36,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.channelFlow
@@ -40,13 +44,16 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Floating lyrics live inside the playback service's lifetime instead of a foreground service of their own. They
@@ -64,6 +71,9 @@ class FloatingLyricsOverlay @Inject constructor(
     private var scope: CoroutineScope? = null
     private var window: FloatingLyricsWindow? = null
 
+    /** Counted, because a recreated screen can start its demo before the old one has finished stopping. */
+    private val demos = MutableStateFlow(0)
+
     override fun onSessionCreated(player: Player) {
         if (scope != null) return
         val sessionScope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
@@ -76,6 +86,50 @@ class FloatingLyricsOverlay @Inject constructor(
         scope = null
         window?.destroy()
         window = null
+    }
+
+    /**
+     * Shows [sample] in the real window, one line every [DEMO_STEP_MS], until the caller is cancelled. The lyrics of
+     * the playing song step aside meanwhile. Needs the overlay permission.
+     */
+    suspend fun demo(
+        sample: LyricsSample,
+        look: Flow<FloatingLyricsSettings>,
+        onMoved: (FloatingLyricsLayout) -> Unit,
+    ) {
+        withContext(AndroidUiDispatcher.Main) {
+            demos.update { it + 1 }
+            val host = FloatingLyricsWindow(context, this, onMoved)
+            try {
+                val configured = combine(settingsRepository.observeSettings(), look) { settings, shown ->
+                    settings.copy(floatingLyrics = shown)
+                }.distinctUntilChanged()
+                host.configure(configured.first())
+                launch { configured.collect(host::configure) }
+                val translated = if (sample == LoremLyrics) {
+                    flowOf(LoremTranslation)
+                } else {
+                    translationOf(
+                        NowPlaying(sample.songId, sample.title, sample.artist, sample.album),
+                        Lyrics.Synced(sample.lines),
+                    )
+                }
+                combine(demoSteps(), translated, look) { step, translation, shown ->
+                    demoLyricLines(sample.lines, translation, step, shown)
+                }.distinctUntilChanged().collect(host::show)
+            } finally {
+                host.destroy()
+                demos.update { it - 1 }
+            }
+        }
+    }
+
+    private fun demoSteps(): Flow<Int> = flow {
+        var step = 0
+        while (true) {
+            emit(step++)
+            delay(DEMO_STEP_MS)
+        }
     }
 
     private suspend fun observe(sessionScope: CoroutineScope, player: Player) {
@@ -112,7 +166,8 @@ class FloatingLyricsOverlay @Inject constructor(
     private fun allowed(): Flow<Boolean> = combine(
         settingsRepository.observeSettings().map { it.floatingLyricsEnabled }.distinctUntilChanged(),
         overlayPermission(),
-    ) { enabled, permitted -> enabled && permitted }
+        demos,
+    ) { enabled, permitted, demos -> enabled && permitted && demos == 0 }
 
     private fun overlayPermission(): Flow<Boolean> = callbackFlow {
         val appOps = context.getSystemService(AppOpsManager::class.java)
@@ -248,6 +303,7 @@ class FloatingLyricsOverlay @Inject constructor(
     private companion object {
         const val TAG = "FloatingLyrics"
         const val LEGACY_CHANNEL_ID = "floating_lyrics"
+        const val DEMO_STEP_MS = 2_000L
         const val MIN_WAIT_MS = 16L
         const val MAX_WAIT_MS = 1_000L
         val PLAYING_EVENTS = intArrayOf(Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)

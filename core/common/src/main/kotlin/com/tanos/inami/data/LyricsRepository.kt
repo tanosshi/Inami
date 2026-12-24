@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsSample
 import com.tanos.inami.model.LyricsSourceReport
 import com.tanos.inami.model.TranslatedLyrics
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,9 @@ interface LyricsRepository {
 
     /** Name of the online source the song's lyrics came from, for the credit under them; null for local lyrics. */
     fun observeLyricsProvider(songId: Long): Flow<String?> = flowOf(null)
+
+    /** A random library song whose stored synced lyrics have at least [minLines] sung lines, or null if there is none. */
+    suspend fun randomSyncedSample(minLines: Int): LyricsSample? = null
 
     /** The effective translation target language (explicit preference or the device language). */
     fun observeTargetLanguage(): Flow<String>

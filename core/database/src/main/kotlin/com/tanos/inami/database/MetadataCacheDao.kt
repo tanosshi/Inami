@@ -93,6 +93,20 @@ interface MetadataCacheDao {
     )
     suspend fun getAllWithLyrics(): List<MetadataWithSong>
 
+    @Query(
+        """
+        SELECT s.id AS songId, s.title AS title, s.artist AS artist, s.album AS album, m.lyrics AS lyrics
+        FROM metadata_cache m
+        JOIN songs s ON s.id = m.songId
+        WHERE s.isDeleted = 0 AND s.isUnavailable = 0 AND s.duplicateOfId IS NULL
+          AND m.lyrics LIKE '%[__:__%'
+          AND length(m.lyrics) - length(replace(m.lyrics, char(10), '')) >= :minLines - 1
+        ORDER BY RANDOM()
+        LIMIT :limit
+        """,
+    )
+    suspend fun randomTimedLyrics(minLines: Int, limit: Int): List<TimedLyricsRow>
+
     @Query("DELETE FROM metadata_cache")
     suspend fun clear()
 
@@ -336,6 +350,14 @@ data class CachedLyricsExportRow(
     val songId: Long,
     val mediaUri: String,
     val displayName: String,
+    val lyrics: String,
+)
+
+data class TimedLyricsRow(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
     val lyrics: String,
 )
 

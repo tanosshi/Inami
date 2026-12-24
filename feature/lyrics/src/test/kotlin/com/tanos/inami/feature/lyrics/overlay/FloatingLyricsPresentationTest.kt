@@ -43,6 +43,15 @@ class FloatingLyricsPresentationTest {
     }
 
     @Test
+    fun `the demo starts over as a new song`() {
+        val settings = FloatingLyricsSettings()
+        val last = demoLyricLines(lyrics, emptyMap(), 5, settings).single()
+        val again = demoLyricLines(lyrics, emptyMap(), 6, settings).single()
+        assertEquals("line 5" to "line 0", last.text to again.text)
+        assertEquals(true, again.key > last.key)
+    }
+
+    @Test
     fun `the current line is the last one that has started`() {
         assertEquals(-1, activeLyricIndex(lyrics, 999L))
         assertEquals(0, activeLyricIndex(lyrics, 1_000L))

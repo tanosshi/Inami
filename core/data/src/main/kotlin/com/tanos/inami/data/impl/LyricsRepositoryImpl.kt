@@ -35,6 +35,7 @@ import com.tanos.inami.data.scan.LocalLyricsReader
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsSample
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.CustomProviderCategory
@@ -131,6 +132,16 @@ internal class LyricsRepositoryImpl @Inject constructor(
         dao.observe(songId)
             .map { entity -> entity?.lyricsProvider?.takeIf { entity.lyricsOrigin == LyricsOrigin.ONLINE.name } }
             .distinctUntilChanged()
+
+    override suspend fun randomSyncedSample(minLines: Int): LyricsSample? = withContext(ioDispatcher) {
+        val process = settingsRepository.observeSettings().first().processLyrics
+        // Clean-up can drop lines, so a few candidates are read before giving up.
+        dao.randomTimedLyrics(minLines, SAMPLE_CANDIDATES).firstNotNullOfOrNull { row ->
+            val parsed = LrcParser.parse(row.lyrics, process = process, title = row.title, artist = row.artist)
+            (parsed as? Lyrics.Synced)?.lines?.filter { it.text.isNotBlank() }?.takeIf { it.size >= minLines }
+                ?.let { LyricsSample(row.songId, row.title, row.artist, row.album, it) }
+        }
+    }
 
     override fun observeTargetLanguage(): Flow<String> =
         settingsRepository.observeSettings().map {
@@ -543,6 +554,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
 
         /** Raise when a lookup learns to find more, so songs it missed before are asked again at once. */
         const val MISS_LOOKUP_VERSION = "2"
+        const val SAMPLE_CANDIDATES = 5
         const val MATCHER_PREFS = "lyrics_matcher"
         const val KEY_MATCHER_VERSION = "online_lyrics_matcher_version"
 

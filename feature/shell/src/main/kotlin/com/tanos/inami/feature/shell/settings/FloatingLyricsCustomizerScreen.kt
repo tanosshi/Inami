@@ -21,13 +21,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -57,7 +53,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -69,7 +64,6 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricLine
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsCard
-import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsDock
 import com.tanos.inami.feature.lyrics.overlay.floatingLyricLines
 import com.tanos.inami.model.FLOATING_LYRICS_CORNER_DP
 import com.tanos.inami.model.FLOATING_LYRICS_EDGE_GAP_DP
@@ -88,6 +82,7 @@ import com.tanos.inami.model.FloatingLyricsSide
 import com.tanos.inami.model.FloatingLyricsTextAlign
 import com.tanos.inami.model.FloatingLyricsTranslation
 import com.tanos.inami.model.LyricLine
+import com.tanos.inami.model.LyricsSample
 import kotlinx.coroutines.delay
 
 private typealias Change = ((FloatingLyricsSettings) -> FloatingLyricsSettings) -> Unit
@@ -103,56 +98,40 @@ private enum class FloatingSection(val title: String, val hint: String, val icon
 @Composable
 internal fun FloatingLyricsCustomizerScreen(
     settings: FloatingLyricsSettings,
+    sample: LyricsSample?,
     permitted: Boolean,
     canTranslate: Boolean,
     canUndo: Boolean,
     onAllow: () -> Unit,
     onUndo: () -> Unit,
+    onDraft: ((FloatingLyricsSettings) -> FloatingLyricsSettings) -> Unit,
     onChange: ((FloatingLyricsSettings) -> FloatingLyricsSettings) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val haptic = LocalHapticController.current
     var selected by rememberSaveable { mutableStateOf(FloatingSection.POSITION) }
-    var sheetStop by rememberSaveable { mutableStateOf(LookSheetStop.HALF) }
-    val panelOpen = sheetStop != LookSheetStop.PEEK
-    // Sliders move the preview through the draft and are stored once, when the finger lifts.
-    var draft by remember { mutableStateOf<FloatingLyricsSettings?>(null) }
-    LaunchedEffect(settings) { draft = null }
-    val shown = draft ?: settings
 
     fun select(section: FloatingSection) {
-        if (section == selected && panelOpen) return
+        if (section == selected) return
         haptic.quickClick()
         selected = section
-        if (!panelOpen) {
-            sheetStop = LookSheetStop.HALF
-            haptic.sectionOpen()
-        }
-    }
-
-    fun moveSheet(stop: LookSheetStop) {
-        if (stop == sheetStop) return
-        if (stop.ordinal > sheetStop.ordinal) haptic.sectionOpen() else haptic.sectionClose()
-        sheetStop = stop
     }
 
     val controls: @Composable ColumnScope.(FloatingSection) -> Unit = { section ->
         FloatingSectionControls(
             section = section,
-            settings = shown,
+            settings = settings,
             canTranslate = canTranslate,
-            onDraft = { transform -> draft = transform(draft ?: settings) },
-            onChange = { transform ->
-                draft = draft?.let(transform)
-                onChange(transform)
-            },
+            onDraft = onDraft,
+            onChange = onChange,
         )
     }
     val header: @Composable (Modifier) -> Unit = { headerModifier ->
         Column(headerModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CustomizerHeader(
-                settings = shown,
+                settings = settings,
+                sample = sample,
                 canUndo = canUndo,
                 canReset = settings != FloatingLyricsSettings(),
                 onUndo = onUndo,
@@ -173,45 +152,23 @@ internal fun FloatingLyricsCustomizerScreen(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     header(Modifier)
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        FloatingLyricsPreview(shown, Modifier.widthIn(max = 480.dp).fillMaxSize())
-                    }
+                    SectionSelector(selected, ::select)
                 }
                 Surface(
-                    modifier = Modifier.width(400.dp).fillMaxHeight(),
+                    modifier = Modifier.weight(3f).fillMaxHeight(),
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
-                    Column {
-                        SectionSelector(selected, ::select, Modifier.padding(top = 16.dp))
-                        SectionBody(selected, Modifier.weight(1f, fill = false), controls)
-                    }
+                    SectionBody(selected, Modifier.padding(top = 8.dp), controls)
                 }
             }
         } else {
-            val screenHeight = maxHeight
-            var sheetReserve by remember { mutableStateOf(0.dp) }
-            Column(Modifier.fillMaxSize().padding(bottom = sheetReserve)) {
+            Column(Modifier.fillMaxSize()) {
                 header(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    FloatingLyricsPreview(shown, Modifier.widthIn(max = 480.dp).fillMaxSize())
-                }
-            }
-            Box(Modifier.align(Alignment.BottomCenter)) {
-                PlayerLookControlsSheet(
-                    stop = sheetStop,
-                    halfHeight = (screenHeight * 0.5f).coerceIn(260.dp, 440.dp),
-                    fullHeight = screenHeight,
-                    onStopChange = ::moveSheet,
-                    onReservedHeightChange = { sheetReserve = it.coerceAtLeast(0.dp) },
-                    header = { SectionSelector(selected.takeIf { panelOpen }, ::select) },
-                    body = { bodyModifier -> SectionBody(selected, bodyModifier, controls) },
-                )
+                SectionSelector(selected, ::select)
+                SectionBody(selected, Modifier.weight(1f), controls)
             }
         }
     }
@@ -220,6 +177,7 @@ internal fun FloatingLyricsCustomizerScreen(
 @Composable
 private fun CustomizerHeader(
     settings: FloatingLyricsSettings,
+    sample: LyricsSample?,
     canUndo: Boolean,
     canReset: Boolean,
     onUndo: () -> Unit,
@@ -232,9 +190,14 @@ private fun CustomizerHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Preview", style = MaterialTheme.typography.titleMediumEmphasized)
             Text(
-                settings.layout.placeLabel(),
+                sample?.title ?: "Floating lyrics",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOfNotNull(sample?.artist?.takeIf(String::isNotBlank), settings.layout.placeLabel()).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -311,7 +274,7 @@ private fun ColumnScope.PermissionBanner(visible: Boolean, onAllow: () -> Unit) 
 
 @Composable
 private fun SectionSelector(
-    selected: FloatingSection?,
+    selected: FloatingSection,
     onSelect: (FloatingSection) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -594,7 +557,7 @@ private fun CardControls(settings: FloatingLyricsSettings, onDraft: Change, onCh
 
 @Composable
 private fun MotionControls(settings: FloatingLyricsSettings, onChange: Change) {
-    val lines = rememberDemoLines(MotionDemo, MOTION_STEP_MS, MOTION_SAMPLE)
+    val lines = rememberMotionLines()
     LookGroup {
         LookItem {
             MotionChoiceGrid(
@@ -614,66 +577,29 @@ private fun MotionControls(settings: FloatingLyricsSettings, onChange: Change) {
     }
 }
 
-/** A plain app screen under the real lyrics card, docked the way the window docks on the phone. */
-@Composable
-private fun FloatingLyricsPreview(settings: FloatingLyricsSettings, modifier: Modifier = Modifier) {
-    val lines = rememberDemoLines(PreviewDemo, PREVIEW_STEP_MS, settings)
-    val block = MaterialTheme.colorScheme.surfaceContainerHigh
-    Box(
-        modifier
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clearAndSetSemantics { contentDescription = "Preview of the floating lyrics. ${settings.layout.placeLabel()}" },
-    ) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.medium).background(block))
-            repeat(2) { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(32.dp).clip(CircleShape).background(block))
-                    Box(Modifier.fillMaxWidth(0.7f - row * 0.2f).height(12.dp).clip(CircleShape).background(block))
-                }
-            }
-        }
-        FloatingLyricsDock(lines, settings, Modifier.fillMaxSize())
-    }
-}
-
 /** Each pass counts as a new song, so starting over still moves forward. */
 @Composable
-private fun rememberDemoLines(demo: Demo, stepMs: Long, settings: FloatingLyricsSettings): List<FloatingLyricLine> {
+private fun rememberMotionLines(): List<FloatingLyricLine> {
     val decorative = InamiMotion.current.decorative
-    var step by remember(demo) { mutableIntStateOf(0) }
-    LaunchedEffect(demo, decorative) {
+    var step by remember { mutableIntStateOf(0) }
+    LaunchedEffect(decorative) {
         while (decorative) {
-            delay(stepMs)
+            delay(MOTION_STEP_MS)
             step++
         }
     }
-    return remember(demo, step, settings.lineCount, settings.layout) {
+    return remember(step) {
         floatingLyricLines(
-            lines = demo.lines,
-            translated = demo.translated,
-            activeIndex = step % demo.lines.size,
-            settings = settings,
-            songId = (step / demo.lines.size).toLong(),
+            lines = MOTION_LINES,
+            translated = emptyMap(),
+            activeIndex = step % MOTION_LINES.size,
+            settings = MOTION_SAMPLE,
+            songId = (step / MOTION_LINES.size).toLong(),
         )
     }
 }
 
-private class Demo(vararg lines: Pair<String, String>) {
-    val lines = lines.mapIndexed { index, (text, _) -> LyricLine(index.toLong(), text) }
-    val translated = lines.withIndex().associate { (index, line) -> index.toLong() to line.second }
-}
-
-private val PreviewDemo = Demo(
-    "La ciudad se duerme" to "The city falls asleep",
-    "y tu voz me encuentra bajo la lluvia" to "and your voice finds me in the rain",
-    "Quédate un poco más" to "Stay a little longer",
-    "que la noche es nuestra" to "because the night is ours",
-    "y nadie nos espera" to "and no one is waiting for us",
-)
-
-private val MotionDemo = Demo("First line" to "", "Then this" to "", "And on" to "")
+private val MOTION_LINES = listOf("First line", "Then this", "And on").mapIndexed { index, text -> LyricLine(index.toLong(), text) }
 
 private val MOTION_SAMPLE = FloatingLyricsSettings(
     fontSizeSp = 14,
@@ -715,5 +641,4 @@ private fun FloatingLyricAnimation.description(): String = when (this) {
 }
 
 private const val CONTRAST_OWNS_COLOR = "Auto contrast picks this colour"
-private const val PREVIEW_STEP_MS = 2_600L
 private const val MOTION_STEP_MS = 1_600L

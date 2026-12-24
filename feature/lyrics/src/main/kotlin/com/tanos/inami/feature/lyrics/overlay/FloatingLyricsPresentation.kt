@@ -46,6 +46,15 @@ fun floatingLyricLines(
     }
 }
 
+/** Each pass counts as a new song, so starting over still moves forward. */
+internal fun demoLyricLines(
+    lines: List<LyricLine>,
+    translated: Map<Long, String>,
+    step: Int,
+    settings: FloatingLyricsSettings,
+): List<FloatingLyricLine> =
+    floatingLyricLines(lines, translated, step % lines.size, settings, songId = (step / lines.size).toLong())
+
 fun activeLyricIndex(lines: List<LyricLine>, positionMs: Long): Int {
     var low = 0
     var high = lines.lastIndex

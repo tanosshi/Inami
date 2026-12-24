@@ -237,6 +237,7 @@ class SwitchingLyricsRepository(private val active: StateFlow<InamiBackendServic
         current.load(songId, title, artist, album)
     override fun observeTranslation(songId: Long) = active.follow { it.lyrics.observeTranslation(songId) }
     override fun observeLyricsProvider(songId: Long) = active.follow { it.lyrics.observeLyricsProvider(songId) }
+    override suspend fun randomSyncedSample(minLines: Int) = current.randomSyncedSample(minLines)
     override fun observeTargetLanguage() = active.follow { it.lyrics.observeTargetLanguage() }
     override suspend fun translate(songId: Long, title: String, artist: String): InamiResult<TranslatedLyrics> =
         current.translate(songId, title, artist)

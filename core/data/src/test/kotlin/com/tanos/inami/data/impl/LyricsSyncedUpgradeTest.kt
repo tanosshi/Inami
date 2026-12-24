@@ -10,6 +10,7 @@ import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.data.scan.LocalLyricsReader
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.TimedLyricsRow
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.EnricherBehavior
 import com.tanos.inami.model.EnrichmentContext
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -138,5 +140,24 @@ class LyricsSyncedUpgradeTest {
 
         coVerify(exactly = 2) { fetcher.lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) }
         assertNull(stored.lastOrNull()?.lyricsMissAtEpochMs)
+    }
+
+    @Test
+    fun `a sample song needs enough sung lines`() = runTest {
+        fun timed(count: Int, text: (Int) -> String) = List(count) { "[00:%02d.00]%s".format(it + 1, text(it)) }.joinToString("\n")
+        val dao = mockk<MetadataCacheDao>(relaxed = true) {
+            coEvery { randomTimedLyrics(any(), any()) } returns listOf(
+                TimedLyricsRow(1, "Quiet", "Artist", "Album", timed(12) { if (it < 3) "line $it" else "" }),
+                TimedLyricsRow(2, "Full", "Artist", "Album", timed(12) { "line $it" }),
+            )
+        }
+        val repository = repository(EnricherBehavior(), onlineFetcher(), StandardTestDispatcher(testScheduler), dao)
+
+        val sample = repository.randomSyncedSample(minLines = 12)
+
+        assertEquals("Full", sample?.title)
+        assertEquals(12, sample?.lines?.size)
+        coEvery { dao.randomTimedLyrics(any(), any()) } returns emptyList()
+        assertNull(repository.randomSyncedSample(minLines = 12))
     }
 }
