@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Explore
@@ -375,24 +374,13 @@ private fun ShapedIcon(icon: ImageVector, shape: Shape, container: Color, conten
 
 private fun days(count: Int): String = if (count == 1) "1 day" else "${InsightFormat.count(count)} days"
 
-/** Where to go next: the year story leads, raw history follows. */
+/** Where to go next: the raw history behind the numbers. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun InsightLinks(onOpenRecap: () -> Unit, onOpenHistory: () -> Unit, modifier: Modifier = Modifier) {
+internal fun InsightLinks(onOpenHistory: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val cookie = MaterialShapes.Cookie12Sided.toShape()
     val circle = MaterialShapes.Circle.toShape()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
-        LinkRow(
-            icon = Icons.Rounded.AutoAwesome,
-            badge = cookie,
-            badgeColors = colors.primary to colors.onPrimary,
-            container = colors.surfaceContainerHigh,
-            title = "Year in review",
-            subtitle = "Your year in music, as a story",
-            shape = segmentShape(true, false),
-            onClick = onOpenRecap,
-        )
+    Column(modifier) {
         LinkRow(
             icon = Icons.Rounded.History,
             badge = circle,
@@ -400,7 +388,7 @@ internal fun InsightLinks(onOpenRecap: () -> Unit, onOpenHistory: () -> Unit, mo
             container = colors.surfaceContainer,
             title = "Listening history",
             subtitle = "Every play, newest first",
-            shape = segmentShape(false, true),
+            shape = segmentShape(true, true),
             onClick = onOpenHistory,
         )
     }

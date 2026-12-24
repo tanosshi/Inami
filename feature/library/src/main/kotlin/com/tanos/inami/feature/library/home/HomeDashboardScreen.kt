@@ -6,8 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.feature.recap.RecapEntryViewModel
-import com.tanos.inami.feature.recap.RecapHomeCard
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -124,8 +122,6 @@ fun HomeDashboardScreen(
             onOpenArtist = onOpenArtistByName,
         )
     }
-    val recapEntry: RecapEntryViewModel = hiltViewModel()
-    val recapTeaser by recapEntry.state.collectAsStateWithLifecycle()
     var songMenu by remember { mutableStateOf<HomeSongMenu?>(null) }
     val openSongMenu = remember { { menu: HomeSongMenu -> songMenu = menu } }
     CompositionLocalProvider(LocalHomeSongMenu provides openSongMenu) {
@@ -141,11 +137,6 @@ fun HomeDashboardScreen(
             snackbarHostState = snackbarHostState,
             rangeOverride = rangeOverride,
             onClearRangeOverride = { rangeViewModel.set(null) },
-            recapCard = if (recapTeaser.teaser != null) {
-                { cardModifier -> RecapHomeCard(cardModifier, recapEntry) }
-            } else {
-                null
-            },
         )
     }
     songMenu?.let { menu ->

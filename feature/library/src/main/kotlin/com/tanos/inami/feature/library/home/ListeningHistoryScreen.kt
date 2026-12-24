@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import com.tanos.inami.feature.recap.RecapYearsRow
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -107,11 +106,6 @@ fun ListeningHistoryRoute(
 
     ListeningHistoryScreen(
         mode = mode,
-        header = if (mode == ListeningHistoryMode.MOST_PLAYED) {
-            { RecapYearsRow(Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp)) }
-        } else {
-            null
-        },
         state = state,
         listState = listState,
         snackbarHostState = snackbarHostState,
@@ -191,7 +185,6 @@ fun ListeningHistoryRoute(
 @Composable
 fun ListeningHistoryScreen(
     mode: ListeningHistoryMode,
-    header: (@Composable () -> Unit)? = null,
     state: ListeningHistoryUiState,
     listState: LazyListState,
     snackbarHostState: SnackbarHostState,
@@ -240,7 +233,6 @@ fun ListeningHistoryScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = detailListPadding(scaffoldPadding, contentPadding),
         ) {
-            header?.let { content -> item(key = "history-header") { content() } }
             item(key = "history-actions") {
                 ListeningHistoryToolbar(
                     sortActive = state.activeSort.field != defaultHistorySort(mode).field ||

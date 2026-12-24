@@ -46,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,7 +58,6 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
 import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.feature.recap.RecapActivity
 import com.tanos.inami.model.InsightRange
 import com.tanos.inami.model.InsightSong
 import com.tanos.inami.model.ListeningInsight
@@ -88,7 +86,6 @@ fun MusicInsightScreen(
     val saving by viewModel.savingPlaylist.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val openPlaylist by rememberUpdatedState(onOpenPlaylist)
@@ -146,7 +143,6 @@ fun MusicInsightScreen(
         onOpenArtist = onOpenArtist,
         onOpenAlbum = onOpenAlbum,
         onOpenHistory = onOpenHistory,
-        onOpenRecap = { context.startActivity(RecapActivity.intent(context)) },
     )
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -226,7 +222,6 @@ private class InsightActions(
     val onOpenArtist: (Long) -> Unit,
     val onOpenAlbum: (Long) -> Unit,
     val onOpenHistory: () -> Unit,
-    val onOpenRecap: () -> Unit,
 )
 
 private enum class InsightPane { ALL, OVERVIEW, DETAIL }
@@ -317,7 +312,7 @@ private fun LazyListScope.detail(insight: ListeningInsight, saving: Boolean, act
         )
     }
     item(key = "links-title", contentType = "title") { InsightSectionTitle("Look back") }
-    item(key = "links", contentType = "links") { InsightLinks(actions.onOpenRecap, actions.onOpenHistory) }
+    item(key = "links", contentType = "links") { InsightLinks(actions.onOpenHistory) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

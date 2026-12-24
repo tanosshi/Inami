@@ -100,7 +100,6 @@ fun HomeDashboardContent(
     snackbarHostState: SnackbarHostState? = null,
     rangeOverride: HomeRange? = null,
     onClearRangeOverride: () -> Unit = {},
-    recapCard: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
     val localMemories = memories.takeUnless { LocalBackendUiPolicy.current.remote }
@@ -217,13 +216,8 @@ fun HomeDashboardContent(
                         )
                     }
                 }
-                else -> {
-                    if (recapCard != null) {
-                        item(key = "home-recap") { recapCard(Modifier.homeSection(this).padding(horizontal = HomeEdgePadding)) }
-                    }
-                    visibleSections.forEach { section ->
+                else -> visibleSections.forEach { section ->
                     homeSection(section, state, actions, lastFm, lastFmActions, localMemories)
-                    }
                 }
             }
             if (state.isLoaded && lastFm != null && lastFm.enabled && lastFm.connected) {

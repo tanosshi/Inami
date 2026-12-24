@@ -9,7 +9,6 @@ android {
 dependencies {
     implementation(project(":core:remote"))
     implementation(project(":core:metadata"))
-    implementation(project(":feature:recap"))
     implementation(libs.documentfile)
     implementation(libs.work.runtime)
     implementation(libs.paging.compose)
