@@ -774,7 +774,11 @@ fun ArtistDetailScreen(
             onShuffle = { artistDetailViewModel.playAll(songs, shuffle = true) },
             leadingActions = {
                 ArtistLikeButton(
-                    names = listOf(artist?.name, onlineState.displayName, onlineName),
+                    names = listOf(
+                        artist?.name,
+                        onlineState.displayName?.let(com.tanos.inami.model.ArtistCredit::billedAct),
+                        onlineName?.let(com.tanos.inami.model.ArtistCredit::billedAct),
+                    ),
                     imageUrl = backdropUri,
                     viewModel = favouritesViewModel,
                 )

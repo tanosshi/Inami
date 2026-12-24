@@ -107,6 +107,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Composable
 fun FavouritesScreen(
@@ -620,16 +622,21 @@ class FavouritesViewModel @Inject constructor(
         .flowOn(defaultDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val artistToggles = Mutex()
+
     /** [names] are the spellings the artist is known by on screen; the first one is saved. */
     fun toggleArtist(names: List<String>, imageUrl: String?) {
         val name = names.firstOrNull() ?: return
         viewModelScope.launch {
             val keys = names.mapTo(HashSet(), ::favoriteArtistKey)
-            val liked = favoritesRepository.observeFavoriteArtists().first().filter { it.key in keys }
-            if (liked.isEmpty()) {
-                favoritesRepository.setArtistsFavorite(listOf(FavoriteArtist(name, imageUrl)), favorite = true)
-            } else {
-                favoritesRepository.setArtistsFavorite(liked, favorite = false)
+            // One at a time, so a quick second tap undoes the first instead of repeating it.
+            artistToggles.withLock {
+                val liked = favoritesRepository.observeFavoriteArtists().first().filter { it.key in keys }
+                if (liked.isEmpty()) {
+                    favoritesRepository.setArtistsFavorite(listOf(FavoriteArtist(name, imageUrl)), favorite = true)
+                } else {
+                    favoritesRepository.setArtistsFavorite(liked, favorite = false)
+                }
             }
         }
     }

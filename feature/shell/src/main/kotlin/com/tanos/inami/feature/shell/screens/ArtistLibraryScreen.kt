@@ -91,7 +91,7 @@ fun ArtistLibraryScreen(
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val haptic = LocalHapticController.current
-    val name = ArtistCredit.primary(artistName)
+    val name = ArtistCredit.billedAct(artistName)
     val playing = LocalNowPlaying.current
     val nowPlaying = remember(playing) { NowPlayingStream(playing.songId?.toString(), playing.isPlaying) }
     val songsByKey = remember(state.songs) { state.songs.associateBy { it.id.toString() } }
@@ -142,7 +142,7 @@ fun ArtistLibraryScreen(
                 onPlay = { handoff.playPlaylist(state.songs) },
                 onShuffle = { handoff.shufflePlaylist(state.songs) },
                 leadingActions = {
-                    ArtistLikeButton(names = listOf(state.artist?.name, name, artistName), imageUrl = state.artist?.imageUri)
+                    ArtistLikeButton(names = listOf(state.artist?.name, name), imageUrl = state.artist?.imageUri)
                 },
             )
         }
