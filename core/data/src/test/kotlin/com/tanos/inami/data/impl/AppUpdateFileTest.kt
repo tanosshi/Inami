@@ -7,9 +7,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AppUpdateFileTest {
-    private val files = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64", "universal").map(::apk)
+    private val files = listOf("arm64-v8a", "armeabi-v7a", "universal").map(::apk)
 
-    private fun apk(abi: String) = GitHubFile("app-full-$abi-release.apk", "https://example.org/$abi", size = 1)
+    private fun apk(abi: String) = GitHubFile("Inami-1.0.0-$abi.apk", "https://example.org/$abi", size = 1)
 
     private fun pick(vararg abis: String, from: List<GitHubFile> = files) = fileFor(abis.toList(), from)?.url?.substringAfterLast('/')
 
@@ -17,8 +17,7 @@ class AppUpdateFileTest {
     fun `each processor gets its own file`() {
         assertEquals("arm64-v8a", pick("arm64-v8a", "armeabi-v7a", "armeabi"))
         assertEquals("armeabi-v7a", pick("armeabi-v7a", "armeabi"))
-        assertEquals("x86_64", pick("x86_64", "arm64-v8a", "x86"))
-        assertEquals("x86", pick("x86"))
+        assertEquals("arm64-v8a", pick("x86_64", "x86", "arm64-v8a", "armeabi-v7a"))
     }
 
     @Test

@@ -103,10 +103,10 @@ internal class AppUpdateRepositoryImpl @Inject constructor(
         private const val UNIVERSAL = "universal"
         private val VERSION = Regex("""\d+(\.\d+)*(-.+)?""")
 
-        /** The release has one file per processor type and one for all of them, named `app-full-arm64-v8a-release.apk`. */
+        /** The release has one file per processor type and one for all of them, named `Inami-1.0.0-arm64-v8a.apk`. */
         internal fun fileFor(abis: List<String>, files: List<GitHubFile>): AppUpdateFile? =
             (abis + UNIVERSAL).firstNotNullOfOrNull { abi ->
-                files.firstOrNull { it.name.endsWith(".apk") && "-$abi-" in it.name && it.url.startsWith("https://") }
+                files.firstOrNull { it.name.endsWith("-$abi.apk") && it.url.startsWith("https://") }
             }?.let { AppUpdateFile(url = it.url, sizeBytes = it.size) }
     }
 }

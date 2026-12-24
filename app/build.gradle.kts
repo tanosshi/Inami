@@ -151,6 +151,13 @@ androidComponents {
         variant.packaging.jniLibs.keepDebugSymbols.add("**/*.zip.so")
         variant.sources.res?.addGeneratedSourceDirectory(bundleYtDlp, BundleYtDlpTask::outputDir)
     }
+    // Phones have ARM processors. x86 is for emulators, and Chromebooks run the ARM files too.
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
+        variant.outputs.forEach { output ->
+            if (output.filters.any { it.identifier.startsWith("x86") }) output.enabled.set(false)
+        }
+    }
     // launchFullDebug backs the "full" run configuration, independent of the selected build variant.
     onVariants(selector().withBuildType("debug")) { variant ->
         val variantName = variant.name.replaceFirstChar(Char::uppercase)
