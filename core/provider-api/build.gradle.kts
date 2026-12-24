@@ -15,4 +15,8 @@ dependencies {
     api(project(":core:data"))
     api(project(":core:network"))
     api(libs.bundles.nav3)
+    implementation(project(":core:designsystem"))
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
 }
