@@ -39,6 +39,8 @@ class YtmCommentsViewModel @Inject constructor(
     private val _state = MutableStateFlow(YtmCommentsUi())
     val state: StateFlow<YtmCommentsUi> = _state.asStateFlow()
 
+    // Partials arrive on an IO thread and check this, so one already running cannot land on the next song.
+    @Volatile
     private var last: Request? = null
     private var observeJob: Job? = null
     private var fetchJob: Job? = null
@@ -52,6 +54,7 @@ class YtmCommentsViewModel @Inject constructor(
             _state.value = YtmCommentsUi()
             observeJob?.cancel()
             fetchJob?.cancel()
+            loadMoreJob?.cancel()
             return
         }
         val request = Request(songId, resolvedArtist, resolvedTitle, sourceUrl)
@@ -122,7 +125,9 @@ class YtmCommentsViewModel @Inject constructor(
                         request.sourceUrl,
                         forceRefresh = forceRefresh,
                         onPartial = { partial ->
-                            _state.update { it.copy(comments = mergeComments(it.comments, partial)) }
+                            _state.update {
+                                if (last === request) it.copy(comments = mergeComments(it.comments, partial)) else it
+                            }
                         },
                     )
                     _state.value = YtmCommentsUi(

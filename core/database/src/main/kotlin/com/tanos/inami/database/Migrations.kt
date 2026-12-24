@@ -682,6 +682,20 @@ val MIGRATION_57_58: Migration = object : Migration(57, 58) {
     }
 }
 
+/** Searched comments could belong to another artist's song of the same name, so they are looked up again. */
+val MIGRATION_62_63: Migration = object : Migration(62, 63) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE metadata_cache SET commentsJson = NULL, translatedCommentsJson = NULL, translatedCommentsLang = NULL",
+        )
+        // A song's whole set goes: one leftover source would count as cached and stop the others being fetched.
+        db.execSQL(
+            "DELETE FROM provider_comments WHERE songId IN " +
+                "(SELECT songId FROM provider_comments WHERE provider IN ('YOUTUBE', 'SOUNDCLOUD'))",
+        )
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -714,6 +728,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_53_54,
     MIGRATION_54_55,
     MIGRATION_57_58,
+    MIGRATION_62_63,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

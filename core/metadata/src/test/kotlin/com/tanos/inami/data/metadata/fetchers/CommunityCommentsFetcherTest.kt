@@ -16,7 +16,7 @@ import org.junit.Test
 class CommunityCommentsFetcherTest {
 
     @Test
-    fun `youtube tries matching second result when first has no comments`() {
+    fun `youtube skips an unrelated first result even when it has comments`() {
         val gateway = FakeNewPipeGateway(
             searches = mapOf(
                 OnlineCommentService.YOUTUBE to listOf(
@@ -24,18 +24,21 @@ class CommunityCommentsFetcherTest {
                     candidate("matching", "Creep (Official Audio)", "Radiohead"),
                 ),
             ),
-            pages = mapOf("matching" to page(comment("found on youtube"))),
+            pages = mapOf(
+                "unrelated" to page(comment("wrong song")),
+                "matching" to page(comment("found on youtube")),
+            ),
         )
 
         val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
 
         assertTrue(result.completed)
         assertEquals("Community", result.source)
-        assertEquals(listOf("unrelated", "matching"), gateway.fetchedUrls)
+        assertEquals(listOf("matching"), gateway.fetchedUrls)
     }
 
     @Test
-    fun `youtube skips second result below seventy percent then uses soundcloud title match`() {
+    fun `unmatched youtube results leave soundcloud to answer`() {
         val timestamped = comment("timed comment", positionMs = 42_000L)
         val gateway = FakeNewPipeGateway(
             searches = mapOf(
@@ -44,7 +47,7 @@ class CommunityCommentsFetcherTest {
                     candidate("youtube-2", "A Different Song", "Another Artist"),
                 ),
                 OnlineCommentService.SOUNDCLOUD to listOf(
-                    candidate("soundcloud-1", "Creep", "Unrelated uploader name"),
+                    candidate("soundcloud-1", "Radiohead - Creep", "Unrelated uploader name"),
                 ),
             ),
             pages = mapOf("soundcloud-1" to page(timestamped)),
@@ -53,9 +56,44 @@ class CommunityCommentsFetcherTest {
         val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
 
         assertEquals("Community", result.source)
-        assertEquals(setOf("youtube-1", "soundcloud-1"), gateway.fetchedUrls.toSet())
-        assertEquals(2, gateway.fetchedUrls.size)
+        assertEquals(listOf("soundcloud-1"), gateway.fetchedUrls)
         assertEquals(42_000L, result.comments.single().streamPositionMs)
+    }
+
+    @Test
+    fun `a same-titled song by another artist never lends its comments`() {
+        val gateway = FakeNewPipeGateway(
+            searches = OnlineCommentService.entries.associateWith {
+                listOf(candidate("wrong", "Just for You", "PinkPantheress"), candidate("alike", "Just for Me", "PinkPantheress"))
+            },
+            pages = mapOf("wrong" to page(comment("love you pink")), "alike" to page(comment("love you pink"))),
+        )
+
+        val result = fetcher(gateway).fetchNow("Nino", "Just For You")
+
+        assertTrue(result.comments.isEmpty())
+        assertTrue(gateway.fetchedUrls.isEmpty())
+    }
+
+    @Test
+    fun `uploads match on artist and title together`() {
+        fun matches(artist: String, title: String, upload: String, uploader: String) =
+            CommentUploadMatcher(artist, title).matches(candidate("url", upload, uploader))
+
+        assertTrue(matches("Nino", "Just For You", "Just For You", "Nino - Topic"))
+        assertTrue(matches("ROUND TABLE featuring Nino", "Just For You", "Just For You - Round Table feat. Nino", "Mokujise"))
+        assertTrue(matches("Radiohead", "Creep", "Radiohead - Creep (Official Music Video)", "Some Label"))
+        assertTrue(matches("Radiohead", "Creep - Remastered 2009", "Creep", "RadioheadVEVO"))
+        assertTrue(matches("Beyoncé", "Don't Hurt Yourself", "Beyonce - Dont Hurt Yourself [Lyrics]", "fan"))
+        assertTrue(matches("Kenshi Yonezu", "Lemon", "米津玄師 - Lemon", "Kenshi Yonezu 米津玄師"))
+        assertTrue(matches("Lady Gaga, Bruno Mars", "Die With A Smile", "Die With A Smile", "Lady Gaga"))
+        assertTrue(matches("The Kid LAROI", "Stay (feat. Justin Bieber)", "Stay", "The Kid LAROI - Topic"))
+        assertTrue(matches("The Kid LAROI", "Stay", "The Kid LAROI ft. Justin Bieber - Stay (Official Video)", "Label"))
+        assertTrue(matches("Radiohead", "Radiohead - Creep", "Creep", "Radiohead"))
+        assertFalse(matches("Nino", "Just For You", "Just for You", "ImNinoMan"))
+        assertFalse(matches("Nino", "Just For You", "Nino Man - Just for You", "Next Records NYC"))
+        assertFalse(matches("Nino", "Just For You", "Just For You (Slowed)", "Nino"))
+        assertFalse(matches("Radiohead", "Creep", "Creep", "Unrelated uploader name"))
     }
 
     @Test

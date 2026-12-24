@@ -6,7 +6,6 @@ import com.tanos.inami.data.CommentProvider
 import com.tanos.inami.data.CommunityCommentsFetchResult
 import com.tanos.inami.data.CommentServiceAttempt
 import com.tanos.inami.data.SourceHealthGate
-import com.tanos.inami.data.metadata.metaSimilarity
 import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.SourceOutcome
 import com.tanos.inami.network.comments.OnlineComment
@@ -185,72 +184,43 @@ class CommunityCommentsFetcher internal constructor(
         if (directUrl != null) {
             val direct = fetchCandidate(OnlineCommentService.YOUTUBE, directUrl, "stream URL", details, commentTarget)
             if (direct.comments.isNotEmpty()) {
-                return ProviderResult(YOUTUBE_SERVICE, direct.comments, details.successDetail(), directUrl, direct.continuation)
+                return ProviderResult(YOUTUBE_SERVICE, direct.comments, details.joinToString("; "), directUrl, direct.continuation)
             }
         }
 
-        val candidates = runCatching {
-            online.search(OnlineCommentService.YOUTUBE, "$artist $title", SEARCH_RESULT_LIMIT)
-        }.getOrElse { error ->
-            details += "search failed: ${error.shortMessage()}"
-            return ProviderResult(YOUTUBE_SERVICE, emptyList(), details.joinToString("; "))
-        }
-        if (candidates.isEmpty()) details += "search returned no results"
-
-        candidates.getOrNull(0)?.let { candidate ->
-            val comments = fetchCandidate(OnlineCommentService.YOUTUBE, candidate.url, "result 1", details, commentTarget)
-            if (comments.comments.isNotEmpty()) {
-                return ProviderResult(YOUTUBE_SERVICE, comments.comments, details.successDetail(), candidate.url, comments.continuation)
-            }
-        }
-        candidates.getOrNull(1)?.let { candidate ->
-            val score = youtubeMatchScore(artist, title, candidate)
-            if (score > MINIMUM_MATCH_SCORE) {
-                val comments = fetchCandidate(OnlineCommentService.YOUTUBE, candidate.url, "result 2", details, commentTarget)
-                if (comments.comments.isNotEmpty()) {
-                    return ProviderResult(YOUTUBE_SERVICE, comments.comments, details.successDetail(), candidate.url, comments.continuation)
-                }
-            } else {
-                details += "result 2 skipped (${score.asPercent()} match)"
-            }
-        }
-        return ProviderResult(YOUTUBE_SERVICE, emptyList(), details.ifEmpty { listOf("no comments") }.joinToString("; "))
+        return searchUploads(OnlineCommentService.YOUTUBE, YOUTUBE_SERVICE, artist, title, commentTarget, details)
     }
 
-    private fun fetchSoundCloud(artist: String, title: String, commentTarget: Int): ProviderResult {
-        val details = mutableListOf<String>()
-        val candidates = runCatching {
-            online.search(OnlineCommentService.SOUNDCLOUD, "$artist $title", SEARCH_RESULT_LIMIT)
-        }.getOrElse { error ->
-            details += "search failed: ${error.shortMessage()}"
-            return ProviderResult(SOUNDCLOUD_SERVICE, emptyList(), details.joinToString("; "))
-        }
+    private fun fetchSoundCloud(artist: String, title: String, commentTarget: Int): ProviderResult =
+        searchUploads(OnlineCommentService.SOUNDCLOUD, SOUNDCLOUD_SERVICE, artist, title, commentTarget, mutableListOf())
+
+    private fun searchUploads(
+        service: OnlineCommentService,
+        label: String,
+        artist: String,
+        title: String,
+        commentTarget: Int,
+        details: MutableList<String>,
+    ): ProviderResult {
+        val candidates = runCatching { online.search(service, "$artist $title", SEARCH_RESULT_LIMIT) }
+            .getOrElse { error ->
+                details += "search failed: ${error.shortMessage()}"
+                return ProviderResult(label, emptyList(), details.joinToString("; "))
+            }
         if (candidates.isEmpty()) details += "search returned no results"
 
-        candidates.take(SEARCH_RESULT_LIMIT).forEachIndexed { index, candidate ->
-            val score = soundCloudTitleMatchScore(title, candidate)
-            if (score > MINIMUM_MATCH_SCORE) {
-                val fetched = fetchCandidate(
-                    OnlineCommentService.SOUNDCLOUD,
-                    candidate.url,
-                    "result ${index + 1}",
-                    details,
-                    commentTarget,
-                )
-                if (fetched.comments.isNotEmpty()) {
-                    return ProviderResult(
-                        SOUNDCLOUD_SERVICE,
-                        fetched.comments,
-                        details.successDetail(),
-                        candidate.url,
-                        fetched.continuation,
-                    )
-                }
-            } else {
-                details += "result ${index + 1} skipped (${score.asPercent()} title match)"
+        val matcher = CommentUploadMatcher(artist, title)
+        val matching = candidates.withIndex().filter { matcher.matches(it.value) }
+        if (candidates.isNotEmpty() && matching.isEmpty()) {
+            details += "none of ${candidates.size} results matched the artist and title"
+        }
+        matching.take(MAX_UPLOADS_TRIED).forEach { (index, candidate) ->
+            val fetched = fetchCandidate(service, candidate.url, "result ${index + 1}", details, commentTarget)
+            if (fetched.comments.isNotEmpty()) {
+                return ProviderResult(label, fetched.comments, details.joinToString("; "), candidate.url, fetched.continuation)
             }
         }
-        return ProviderResult(SOUNDCLOUD_SERVICE, emptyList(), details.ifEmpty { listOf("no comments") }.joinToString("; "))
+        return ProviderResult(label, emptyList(), details.joinToString("; "))
     }
 
     private suspend fun fetchLastFm(artist: String, title: String): ProviderResult {
@@ -475,8 +445,8 @@ class CommunityCommentsFetcher internal constructor(
         const val SOUNDCLOUD_SERVICE = "SoundCloud"
         const val LAST_FM_SERVICE = "Last.fm"
         const val COMMENTS_SERVICE = "Comments"
-        const val MINIMUM_MATCH_SCORE = 0.70
-        const val SEARCH_RESULT_LIMIT = 2
+        const val SEARCH_RESULT_LIMIT = 6
+        const val MAX_UPLOADS_TRIED = 2
         const val COMMENTS_PER_LOAD = 50
 
         /** Sources stop paging once they hold this many, so 1 means one request per source. */
@@ -484,29 +454,8 @@ class CommunityCommentsFetcher internal constructor(
         const val MAX_LOAD_MORE_HOPS = 5
         const val PENDING_SONG_LIMIT = 4
         val LOAD_ORDER = listOf(CommentProvider.YOUTUBE, CommentProvider.SOUNDCLOUD)
-
-        internal fun youtubeMatchScore(
-            artist: String,
-            title: String,
-            candidate: OnlineCommentCandidate,
-        ): Double = metaSimilarity(
-            "$artist $title".forCommentMatch(),
-            "${candidate.uploader} ${candidate.title}".forCommentMatch(),
-        )
-
-        internal fun soundCloudTitleMatchScore(
-            title: String,
-            candidate: OnlineCommentCandidate,
-        ): Double = metaSimilarity(title.forCommentMatch(), candidate.title.forCommentMatch())
     }
 }
-
-private fun String.forCommentMatch(): String = lowercase()
-    .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
-    .replace(Regex("\\b(official|audio|video|lyrics?|visuali[sz]er|topic|vevo)\\b"), " ")
-    .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-    .trim()
-    .replace(Regex("\\s+"), " ")
 
 private fun String.isYouTubeUrl(): Boolean = runCatching {
     val host = toHttpUrl().host.lowercase()
@@ -515,6 +464,3 @@ private fun String.isYouTubeUrl(): Boolean = runCatching {
 
 private fun Throwable.shortMessage(): String = message?.take(160) ?: javaClass.simpleName
 
-private fun Double.asPercent(): String = "%.0f%%".format(this * 100.0)
-
-private fun List<String>.successDetail(): String = joinToString("; ")

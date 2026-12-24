@@ -51,7 +51,7 @@ import androidx.room.TypeConverters
         OnlinePlaylistCopyEntity::class,
         SpotifySongMatchEntity::class,
     ],
-    version = 62,
+    version = 63,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
