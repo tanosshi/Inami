@@ -160,6 +160,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import com.tanos.inami.model.PlaylistScreenStyle
+import com.tanos.inami.model.PlaylistSort
 import kotlin.math.roundToInt
 
 
@@ -206,6 +207,16 @@ fun PlaylistBuilderScreen(
     val hiddenBars by viewModel.hiddenDownloadBars.collectAsStateWithLifecycle()
     val barKey = PlaylistOfflineController.barKey(playlistId, detail.crossSyncLink?.remotePlaylistId)
     val mixed = remember(detail.rows) { detail.rows.any { it !is PlaylistDisplayRow.Local } }
+    val playlistKey = playlistId.toString()
+    val rowOrder by viewModel.rowOrder.collectAsStateWithLifecycle()
+    val orderKnown = rowOrder.playlistKey == playlistKey
+    val order = remember(rowOrder, playlistKey) {
+        PlaylistOrderUi(
+            sort = rowOrder.sort.takeIf { orderKnown } ?: PlaylistSort(),
+            rows = rowOrder.items.takeIf { orderKnown },
+            onSort = { viewModel.sortPlaylist(playlistKey, it) },
+        )
+    }
     val artistOpener = rememberArtistCreditOpener { name ->
         viewModel.openArtist(name, onFound = onOpenArtist, onMissing = { onOpenOnlineArtist(name) })
     }
@@ -217,7 +228,9 @@ fun PlaylistBuilderScreen(
     ) {
     PlaylistBuilderContent(
         choice = headerContent,
-        detail = detail,
+        // Songs appear in their remembered order at once instead of jumping into it.
+        detail = if (orderKnown) detail else detail.copy(loaded = false),
+        order = order,
         contentPadding = contentPadding,
         showCovers = appSettings.playlistShowCovers,
         availablePlaylists = availablePlaylists,
@@ -235,7 +248,7 @@ fun PlaylistBuilderScreen(
             if (detail.rows.any { it !is PlaylistDisplayRow.Local }) {
                 viewModel.playMixed(songId)
             } else {
-                val playable = detail.tracks.filterNot { it.id in detail.unavailableSongIds }
+                val playable = (order.rows?.songs() ?: detail.tracks).filterNot { it.id in detail.unavailableSongIds }
                 onPlaySongInPlaylist?.invoke(playable, songId) ?: onSongClick(songId)
             }
         },
@@ -387,12 +400,23 @@ fun OnlinePlaylistScreen(
         )
     }
 
+    val trackOrder by viewModel.onlineTrackOrder.collectAsStateWithLifecycle()
+    val order = remember(trackOrder, detail.rows, playlistId) {
+        val known = trackOrder.takeIf { it.playlistKey == playlistId }
+        val rowsByTrack = known?.items?.let { detail.rows.associateBy { row -> row.trackId } }
+        PlaylistOrderUi(
+            sort = known?.sort ?: PlaylistSort(),
+            rows = rowsByTrack?.let { rows -> known.items.mapNotNull { rows[it.sourceId] } },
+            onSort = { viewModel.sortPlaylist(playlistId, it) },
+        )
+    }
     val screenStyle = appSettings.libraryDisplay.playlistScreenStyle
 
     CompositionLocalProvider(LocalPlaylistScreenStyle provides screenStyle) {
     PlaylistBuilderContent(
         contentPadding = contentPadding,
         detail = detail,
+        order = order,
         showCovers = appSettings.playlistShowCovers,
         availablePlaylists = availablePlaylists,
         onAddSongToPlaylist = { targetPlaylistId, song ->
@@ -503,6 +527,7 @@ internal data class SongSheetActions(
 private fun PlaylistBuilderContent(
     choice: (@Composable (enabled: Boolean) -> Unit)? = null,
     detail: PlaylistDetailState,
+    order: PlaylistOrderUi? = null,
     contentPadding: PaddingValues = PaddingValues(),
     showCovers: Boolean,
     songActions: SongSheetActions,
@@ -554,9 +579,10 @@ private fun PlaylistBuilderContent(
     modifier: Modifier = Modifier,
 ) {
     var missingSongOptions by remember { mutableStateOf<Song?>(null) }
-    val playableTracks = remember(detail.tracks, detail.unavailableSongIds) {
-        if (detail.unavailableSongIds.isEmpty()) detail.tracks
-        else detail.tracks.filterNot { it.id in detail.unavailableSongIds }
+    val orderedRows = order?.rows ?: detail.rows
+    val playableTracks = remember(order?.rows, detail.tracks, detail.unavailableSongIds) {
+        val songs = order?.rows?.songs() ?: detail.tracks
+        if (detail.unavailableSongIds.isEmpty()) songs else songs.filterNot { it.id in detail.unavailableSongIds }
     }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showImportLog by remember { mutableStateOf(false) }
@@ -617,8 +643,8 @@ private fun PlaylistBuilderContent(
     BackHandler(enabled = selectionActive) { clearSelection() }
     // Selecting pauses the playlist's order, so rows never move under the user's finger mid-selection.
     var frozenRows by remember { mutableStateOf<List<PlaylistDisplayRow>?>(null) }
-    LaunchedEffect(selectionActive) { frozenRows = if (selectionActive) detail.rows else null }
-    val shownRows = frozenRows ?: detail.rows
+    LaunchedEffect(selectionActive) { frozenRows = if (selectionActive) orderedRows else null }
+    val shownRows = frozenRows ?: orderedRows
     val coverModel = remember(detail.playlist, detail.rows) { detail.playlist?.let { playlistCoverModel(it, detail.rows) } }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -751,6 +777,7 @@ private fun PlaylistBuilderContent(
                     null
                 },
                 rows = shownRows,
+                order = order,
                 artworkModel = coverModel,
                 tracks = detail.tracks,
                 showCovers = showCovers,
@@ -1276,6 +1303,7 @@ private fun PlaylistTrackList(
     headerTopInset: Dp,
     onHeaderCollapse: ((Float) -> Unit)?,
     rows: List<PlaylistDisplayRow>,
+    order: PlaylistOrderUi?,
     artworkModel: String?,
     tracks: List<Song>,
     showCovers: Boolean,
@@ -1337,6 +1365,8 @@ private fun PlaylistTrackList(
     onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    // Dragging sets the playlist's own order, so it needs that order on screen.
+    val inOwnOrder = order?.sort?.isPlaylistOrder != false
     val songsLead = remember(rows, tracks.size) { rows.songsLead(tracks.size) }
     val reorderState = rememberReorderState(
         onMove = onMove,
@@ -1411,6 +1441,7 @@ private fun PlaylistTrackList(
                 hasResolveLogs = hasResolveLogs,
                 spotifyLink = spotifyLink,
                 spotifySyncProgress = spotifySyncProgress,
+                order = order,
             )
         }
         if (rows.isEmpty()) {
@@ -1449,6 +1480,7 @@ private fun PlaylistTrackList(
                 SelectionRun.NONE
             }
             val moveIndex = when {
+                !inOwnOrder -> null
                 movesRows -> index
                 row is PlaylistDisplayRow.Local && songsLead -> row.localIndex
                 else -> null
@@ -1570,6 +1602,7 @@ private fun PlaylistHeader(
     hasResolveLogs: Boolean = false,
     spotifyLink: SpotifyPlaylistLink? = null,
     spotifySyncProgress: Float? = null,
+    order: PlaylistOrderUi? = null,
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
     val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
@@ -1613,6 +1646,17 @@ private fun PlaylistHeader(
                 actions = offlineActions,
                 enabled = !selectionActive,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+            )
+        }
+        if (order != null && totalTracks > 1) {
+            PlaylistSortRow(
+                sort = order.sort,
+                onSort = order.onSort,
+                enabled = !selectionActive,
+                modifier = Modifier
+                    .fadeWhileFastScrolling(fastScrollDragging)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 12.dp),
             )
         }
     }

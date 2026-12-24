@@ -37,6 +37,8 @@ import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
+import com.tanos.inami.model.PlaylistSort
+import com.tanos.inami.data.PlaylistSortStore
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RecommendationProviderResult
 import com.tanos.inami.model.Song
@@ -81,6 +83,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -125,6 +128,7 @@ class PlaylistViewModel @Inject constructor(
     private val autoPlaylistRepository: com.tanos.inami.data.AutoPlaylistRepository,
     private val recommendationRepository: RecommendationRepository,
     @ApplicationScope private val applicationScope: CoroutineScope,
+    private val playlistSorts: PlaylistSortStore,
     private val playlistEdits: PlaylistEditSignals = PlaylistEditSignals(),
 ) : ViewModel() {
 
@@ -641,8 +645,45 @@ class PlaylistViewModel @Inject constructor(
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState()
     }
 
+    /** The open playlist's rows in the order it is sorted by. */
+    val rowOrder: StateFlow<PlaylistOrder<PlaylistDisplayRow>> =
+        orderOf(_detail.map { it.playlistId?.toString() to it.rows }) { it.facts() }
+
+    val onlineTrackOrder: StateFlow<PlaylistOrder<RemoteTrack>> =
+        orderOf(_youtubeMusicDetail.map { it.playlist?.id to it.tracks }) { it.facts() }
+
+    /** Sorted away from the main thread, and again only when the songs or the sort change. */
+    private fun <T> orderOf(playlist: Flow<Pair<String?, List<T>>>, facts: (T) -> TrackFacts): StateFlow<PlaylistOrder<T>> =
+        combine(
+            playlist.distinctUntilChanged { old, new -> old.first == new.first && old.second === new.second },
+            playlistSorts.sorts.catch { emit(emptyMap()) },
+        ) { (key, songs), sorts -> Triple(key, songs, sorts[key] ?: PlaylistSort()) }
+            .mapLatest { (key, songs, sort) -> PlaylistOrder(key, sort, songs.sortedForPlaylist(sort, facts)) }
+            .flowOn(defaultDispatcher)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistOrder())
+
+    fun sortPlaylist(playlistKey: String, sort: PlaylistSort) {
+        viewModelScope.launch {
+            runCatching { playlistSorts.set(playlistKey, sort) }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _notices.tryEmit("Couldn't sort this playlist.")
+                }
+        }
+    }
+
+    private fun shownRows(): List<PlaylistDisplayRow> {
+        val detail = _detail.value
+        return rowOrder.value.takeIf { it.playlistKey == detail.playlistId?.toString() }?.items ?: detail.rows
+    }
+
+    private fun shownOnlineTracks(): List<RemoteTrack> {
+        val detail = _youtubeMusicDetail.value
+        return onlineTrackOrder.value.takeIf { it.playlistKey == detail.playlist?.id }?.items ?: detail.tracks
+    }
+
     fun playYouTubeMusicAll() {
-        val first = _youtubeMusicDetail.value.tracks.firstOrNull() ?: return
+        val first = shownOnlineTracks().firstOrNull() ?: return
         playerController.setShuffleEnabled(false)
         playYouTubeMusicTrack(first)
     }
@@ -786,13 +827,13 @@ class PlaylistViewModel @Inject constructor(
 
     /** The list on screen as a queue, files and online songs mixed; the first of each pair is the online song's id. */
     private fun currentQueueFor(track: RemoteTrack): List<Pair<String?, MediaItemSpec>> {
-        val online = _youtubeMusicDetail.value.tracks
+        val online = shownOnlineTracks()
         // The address also finds songs whose id differs between extractors.
         if (online.any { it.sourceId == track.sourceId } || online.any { it.sourceUrl == track.sourceUrl }) {
             val saved = onlineCopy.value.songs
             return online.map { item -> item.sourceId to (saved[item.sourceId]?.toSpec() ?: item.toPendingStreamSpec()) }
         }
-        val rows = _detail.value.rows
+        val rows = shownRows()
         if (rows.any { it.trackId == track.sourceId }) return rows.toQueue(_detail.value.unavailableSongIds)
         return listOf(track.sourceId to track.toPendingStreamSpec())
     }
@@ -809,8 +850,7 @@ class PlaylistViewModel @Inject constructor(
 
     /** Plays a playlist that mixes files and online songs, from [songId] or its first song. */
     fun playMixed(songId: Long? = null, shuffled: Boolean = false) {
-        val detail = _detail.value
-        playRows(detail.rows, detail.unavailableSongIds, songId, shuffled)
+        playRows(shownRows(), _detail.value.unavailableSongIds, songId, shuffled)
     }
 
     private fun playRows(rows: List<PlaylistDisplayRow>, unavailable: Set<Long>, songId: Long?, shuffled: Boolean) {
@@ -1304,14 +1344,16 @@ class PlaylistViewModel @Inject constructor(
         val detail = _detail.value
         val songIds = selectedSongs.mapTo(HashSet()) { it.id }
         val trackIds = onlineTracks.mapTo(HashSet()) { it.sourceId }
-        val rows = detail.rows.filter { row ->
+        val rows = shownRows().filter { row ->
             if (row is PlaylistDisplayRow.Local) row.song.id in songIds else row.trackId in trackIds
         }
         val saved = onlineCopy.value.songs
         val queue = if (rows.isNotEmpty()) {
             rows.toQueue(detail.unavailableSongIds).map { it.second }
         } else {
-            onlineTracks.map { track -> saved[track.sourceId]?.toSpec() ?: track.toPendingStreamSpec() }
+            val places = shownOnlineTracks().withIndex().associate { (index, track) -> track.sourceId to index }
+            onlineTracks.sortedBy { places[it.sourceId] ?: Int.MAX_VALUE }
+                .map { track -> saved[track.sourceId]?.toSpec() ?: track.toPendingStreamSpec() }
         }
         if (queue.isEmpty()) return
         playerController.setShuffleEnabled(false)
@@ -1398,6 +1440,7 @@ class PlaylistViewModel @Inject constructor(
                 }
             }
             discardLocalPlaylist(playlistId)
+            sortPlaylist(playlistId.toString(), PlaylistSort())
             onDeleted()
         }
     }

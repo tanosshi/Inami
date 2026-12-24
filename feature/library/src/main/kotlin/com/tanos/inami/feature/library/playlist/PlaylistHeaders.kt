@@ -464,7 +464,7 @@ internal fun PosterTopBar(
 }
 
 @Composable
-private fun Modifier.fadeWhileFastScrolling(dragging: Boolean): Modifier {
+internal fun Modifier.fadeWhileFastScrolling(dragging: Boolean): Modifier {
     val alpha by animateFloatAsState(if (dragging) 0f else 1f, InamiMotion.current.fastEffects(), label = "headerActionsFade")
     return graphicsLayer { this.alpha = alpha }
 }

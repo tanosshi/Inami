@@ -286,6 +286,9 @@ class BulkPlaylistImportViewModelTest {
             },
             recommendationRepository = mockk<com.tanos.inami.data.RecommendationRepository>(relaxed = true),
             applicationScope = kotlinx.coroutines.CoroutineScope(mainDispatcherRule.dispatcher),
+            playlistSorts = mockk<com.tanos.inami.data.PlaylistSortStore> {
+                every { sorts } returns flowOf(emptyMap())
+            },
         )
         return Fixture(viewModel, playlists, youtube, downloads, crossSyncDownloads)
     }
