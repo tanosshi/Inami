@@ -7,8 +7,8 @@ compileSdk = "37"
 compileSdkMinor = "1"         # Compose 1.13 requires API 37.1 (platform android-37.1)
 minSdk = "26"
 targetSdk = "36"
-inamiVersionName = "0.1.0"
-inamiVersionCode = "1"
+inamiVersionName = "1.0.0"
+inamiVersionCode = "2"
 
 # --- Compose / UI ---
 composeBom = "2026.12.00"   # ships Compose 1.13.1: progressive blur (BlurRadiusSpec, Modifier.blur { })
@@ -185,7 +185,6 @@ serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-jso
 jaudiotagger = { module = "com.github.Adonai:jaudiotagger", version.ref = "jaudiotagger" }
 youtubedl-android = { module = "io.github.junkfood02.youtubedl-android:library", version.ref = "youtubedl" }
 youtubedl-ffmpeg = { module = "io.github.junkfood02.youtubedl-android:ffmpeg", version.ref = "youtubedl" }
-youtubedl-aria2c = { module = "io.github.junkfood02.youtubedl-android:aria2c", version.ref = "youtubedl" }
 newpipe-extractor = { module = "com.github.teamnewpipe:NewPipeExtractor", version.ref = "newpipe" }
 
 # yt-dlp / NewPipe (JitPack alternates per task brief).
@@ -239,4 +238,4 @@ nav3 = ["nav3-runtime", "nav3-ui"]
 media3 = ["media3-exoplayer", "media3-session", "media3-ui", "media3-common", "media3-datasource"]
 room = ["room-runtime", "room-ktx"]
 network = ["okhttp", "okhttp-logging", "retrofit", "retrofit-kotlinx-serialization", "serialization-json"]
-extractors = ["youtubedl-android", "youtubedl-ffmpeg", "youtubedl-aria2c", "newpipe-extractor"]
+extractors = ["youtubedl-android", "youtubedl-ffmpeg", "newpipe-extractor"]

@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (empty: inami-YYYYMMDD-HHMM)'
+        description: 'Release tag, v<version> (empty: a pre-release that the app never offers as an update)'
         required: false
 
 permissions:
@@ -27,6 +27,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check the release
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: bash tools/check_release.sh "$TAG"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -94,15 +102,16 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
         run: |
-          TAG="${{ inputs.tag }}"
-          if [ -z "$TAG" ]; then
-            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-              TAG="inami-$(date -u +%Y%m%d-%H%M)"
-            else
-              TAG="$GITHUB_REF_NAME"
-            fi
+          if [ -n "$TAG" ]; then
+            NOTES=$(bash tools/check_release.sh "$TAG")
+            gh release create "$TAG" app/build/outputs/apk/full/release/*.apk \
+              --target "$GITHUB_SHA" --title "$TAG" --notes-file "$NOTES" \
+              || gh release upload "$TAG" app/build/outputs/apk/full/release/*.apk --clobber
+          else
+            # GitHub never reports a pre-release as the latest release, so the app doesn't see it.
+            TAG="inami-$(date -u +%Y%m%d-%H%M)"
+            gh release create "$TAG" app/build/outputs/apk/full/release/*.apk \
+              --target "$GITHUB_SHA" --title "$TAG" --prerelease --notes "Test build. Not an update."
           fi
-          gh release create "$TAG" app/build/outputs/apk/full/release/*.apk \
-            --title "$TAG" --notes "Inami full build, all ABIs." \
-            || gh release upload "$TAG" app/build/outputs/apk/full/release/*.apk --clobber
