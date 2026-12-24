@@ -28,6 +28,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -60,7 +61,12 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
             settingsRepository.observeSettings()
                 .map { it.listeningHabits.let { habits -> habits.soundPlaylists to habits.soundPlaylistLimit } }
                 .distinctUntilChanged()
-                .collect { refreshInBackground() }
+                .collectIndexed { index, (enabled, limit) ->
+                    // Starting up with nothing changed keeps the stored playlists; the audio index refreshes them itself.
+                    val upToDate = index == 0 && enabled && status.value.playlists.isNotEmpty() &&
+                        prefs.getInt(KEY_LIMIT, 0) == limit
+                    if (!upToDate) refreshInBackground()
+                }
         }
     }
 
@@ -105,7 +111,12 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
                 if (artistExcluded) null else SoundPlaylistPicker.Song(row, energy, artistKey)
             }
             val picks = SoundPlaylistPicker.pick(songs, habits.soundPlaylistLimit.coerceIn(SOUND_PLAYLIST_LIMIT_RANGE))
-            withContext(NonCancellable) { writeMutex.withLock { write(picks) } }
+            withContext(NonCancellable) {
+                writeMutex.withLock {
+                    write(picks)
+                    prefs.edit { putInt(KEY_LIMIT, habits.soundPlaylistLimit) }
+                }
+            }
             status.value = SoundPlaylistsStatus(
                 playlists = storedStatus().playlists,
                 analysedSongs = snapshot.scale.songCount,
@@ -121,8 +132,15 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
         val chosen = picks.associateBy { it.kind }
         SoundPlaylistKind.entries.filter { it !in chosen }.forEach { remove(it) }
         picks.forEach { pick ->
-            val existing = prefs.getLong(keyId(pick.kind), 0L).takeIf { it > 0L }
-                ?.let { playlistDao.observePlaylist(it).firstOrNull() }
+            if (prefs.getBoolean(keyDeleted(pick.kind), false)) return@forEach
+            val storedId = prefs.getLong(keyId(pick.kind), 0L).takeIf { it > 0L }
+            val existing = storedId?.let { playlistDao.observePlaylist(it).firstOrNull() }
+            if (storedId != null && existing == null) {
+                // The user deleted it: it stays away until sound playlists are switched off and on again.
+                remove(pick.kind)
+                prefs.edit { putBoolean(keyDeleted(pick.kind), true) }
+                return@forEach
+            }
             val signature = pick.songIds.hashCode()
             if (existing != null && prefs.getInt(keySignature(pick.kind), 0) == signature) return@forEach
             val playlistId = existing?.id ?: playlistDao.insertPlaylist(
@@ -138,7 +156,10 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
         picks.forEachIndexed { rank, pick -> prefs.edit { putInt(keyRank(pick.kind), rank) } }
     }
 
-    private suspend fun removeAll() = SoundPlaylistKind.entries.forEach { remove(it) }
+    private suspend fun removeAll() = SoundPlaylistKind.entries.forEach { kind ->
+        remove(kind)
+        prefs.edit { remove(keyDeleted(kind)) }
+    }
 
     private suspend fun remove(kind: SoundPlaylistKind) {
         val id = prefs.getLong(keyId(kind), 0L).takeIf { it > 0L } ?: return
@@ -171,7 +192,10 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
     private fun keySignature(kind: SoundPlaylistKind) = "${kind.name}_signature"
     private fun keyRank(kind: SoundPlaylistKind) = "${kind.name}_rank"
 
+    private fun keyDeleted(kind: SoundPlaylistKind) = "${kind.name}_deleted"
+
     private companion object {
+        const val KEY_LIMIT = "limit"
         const val PREFS_NAME = "sound_playlists"
     }
 }

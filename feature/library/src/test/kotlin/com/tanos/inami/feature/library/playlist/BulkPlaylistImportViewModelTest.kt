@@ -284,6 +284,9 @@ class BulkPlaylistImportViewModelTest {
             autoPlaylistRepository = mockk<com.tanos.inami.data.AutoPlaylistRepository>(relaxed = true) {
                 every { observeStatus() } returns flowOf(emptyMap())
             },
+            soundPlaylistRepository = mockk<com.tanos.inami.data.SoundPlaylistRepository> {
+                every { observePlaylists() } returns flowOf(com.tanos.inami.data.SoundPlaylistsStatus())
+            },
             recommendationRepository = mockk<com.tanos.inami.data.RecommendationRepository>(relaxed = true),
             applicationScope = kotlinx.coroutines.CoroutineScope(mainDispatcherRule.dispatcher),
             playlistSorts = mockk<com.tanos.inami.data.PlaylistSortStore> {
