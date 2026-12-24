@@ -117,7 +117,7 @@ private val exportGuides = listOf(
     ExportGuide(
         Icons.Rounded.Restore,
         "Inami",
-        "A backup from Settings › Backup & sync restores settings, playlists and play stats.",
+        "A backup from Settings › Backup & import restores settings, playlists and play stats.",
     ),
 )
 
@@ -178,7 +178,7 @@ internal fun SetupImportPage(
                     radio = true,
                     icon = Icons.Rounded.NewReleases,
                     title = "No, I'm starting fresh",
-                    description = "Skip this step. Settings › About › Setup guide brings it back.",
+                    description = "Skip this step. Settings › Backup & import does the same later.",
                     onClick = onNext,
                 )
             }
@@ -220,11 +220,7 @@ internal fun SetupImportPage(
                 }
                 state.receipts.asReversed().forEach { receipt -> ReceiptRow(receipt) }
                 SetupGroupTitle("How to export from your old app")
-                SetupSegmentedColumn {
-                    exportGuides.forEachIndexed { index, guide ->
-                        GuideRow(index, exportGuides.size, guide)
-                    }
-                }
+                ExportGuides()
             }
         }
     }
@@ -299,7 +295,7 @@ private fun YouTubeLoginCard(
 private enum class YouTubeCardState { SIGNED_OUT, LOADING, CONNECTED }
 
 @Composable
-private fun ImportStepCard(
+internal fun ImportStepCard(
     step: ImportStep,
     corners: OuterCorners,
     onPick: () -> Unit,
@@ -307,6 +303,7 @@ private fun ImportStepCard(
     onToggleAll: () -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    mainAction: Boolean = true,
 ) {
     val motion = InamiMotion.current
     Surface(
@@ -322,7 +319,7 @@ private fun ImportStepCard(
         ) { current ->
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (current) {
-                    ImportStep.Idle -> PickPrompt(onPick)
+                    ImportStep.Idle -> PickPrompt(onPick, mainAction)
                     ImportStep.Reading -> BusyLine("Reading the file")
                     is ImportStep.Importing -> BusyLine(current.message)
                     is ImportStep.Failed -> {
@@ -343,7 +340,7 @@ private fun ImportStepCard(
 }
 
 @Composable
-private fun PickPrompt(onPick: () -> Unit) {
+private fun PickPrompt(onPick: () -> Unit, mainAction: Boolean) {
     val haptic = LocalHapticController.current
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         SetupIconBadge(Icons.Rounded.FileOpen)
@@ -362,6 +359,7 @@ private fun PickPrompt(onPick: () -> Unit) {
             onPick()
         },
         shapes = ButtonDefaults.shapes(),
+        colors = if (mainAction) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
         modifier = Modifier.fillMaxWidth(),
     ) { Text("Choose a file") }
 }
@@ -475,7 +473,7 @@ private fun ReviewActions(label: String, enabled: Boolean, onConfirm: () -> Unit
 }
 
 @Composable
-private fun ReceiptRow(receipt: ImportReceipt) {
+internal fun ReceiptRow(receipt: ImportReceipt) {
     val icon = when (receipt.kind) {
         ReceiptKind.PLAYLISTS -> Icons.Rounded.LibraryMusic
         ReceiptKind.BACKUP -> Icons.Rounded.Restore
@@ -483,6 +481,14 @@ private fun ReceiptRow(receipt: ImportReceipt) {
         ReceiptKind.YOUTUBE -> YouTubeLogo
     }
     SetupNote(icon = icon, text = "${receipt.title}. ${receipt.detail}.", tone = MaterialTheme.colorScheme.secondaryContainer)
+}
+
+/** How to get a file out of the app someone comes from. */
+@Composable
+internal fun ExportGuides() {
+    SetupSegmentedColumn {
+        exportGuides.forEachIndexed { index, guide -> GuideRow(index, exportGuides.size, guide) }
+    }
 }
 
 @Composable

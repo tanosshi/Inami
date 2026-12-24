@@ -82,7 +82,7 @@ internal fun StorageCleanTarget.label(): String = when (this) {
     StorageCleanTarget.TEMPORARY_FILES -> "Temporary files"
     StorageCleanTarget.EXPIRED_STREAM_LINKS -> "Expired stream links"
     StorageCleanTarget.CRASH_REPORTS -> "Crash reports"
-    StorageCleanTarget.TELEMETRY -> "Telemetry"
+    StorageCleanTarget.TELEMETRY -> "Listening stats"
     StorageCleanTarget.LAST_FM_HISTORY -> "Last.fm history"
 }
 
@@ -113,7 +113,7 @@ internal fun StorageCleanTarget.consequence(): String = when (this) {
         "Every local usage counter and the event log are wiped. Your play history and play counts stay."
     StorageCleanTarget.LAST_FM_HISTORY ->
         "Your downloaded scrobble history is deleted. Music Mercy and forgotten tracks lose Last.fm data until you " +
-            "download it again from Settings › Last.fm, which can take a long time."
+            "download it again from Settings › Accounts & sources › Last.fm, which can take a long time."
 }
 
 internal fun CleanRisk.label(): String = when (this) {

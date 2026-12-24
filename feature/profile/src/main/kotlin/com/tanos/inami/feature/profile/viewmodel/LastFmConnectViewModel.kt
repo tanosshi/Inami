@@ -266,8 +266,8 @@ sealed interface LastFmAuthState {
 }
 
 private fun Throwable.keyProblemMessage(): String? = when ((this as? LastFmApiException)?.code) {
-    10 -> "Last.fm rejected Inami's API key. Add your own key in Settings › Last.fm, then sign in."
-    26 -> "Last.fm suspended Inami's API key. Add your own key in Settings › Last.fm, then sign in."
-    13 -> "The API key's shared secret doesn't match. Check it in Settings › Last.fm."
+    10 -> "Last.fm rejected Inami's API key. Add your own key in Settings › Accounts & sources › Last.fm, then sign in."
+    26 -> "Last.fm suspended Inami's API key. Add your own key in Settings › Accounts & sources › Last.fm, then sign in."
+    13 -> "The API key's shared secret doesn't match. Check it in Settings › Accounts & sources › Last.fm."
     else -> null
 }

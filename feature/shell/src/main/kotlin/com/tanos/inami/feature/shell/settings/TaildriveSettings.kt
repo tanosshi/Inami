@@ -59,8 +59,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-internal const val TaildriveSearchTitle = "Taildrive"
-
 internal sealed interface StartFolderCheck {
     data object Idle : StartFolderCheck
     data object Checking : StartFolderCheck
@@ -129,15 +127,14 @@ internal fun TaildriveSettings(
     val tapAction = settings?.tapAction ?: TaildriveTapAction.STREAM
     val startFolder = settings?.startFolder
 
-    SettingsSubheader("Taildrive")
     SettingsNavigationRow(
         icon = Icons.Rounded.FolderShared,
-        title = TaildriveSearchTitle,
-        subtitle = "Music shared over Tailscale",
+        title = "Browse Taildrive",
+        subtitle = "Folders your other devices share",
         onClick = onOpenTaildrive,
     )
     Column(
-        modifier = Modifier.fillMaxWidth().then(searchTargetModifier(TaildriveSearchTitle)),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AnimatedContent(

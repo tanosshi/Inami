@@ -92,7 +92,7 @@ internal fun PlaybackErrorDialogHost(
         onBlockUploader = { name ->
             dismissedKey = key
             uploadersViewModel.block(name)
-            Toast.makeText(context, "$name is blocked. Unblock in Settings › Soulseek.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "$name is blocked. Unblock in Settings › Accounts & sources › Soulseek.", Toast.LENGTH_SHORT).show()
         },
         onDismiss = { dismissedKey = key },
         onRetry = {

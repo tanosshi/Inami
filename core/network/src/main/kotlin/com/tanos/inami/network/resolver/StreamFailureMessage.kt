@@ -11,9 +11,9 @@ private const val CONNECTION_MESSAGE = "Couldn't reach the service. Check your c
 private const val NO_AUDIO_MESSAGE = "No playable audio was found for this track."
 private const val ENGINES_EXHAUSTED_MESSAGE = "No streaming engine could open this track. Try another version."
 private const val STREAM_FALLBACK_MESSAGE =
-    "The service didn't return a playable stream. Try again, or switch the source in Settings › Music sources."
+    "The service didn't return a playable stream. Try again, or pick other sources to try in Settings › Accounts & sources › If a song won't play."
 private const val BOT_CHECK_MESSAGE =
-    "YouTube asked for a sign-in check. Try again, or turn on Alternate YouTube client in Settings › Music sources › Advanced."
+    "YouTube asked for a sign-in check. Try again, or turn on Alternate YouTube client in Settings › Accounts & sources › If a song won't play › Advanced."
 private const val SABR_MESSAGE =
     "YouTube offered only its newer stream type, which Inami can't play yet. Try another version."
 private const val DRM_MESSAGE = "This SoundCloud track is DRM protected and cannot be played."

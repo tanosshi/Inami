@@ -11,7 +11,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import com.tanos.inami.designsystem.LocalHapticController
 
-/** Says exactly what stops when local telemetry is switched off; shared by Settings and the setup guide. */
+/** Says exactly what stops when the listening stats are switched off; shared by Settings and the setup guide. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TelemetryOffDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -19,11 +19,11 @@ internal fun TelemetryOffDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.QueryStats, contentDescription = null) },
-        title = { Text("Turn off local statistics?") },
+        title = { Text("Turn off listening stats?") },
         text = {
             Text(
-                "Inami stops recording usage stats. Play counts, history and recommendations keep working. " +
-                    "Recorded data stays until you erase it in View telemetry.",
+                "Inami stops counting what you use. Play counts, history and recommendations keep working. " +
+                    "What is there stays until you erase it under Look at the stats.",
             )
         },
         confirmButton = {

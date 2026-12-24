@@ -1,13 +1,15 @@
 package com.tanos.inami.feature.shell.settings
 
+import android.net.Uri
 import com.tanos.inami.common.userMessage
 
 import android.content.Context
-import android.os.Process
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.diagnostics.CrashReport
 import com.tanos.inami.common.diagnostics.CrashReports
+import com.tanos.inami.feature.shell.settings.help.readAppLog
+import com.tanos.inami.feature.shell.settings.help.withoutPrivateBits
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -17,9 +19,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import javax.inject.Inject
+
+/** How saving the log to a file went. */
+sealed interface LogSave {
+    data class Done(val lines: Int) : LogSave
+    data object Failed : LogSave
+}
 
 @HiltViewModel
 class LogViewerViewModel @Inject constructor(
@@ -35,6 +41,9 @@ class LogViewerViewModel @Inject constructor(
     private val _crashReports = MutableStateFlow<List<CrashReport>>(emptyList())
     val crashReports: StateFlow<List<CrashReport>> = _crashReports.asStateFlow()
 
+    private val _saved = MutableStateFlow<LogSave?>(null)
+    val saved: StateFlow<LogSave?> = _saved.asStateFlow()
+
     init {
         refresh()
     }
@@ -44,7 +53,7 @@ class LogViewerViewModel @Inject constructor(
             _loading.value = true
             withContext(Dispatchers.IO) {
                 _crashReports.value = CrashReports.list(context)
-                _lines.value = readLogcat()
+                _lines.value = runCatching(::readAppLog).getOrElse { listOf(it.userMessage ?: "Could not read device logs.") }
             }
             _loading.value = false
         }
@@ -69,18 +78,17 @@ class LogViewerViewModel @Inject constructor(
         }
     }
 
-    private fun readLogcat(): List<String> = runCatching {
-        val process = Runtime.getRuntime().exec(
-            arrayOf("logcat", "-d", "-v", "time", "--pid=" + Process.myPid()),
-        )
-        BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-            reader.readLines().filterNot { line -> NOISE_PATTERNS.any { line.contains(it) } }
+    /** Sign-ins, keys and links are taken out, because a saved log usually ends up with someone else. */
+    fun save(target: Uri) {
+        val lines = _lines.value
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = checkNotNull(context.contentResolver.openOutputStream(target, "wt"))
+                    stream.bufferedWriter().use { out -> lines.forEach { out.appendLine(it.withoutPrivateBits()) } }
+                }.isSuccess
+            }
+            _saved.value = if (saved) LogSave.Done(lines.size) else LogSave.Failed
         }
-    }.getOrElse { error ->
-        listOf(error.userMessage ?: "Could not read device logs.")
-    }
-
-    private companion object {
-        val NOISE_PATTERNS = listOf("setRequestedFrameRate")
     }
 }

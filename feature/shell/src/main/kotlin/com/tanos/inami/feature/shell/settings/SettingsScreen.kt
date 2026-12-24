@@ -2,24 +2,23 @@
 
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import android.content.Context
 import android.text.format.DateFormat
+import androidx.compose.runtime.State
+import com.tanos.inami.feature.shell.settings.accounts.AccountsSettings
+import com.tanos.inami.feature.shell.settings.accounts.FallbackSettings
+import com.tanos.inami.feature.shell.settings.accounts.SpotifySettings
+import com.tanos.inami.feature.shell.settings.accounts.YouTubeSettings
+import com.tanos.inami.feature.shell.settings.backup.BackupSettings
+import com.tanos.inami.feature.shell.settings.directory.SettingsDirectoryViewModel
+import com.tanos.inami.feature.shell.settings.help.DeveloperTools
+import com.tanos.inami.feature.shell.settings.help.HelpSettings
+import com.tanos.inami.feature.shell.settings.home.HomeTabsSettings
 import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
 import com.tanos.inami.feature.shell.settings.songinfo.SongInfoSettings
 import java.util.Calendar
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.runtime.key
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import com.tanos.inami.designsystem.component.ReorderHandle
-import com.tanos.inami.designsystem.component.rememberReorderState
-import com.tanos.inami.designsystem.component.reorderableRow
-import com.tanos.inami.feature.shell.nav.routeMeta
-import com.tanos.inami.feature.shell.nav.toNavKey
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.DownloadFolderProblem
 import androidx.compose.ui.graphics.Shape
@@ -32,7 +31,6 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import com.tanos.inami.designsystem.delayedBy
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.AnimatedContentTransitionScope
-import com.tanos.inami.feature.shell.BuildConfig
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -62,7 +60,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -78,27 +75,17 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.automirrored.filled.ManageSearch
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.MonitorHeart
-import androidx.compose.material.icons.filled.Science
-import com.tanos.inami.common.diagnostics.TestersBuild
-import com.tanos.inami.diagnostics.ProfiledDiagnostics
 import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
@@ -106,15 +93,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import com.tanos.inami.data.TranslationBatchState
@@ -122,7 +104,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.delay
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -147,7 +128,6 @@ import com.tanos.inami.data.YouTubeMusicAutoDownloadState
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.model.AnimationSpeed
-import com.tanos.inami.model.StreamFallbackSource
 import com.tanos.inami.designsystem.LocalCustomFont
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
@@ -158,7 +138,6 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.DownloadState
-import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
@@ -169,9 +148,6 @@ import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.StreamLikeDownloadSource
-import com.tanos.inami.model.StreamingFallbackSettings
-import com.tanos.inami.model.TabIndicatorStyle
-import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.TranslationProvider
@@ -293,7 +269,7 @@ internal fun LyricsIndexCard(
     }
 }
 
-private fun readableTreeUri(uri: String): String {
+internal fun readableTreeUri(uri: String): String {
     val documentId = android.net.Uri.decode(uri.substringAfter("/tree/", uri).substringBefore("/document/"))
     val volume = documentId.substringBefore(':', missingDelimiterValue = "")
     val path = documentId.substringAfter(':')
@@ -365,19 +341,11 @@ fun SettingsScreen(
     onAppFontChange: (AppFont) -> Unit = {},
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onCornerRadiusChange: (Int?) -> Unit = {},
-    onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit = {},
-    onNavRailSideChange: (com.tanos.inami.model.NavRailSide) -> Unit = {},
-    onNavModeChange: (com.tanos.inami.model.NavMode) -> Unit = {},
-    onBottomBarStyleChange: (com.tanos.inami.model.BottomBarStyle) -> Unit = {},
-    onBottomBarLabelsChange: (Boolean) -> Unit = {},
     onBottomBarAlbumBackdropChange: (Boolean) -> Unit = {},
     onMiniPlayerSkipButtonChange: (Boolean) -> Unit = {},
     onMiniPlayerPlayButtonFilledChange: (Boolean) -> Unit = {},
-    onActivityIndicatorStyleChange: (ActivityIndicatorStyle) -> Unit = {},
-    onUnmuteActivity: () -> Unit = {},
     onExpressiveVibrationsEnabledChange: (Boolean) -> Unit = {},
     onReduceMotionChange: (com.tanos.inami.model.ReduceMotion) -> Unit = {},
-    onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenNotificationStyle: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
@@ -393,7 +361,6 @@ fun SettingsScreen(
     onOpenLibrarySources: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onReplaceSettingsWithProfileChange: (Boolean) -> Unit = {},
-    onStreamingEnabledChange: (Boolean) -> Unit = {},
     onOfflineModeChange: (Boolean) -> Unit = {},
     onLastFmTrackingChange: (Boolean) -> Unit = {},
     onAutomaticCommentFetchChange: (Boolean) -> Unit = {},
@@ -401,16 +368,9 @@ fun SettingsScreen(
     onTranslationsEnabledChange: (Boolean) -> Unit = {},
     onSingleTranslationEngineChange: (Boolean) -> Unit = {},
     onOnlineSongPreloadingChange: (Boolean) -> Unit = {},
-    onStreamingFallbacksChange: ((StreamingFallbackSettings) -> StreamingFallbackSettings) -> Unit = {},
     onAutoplaySimilarSongsChange: (Boolean) -> Unit = {},
     onFreshMixSuggestionsChange: (Boolean) -> Unit = {},
     onLastFmRecommendationImprovementChange: (Boolean) -> Unit = {},
-    onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
-    onEnsureYouTubeMusicResultsChange: (Boolean) -> Unit = {},
-    onNewPipeResolveAmountChange: (Int) -> Unit = {},
-    onYtDlpCustomArgumentsChange: (String) -> Unit = {},
-    onShowExtraSearchInformationChange: (Boolean) -> Unit = {},
-    onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
     onFindMissingAlbumSongsChange: (Boolean) -> Unit = {},
     onSearchByLyricsChange: (Boolean) -> Unit = {},
     onLyricsPreIndexChange: (Boolean) -> Unit = {},
@@ -423,7 +383,6 @@ fun SettingsScreen(
     onSignOutLastFm: () -> Unit = {},
     onFloatingLyricsChange: (Boolean) -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
-    onPlaylistShowCoversChange: (Boolean) -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onLyricsLookChange: (LyricsLook) -> Unit = {},
     onPlayerLyricsFontScaleChange: (Int) -> Unit = {},
@@ -454,7 +413,6 @@ fun SettingsScreen(
     onOpenMetadataInspector: () -> Unit = {},
     onOpenSongInfo: (SongInfoDestination) -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
-    onOpenHigherQualitySongs: () -> Unit = {},
     onOpenTaildrive: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onCancelLyricsExport: () -> Unit = {},
@@ -472,61 +430,12 @@ fun SettingsScreen(
     onRunSetupAgain: () -> Unit = {},
 ) {
     val motion = InamiMotion.current
-    var showManageTabs by rememberSaveable { mutableStateOf(false) }
-    var showStreamingDialog by remember { mutableStateOf(false) }
-    val health = LocalFeatureHealth.current
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
     val directoryListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val haptic = LocalHapticController.current
 
     LaunchedEffect(searchActive) {
         if (!searchActive) settingsSearchQuery = ""
-    }
-    LaunchedEffect(showManageTabs) { if (showManageTabs) haptic.sectionOpen() }
-    LaunchedEffect(showStreamingDialog) { if (showStreamingDialog) haptic.sectionOpen() }
-
-
-    if (showManageTabs) {
-        ModalBottomSheet(
-            onDismissRequest = { showManageTabs = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            ManageTabs(
-                enabled = settings.enabledTabs,
-                onChange = onEnabledTabsChange,
-                onDismiss = { showManageTabs = false },
-            )
-        }
-    }
-
-    if (showStreamingDialog) {
-        AlertDialog(
-            onDismissRequest = { showStreamingDialog = false },
-            title = { Text("Enable YouTube engine?") },
-            text = {
-                Text(
-                    "Online search and streaming use YouTube through NewPipe. " +
-                        "Only enable this where your use complies with applicable laws and YouTube's terms.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        showStreamingDialog = false
-                        health.turnOn(FeatureId.YOUTUBE) { onStreamingEnabledChange(true) }
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Enable")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showStreamingDialog = false }, shapes = ButtonDefaults.shapes()) {
-                    Text("Cancel")
-                }
-            },
-        )
     }
 
     AnimatedContent(
@@ -565,6 +474,10 @@ fun SettingsScreen(
                     ) {
                     val paneListState = if (visibleCategory == null) directoryListState else rememberLazyListState()
                     val providers = LocalProviders.current
+                    val directory = if (visibleCategory == null) hiltViewModel<SettingsDirectoryViewModel>() else null
+                    val directoryLines = directory?.lines?.collectAsStateWithLifecycle() ?: NoDirectoryLines
+                    val budsSeen = directory?.galaxyBudsSeen?.collectAsStateWithLifecycle()?.value == true
+                    val directoryRows = remember(providers, budsSeen) { settingsDirectoryRows(providers, budsSeen) }
                     val pullSearch = rememberPullSearchState(
                         gate = { visibleCategory == null && !paneListState.canScrollBackward },
                     ) { onSearchActiveChange(true) }
@@ -610,19 +523,9 @@ fun SettingsScreen(
                                 )
                             }
                             settingsDirectory(
-                                providers = providers,
+                                rows = directoryRows,
+                                lines = directoryLines,
                                 selected = selectedCategory.takeIf { allowTwoPane },
-                                rowState = {
-                                    directoryRowState(
-                                        category = it,
-                                        settings = settings,
-                                        profile = profile,
-                                        downloadItems = downloadItems,
-                                        youtubeMusicConnection = youtubeMusicConnection,
-                                        spotifyConnection = spotifyConnection,
-                                        sleepTimerState = sleepTimerState,
-                                    )
-                                },
                                 onOpenCategory = { onSelectCategory(it, null) },
                             )
                         }
@@ -711,35 +614,12 @@ fun SettingsScreen(
             onExpressiveVibrationsChange = onExpressiveVibrationsEnabledChange,
             onReduceMotionChange = onReduceMotionChange,
         )
+        RunningTasksSettings(settings = settings, viewModel = hiltViewModel())
         AdaptiveSettingsSection()
     }
 
-    settingsSection(SettingsCategory.NAVIGATION, visibleCategory, providers) {
-        NavigationSettingsContent(
-            navMode = settings.navMode,
-            bottomBarStyle = settings.bottomBarStyle,
-            bottomBarLabels = settings.bottomBarLabels,
-            miniPlayerSkipButton = settings.miniPlayerSkipButton,
-            miniPlayerPlayButtonFilled = settings.miniPlayerPlayButtonFilled,
-            tabIndicatorStyle = settings.tabIndicatorStyle,
-            activityIndicatorStyle = settings.activityIndicatorStyle,
-            navRailSide = settings.navRailSide,
-            onNavRailSideChange = onNavRailSideChange,
-            onNavModeChange = onNavModeChange,
-            onBottomBarStyleChange = onBottomBarStyleChange,
-            onBottomBarLabelsChange = onBottomBarLabelsChange,
-            onMiniPlayerSkipButtonChange = onMiniPlayerSkipButtonChange,
-            onMiniPlayerPlayButtonFilledChange = onMiniPlayerPlayButtonFilledChange,
-            onTabIndicatorStyleChange = onTabIndicatorStyleChange,
-            onActivityIndicatorStyleChange = onActivityIndicatorStyleChange,
-            onManageTabs = { showManageTabs = true },
-            activityMutedUntilMs = settings.activityIndicatorMutedUntilMs,
-            onUnmuteActivity = onUnmuteActivity,
-        )
-    }
-
     settingsSection(SettingsCategory.HOME, visibleCategory, providers) {
-        HomeSettingsContent(onOpenCategory = onOpenCategory)
+        HomeTabsSettings(settings = settings, onOpenCategory = onOpenCategory)
     }
 
     settingsSection(SettingsCategory.WIDGETS, visibleCategory, providers) {}
@@ -862,6 +742,19 @@ fun SettingsScreen(
             subtitle = settings.progressBarStyle.displayName(),
             onClick = onOpenProgressStyles,
         )
+        SettingsSubheader("Mini player")
+        SwitchRow(
+            title = "Skip button",
+            subtitle = "Next to the play button",
+            checked = settings.miniPlayerSkipButton,
+            onCheckedChange = onMiniPlayerSkipButtonChange,
+        )
+        SwitchRow(
+            title = "Play circle",
+            subtitle = "Round circle behind the play button",
+            checked = settings.miniPlayerPlayButtonFilled,
+            onCheckedChange = onMiniPlayerPlayButtonFilledChange,
+        )
         SettingsSubheader("Gestures")
         Column(Modifier.fillMaxWidth()) {
             SettingsTitleRow(title = "Swipe to change song")
@@ -921,6 +814,7 @@ fun SettingsScreen(
             onClearLyricsIndex = onClearLyricsIndex,
             onExportSyncedLyrics = onExportSyncedLyrics,
             onCancelLyricsExport = onCancelLyricsExport,
+            onOpenTranslation = { onOpenCategory(SettingsCategory.TRANSLATION, null) },
         )
     }
 
@@ -963,7 +857,6 @@ fun SettingsScreen(
             subtitle = "Folders Inami scans",
             onClick = onOpenLibrarySources,
         )
-        TaildriveSettings(onOpenTaildrive = onOpenTaildrive)
         SettingsSubheader("Playlists")
         AutoPlaylistsSettings(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
         SoundPlaylistsSettings()
@@ -975,30 +868,6 @@ fun SettingsScreen(
             onCheckedChange = onHideDuplicatesChange,
         )
         if (settings.hideDuplicatesEnabled) DuplicateRulesSettings(rules = settings.duplicateRules)
-        if (providers.supports(ProviderCapability.LIBRARY_UPGRADE)) {
-            SettingsNavigationRow(
-                icon = settingsIconFor("Upgrade to lossless"),
-                title = "Upgrade to lossless",
-                subtitle = "Replace lossy files with Soulseek copies",
-                onClick = onOpenHigherQualitySongs,
-            )
-        }
-        if (providers.supports(ProviderCapability.SEARCH)) {
-            SettingsSubheader("Search")
-            SwitchRow(
-                title = "Deezer artist search",
-                subtitle = "Up to three online artist matches",
-                checked = settings.deezerArtistSearchActive,
-                onCheckedChange = onDeezerArtistSearchEnabledChange,
-                feature = FeatureId.DEEZER_ARTISTS,
-            )
-            SwitchRow(
-                title = "Show resolving status",
-                subtitle = "What Search is resolving or playing",
-                checked = settings.showExtraSearchInformation,
-                onCheckedChange = onShowExtraSearchInformationChange,
-            )
-        }
         SettingsSubheader("Listening habits")
         UsuallyPlayedNowStatus(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
         SettingsSubheader("Tools")
@@ -1022,16 +891,6 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(SettingsCategory.COLLECTIONS, visibleCategory, providers) {
-        SettingsSubheader("Tabs")
-        LibraryLayoutSettings()
-        SettingsSubheader("Pages")
-        PlaylistDisplaySettings(
-            showCovers = settings.playlistShowCovers,
-            onShowCoversChange = onPlaylistShowCoversChange,
-        )
-    }
-
     settingsSection(SettingsCategory.METADATA, visibleCategory, providers) {
         SongInfoSettings(
             settings = settings,
@@ -1050,105 +909,41 @@ fun SettingsScreen(
     }
 
     settingsSection(SettingsCategory.PROVIDERS, visibleCategory, providers) {
-        val hasYouTube = providers.has(ProviderIds.YOUTUBE)
-        val youTubeOn = hasYouTube && settings.streamingEnabled
-        if (hasYouTube) SwitchRow(
-            title = "YouTube",
-            subtitle = "Search, stream and download",
-            checked = settings.streamingEnabled,
-            onCheckedChange = { wantOn ->
-                if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
-            },
-            optimistic = false,
+        AccountsSettings(
+            settings = settings,
+            profile = profile,
+            youTube = youtubeMusicConnection,
+            spotify = spotifyConnection,
+            accountActions = accountActions,
+            onConnectLastFm = onConnectLastFm,
+            onOpen = { onOpenCategory(it, null) },
         )
-        if (youTubeOn) OpenYouTubeLinksRow()
-        LocalProviders.current.uis.forEach { it.ProviderSettings() }
-        if (youTubeOn) {
-            SettingsSubheader("Search results")
-            SwitchRow(
-                title = "Strict search",
-                subtitle = "Stricter matching after the top 3 results",
-                checked = settings.strictYouTubeSearchEnabled,
-                onCheckedChange = onStrictYouTubeSearchChange,
-            )
-            SwitchRow(
-                title = "Ensure results are music",
-                subtitle = "Hide videos and non-songs",
-                checked = settings.ensureYouTubeMusicResults,
-                onCheckedChange = onEnsureYouTubeMusicResultsChange,
-            )
-            SponsorBlockSettingsRows(settings.sponsorBlock)
-        }
-        val showFallbacks = hasYouTube && (settings.streamingEnabled || settings.soundCloudSearchEnabled)
-        if (youTubeOn || showFallbacks) {
-            SettingsAdvancedSection(
-                stateKey = "musicSources",
-                titles = buildSet {
-                    if (youTubeOn) addAll(listOf("yt-dlp", "yt-dlp flags", "NewPipe resolve amount"))
-                    if (showFallbacks) {
-                        addAll(
-                            listOf(
-                                "Use fallbacks",
-                                "Alternate YouTube client",
-                                "YouTube Music search fallback",
-                                "SoundCloud fallback",
-                                "Invidious fallback",
-                                "YouTube fallback for SoundCloud",
-                                "Skip songs that can't play",
-                            ),
-                        )
-                    }
-                },
-            ) {
-                if (youTubeOn) {
-                    YtDlpUpdateRow()
-                    YtDlpCustomFlagsRow(
-                        value = settings.ytDlpCustomArguments,
-                        onValueChange = onYtDlpCustomArgumentsChange,
-                    )
-                    NewPipeResolveAmountControl(
-                        value = settings.newPipeResolveAmount,
-                        onChange = onNewPipeResolveAmountChange,
-                    )
-                }
-                if (showFallbacks) {
-                    StreamingFallbackSettingsRows(
-                        settings = settings,
-                        onChange = onStreamingFallbacksChange,
-                    )
-                }
-            }
-        }
     }
 
-    val youTubeMusicActions = YouTubeMusicSettingsActions(
-        account = accountActions(OnlineService.YOUTUBE_MUSIC),
-        onAutoplaySimilarChange = onAutoplaySimilarSongsChange,
-        onFreshMixSuggestionsChange = onFreshMixSuggestionsChange,
-        onAutoDownloadPlaylistsChange = onYouTubeMusicAutoDownloadPlaylistsChange,
-        onAutoDownloadLikedChange = onYouTubeMusicAutoDownloadLikedChange,
-        onStartDownloads = onYouTubeMusicStartDownloads,
-        onOpenCrossSync = { onOpenCategory(SettingsCategory.CROSS_SYNCING, null) },
-        onOpenDownloads = { onOpenCategory(SettingsCategory.DOWNLOADS, SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS.name) },
-        onOpenPlayback = { onOpenCategory(SettingsCategory.PLAYBACK, SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS.name) },
-    )
-
     settingsSection(SettingsCategory.YOUTUBE_MUSIC, visibleCategory, providers) {
-        YouTubeMusicSettingsContent(
+        YouTubeSettings(
             settings = settings,
             connection = youtubeMusicConnection,
-            autoDownload = youtubeMusicAutoDownloadState,
-            actions = youTubeMusicActions,
+            account = accountActions(OnlineService.YOUTUBE_MUSIC),
+            onOpen = onOpenCategory,
         )
     }
 
     settingsSection(SettingsCategory.SPOTIFY, visibleCategory, providers) {
-        SpotifySettingsContent(
+        SpotifySettings(
             settings = settings,
             connection = spotifyConnection,
-            actions = accountActions(OnlineService.SPOTIFY),
-            onOpenCrossSync = { onOpenCategory(SettingsCategory.CROSS_SYNCING, null) },
+            account = accountActions(OnlineService.SPOTIFY),
+            onOpen = { onOpenCategory(it, null) },
         )
+    }
+
+    settingsSection(SettingsCategory.TAILDRIVE, visibleCategory, providers) {
+        TaildriveSettings(onOpenTaildrive = onOpenTaildrive)
+    }
+
+    settingsSection(SettingsCategory.FALLBACKS, visibleCategory, providers) {
+        FallbackSettings(settings = settings, onOpenSources = { onOpenCategory(SettingsCategory.PROVIDERS, null) })
     }
 
     settingsSection(SettingsCategory.SOULSEEK, visibleCategory, providers) {
@@ -1193,7 +988,11 @@ fun SettingsScreen(
                 settings = settings,
                 connection = youtubeMusicConnection,
                 autoDownload = youtubeMusicAutoDownloadState,
-                actions = youTubeMusicActions,
+                actions = YouTubeMusicDownloadActions(
+                    onAutoDownloadPlaylistsChange = onYouTubeMusicAutoDownloadPlaylistsChange,
+                    onAutoDownloadLikedChange = onYouTubeMusicAutoDownloadLikedChange,
+                    onStartDownloads = onYouTubeMusicStartDownloads,
+                ),
             )
         }
         SettingsAdvancedSection(stateKey = "downloads", titles = setOf("Concurrent downloads")) {
@@ -1307,9 +1106,7 @@ fun SettingsScreen(
     }
 
     settingsSection(SettingsCategory.BACKUP_SYNC, visibleCategory, providers) {
-        SettingsNote("Back up settings, playlists and stats to a file")
-        BackupButtonGroup(onExport = onExportBackup, onImport = onImportBackup)
-        LoginTransferSettings()
+        BackupSettings(onBackUp = onExportBackup, onRestore = onImportBackup)
     }
 
     settingsSection(SettingsCategory.REMOTE, visibleCategory, providers) {
@@ -1317,69 +1114,18 @@ fun SettingsScreen(
     }
 
     settingsSection(SettingsCategory.DIAGNOSTICS, visibleCategory, providers) {
-        SettingsSubheader("Telemetry")
-        TelemetrySettingRow(
-            checked = settings.telemetryEnabled,
-            onChange = onTelemetryChange,
+        HelpSettings(
+            statsOn = settings.telemetryEnabled,
+            onStatsChange = onTelemetryChange,
+            onOpenStats = onOpenTelemetry,
+            onOpenLogs = onOpenLogs,
+            tools = DeveloperTools(
+                openMetadataInspector = onOpenMetadataInspector,
+                openRecommendationAnalysis = onOpenRecommendationAnalysis,
+                openPerformanceLab = onOpenPerfLab,
+                openDebug = onOpenDebug,
+            ),
         )
-        SettingsNavigationRow(
-            icon = Icons.Filled.QueryStats,
-            title = "View telemetry",
-            subtitle = "Local usage data",
-            onClick = onOpenTelemetry,
-        )
-        SettingsSubheader("Inspect")
-        if (ProfiledDiagnostics.available) {
-            SettingsNavigationRow(
-                icon = Icons.Filled.MonitorHeart,
-                title = "Profiled diagnostics",
-                subtitle = "Recording session, sampling and ZIP export",
-                onClick = { ProfiledDiagnostics.openScreen() },
-                iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-        }
-        SettingsNavigationRow(
-            icon = Icons.AutoMirrored.Filled.ManageSearch,
-            title = "Look inside a song's info",
-            subtitle = "Every field and where it came from",
-            onClick = onOpenMetadataInspector,
-        )
-        if (providers.supports(ProviderCapability.RECOMMENDATIONS)) {
-            SettingsNavigationRow(
-                icon = Icons.Filled.Insights,
-                title = "Recommendation analysis",
-                subtitle = "How related songs are scored and picked",
-                onClick = onOpenRecommendationAnalysis,
-            )
-        }
-        if (TestersBuild.enabled) {
-            SettingsSubheader("Testers")
-            SettingsNavigationRow(
-                icon = Icons.Filled.Science,
-                title = "Performance lab",
-                subtitle = "Fake 10,000+ song libraries, query benchmarks, frame HUD and stress tools",
-                onClick = onOpenPerfLab,
-                iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-        }
-        SettingsSubheader("Logs & debugging")
-        SettingsNavigationRow(
-            icon = Icons.AutoMirrored.Filled.Article,
-            title = "View logs",
-            subtitle = "App logs and crash reports",
-            onClick = onOpenLogs,
-        )
-        if (BuildConfig.DEBUG || TestersBuild.enabled) {
-            SettingsNavigationRow(
-                icon = Icons.Filled.BugReport,
-                title = "Debug",
-                subtitle = "Internal state and developer tools",
-                onClick = onOpenDebug,
-            )
-            ActivityDemoSettings()
-        }
     }
 
     settingsSection(SettingsCategory.ABOUT, visibleCategory, providers) {
@@ -1542,96 +1288,11 @@ private fun LazyListScope.settingsSection(
     }
 }
 
-private fun accountRowState(settings: AppSettings, connection: YouTubeMusicConnection): SettingsDirectoryRowState = when {
-    !settings.streamingEnabled -> SettingsDirectoryRowState(
-        description = "Needs YouTube for the songs",
-        feature = FeatureId.ONLINE_ACCOUNTS,
-    )
-    connection is YouTubeMusicConnection.Connected -> {
-        val playlists = connection.library.playlists.size
-        SettingsDirectoryRowState(description = "Signed in · $playlists ${if (playlists == 1) "playlist" else "playlists"}")
-    }
-    connection is YouTubeMusicConnection.Error -> SettingsDirectoryRowState(description = "Sign-in needs attention")
-    else -> SettingsDirectoryRowState()
-}
-
-private fun directoryRowState(
-    category: SettingsCategory,
-    settings: AppSettings,
-    profile: ProfileUiState,
-    downloadItems: List<DownloadItem>,
-    youtubeMusicConnection: YouTubeMusicConnection,
-    spotifyConnection: YouTubeMusicConnection,
-    sleepTimerState: SleepTimerState,
-): SettingsDirectoryRowState = when (category) {
-    SettingsCategory.YOUTUBE_MUSIC -> accountRowState(settings, youtubeMusicConnection)
-    SettingsCategory.SPOTIFY -> accountRowState(settings, spotifyConnection)
-    SettingsCategory.LAST_FM -> SettingsDirectoryRowState(
-        description = when {
-            !profile.isLoggedIn || profile.username.isBlank() -> null
-            settings.scrobblingEnabled -> "Scrobbling as ${profile.username}"
-            else -> "Signed in as ${profile.username} · scrobbling off"
-        },
-    )
-    SettingsCategory.DOWNLOADS -> {
-        val active = downloadItems.activeDownloads().size
-        SettingsDirectoryRowState(description = if (active > 0) "$active in progress" else null)
-    }
-    SettingsCategory.PLAYBACK -> SettingsDirectoryRowState(
-        description = when (sleepTimerState) {
-            is SleepTimerState.Running -> "Sleep timer is running"
-            is SleepTimerState.Paused -> "Sleep timer is paused"
-            SleepTimerState.EndOfTrack -> "Sleep timer stops after this song"
-            SleepTimerState.Inactive -> null
-        },
-    )
-    SettingsCategory.NETWORKING -> SettingsDirectoryRowState(
-        description = if (settings.networking.offlineMode) "Offline mode is on" else null,
-    )
-    SettingsCategory.TRANSLATION -> SettingsDirectoryRowState(
-        description = when {
-            settings.networking.offlineMode -> "Off while offline mode is on"
-            !settings.networking.translationsEnabled -> "Off"
-            settings.autoTranslateLyrics -> "Translates lyrics automatically"
-            else -> null
-        },
-    )
-    else -> SettingsDirectoryRowState()
-}
-
 private fun List<DownloadItem>.activeDownloads(): List<DownloadItem> = filter {
     it.state is DownloadState.Queued || it.state is DownloadState.Running
 }
 
-/**
- * Telemetry toggle with the "turning it off won't delete anything" warning dialog.
- * Data is only wiped from Diagnostics → View Telemetry.
- */
-@Composable
-private fun TelemetrySettingRow(
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    var showDisableDialog by remember { mutableStateOf(false) }
-    SwitchRow(
-        title = "Telemetry",
-        subtitle = "Local usage stats. Never leaves your device.",
-        checked = checked,
-        onCheckedChange = { enabled ->
-            if (enabled) onChange(true) else showDisableDialog = true
-        },
-        optimistic = false,
-    )
-    if (showDisableDialog) {
-        TelemetryOffDialog(
-            onConfirm = {
-                showDisableDialog = false
-                onChange(false)
-            },
-            onDismiss = { showDisableDialog = false },
-        )
-    }
-}
+private val NoDirectoryLines: State<Map<SettingsCategory, String?>> = mutableStateOf(emptyMap())
 
 val LocalSettingsSectionTelemetry = staticCompositionLocalOf<(String) -> Unit> { {} }
 internal val LocalSettingsSearchTargetTitle = staticCompositionLocalOf<String?> { null }
@@ -2084,113 +1745,6 @@ private fun LyricsSourceOptionRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ManageTabs(
-    enabled: List<LibraryTab>,
-    onChange: (List<LibraryTab>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
-    val colors = MaterialTheme.colorScheme
-    val reorder = rememberReorderState()
-    var rowHeightPx by remember { mutableFloatStateOf(1f) }
-    // Hidden tabs keep their place while the sheet is open, so switching one back on doesn't send it to the end.
-    var order by rememberSaveable { mutableStateOf(enabled + LibraryTab.entries.filterNot { it in enabled }) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Manage tabs", style = MaterialTheme.typography.headlineSmallEmphasized)
-            Text(
-                text = "Tap to show or hide a tab. Drag the handle to move it.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            order.forEachIndexed { index, tab ->
-                key(tab) {
-                    val shown = tab in enabled
-                    val lastShown = shown && enabled.size == 1
-                    val dragging = reorder.draggingIndex == index
-                    val meta = remember(tab) { routeMeta(tab.toNavKey()) }
-                    val container by animateColorAsState(
-                        when {
-                            dragging -> colors.secondaryContainer
-                            shown -> colors.surfaceContainerHighest
-                            else -> colors.surfaceContainer
-                        },
-                        motion.effects(),
-                        label = "manageTabsRow",
-                    )
-                    SegmentedListItem(
-                        checked = shown,
-                        onCheckedChange = { show ->
-                            haptic.toggleSwitch()
-                            onChange(order.filter { if (it == tab) show else it in enabled })
-                        },
-                        enabled = !lastShown,
-                        shapes = ListItemDefaults.segmentedShapes(index = index, count = order.size),
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = container,
-                            selectedContainerColor = container,
-                            disabledContainerColor = container,
-                        ),
-                        modifier = Modifier
-                            .reorderableRow(reorder, index)
-                            .onSizeChanged { rowHeightPx = it.height.toFloat() },
-                        leadingContent = {
-                            Icon(if (shown) meta.icon else meta.outlinedIcon, contentDescription = null)
-                        },
-                        supportingContent = if (lastShown) {
-                            { Text("One tab always stays") }
-                        } else {
-                            null
-                        },
-                        trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                Checkbox(checked = shown, onCheckedChange = null, enabled = !lastShown)
-                                ReorderHandle(
-                                    state = reorder,
-                                    index = index,
-                                    count = order.size,
-                                    rowHeightPx = rowHeightPx,
-                                    onMove = { from, to ->
-                                        val moved = order.toMutableList().apply { add(to, removeAt(from)) }
-                                        order = moved
-                                        onChange(moved.filter { it in enabled })
-                                    },
-                                )
-                            }
-                        },
-                        content = { Text(meta.label) },
-                    )
-                }
-            }
-        }
-        Button(
-            onClick = {
-                haptic.quickClick()
-                onDismiss()
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shapes = ButtonDefaults.shapes(),
-        ) {
-            Text("Done")
-        }
-    }
-}
-
 private fun segmentShape(index: Int, lastIndex: Int): RoundedCornerShape = when {
     index == 0 && index == lastIndex -> RoundedCornerShape(16.dp)
     index == 0 -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
@@ -2276,132 +1830,6 @@ fun fadeThroughTransition(motion: InamiMotion): ContentTransform =
 private const val FADE_THROUGH_DELAY_MS = 60
 
 @Composable
-private fun StreamingFallbackSettingsRows(
-    settings: AppSettings,
-    onChange: ((StreamingFallbackSettings) -> StreamingFallbackSettings) -> Unit,
-) {
-    val fallbacks = settings.streamingFallbacks
-    val on = fallbacks.enabled
-    val adaptive = hiltViewModel<AdaptiveViewModel>()
-    val adaptiveUi by adaptive.ui.collectAsStateWithLifecycle()
-    val adaptiveBusy = adaptiveUi?.busy.orEmpty()
-    val streamSources = adaptiveUi?.sourceAreas
-        ?.firstOrNull { it.area == StreamFallbackSource.AREA }
-        ?.sources
-        .orEmpty()
-    val alternateClient = streamSources.firstOrNull { it.name == StreamFallbackSource.ALTERNATE_CLIENT }
-    val soundCloudSource = streamSources.firstOrNull { it.name == StreamFallbackSource.SOUNDCLOUD }
-    val invidiousSource = streamSources.firstOrNull { it.name == StreamFallbackSource.INVIDIOUS }
-    val youTubeSource = streamSources.firstOrNull { it.name == StreamFallbackSource.YOUTUBE }
-    SettingsSubheader("Fallbacks")
-    SwitchRow(
-        title = "Use fallbacks",
-        subtitle = if (on) "Try other sources when one fails" else "Own source only",
-        checked = on,
-        onCheckedChange = { enabled -> onChange { it.copy(enabled = enabled) } },
-    )
-    if (settings.streamingEnabled) {
-        FallbackRowVisibility(on) {
-            Column {
-                SwitchRow(
-                    title = "Alternate YouTube client",
-                    subtitle = "Faster starts, skips bot checks",
-                    checked = fallbacks.directClientFallback,
-                    onCheckedChange = { enabled -> onChange { it.copy(directClientFallback = enabled) } },
-                )
-                StreamFallbackStatus(
-                    source = alternateClient,
-                    busy = alternateClient?.key?.let { it in adaptiveBusy } == true,
-                    onAlwaysUse = { alternateClient?.let { adaptive.restoreSource(it, keepOn = true) } },
-                )
-            }
-        }
-        FallbackRowVisibility(on) {
-            SwitchRow(
-                title = "YouTube Music search fallback",
-                subtitle = "Repeat a refused YouTube search on YouTube Music.",
-                checked = fallbacks.youTubeMusicSearchFallback,
-                onCheckedChange = { enabled -> onChange { it.copy(youTubeMusicSearchFallback = enabled) } },
-            )
-        }
-        FallbackRowVisibility(on) {
-            Column {
-                SwitchRow(
-                    title = "SoundCloud fallback",
-                    subtitle = "Play an exact SoundCloud match when YouTube fails",
-                    checked = fallbacks.soundCloudFallback,
-                    onCheckedChange = { enabled -> onChange { it.copy(soundCloudFallback = enabled) } },
-                )
-                StreamFallbackStatus(
-                    source = soundCloudSource,
-                    busy = soundCloudSource?.key?.let { it in adaptiveBusy } == true,
-                    onAlwaysUse = { soundCloudSource?.let { adaptive.restoreSource(it, keepOn = true) } },
-                )
-            }
-        }
-        FallbackRowVisibility(on) {
-            Column {
-                SwitchRow(
-                    title = "Invidious fallback",
-                    subtitle = "Hides your address from YouTube. The instance sees what you play.",
-                    checked = fallbacks.invidiousFallback,
-                    onCheckedChange = { enabled -> onChange { it.copy(invidiousFallback = enabled) } },
-                )
-                StreamFallbackStatus(
-                    source = invidiousSource,
-                    busy = invidiousSource?.key?.let { it in adaptiveBusy } == true,
-                    onAlwaysUse = { invidiousSource?.let { adaptive.restoreSource(it, keepOn = true) } },
-                )
-            }
-        }
-        FallbackRowVisibility(on && fallbacks.invidiousFallback) {
-            InvidiousInstancesField(
-                value = fallbacks.invidiousInstances,
-                onValueChange = { instances -> onChange { it.copy(invidiousInstances = instances) } },
-            )
-        }
-        FallbackRowVisibility(on) {
-            ParallelFallbacksRow(
-                value = fallbacks.parallelFallbacks,
-                onValueChange = { count -> onChange { it.copy(parallelFallbacks = count) } },
-            )
-        }
-    }
-    if (settings.streamingEnabled && settings.soundCloudSearchEnabled) {
-        FallbackRowVisibility(on) {
-            Column {
-                SwitchRow(
-                    title = "YouTube fallback for SoundCloud",
-                    subtitle = "Find it on YouTube when SoundCloud fails",
-                    checked = fallbacks.youTubeFallbackForSoundCloud,
-                    onCheckedChange = { enabled -> onChange { it.copy(youTubeFallbackForSoundCloud = enabled) } },
-                )
-                StreamFallbackStatus(
-                    source = youTubeSource,
-                    busy = youTubeSource?.key?.let { it in adaptiveBusy } == true,
-                    onAlwaysUse = { youTubeSource?.let { adaptive.restoreSource(it, keepOn = true) } },
-                )
-            }
-        }
-    }
-    SwitchRow(
-        title = "Skip songs that can't play",
-        subtitle = "Skip instead of stopping",
-        checked = fallbacks.skipUnplayable,
-        onCheckedChange = { enabled -> onChange { it.copy(skipUnplayable = enabled) } },
-    )
-    if (on && settings.streamingEnabled) {
-        SettingsExplainer(
-            "The alternate YouTube client asks YouTube once, without a bot check; NewPipe and yt-dlp take over when it's refused. " +
-                "SoundCloud fallback only plays uploads with the same title, artist and length. " +
-                "Parallel fallbacks start alongside the song's own source, which still wins if it answers within two seconds. " +
-                "Adapt Inami to me watches these too: one that keeps failing while another plays starts 1 s late, then sits out for a week. " +
-                "A song a fallback cannot match never counts against it.",
-        )
-    }
-}
-
-@Composable
 internal fun FallbackRowVisibility(visible: Boolean, content: @Composable () -> Unit) {
     val motion = InamiMotion.current
     AnimatedVisibility(
@@ -2410,75 +1838,6 @@ internal fun FallbackRowVisibility(visible: Boolean, content: @Composable () -> 
         exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
     ) {
         content()
-    }
-}
-
-@Composable
-private fun InvidiousInstancesField(
-    value: String,
-    onValueChange: (String) -> Unit,
-) {
-    var draft by remember(value) { mutableStateOf(value) }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            leadingIcon = { Icon(Icons.Filled.Cloud, contentDescription = null) },
-            modifier = Modifier.weight(1f),
-            label = { Text("Invidious instances") },
-            supportingText = {
-                Text("Comma or line separated. Empty uses the public list.")
-            },
-            minLines = 1,
-            maxLines = 4,
-        )
-        TextButton(
-            onClick = { onValueChange(draft.trim()) },
-            enabled = draft.trim() != value,
-            shapes = ButtonDefaults.shapes(),
-        ) { Text("Apply") }
-    }
-}
-
-@Composable
-private fun NewPipeResolveAmountControl(
-    value: Int,
-    onChange: (Int) -> Unit,
-) {
-    var sliderValue by remember(value) { mutableFloatStateOf(value.coerceIn(1, 24).toFloat()) }
-    val haptic = LocalHapticController.current
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SettingsRowIcon(title = "NewPipe resolve amount")
-            Text(
-                text = "NewPipe resolve amount",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = sliderValue.roundToInt().toString(),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Slider(
-            value = sliderValue,
-            onValueChange = {
-                if (it.roundToInt() != sliderValue.roundToInt()) haptic.infiniteScrollTick()
-                sliderValue = it
-            },
-            onValueChangeFinished = { onChange(sliderValue.roundToInt()) },
-            valueRange = 1f..24f,
-            steps = 22,
-        )
     }
 }
 

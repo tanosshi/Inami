@@ -89,7 +89,7 @@ private fun ResolvePickerContent(
             }
         } else if (state.candidates.isEmpty()) {
             Text(
-                "No matches found. Check your online sources in Settings › Music sources.",
+                "No matches found. Check your online sources in Settings › Accounts & sources.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 24.dp),

@@ -18,35 +18,35 @@ class SettingsCategoryTest {
     fun `directory keeps all audited categories in order`() {
         assertEquals(
             listOf(
-                "Look & feel",
-                "Navigation",
-                "Home",
-                "Collections",
-                "Widgets",
+                "Library",
+                "Song info",
+                "Downloads",
+                "Storage",
                 "Playback",
+                "Audio output",
+                "Head gestures",
+                "Ambience",
+                "Look & feel",
+                "Home & tabs",
                 "Player",
                 "Lyrics",
-                "Translation",
-                "Audio output",
-                "Ambience",
-                "Library",
-                "Downloads",
-                "Song info",
-                "Storage",
-                "Music sources",
-                "YouTube Music",
-                "Spotify",
-                "Soulseek",
-                "Last.fm",
-                "Discord",
+                "Widgets",
+                "Accounts & sources",
+                "Remote",
                 "Notifications",
                 "Data & offline",
-                "Backup & sync",
-                "Remote",
-                "Diagnostics",
+                "Backup & import",
+                "Help & diagnostics",
                 "About",
+                "Translation",
+                "YouTube",
+                "Spotify",
+                "Soulseek",
+                "Taildrive",
+                "Last.fm",
+                "Discord",
+                "If a song won't play",
                 "Playlist sync",
-                "Head gestures",
                 "Device capabilities",
                 "Plugins",
             ),
@@ -55,9 +55,9 @@ class SettingsCategoryTest {
     }
 
     @Test
-    fun `directory shows 27 rows in groups of at most six`() {
+    fun `directory shows 20 rows at most in groups of at most six`() {
         val grouped = SettingsCategoryGroup.entries.flatMap { it.members }
-        assertEquals(27, grouped.size)
+        assertEquals(20, grouped.size)
         assertEquals(grouped.size, grouped.toSet().size)
         SettingsCategoryGroup.entries.forEach { group ->
             assertTrue(group.name, group.members.size <= 6)
@@ -73,6 +73,8 @@ class SettingsCategoryTest {
             "SEARCH" to SettingsCategory.PROVIDERS,
             "METADATA_PROGRESS" to SettingsCategory.METADATA,
             "LIBRARY" to SettingsCategory.LIBRARY,
+            "NAVIGATION" to SettingsCategory.HOME,
+            "COLLECTIONS" to SettingsCategory.HOME,
         ).forEach { (name, category) -> assertEquals(name, category, SettingsCategory.fromName(name)) }
         mapOf(
             "Theme" to SettingsCategory.PERSONALIZATION,
@@ -86,6 +88,13 @@ class SettingsCategoryTest {
             "Cross-syncing" to SettingsCategory.CROSS_SYNCING,
             "Metadata" to SettingsCategory.METADATA,
             "Enrichment progress" to SettingsCategory.METADATA,
+            "Home" to SettingsCategory.HOME,
+            "Navigation" to SettingsCategory.HOME,
+            "Collections" to SettingsCategory.HOME,
+            "Music sources" to SettingsCategory.PROVIDERS,
+            "YouTube Music" to SettingsCategory.YOUTUBE_MUSIC,
+            "Backup & sync" to SettingsCategory.BACKUP_SYNC,
+            "Diagnostics" to SettingsCategory.DIAGNOSTICS,
         ).forEach { (title, category) -> assertEquals(title, category, SettingsCategory.fromTitle(title)) }
         assertNull(SettingsCategory.fromName("NOT_A_CATEGORY"))
     }
@@ -94,6 +103,9 @@ class SettingsCategoryTest {
     fun `renamed settings are still found by their old names`() {
         mapOf(
             "visionos client" to SettingsSearchId.VISIONOS_FALLBACK,
+            "telemetry" to SettingsSearchId.TELEMETRY,
+            "use fallbacks" to SettingsSearchId.USE_FALLBACKS,
+            "yt-dlp update" to SettingsSearchId.STREAMING_ENGINE,
             "minimal quick filter" to SettingsSearchId.MINIMAL_QUICK_FILTER,
             "expressive vibrations" to SettingsSearchId.EXPRESSIVE_VIBRATIONS,
             "customize enricher" to SettingsSearchId.CUSTOMIZE_ENRICHER,

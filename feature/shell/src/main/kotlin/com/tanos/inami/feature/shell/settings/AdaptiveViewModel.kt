@@ -114,6 +114,7 @@ class AdaptiveViewModel @Inject constructor(
             },
             shortcuts = state.shortcuts.mapNotNull(SettingsCategory::fromTitle)
                 .filter { it != SettingsCategory.DIAGNOSTICS }
+                .distinct()
                 .take(SHORTCUTS),
             habits = state.habits,
             roughHours = state.roughHours,

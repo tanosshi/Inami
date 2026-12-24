@@ -45,6 +45,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -70,6 +73,9 @@ internal class StorageSenseRepositoryImpl @Inject constructor(
     /** One clean at a time; a second tap while files are being deleted waits instead of racing it. */
     private val cleanLock = Mutex()
 
+    private val _latest = MutableStateFlow<StorageSnapshot?>(null)
+    override val latest: StateFlow<StorageSnapshot?> = _latest.asStateFlow()
+
     override suspend fun measure(): StorageSnapshot = withContext(io) {
         coroutineScope {
             val music = async { musicFootprint() }
@@ -80,7 +86,7 @@ internal class StorageSenseRepositoryImpl @Inject constructor(
                 music = music.await(),
                 measuredAtMs = System.currentTimeMillis(),
             )
-        }
+        }.also { _latest.value = it }
     }
 
     override suspend fun clean(targets: Set<StorageCleanTarget>): Long = cleanLock.withLock {
@@ -89,6 +95,7 @@ internal class StorageSenseRepositoryImpl @Inject constructor(
             StorageCleanTarget.entries.filter { it in targets }.forEach { target ->
                 freed += runCatching { cleanOne(target) }.getOrDefault(0L)
             }
+            _latest.value = null
             freed
         }
     }

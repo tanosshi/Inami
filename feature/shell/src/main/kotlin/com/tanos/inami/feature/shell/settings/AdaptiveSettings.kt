@@ -90,7 +90,7 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
             "Inami keeps everything as you set it. Changes it already made stay until you undo them below.",
         )
         !current.telemetryEnabled -> SettingsExplainer(
-            "Telemetry is off, so Inami can only keep an eye on lyrics sources. Turn it on to let it learn your habits too.",
+            "Listening stats are off, so Inami can only keep an eye on lyrics sources. Turn them on in Help & diagnostics to let it learn your habits too.",
         )
     }
 

@@ -265,7 +265,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         accountLoaded.set(true)
         accountState.value = null
         return UserFacingException(
-            "Your Soulseek login is no longer valid. Sign in again in Settings › Soulseek.",
+            "Your Soulseek login is no longer valid. Sign in again in Settings › Accounts & sources › Soulseek.",
             error,
         )
     }

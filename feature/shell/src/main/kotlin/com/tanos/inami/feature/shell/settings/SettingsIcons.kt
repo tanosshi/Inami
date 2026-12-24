@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Devices
@@ -141,7 +142,7 @@ internal fun SettingsTitleRow(title: String, subtitle: String? = null, icon: Ima
 
 private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "AMOLED dark" to { Icons.Filled.Contrast },
-    "Use fallbacks" to { Icons.Filled.AltRoute },
+    "Try other sources" to { Icons.Filled.AltRoute },
     "Alternate YouTube client" to { Icons.Filled.ViewInAr },
     "YouTube Music search fallback" to { Icons.AutoMirrored.Filled.ManageSearch },
     "SoundCloud fallback" to { SoundCloudLogo },
@@ -169,6 +170,8 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Tidy artist list" to { Icons.Filled.FilterList },
     "Better covers for streamed songs" to { Icons.Filled.Image },
     "Deezer artist search" to { Icons.Filled.PersonSearch },
+    "Skip non-music parts" to { Icons.Filled.ContentCut },
+    "Keep synced lyrics in time" to { Icons.Filled.Lyrics },
     "Strict search" to { Icons.Filled.SavedSearch },
     "Ensure results are music" to { Icons.Filled.MusicNote },
     "Search by lyrics" to { Icons.Filled.FindInPage },
@@ -193,7 +196,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Preload upcoming online songs" to { Icons.Filled.Downloading },
     "Download resolved songs" to { Icons.Filled.Download },
     "Download on Wi-Fi only" to { Icons.Filled.Wifi },
-    "Telemetry" to { Icons.Filled.QueryStats },
+    "Listening stats on this phone" to { Icons.Filled.QueryStats },
     "Automatic sleep timer" to { Icons.Filled.Bedtime },
     "Automatically translate lyrics" to { Icons.Filled.Translate },
     "Automatically translate comments" to { Icons.Filled.Forum },
@@ -253,7 +256,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "If the DAC can't play" to { Icons.Filled.Warning },
     "Convert DSD to" to { Icons.Filled.Transform },
     "Resampler quality" to { Icons.Filled.Tune },
-    "yt-dlp" to { Icons.Filled.SystemUpdate },
+    "YouTube toolkit" to { Icons.Filled.SystemUpdate },
     "Fixed rate" to { Icons.Filled.Speed },
     "Equalizer" to { Icons.Filled.Equalizer },
     "Sleep timer" to { Icons.Filled.Bedtime },
@@ -272,10 +275,10 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Match album cover" to { Icons.Filled.Image },
     "Skip button" to { Icons.Filled.SkipNext },
     "Play circle" to { Icons.Filled.PlayCircle },
-    "Activity indicator" to { Icons.Filled.Pending },
+    "Show running tasks" to { Icons.Filled.Pending },
     "Translation engines" to { Icons.Filled.Translate },
     "Language to translate to" to { Icons.Filled.Language },
     "Save all song translations now" to { Icons.Filled.Save },
     "Lyrics index" to { Icons.Filled.Inventory2 },
-    "NewPipe resolve amount" to { Icons.Filled.Speed },
+    "Songs prepared ahead" to { Icons.Filled.Speed },
 )

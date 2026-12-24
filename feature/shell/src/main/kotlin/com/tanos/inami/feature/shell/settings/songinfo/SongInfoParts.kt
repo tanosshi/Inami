@@ -91,7 +91,11 @@ internal fun StateHeader(icon: ImageVector?, title: String, detail: String?, fai
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium.tabularFigures(), color = colors.onSurfaceVariant)
+            if (detail != null) {
+                // Tabular figures also widen the spaces, so only text that counts along gets them.
+                val style = MaterialTheme.typography.bodyMedium
+                Text(detail, style = if (icon == null) style.tabularFigures() else style, color = colors.onSurfaceVariant)
+            }
         }
     }
 }

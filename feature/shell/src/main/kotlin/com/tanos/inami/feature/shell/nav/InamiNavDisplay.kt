@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import com.tanos.inami.feature.shell.settings.SettingsCategory
-import com.tanos.inami.provider.ui.HigherQualitySongs
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.provider.ui.ProviderNavigator
 import com.tanos.inami.provider.ui.ProviderSettingsSection
@@ -514,7 +513,6 @@ fun InamiNavDisplay(
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
                     onOpenStorage = { backStack.add(StorageSense) },
                     onOpenDeviceCapabilities = { backStack.add(DeviceCapabilities) },
-                    onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenTaildrive = { backStack.add(TaildriveBrowser) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
@@ -549,7 +547,6 @@ fun InamiNavDisplay(
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
                     onOpenStorage = { backStack.add(StorageSense) },
                     onOpenDeviceCapabilities = { backStack.add(DeviceCapabilities) },
-                    onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenTaildrive = { backStack.add(TaildriveBrowser) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },

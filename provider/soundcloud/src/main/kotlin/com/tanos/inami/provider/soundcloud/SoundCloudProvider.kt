@@ -11,7 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.feature.shell.settings.SwitchRow
+import com.tanos.inami.feature.shell.settings.SoundCloudLogo
 import com.tanos.inami.feature.shell.setup.OuterCorners
 import com.tanos.inami.feature.shell.setup.SetupChoiceCard
 import com.tanos.inami.feature.shell.setup.SetupFeatureLine
@@ -26,6 +26,9 @@ import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ProviderPlugin
 import com.tanos.inami.provider.ui.ProviderUi
+import com.tanos.inami.provider.ui.ServiceStatus
+import com.tanos.inami.provider.ui.ServiceSwitch
+import com.tanos.inami.provider.ui.ServiceTone
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -67,14 +70,15 @@ internal class SoundCloudUi @Inject constructor() : ProviderUi {
     override val order = 20
 
     @Composable
-    override fun ProviderSettings() {
+    override fun serviceStatus(): ServiceStatus {
         val viewModel: SoundCloudSettingsViewModel = hiltViewModel()
         val enabled by viewModel.enabled.collectAsStateWithLifecycle()
-        SwitchRow(
+        return ServiceStatus(
             title = "SoundCloud",
-            subtitle = "Search and stream SoundCloud",
-            checked = enabled,
-            onCheckedChange = viewModel::setEnabled,
+            icon = SoundCloudLogo,
+            line = "Search and stream, no account needed",
+            tone = if (enabled) ServiceTone.ON else ServiceTone.OFF,
+            switch = ServiceSwitch(enabled, viewModel::setEnabled),
         )
     }
 

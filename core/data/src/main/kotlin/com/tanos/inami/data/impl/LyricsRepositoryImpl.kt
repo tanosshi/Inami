@@ -177,7 +177,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
             val settings = settingsRepository.observeSettings().first()
             val target = resolveTargetLanguage(settings.translationTargetLanguage, deviceLanguageCode(context))
             val providers = settings.activeTranslationProviders()
-            if (providers.isEmpty()) error("Turn on a translation engine in Settings › Translation")
+            if (providers.isEmpty()) error("Turn on a translation engine in Settings › Lyrics › Translation")
 
             // Cached hit for the same target language.
             if (

@@ -159,7 +159,7 @@ private fun ForgottenHeader(
     val result = state.result
     SectionCard(
         title = "Forgotten tracks",
-        subtitle = "Songs with no plays, streams, scrobbles or telemetry for ${state.query.window.label}",
+        subtitle = "Songs with no plays, streams, scrobbles or listening stats for ${state.query.window.label}",
         icon = Icons.Filled.HistoryToggleOff,
         iconShape = MaterialShapes.Ghostish.toShape(),
         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
@@ -250,7 +250,7 @@ private fun SignalSources(lastFm: Boolean, lastFmPartial: Boolean, telemetry: Bo
         SignalPill("Plays", true)
         SignalPill("Streams", true)
         SignalPill(if (lastFm && lastFmPartial) "Last.fm · partial" else "Last.fm", lastFm)
-        SignalPill("Telemetry", telemetry)
+        SignalPill("Listening stats", telemetry)
     }
 }
 

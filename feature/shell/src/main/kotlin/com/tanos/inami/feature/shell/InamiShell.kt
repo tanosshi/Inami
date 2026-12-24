@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.data.work.FileWriteWorker
 import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
@@ -528,6 +529,11 @@ private fun InamiShellContent(
                 showFullPlayer = false
                 backStack.add(SettingsCategoryDetail(SettingsCategory.REMOTE))
             }
+            BackupReminder.ACTION_OPEN_BACKUP -> {
+                showSettings = false
+                showFullPlayer = false
+                backStack.add(SettingsCategoryDetail(SettingsCategory.BACKUP_SYNC))
+            }
             AmbienceIntents.ACTION_OPEN_AMBIENCE -> {
                 showSettings = false
                 showFullPlayer = false
@@ -901,7 +907,6 @@ private fun InamiShellContent(
                     onOpenEqualizer = { showEqualizer = true },
                     onOpenStorage = { showStorage = true },
                     onOpenDeviceCapabilities = { showDeviceCapabilities = true },
-                    onOpenHigherQualitySongs = { openFromSettings(HigherQualitySongs) },
                     onOpenTaildrive = { openFromSettings(TaildriveBrowser) },
                     onOpenTranslationProgress = { openFromSettings(TranslationProgress) },
                     onOpenLogs = { showLogs = true },
@@ -1056,7 +1061,7 @@ private fun InamiShellContent(
         }
 
         AnimatedScreen(visible = showTelemetry) {
-            FullScreenOverlay(title = "Telemetry", onBack = { showTelemetry = false }) { padding ->
+            FullScreenOverlay(title = "Listening stats", onBack = { showTelemetry = false }) { padding ->
                 TelemetryRoute(contentPadding = padding)
             }
         }

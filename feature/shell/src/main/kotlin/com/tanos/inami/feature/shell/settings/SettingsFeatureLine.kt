@@ -79,6 +79,7 @@ internal val OnlinePages: Set<SettingsCategory> = setOf(
     SettingsCategory.YOUTUBE_MUSIC,
     SettingsCategory.SPOTIFY,
     SettingsCategory.SOULSEEK,
+    SettingsCategory.FALLBACKS,
     SettingsCategory.CROSS_SYNCING,
 )
 
@@ -91,9 +92,8 @@ private val CategoryFeatures: Map<SettingsCategory, List<FeatureId>> = mapOf(
         FeatureId.YOUTUBE_LIKE_DOWNLOADS,
     ),
     SettingsCategory.PLAYER to listOf(FeatureId.COMMENTS, FeatureId.LAST_FM_LOVE),
-    SettingsCategory.LYRICS to listOf(FeatureId.ONLINE_LYRICS, FeatureId.FLOATING_LYRICS),
+    SettingsCategory.LYRICS to listOf(FeatureId.ONLINE_LYRICS, FeatureId.FLOATING_LYRICS, FeatureId.AUTO_TRANSLATE),
     SettingsCategory.METADATA to listOf(FeatureId.AUTO_SONG_INFO),
-    SettingsCategory.TRANSLATION to listOf(FeatureId.AUTO_TRANSLATE),
     SettingsCategory.NOTIFICATIONS to listOf(FeatureId.NOTIFICATIONS),
 )
 

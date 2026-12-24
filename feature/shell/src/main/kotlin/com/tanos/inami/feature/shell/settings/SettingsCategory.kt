@@ -11,89 +11,65 @@ enum class SettingsCategory(
     val title: String,
     val description: String,
 ) {
-    PERSONALIZATION(
-        title = "Look & feel",
-        description = "Colours, fonts, shapes, motion and haptics",
-    ),
-    NAVIGATION(
-        title = "Navigation",
-        description = "Tabs, bottom bar and mini player",
-    ),
-    HOME(
-        title = "Home",
-        description = "Sections and suggestions",
-    ),
-    COLLECTIONS(
-        title = "Collections",
-        description = "Album, artist and playlist page layouts",
-    ),
-    WIDGETS(
-        title = "Widgets",
-        description = "Music widgets for your home screen",
-    ),
-    PLAYBACK(
-        title = "Playback",
-        description = "Equalizer, transitions, shuffle and sleep timer",
-    ),
-    PLAYER(
-        title = "Player",
-        description = "Now-playing look, gestures and like button",
-    ),
-    LYRICS(
-        title = "Lyrics",
-        description = "Look, timing, sources and translation",
-    ),
-    TRANSLATION(
-        title = "Translation",
-        description = "Lyrics and comments, engines and language",
-    ),
-    EXTERNAL_AUDIO(
-        title = "Audio output",
-        description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",
-    ),
-    AMBIENCE(
-        title = "Ambience",
-        description = "Background sounds",
-    ),
     LIBRARY(
         title = "Library",
-        description = "Folders, duplicates, playlists and cleanup",
-    ),
-    DOWNLOADS(
-        title = "Downloads",
-        description = "Folder, source and automatic downloads",
+        description = "Folders, duplicates, playlists and habits",
     ),
     METADATA(
         title = "Song info",
         description = "Covers, lyrics, genres and where they come from",
     ),
+    DOWNLOADS(
+        title = "Downloads",
+        description = "Folder, source and automatic downloads",
+    ),
     STORAGE(
         title = "Storage",
         description = "Footprint, caches and deleted songs",
     ),
+    PLAYBACK(
+        title = "Playback",
+        description = "Equalizer, transitions, shuffle and sleep timer",
+    ),
+    EXTERNAL_AUDIO(
+        title = "Audio output",
+        description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",
+    ),
+    HEAD_GESTURES(
+        title = "Head gestures",
+        description = "Nod or tilt with Galaxy Buds to control music",
+    ),
+    AMBIENCE(
+        title = "Ambience",
+        description = "Background sounds",
+    ),
+    PERSONALIZATION(
+        title = "Look & feel",
+        description = "Colours, fonts, shapes, motion and haptics",
+    ),
+    HOME(
+        title = "Home & tabs",
+        description = "Home sections, tabs and how lists look",
+    ),
+    PLAYER(
+        title = "Player",
+        description = "Now-playing look, mini player, gestures and like button",
+    ),
+    LYRICS(
+        title = "Lyrics",
+        description = "Look, timing, sources and translation",
+    ),
+    WIDGETS(
+        title = "Widgets",
+        description = "Music widgets for your home screen",
+    ),
     PROVIDERS(
-        title = "Music sources",
-        description = "Streaming sources, search and fallbacks",
+        title = "Accounts & sources",
+        description = "Online music, playlists and what you share",
     ),
-    YOUTUBE_MUSIC(
-        title = "YouTube Music",
-        description = "Account, playlists and recommendations",
-    ),
-    SPOTIFY(
-        title = "Spotify",
-        description = "Account and playlists",
-    ),
-    SOULSEEK(
-        title = "Soulseek",
-        description = "Account, sharing, messages and rooms",
-    ),
-    LAST_FM(
-        title = "Last.fm",
-        description = "Scrobbling, history and profile",
-    ),
-    DISCORD(
-        title = "Discord",
-        description = "Show what you're listening to on your profile",
+    REMOTE(
+        title = "Remote",
+        description = "Control other Inami devices or let them control this one",
     ),
     NOTIFICATIONS(
         title = "Notifications",
@@ -104,28 +80,54 @@ enum class SettingsCategory(
         description = "Offline mode, comments and preloading",
     ),
     BACKUP_SYNC(
-        title = "Backup & sync",
-        description = "Backup, restore and login transfer",
-    ),
-    REMOTE(
-        title = "Remote",
-        description = "Control other Inami devices or let them control this one",
+        title = "Backup & import",
+        description = "Backups, sign-ins and playlists from other apps",
     ),
     DIAGNOSTICS(
-        title = "Diagnostics",
-        description = "Inspectors, telemetry and logs",
+        title = "Help & diagnostics",
+        description = "Report a problem, logs and listening stats",
     ),
     ABOUT(
         title = "About",
         description = "Version, setup guide, updates and source code",
     ),
+
+    // From here on: pages another page leads to, without a row in the directory.
+    TRANSLATION(
+        title = "Translation",
+        description = "Lyrics and comments, engines and language",
+    ),
+    YOUTUBE_MUSIC(
+        title = "YouTube",
+        description = "Account, search results and playback",
+    ),
+    SPOTIFY(
+        title = "Spotify",
+        description = "Account and playlists",
+    ),
+    SOULSEEK(
+        title = "Soulseek",
+        description = "Account, sharing, messages and rooms",
+    ),
+    TAILDRIVE(
+        title = "Taildrive",
+        description = "Music shared by your other devices over Tailscale",
+    ),
+    LAST_FM(
+        title = "Last.fm",
+        description = "Scrobbling, history and profile",
+    ),
+    DISCORD(
+        title = "Discord",
+        description = "Show what you're listening to on your profile",
+    ),
+    FALLBACKS(
+        title = "If a song won't play",
+        description = "Other places to look, and what happens after that",
+    ),
     CROSS_SYNCING(
         title = "Playlist sync",
         description = "Keep playlists here and in your accounts in step",
-    ),
-    HEAD_GESTURES(
-        title = "Head gestures",
-        description = "Nod or tilt with Galaxy Buds to control music",
     ),
     DEVICE_CAPABILITIES(
         title = "Device capabilities",
@@ -147,6 +149,7 @@ enum class SettingsCategory(
     }
 }
 
+/** Names and titles of pages that were renamed or merged. Saved places, links and habits still use them. */
 internal object SettingsCategoryAliases {
     val byName: Map<String, SettingsCategory> = mapOf(
         "THEME" to SettingsCategory.PERSONALIZATION,
@@ -154,6 +157,8 @@ internal object SettingsCategoryAliases {
         "RECYCLING_BIN" to SettingsCategory.STORAGE,
         "SEARCH" to SettingsCategory.PROVIDERS,
         "METADATA_PROGRESS" to SettingsCategory.METADATA,
+        "NAVIGATION" to SettingsCategory.HOME,
+        "COLLECTIONS" to SettingsCategory.HOME,
     )
 
     val byTitle: Map<String, SettingsCategory> = mapOf(
@@ -168,6 +173,13 @@ internal object SettingsCategoryAliases {
         "Cross-syncing" to SettingsCategory.CROSS_SYNCING,
         "Metadata" to SettingsCategory.METADATA,
         "Enrichment progress" to SettingsCategory.METADATA,
+        "Home" to SettingsCategory.HOME,
+        "Navigation" to SettingsCategory.HOME,
+        "Collections" to SettingsCategory.HOME,
+        "Music sources" to SettingsCategory.PROVIDERS,
+        "YouTube Music" to SettingsCategory.YOUTUBE_MUSIC,
+        "Backup & sync" to SettingsCategory.BACKUP_SYNC,
+        "Diagnostics" to SettingsCategory.DIAGNOSTICS,
     )
 }
 
@@ -175,7 +187,7 @@ fun SettingsCategory.isAvailable(providers: ProviderEnvironment): Boolean = when
     SettingsCategory.YOUTUBE_MUSIC -> providers.has(ProviderIds.YOUTUBE)
     SettingsCategory.SPOTIFY -> providers.has(ProviderIds.SPOTIFY)
     SettingsCategory.SOULSEEK -> providers.has(ProviderIds.SOULSEEK)
-    SettingsCategory.PROVIDERS -> providers.hasProviders
+    SettingsCategory.FALLBACKS -> providers.supports(ProviderCapability.STREAM)
     SettingsCategory.CROSS_SYNCING -> providers.supports(ProviderCapability.CROSS_SYNC)
     SettingsCategory.DOWNLOADS -> providers.supports(ProviderCapability.DOWNLOAD)
     else -> true

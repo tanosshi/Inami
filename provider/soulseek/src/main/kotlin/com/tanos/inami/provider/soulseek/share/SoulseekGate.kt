@@ -60,7 +60,7 @@ internal class SoulseekGate @Inject constructor(
     }
 
     companion object {
-        const val SIGNED_OUT_MESSAGE = "Sign in to Soulseek first, in Settings › Soulseek."
-        const val SHARING_OFF_MESSAGE = "Soulseek is locked while sharing is off. Turn it on in Settings › Soulseek."
+        const val SIGNED_OUT_MESSAGE = "Sign in to Soulseek first, in Settings › Accounts & sources › Soulseek."
+        const val SHARING_OFF_MESSAGE = "Soulseek is locked while sharing is off. Turn it on in Settings › Accounts & sources › Soulseek."
     }
 }

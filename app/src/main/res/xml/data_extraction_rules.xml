@@ -6,6 +6,7 @@
         <exclude domain="sharedpref" path="lastfm_secure.xml" />
         <exclude domain="sharedpref" path="soulseek_secure.xml" />
         <exclude domain="sharedpref" path="spotify_account.xml" />
+        <exclude domain="sharedpref" path="this_phone.xml" />
         <exclude domain="sharedpref" path="youtube_music_account.xml" />
         <exclude domain="file" path="lastfm-history/" />
     </cloud-backup>
@@ -15,6 +16,7 @@
         <exclude domain="sharedpref" path="lastfm_secure.xml" />
         <exclude domain="sharedpref" path="soulseek_secure.xml" />
         <exclude domain="sharedpref" path="spotify_account.xml" />
+        <exclude domain="sharedpref" path="this_phone.xml" />
         <exclude domain="sharedpref" path="youtube_music_account.xml" />
         <exclude domain="file" path="lastfm-history/" />
     </device-transfer>

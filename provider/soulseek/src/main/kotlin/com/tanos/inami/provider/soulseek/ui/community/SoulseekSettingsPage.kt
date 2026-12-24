@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Timer
@@ -70,6 +71,7 @@ import com.tanos.inami.provider.soulseek.ui.SoulseekAccountViewModel
 import com.tanos.inami.provider.soulseek.ui.SoulseekEnableDialog
 import com.tanos.inami.provider.soulseek.ui.SoulseekSignInForm
 import com.tanos.inami.provider.soulseek.ui.SoulseekUsage
+import com.tanos.inami.provider.ui.HigherQualitySongs
 import com.tanos.inami.provider.ui.LocalOpenProviderRoute
 import com.tanos.inami.provider.ui.PeerMessages
 import com.tanos.inami.provider.ui.PeerSharedSongs
@@ -77,6 +79,7 @@ import com.tanos.inami.provider.ui.PeerSharing
 import kotlinx.coroutines.delay
 
 /** Everything about Soulseek in one place. Its rows are direct children of the settings page, which groups them. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SoulseekSettingsPage(
     accountViewModel: SoulseekAccountViewModel = hiltViewModel(),
@@ -142,6 +145,14 @@ internal fun SoulseekSettingsPage(
     SettingsRevealedRows(visible = usage.any) { UsageRows(usage, accountViewModel) }
     if (signedInAs != null) AccountRow(signedInAs, account, onSignOut = accountViewModel::signOut)
     SettingsRevealedRows(visible = usage.any) {
+        SettingsSubheader("Your library")
+        LinkRow(
+            title = "Upgrade to lossless",
+            subtitle = "Replace lossy files with Soulseek copies",
+            icon = Icons.Rounded.HighQuality,
+            shape = MaterialShapes.Gem.toShape(),
+            onClick = { openRoute(HigherQualitySongs) },
+        )
         CommunityRows(community, onOpen = openRoute)
         RulesRows()
         BlockedRows(uploaders = hidden, onShow = uploadersViewModel::show)

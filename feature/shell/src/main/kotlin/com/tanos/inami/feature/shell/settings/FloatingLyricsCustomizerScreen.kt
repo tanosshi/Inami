@@ -445,7 +445,7 @@ private fun TextControls(settings: FloatingLyricsSettings, canTranslate: Boolean
             supporting = if (canTranslate) {
                 "Uses the language chosen for lyrics translation"
             } else {
-                "Shows saved translations only. Turn on an engine in Settings › Translation to get new ones."
+                "Shows saved translations only. Turn on an engine in Settings › Lyrics › Translation to get new ones."
             },
         )
     }

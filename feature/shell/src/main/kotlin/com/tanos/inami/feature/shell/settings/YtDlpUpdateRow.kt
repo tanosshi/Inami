@@ -75,6 +75,8 @@ internal class YtDlpUpdateViewModel @Inject constructor(
     }
 }
 
+private const val TITLE = "YouTube toolkit"
+
 private val YtDlpUpdatePhase.busy: Boolean
     get() = this == YtDlpUpdatePhase.CHECKING || this == YtDlpUpdatePhase.DOWNLOADING ||
         this == YtDlpUpdatePhase.VERIFYING || this == YtDlpUpdatePhase.INSTALLING
@@ -97,13 +99,13 @@ internal fun YtDlpUpdateRow(viewModel: YtDlpUpdateViewModel = hiltViewModel()) {
     val busy = state.phase.busy
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(searchTargetModifier(TITLE)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SettingsRowIcon(title = "yt-dlp")
+            SettingsRowIcon(title = TITLE)
             Column(Modifier.weight(1f)) {
-                Text("yt-dlp", style = MaterialTheme.typography.bodyLarge)
+                Text(TITLE, style = MaterialTheme.typography.bodyLarge)
                 AnimatedContent(
                     targetState = state.subtitle(viewModel.available),
                     transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
@@ -165,9 +167,8 @@ internal fun YtDlpUpdateRow(viewModel: YtDlpUpdateViewModel = hiltViewModel()) {
 }
 
 private fun YtDlpUpdateState.subtitle(updatable: Boolean): String {
-    if (!updatable) return "Updates with the app"
-    val installed = installedVersion?.let { if (userInstalled) "$it · updated by you" else "$it · shipped with the app" }
-        ?: "Shipped with the app"
+    if (!updatable) return "yt-dlp, updates with the app"
+    val installed = installedVersion?.let { if (userInstalled) "yt-dlp $it, updated by you" else "yt-dlp $it" } ?: "yt-dlp"
     return when (phase) {
         YtDlpUpdatePhase.CHECKING -> "Checking GitHub for a newer version…"
         YtDlpUpdatePhase.DOWNLOADING -> "Downloading $latestVersion…"
@@ -175,8 +176,9 @@ private fun YtDlpUpdateState.subtitle(updatable: Boolean): String {
         YtDlpUpdatePhase.INSTALLING -> "Installing…"
         YtDlpUpdatePhase.DONE, YtDlpUpdatePhase.FAILED -> message ?: installed
         YtDlpUpdatePhase.IDLE -> when {
-            updateAvailable -> "$installed · $latestVersion available"
+            updateAvailable -> "$latestVersion is out · $installed"
             message != null -> "$installed · $message"
+            latestVersion != null -> "Up to date · $installed"
             else -> installed
         }
     }

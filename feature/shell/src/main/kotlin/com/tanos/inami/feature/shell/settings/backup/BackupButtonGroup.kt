@@ -1,4 +1,4 @@
-package com.tanos.inami.feature.shell.settings
+package com.tanos.inami.feature.shell.settings.backup
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -27,17 +27,17 @@ import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun BackupButtonGroup(onExport: () -> Unit, onImport: () -> Unit) {
+internal fun BackupButtonGroup(onBackUp: () -> Unit, onRestore: () -> Unit) {
     val haptic = LocalHapticController.current
-    val exportInteraction = remember { MutableInteractionSource() }
-    val importInteraction = remember { MutableInteractionSource() }
-    val export = {
+    val backUpInteraction = remember { MutableInteractionSource() }
+    val restoreInteraction = remember { MutableInteractionSource() }
+    val backUp = {
         haptic.quickClick()
-        onExport()
+        onBackUp()
     }
-    val import = {
+    val restore = {
         haptic.quickClick()
-        onImport()
+        onRestore()
     }
     ButtonGroup(
         overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
@@ -47,19 +47,19 @@ internal fun BackupButtonGroup(onExport: () -> Unit, onImport: () -> Unit) {
         customItem(
             buttonGroupContent = {
                 Button(
-                    onClick = export,
+                    onClick = backUp,
                     shapes = ButtonDefaults.shapes(),
-                    interactionSource = exportInteraction,
-                    modifier = Modifier.weight(1f).animateWidth(exportInteraction),
-                ) { BackupButtonLabel(Icons.Filled.FileUpload, "Export") }
+                    interactionSource = backUpInteraction,
+                    modifier = Modifier.weight(1f).animateWidth(backUpInteraction),
+                ) { BackupButtonLabel(Icons.Filled.FileUpload, "Back up") }
             },
             menuContent = { menuState ->
                 DropdownMenuItem(
-                    text = { Text("Export") },
+                    text = { Text("Back up") },
                     leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                     onClick = {
                         menuState.dismiss()
-                        export()
+                        backUp()
                     },
                 )
             },
@@ -67,19 +67,19 @@ internal fun BackupButtonGroup(onExport: () -> Unit, onImport: () -> Unit) {
         customItem(
             buttonGroupContent = {
                 FilledTonalButton(
-                    onClick = import,
+                    onClick = restore,
                     shapes = ButtonDefaults.shapes(),
-                    interactionSource = importInteraction,
-                    modifier = Modifier.weight(1f).animateWidth(importInteraction),
-                ) { BackupButtonLabel(Icons.Filled.FileDownload, "Import") }
+                    interactionSource = restoreInteraction,
+                    modifier = Modifier.weight(1f).animateWidth(restoreInteraction),
+                ) { BackupButtonLabel(Icons.Filled.FileDownload, "Restore") }
             },
             menuContent = { menuState ->
                 DropdownMenuItem(
-                    text = { Text("Import") },
+                    text = { Text("Restore") },
                     leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
                     onClick = {
                         menuState.dismiss()
-                        import()
+                        restore()
                     },
                 )
             },

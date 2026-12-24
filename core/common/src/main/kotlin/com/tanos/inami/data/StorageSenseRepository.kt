@@ -5,9 +5,13 @@ import com.tanos.inami.model.ForgottenTracksResult
 import com.tanos.inami.model.LibraryFormatUsage
 import com.tanos.inami.model.StorageCleanTarget
 import com.tanos.inami.model.StorageSnapshot
+import kotlinx.coroutines.flow.StateFlow
 
 /** Measures Inami's footprint and the music library, cleans caches and finds tracks nobody listens to anymore. */
 interface StorageSenseRepository {
+    /** The last [measure] of this app run; null before the first one and after a clean made it wrong. */
+    val latest: StateFlow<StorageSnapshot?>
+
     /** Walks app folders and queries the library; IO-bound, call off the main thread. */
     suspend fun measure(): StorageSnapshot
 

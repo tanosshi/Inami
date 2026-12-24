@@ -121,10 +121,6 @@ internal fun LastFmSettingsContent(
         LastFmAccountHero(profile, actions)
     }
 
-    SettingsSubheader("API key")
-    Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-        LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
-    }
     if (keySheetOpen) {
         LastFmApiKeySheet(
             signedIn = profile.isLoggedIn,
@@ -224,6 +220,12 @@ internal fun LastFmSettingsContent(
 
     SettingsSubheader("Import history")
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { historyContent() }
+
+    SettingsAdvancedSection(stateKey = "lastFm", titles = setOf("API key")) {
+        SettingsPlainItem {
+            LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

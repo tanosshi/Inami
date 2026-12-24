@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import android.net.Uri
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.horizontalScroll
@@ -33,12 +37,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,7 +48,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.diagnostics.CrashReport
 import com.tanos.inami.designsystem.component.scrollTopFade
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import com.tanos.inami.designsystem.LocalHapticController
@@ -60,6 +61,7 @@ fun LogViewerRoute(
     val lines by viewModel.lines.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val crashReports by viewModel.crashReports.collectAsStateWithLifecycle()
+    val saved by viewModel.saved.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refresh() }
     LogViewerScreen(
         lines = lines,
@@ -69,6 +71,8 @@ fun LogViewerRoute(
         onClearCrashReports = viewModel::clearCrashReports,
         onRefresh = viewModel::refresh,
         onClear = viewModel::clear,
+        saved = saved,
+        onSave = viewModel::save,
         modifier = modifier,
         contentPadding = contentPadding,
     )
@@ -91,6 +95,8 @@ fun LogViewerScreen(
     onClearCrashReports: () -> Unit,
     onRefresh: () -> Unit,
     onClear: () -> Unit,
+    saved: LogSave?,
+    onSave: (Uri) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -98,21 +104,8 @@ fun LogViewerScreen(
     var filter by rememberSaveable { mutableStateOf("") }
     var errorsOnly by rememberSaveable { mutableStateOf(false) }
     var window by rememberSaveable { mutableStateOf(TimeWindow.ALL) }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val logSaver = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain"),
-    ) { uri ->
-        if (uri != null) {
-            // Full logs, not the filtered view — copying them to the clipboard used to crash.
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { stream ->
-                        stream.write(lines.joinToString("\n").toByteArray())
-                    }
-                }
-            }
-        }
+    val logSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) onSave(uri)
     }
 
     val filtered = remember(lines, filter, errorsOnly, window) {
@@ -202,10 +195,14 @@ fun LogViewerScreen(
             }
         }
         Text(
-            text = "${filtered.size} / ${lines.size} lines",
+            text = when (saved) {
+                null -> "${filtered.size} / ${lines.size} lines"
+                is LogSave.Done -> "Saved ${saved.lines} lines to the file you picked"
+                LogSave.Failed -> "The file couldn't be written. Pick another place."
+            },
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 4.dp),
+            color = if (saved == LogSave.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
         )
         if (loading) {
             LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())

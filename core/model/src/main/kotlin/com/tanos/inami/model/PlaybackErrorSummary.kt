@@ -32,7 +32,7 @@ data class PlaybackErrorSummary(
                 http == 403 || http == 401 -> PlaybackErrorSummary(
                     title = "The stream was refused",
                     message = "The provider blocked this stream (HTTP $http). This usually means the link expired or the region is restricted.",
-                    hint = "Retry to fetch a new link, or switch the source in Settings › Music sources.",
+                    hint = "Retry to fetch a new link, or pick other sources to try in Settings › Accounts & sources › If a song won't play.",
                     canRetry = true,
                 )
                 http == 404 || http == 410 || "FILE_NOT_FOUND" in text -> PlaybackErrorSummary(

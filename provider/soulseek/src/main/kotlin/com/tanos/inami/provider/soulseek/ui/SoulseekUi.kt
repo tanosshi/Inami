@@ -36,7 +36,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
-import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
+import com.tanos.inami.feature.shell.settings.SoulseekLogo
 import com.tanos.inami.model.SoulseekAccess
 import com.tanos.inami.model.SoulseekStanding
 import com.tanos.inami.provider.soulseek.ui.community.SoulseekCommunityViewModel
@@ -46,12 +46,15 @@ import com.tanos.inami.provider.soulseek.ui.community.SoulseekRoomScreen
 import com.tanos.inami.provider.soulseek.ui.community.SoulseekSettingsPage
 import com.tanos.inami.provider.soulseek.ui.community.SoulseekSharedSongsScreen
 import com.tanos.inami.provider.soulseek.ui.community.SoulseekSharingScreen
+import com.tanos.inami.provider.soulseek.ui.community.SoulseekStep
 import com.tanos.inami.provider.soulseek.ui.community.SoulseekThreadScreen
 import com.tanos.inami.feature.shell.setup.OuterCorners
 import com.tanos.inami.feature.shell.setup.SetupChoiceCard
 import com.tanos.inami.feature.shell.setup.SetupFeatureLine
 import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.provider.soulseek.ui.community.nextSoulseekStep
 import com.tanos.inami.provider.ui.HigherQualitySongs
+import com.tanos.inami.provider.ui.LocalOpenProviderRoute
 import com.tanos.inami.provider.ui.PeerMessages
 import com.tanos.inami.provider.ui.PeerRoom
 import com.tanos.inami.provider.ui.PeerSharedSongs
@@ -59,19 +62,10 @@ import com.tanos.inami.provider.ui.PeerSharing
 import com.tanos.inami.provider.ui.PeerThread
 import com.tanos.inami.provider.ui.ProviderNavigator
 import com.tanos.inami.provider.ui.ProviderUi
+import com.tanos.inami.provider.ui.ServiceStatus
+import com.tanos.inami.provider.ui.ServiceStep
+import com.tanos.inami.provider.ui.ServiceTone
 import javax.inject.Inject
-
-/** The state of Soulseek in one line, for the row in Music sources that leads to its page. */
-private fun sourceLine(usage: SoulseekUsage, standing: SoulseekStanding?, account: String?): String = when {
-    !usage.any -> "Off"
-    standing == null -> "On"
-    else -> when (standing.access) {
-        SoulseekAccess.SIGNED_OUT -> "Sign in to use it"
-        SoulseekAccess.SHARING_OFF -> "Locked while sharing is off"
-        SoulseekAccess.STARTER -> "On · ${standing.ownSongs} of ${SoulseekStanding.SONGS_TO_SHARE} songs of your own shared"
-        SoulseekAccess.OPEN -> if (account == null) "On" else "On · signed in as $account"
-    }
-}
 
 internal class SoulseekUi @Inject constructor() : ProviderUi {
     override val providerId = ProviderIds.SOULSEEK
@@ -105,17 +99,40 @@ internal class SoulseekUi @Inject constructor() : ProviderUi {
     }
 
     @Composable
-    override fun ProviderSettings() {
+    override fun serviceStatus(): ServiceStatus? {
         val viewModel: SoulseekAccountViewModel = hiltViewModel()
         val community: SoulseekCommunityViewModel = hiltViewModel()
-        val usage = viewModel.usage.collectAsStateWithLifecycle().value ?: return
-        val state by community.state.collectAsStateWithLifecycle()
+        val usage = viewModel.usage.collectAsStateWithLifecycle().value ?: return null
+        val state = community.state.collectAsStateWithLifecycle().value
+        val standing = state.standing
+        val openRoute = LocalOpenProviderRoute.current
         val health = LocalFeatureHealth.current
-        SettingsNavigationRow(
-            icon = Icons.Rounded.Hub,
+        val step = standing?.let { nextSoulseekStep(usage.any, it) }
+        val openPage = { health.open(FeatureDestination.SOULSEEK) }
+        return ServiceStatus(
             title = "Soulseek",
-            subtitle = sourceLine(usage, state.standing, state.account),
-            onClick = { health.open(FeatureDestination.SOULSEEK) },
+            icon = SoulseekLogo,
+            line = when {
+                !usage.any -> "Lossless files shared by other listeners"
+                step == SoulseekStep.SIGN_IN -> "Sign in to use it"
+                step == SoulseekStep.TURN_SHARING_ON -> "Locked while your sharing is off"
+                step == SoulseekStep.SHARE_SONGS ->
+                    "On · ${standing.ownSongs} of ${SoulseekStanding.SONGS_TO_SHARE} songs of your own shared"
+                state.account != null -> "On · signed in as ${state.account}"
+                else -> "On"
+            },
+            tone = when {
+                !usage.any -> ServiceTone.OFF
+                step == SoulseekStep.SIGN_IN || step == SoulseekStep.TURN_SHARING_ON -> ServiceTone.ATTENTION
+                else -> ServiceTone.ON
+            },
+            step = when {
+                !usage.any -> ServiceStep("Set up", openPage)
+                step == SoulseekStep.SIGN_IN -> ServiceStep("Sign in", openPage)
+                step == SoulseekStep.TURN_SHARING_ON -> ServiceStep("Share again", community::turnSharingOn)
+                step == SoulseekStep.SHARE_SONGS -> ServiceStep("Share songs") { openRoute(PeerSharing) }
+                else -> null
+            },
         )
     }
 

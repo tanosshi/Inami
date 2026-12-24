@@ -1,10 +1,12 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tab
@@ -32,6 +33,10 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
+import com.tanos.inami.feature.shell.activity.activityMuteSummary
+import com.tanos.inami.feature.shell.activity.rememberActivityMuted
+import com.tanos.inami.feature.shell.settings.home.ManageTabsSheet
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ReduceMotion
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -64,7 +69,6 @@ import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.TabIndicatorStyle
-import com.tanos.inami.model.NavRailSide
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
@@ -110,72 +114,60 @@ internal fun LookAndFeelSettingsContent(
     )
 }
 
+/** Where the library tabs live, how they look, and which ones there are. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NavigationSettingsContent(
-    navMode: NavMode,
-    bottomBarStyle: BottomBarStyle,
-    bottomBarLabels: Boolean,
-    miniPlayerSkipButton: Boolean,
-    miniPlayerPlayButtonFilled: Boolean,
-    tabIndicatorStyle: TabIndicatorStyle,
-    activityIndicatorStyle: ActivityIndicatorStyle,
-    navRailSide: NavRailSide,
-    onNavRailSideChange: (NavRailSide) -> Unit,
-    onNavModeChange: (NavMode) -> Unit,
-    onBottomBarStyleChange: (BottomBarStyle) -> Unit,
-    onBottomBarLabelsChange: (Boolean) -> Unit,
-    onMiniPlayerSkipButtonChange: (Boolean) -> Unit,
-    onMiniPlayerPlayButtonFilledChange: (Boolean) -> Unit,
-    onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
-    onActivityIndicatorStyleChange: (ActivityIndicatorStyle) -> Unit,
-    onManageTabs: () -> Unit,
-    activityMutedUntilMs: Long = 0L,
-    onUnmuteActivity: () -> Unit = {},
-) {
-    SettingsSubheader("Tabs")
-    if (supportsTwoPane()) {
-        NavRailSideCard(selected = navRailSide, onSelect = onNavRailSideChange)
-    } else {
-        PhoneNavigationCards(
-            navMode = navMode,
-            bottomBarStyle = bottomBarStyle,
-            bottomBarLabels = bottomBarLabels,
-            tabIndicatorStyle = tabIndicatorStyle,
-            onNavModeChange = onNavModeChange,
-            onBottomBarStyleChange = onBottomBarStyleChange,
-            onBottomBarLabelsChange = onBottomBarLabelsChange,
-            onTabIndicatorStyleChange = onTabIndicatorStyleChange,
-        )
+internal fun TabsSettingsContent(settings: AppSettings, viewModel: SettingsViewModel) {
+    val haptic = LocalHapticController.current
+    var managing by rememberSaveable { mutableStateOf(false) }
+    if (managing) {
+        ModalBottomSheet(
+            onDismissRequest = { managing = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            ManageTabsSheet(
+                enabled = settings.enabledTabs,
+                onChange = viewModel::setEnabledTabs,
+                onDismiss = { managing = false },
+            )
+        }
     }
     SettingsNavigationRow(
         icon = Icons.Filled.Tab,
         title = "Manage tabs",
         subtitle = "Show, hide and reorder library tabs",
-        onClick = onManageTabs,
+        onClick = {
+            haptic.sectionOpen()
+            managing = true
+        },
     )
+    if (supportsTwoPane()) {
+        NavRailSideCard(selected = settings.navRailSide, onSelect = viewModel::setNavRailSide)
+    } else {
+        PhoneNavigationCards(
+            navMode = settings.navMode,
+            bottomBarStyle = settings.bottomBarStyle,
+            bottomBarLabels = settings.bottomBarLabels,
+            tabIndicatorStyle = settings.tabIndicatorStyle,
+            onNavModeChange = viewModel::setNavMode,
+            onBottomBarStyleChange = viewModel::setBottomBarStyle,
+            onBottomBarLabelsChange = viewModel::setBottomBarLabels,
+            onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
+        )
+    }
+}
 
-    SettingsSubheader("Mini player")
-    SwitchRow(
-        title = "Skip button",
-        subtitle = "Next to the play button",
-        checked = miniPlayerSkipButton,
-        onCheckedChange = onMiniPlayerSkipButtonChange,
-    )
-    SwitchRow(
-        title = "Play circle",
-        subtitle = "Round circle behind the play button",
-        checked = miniPlayerPlayButtonFilled,
-        onCheckedChange = onMiniPlayerPlayButtonFilledChange,
-    )
-
-    SettingsSubheader("Activity")
-    ActivityIndicatorStyleCard(selected = activityIndicatorStyle, onSelect = onActivityIndicatorStyleChange)
-    if (com.tanos.inami.feature.shell.activity.rememberActivityMuted(activityMutedUntilMs)) {
+/** How downloads, scans and other running tasks show; while they are muted, this is where to bring them back. */
+@Composable
+internal fun RunningTasksSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+    val mutedUntil = settings.activityIndicatorMutedUntilMs
+    ActivityIndicatorStyleCard(selected = settings.activityIndicatorStyle, onSelect = viewModel::setActivityIndicatorStyle)
+    if (rememberActivityMuted(mutedUntil)) {
         SettingsActionRow(
-            title = "Activity indicator muted",
-            subtitle = com.tanos.inami.feature.shell.activity.activityMuteSummary(activityMutedUntilMs),
+            title = "Running tasks are muted",
+            subtitle = activityMuteSummary(mutedUntil),
             actionLabel = "Unmute",
-            onClick = onUnmuteActivity,
+            onClick = { viewModel.setActivityIndicatorMutedUntil(0L) },
         )
     }
 }
@@ -484,8 +476,8 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
 private fun ActivityIndicatorStyleCard(selected: ActivityIndicatorStyle, onSelect: (ActivityIndicatorStyle) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsTitleRow(
-            title = "Activity indicator",
-            subtitle = "How running tasks show",
+            title = "Show running tasks",
+            subtitle = "How downloads, scans and imports show",
         )
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),

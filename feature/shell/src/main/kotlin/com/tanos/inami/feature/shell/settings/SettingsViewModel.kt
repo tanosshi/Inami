@@ -955,8 +955,8 @@ class SettingsViewModel @Inject constructor(
                 syncRepository.exportBackup(destDocumentUri = destDocumentUri, selection = selection)
             }
             _userMessage.value = when (result) {
-                is InamiResult.Success -> "Library backup exported"
-                is InamiResult.Error -> "Export failed: ${result.throwable.userMessage ?: "unknown error"}"
+                is InamiResult.Success -> "Backup saved"
+                is InamiResult.Error -> "Backup failed: ${result.throwable.userMessage ?: "unknown error"}"
                 InamiResult.Loading -> null
             }
         }
@@ -971,7 +971,7 @@ class SettingsViewModel @Inject constructor(
                 is InamiResult.Error -> {
                     _showBackupSheet.value = false
                     _backupUiState.value = BackupUiState.Idle
-                    _userMessage.value = "Cannot inspect backup: ${result.throwable.userMessage ?: "unknown error"}"
+                    _userMessage.value = "Can't read that backup: ${result.throwable.userMessage ?: "unknown error"}"
                 }
                 InamiResult.Loading -> Unit
             }
@@ -993,7 +993,7 @@ class SettingsViewModel @Inject constructor(
                     }
                 is InamiResult.Error -> {
                     dismissBackupSheet()
-                    _userMessage.value = "Import failed: ${result.throwable.userMessage ?: "unknown error"}"
+                    _userMessage.value = "Restore failed: ${result.throwable.userMessage ?: "unknown error"}"
                 }
                 InamiResult.Loading -> Unit
             }

@@ -27,6 +27,7 @@ import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.internal.BackupSongMatcher
 import com.tanos.inami.data.internal.SettingsBackupKeys
 import com.tanos.inami.data.internal.SettingsDataStore
+import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.MetadataCacheDao
@@ -58,6 +59,7 @@ import javax.inject.Singleton
 @Singleton
 internal class SyncRepositoryImpl @Inject constructor(
     private val downloadFolder: com.tanos.inami.data.DownloadFolderAccess,
+    private val backupReminder: BackupReminder,
     @ApplicationContext private val context: Context,
     private val songDao: SongDao,
     private val playlistDao: PlaylistDao,
@@ -254,6 +256,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             songs = songRefs.takeIf { it.isNotEmpty() },
         )
         writeText(destDocumentUri, json.encodeToString(LibraryBackup.serializer(), backup))
+        backupReminder.backupWritten()
         InamiResult.Success(Unit)
     }
 

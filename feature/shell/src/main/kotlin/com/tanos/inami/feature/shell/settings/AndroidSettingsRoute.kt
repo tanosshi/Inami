@@ -115,7 +115,6 @@ fun SettingsRoute(
     onOpenEqualizer: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     onOpenDeviceCapabilities: () -> Unit = {},
-    onOpenHigherQualitySongs: () -> Unit = {},
     onOpenTaildrive: () -> Unit = {},
     onOpenTranslationProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
@@ -337,19 +336,11 @@ fun SettingsRoute(
             onAppFontChange = viewModel::setAppFont,
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
-            onActivityIndicatorStyleChange = viewModel::setActivityIndicatorStyle,
-            onUnmuteActivity = { haptic.quickClick(); viewModel.setActivityIndicatorMutedUntil(0L) },
-            onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
-            onNavRailSideChange = viewModel::setNavRailSide,
-            onNavModeChange = viewModel::setNavMode,
-            onBottomBarStyleChange = viewModel::setBottomBarStyle,
-            onBottomBarLabelsChange = viewModel::setBottomBarLabels,
             onBottomBarAlbumBackdropChange = viewModel::setBottomBarAlbumBackdrop,
             onMiniPlayerSkipButtonChange = viewModel::setMiniPlayerSkipButton,
             onMiniPlayerPlayButtonFilledChange = viewModel::setMiniPlayerPlayButtonFilled,
             onExpressiveVibrationsEnabledChange = viewModel::setExpressiveVibrationsEnabled,
             onReduceMotionChange = viewModel::setReduceMotion,
-            onEnabledTabsChange = viewModel::setEnabledTabs,
             onOpenSleepTimer = { haptic.quickClick(); showSleepSheet = true },
             onOpenProgressStyles = onOpenProgressStyles,
             onOpenNotificationStyle = onOpenNotificationStyle,
@@ -368,7 +359,6 @@ fun SettingsRoute(
             onOpenLibrarySources = onOpenLibrarySources,
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onReplaceSettingsWithProfileChange = viewModel::setReplaceSettingsWithProfile,
-            onStreamingEnabledChange = viewModel::setStreamingEnabled,
             onOfflineModeChange = viewModel::setOfflineMode,
             onLastFmTrackingChange = viewModel::setLastFmTrackingEnabled,
             onAutomaticCommentFetchChange = viewModel::setAutomaticCommentFetchEnabled,
@@ -376,22 +366,14 @@ fun SettingsRoute(
             onTranslationsEnabledChange = viewModel::setTranslationsEnabled,
             onSingleTranslationEngineChange = viewModel::setSingleTranslationEngine,
             onOnlineSongPreloadingChange = viewModel::setOnlineSongPreloadingEnabled,
-            onStreamingFallbacksChange = viewModel::updateStreamingFallbacks,
             onAutoplaySimilarSongsChange = viewModel::setAutoplaySimilarSongs,
             onFreshMixSuggestionsChange = viewModel::setFreshMixSuggestions,
             onLastFmRecommendationImprovementChange = viewModel::setLastFmRecommendationImprovementEnabled,
-            onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
-            onEnsureYouTubeMusicResultsChange = viewModel::setEnsureYouTubeMusicResults,
-            onNewPipeResolveAmountChange = viewModel::setNewPipeResolveAmount,
-            onYtDlpCustomArgumentsChange = viewModel::setYtDlpCustomArguments,
-            onShowExtraSearchInformationChange = viewModel::setShowExtraSearchInformation,
-            onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
             onFindMissingAlbumSongsChange = viewModel::setFindMissingAlbumSongs,
             onConnectLastFm = onConnectLastFm,
             onSignOutLastFm = { showLastFmLogout = true },
             onFloatingLyricsChange = viewModel::setFloatingLyricsEnabled,
             onOpenFloatingLyricsCustomizer = { haptic.quickClick(); onOpenFloatingLyricsCustomizer() },
-            onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
             onLyricsLookChange = viewModel::setLyricsLook,
             onPlayerLyricsFontScaleChange = viewModel::setPlayerLyricsFontScalePercent,
@@ -428,7 +410,6 @@ fun SettingsRoute(
             onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
             onOpenSongInfo = onOpenSongInfo,
             onOpenEqualizer = { haptic.quickClick(); onOpenEqualizer() },
-            onOpenHigherQualitySongs = { haptic.quickClick(); onOpenHigherQualitySongs() },
             onOpenTaildrive = onOpenTaildrive,
             onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
@@ -620,7 +601,7 @@ private fun ExportBackupContent(
         icon = Icons.Filled.Backup,
         title = "Create a backup",
         subtitle = "Pick exactly what travels with this file.",
-        action = "Export JSON",
+        action = "Back up",
         actionEnabled = any,
         onAction = {
             haptic.quickClick()
@@ -668,7 +649,7 @@ private fun ExportBackupContent(
             if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup("No playlists yet")
         }
         BackupGroup(
-            title = "Listening data",
+            title = "Listening stats",
             subtitle = "${listOf(stats, telemetry).count { it }} of 2 selected",
             selectedCount = listOf(stats, telemetry).count { it },
             totalCount = 2,
@@ -678,9 +659,9 @@ private fun ExportBackupContent(
                 stats = !stats
             }
             BackupChoice(
-                "Telemetry",
+                "What you use in Inami",
                 telemetry,
-                supporting = "Local usage stats. Only for backups you keep.",
+                supporting = "Counted on this phone. Only for backups you keep.",
             ) {
                 haptic.microDialPrecision()
                 telemetry = !telemetry
@@ -716,7 +697,7 @@ private fun ImportBackupContent(
         icon = Icons.Filled.Restore,
         title = "Restore a backup",
         subtitle = "Turn off anything to keep as is",
-        action = "Import selected",
+        action = "Restore selected",
         actionEnabled = any,
         onAction = { 
             haptic.quickClick()
@@ -758,12 +739,12 @@ private fun ImportBackupContent(
             preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice("$name • Smart", i in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(i) } }
         }
         if (preview.hasStats) BackupGroup(
-            title = "Telemetry data",
+            title = "Listening stats",
             subtitle = if (stats) "Included" else "Not included",
             selectedCount = if (stats) 1 else 0,
             totalCount = 1,
         ) {
-            BackupChoice("Counters, listening history and play statistics", stats) {
+            BackupChoice("Play counts, listening history and what you use", stats) {
                 haptic.microDialPrecision()
                 stats = !stats
             }

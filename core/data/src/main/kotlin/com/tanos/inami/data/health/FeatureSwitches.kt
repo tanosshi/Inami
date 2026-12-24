@@ -39,7 +39,6 @@ class FeatureSwitches @Inject constructor(
             // Its rules have to be read first, so only its own switch turns it on.
             FeatureId.SOULSEEK,
             FeatureId.SOULSEEK_DOWNLOADS,
-            FeatureId.ONLINE_ACCOUNTS,
             FeatureId.DOWNLOADS,
             FeatureId.NOTIFICATIONS,
             FeatureId.EQUALIZER,

@@ -193,7 +193,7 @@ object CrashReports {
             pendingLogsPid?.let { appendLine("$PENDING_LOGS_MARKER$it") }
             appendLine()
             appendLine("${kind.label} on ${formatTime(timeMillis)}")
-            appendLine(deviceLine.ifEmpty { describeDevice(context) })
+            appendLine(deviceInfo(context))
             appendLine()
             append(body)
         }
@@ -222,6 +222,9 @@ object CrashReports {
 
     private fun reportFiles(context: Context): List<File> =
         File(context.filesDir, DIRECTORY).listFiles { file -> file.isFile && file.name.endsWith(".txt") }?.toList().orEmpty()
+
+    /** App version, Android version and phone model, as every report starts with it. */
+    fun deviceInfo(context: Context): String = deviceLine.ifEmpty { describeDevice(context) }
 
     private fun describeDevice(context: Context): String {
         val version = runCatching {

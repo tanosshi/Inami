@@ -724,7 +724,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "gpl license",
         "gplv3 source offer",
         "view code on github",
-        "report a bug issue",
+        "github repository project page",
         "contribute to inami",
         "free software license",
         "credits and attributions",
@@ -1423,6 +1423,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "buffer and prepare following internet songs",
     ),
     SettingsSearchId.TELEMETRY to listOf(
+        "telemetry",
         "telemetry local analytics privacy tracking toggle",
         "listening statistics play history counters behavior logs",
         "disable collection of usage information",

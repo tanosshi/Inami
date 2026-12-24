@@ -76,7 +76,7 @@ fun TelemetryRoute(
                 modifier = Modifier.weight(1f),
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Reset telemetry $resetTaps/5")
+                Text("Erase the stats $resetTaps/5")
             }
             OutlinedButton(onClick = viewModel::refresh, shapes = ButtonDefaults.shapes()) { Text("Refresh") }
         }

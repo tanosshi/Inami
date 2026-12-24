@@ -630,7 +630,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
         )
         if (!config.isConfigured) {
             val error = IllegalStateException(
-                "No Last.fm API key is set. Add your own key in Settings › Last.fm.",
+                "No Last.fm API key is set. Add your own key in Settings › Accounts & sources › Last.fm.",
             )
             LastFmDebugLog.e("auth/token", "Credentials missing", error)
             return@withContext InamiResult.Error(error)

@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.ui
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.model.OnlineService
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,6 +50,25 @@ interface ProviderNavigator {
     fun back()
 }
 
+enum class ServiceTone { OFF, ON, ATTENTION }
+
+/** The one thing left to do before a service works. */
+class ServiceStep(val label: String, val onClick: () -> Unit)
+
+/** For a service whose only setting is on or off. */
+class ServiceSwitch(val checked: Boolean, val onCheckedChange: (Boolean) -> Unit)
+
+/** What the row of one service in Settings › Accounts & sources says. */
+class ServiceStatus(
+    val title: String,
+    val icon: ImageVector,
+    val line: String,
+    val tone: ServiceTone,
+    val step: ServiceStep? = null,
+    val switch: ServiceSwitch? = null,
+    val busy: Boolean = false,
+)
+
 /** UI a provider adds to the app. Every slot is optional; the play build has no providers, so none of it exists there. */
 interface ProviderUi {
     val providerId: String
@@ -60,9 +80,9 @@ interface ProviderUi {
     @Composable
     fun Overlay() = Unit
 
-    /** The provider's rows in Settings › Music sources: its switch, or one row that leads to [SettingsPage]. */
+    /** How the provider's service is doing, for its row in Settings › Accounts & sources; null while it isn't known. */
     @Composable
-    fun ProviderSettings() = Unit
+    fun serviceStatus(): ServiceStatus? = null
 
     /**
      * Takes over the results of this provider's own search filter while it can't search yet, e.g. signed out.

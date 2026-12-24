@@ -674,7 +674,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             if (!providerEnabled) {
                 val provider = if (track.backend == StreamSource.SOUNDCLOUD) "SoundCloud" else "YouTube"
                 return@withContext InamiResult.Error(
-                    UserFacingException("Turn on $provider in Settings › Music sources to stream."),
+                    UserFacingException("Turn on $provider in Settings › Accounts & sources to stream."),
                 )
             }
             val refused = if (forceRefresh) urlCache.invalidateWithAge(track.sourceUrl) else null
@@ -990,7 +990,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             ?: "Stream"
 
     private fun noEngineError(): InamiResult.Error =
-        InamiResult.Error(UserFacingException("No online source is on. Choose one in Settings › Music sources."))
+        InamiResult.Error(UserFacingException("No online source is on. Choose one in Settings › Accounts & sources."))
 
     private fun fallbackStages(
         track: RemoteTrack,

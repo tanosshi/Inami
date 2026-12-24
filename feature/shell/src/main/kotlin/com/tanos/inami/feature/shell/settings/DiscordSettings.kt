@@ -78,10 +78,10 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiMorphShape
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.feature.shell.settings.accounts.discordStatusLine
 import com.tanos.inami.model.DiscordAccount
 import com.tanos.inami.model.DiscordActivityPreview
 import com.tanos.inami.model.DiscordCoverState
-import com.tanos.inami.model.DiscordFailure
 import com.tanos.inami.model.DiscordLoginState
 import com.tanos.inami.model.DiscordPresenceState
 import com.tanos.inami.model.DiscordPresenceStatus
@@ -146,16 +146,10 @@ internal class DiscordSettingsViewModel @Inject constructor(
     }
 }
 
+/** Opens Discord's sign-in page in the browser whenever [viewModel] asks for it. */
 @Composable
-internal fun DiscordSettingsContent(
-    onOpenCoverSources: () -> Unit,
-    viewModel: DiscordSettingsViewModel = hiltViewModel(),
-) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val problem by viewModel.problem.collectAsStateWithLifecycle()
+internal fun OpenDiscordSignInPages(viewModel: DiscordSettingsViewModel) {
     val context = LocalContext.current
-    val haptic = LocalHapticController.current
-
     LaunchedEffect(viewModel) {
         viewModel.pagesToOpen.collect { page ->
             try {
@@ -165,6 +159,18 @@ internal fun DiscordSettingsContent(
             }
         }
     }
+}
+
+@Composable
+internal fun DiscordSettingsContent(
+    onOpenCoverSources: () -> Unit,
+    viewModel: DiscordSettingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val problem by viewModel.problem.collectAsStateWithLifecycle()
+    val haptic = LocalHapticController.current
+
+    OpenDiscordSignInPages(viewModel)
     var awaitingAccount by remember { mutableStateOf(false) }
     LaunchedEffect(state.login, state.account != null) {
         when {
@@ -203,21 +209,6 @@ internal fun DiscordSettingsContent(
 
 private val DiscordPresenceState.isShowing: Boolean
     get() = (status as? DiscordPresenceStatus.Live)?.showing == true
-
-private fun statusLine(state: DiscordPresenceState): String = when (val status = state.status) {
-    DiscordPresenceStatus.SignedOut -> "Connect Discord first"
-    DiscordPresenceStatus.Off -> "Off. Your profile stays as it is"
-    DiscordPresenceStatus.Offline -> "Waiting for a connection"
-    DiscordPresenceStatus.Waiting -> "Ready. Shows up when a song plays"
-    DiscordPresenceStatus.Connecting -> "Connecting to Discord"
-    is DiscordPresenceStatus.Live -> if (status.showing) "On your profile now" else "Hidden while paused"
-    is DiscordPresenceStatus.Reconnecting -> "Connection dropped. Trying again shortly"
-    is DiscordPresenceStatus.Failed -> when (status.failure) {
-        DiscordFailure.SESSION_EXPIRED -> "Discord ended the sign-in. Connect again"
-        DiscordFailure.REFUSED -> "Discord turned the connection down"
-        DiscordFailure.UNREACHABLE -> "Couldn't reach Discord"
-    }
-}
 
 /** Signed out: one card that explains the feature and owns the whole sign-in flow. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -520,7 +511,7 @@ private fun DiscordShareSwitch(state: DiscordPresenceState, onChange: (Boolean) 
                 Column(Modifier.weight(1f)) {
                     Text("Share on Discord", style = MaterialTheme.typography.titleMediumEmphasized)
                     AnimatedContent(
-                        targetState = statusLine(state),
+                        targetState = discordStatusLine(state),
                         transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
                         label = "discordStatusLine",
                     ) { line ->

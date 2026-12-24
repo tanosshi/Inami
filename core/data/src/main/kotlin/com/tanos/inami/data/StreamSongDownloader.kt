@@ -164,7 +164,7 @@ fun StreamDownloadResult.message(title: String): String? = when (this) {
     StreamDownloadResult.WAITING_FOR_WIFI -> "“$title” waits for Wi-Fi. Downloads can start it right away."
     StreamDownloadResult.NO_FOLDER -> "Choose a download folder in Settings › Downloads first"
     StreamDownloadResult.UNAVAILABLE -> "This song can't be downloaded"
-    StreamDownloadResult.SOULSEEK_LOCKED -> "Downloads come from Soulseek, and it isn't ready. Open Settings › Soulseek."
+    StreamDownloadResult.SOULSEEK_LOCKED -> "Downloads come from Soulseek, and it isn't ready. Open Settings › Accounts & sources › Soulseek."
     StreamDownloadResult.BUSY, StreamDownloadResult.WAITING_FOR_ANSWER, StreamDownloadResult.REPORTED -> null
     StreamDownloadResult.FAILED -> "Couldn't start the download"
 }

@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.shell.settings.backup.CREATE_BACKUP_TITLE
+import com.tanos.inami.feature.shell.settings.backup.IMPORT_TITLE
+import com.tanos.inami.feature.shell.settings.backup.RESTORE_BACKUP_TITLE
+import com.tanos.inami.feature.shell.settings.help.REPORT_TITLE
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.ProviderEnvironment
@@ -21,10 +25,12 @@ internal fun settingsPageEntries(rows: List<SettingsSearchEntry>): List<Settings
 
 private val settingsPageAliases: Map<SettingsCategory, List<String>> = mapOf(
     SettingsCategory.PERSONALIZATION to listOf("theme appearance personalization design customize"),
-    SettingsCategory.NAVIGATION to listOf("tabs bottom bar menu mini player"),
-    SettingsCategory.HOME to listOf("start page front page sections suggestions new releases"),
+    SettingsCategory.HOME to listOf(
+        "start page front page sections suggestions new releases",
+        "navigation tabs bottom bar menu collections library layout",
+    ),
     SettingsCategory.PLAYBACK to listOf("sound transitions queue radio"),
-    SettingsCategory.PLAYER to listOf("now playing screen"),
+    SettingsCategory.PLAYER to listOf("now playing screen mini player"),
     SettingsCategory.TRANSLATION to listOf("translate lyrics language"),
     SettingsCategory.EXTERNAL_AUDIO to listOf(
         "airpods earbuds headphones bluetooth speaker",
@@ -38,7 +44,12 @@ private val settingsPageAliases: Map<SettingsCategory, List<String>> = mapOf(
         "missing covers lyrics artwork look up again",
         "enrichment progress queue status retry",
     ),
-    SettingsCategory.PROVIDERS to listOf("streaming engines providers online search"),
+    SettingsCategory.PROVIDERS to listOf(
+        "music sources streaming engines providers online search",
+        "accounts sign in login services connect",
+    ),
+    SettingsCategory.FALLBACKS to listOf("fallbacks playback error not playing broken stream skip"),
+    SettingsCategory.TAILDRIVE to listOf("tailscale network share nas computer files"),
     SettingsCategory.YOUTUBE_MUSIC to listOf("youtube account sign in login playlists likes"),
     SettingsCategory.SPOTIFY to listOf("spotify account sign in login import playlists"),
     SettingsCategory.NOTIFICATIONS to listOf("status bar lock screen media controls"),
@@ -48,7 +59,7 @@ private val settingsPageAliases: Map<SettingsCategory, List<String>> = mapOf(
         "new phone move transfer logins",
     ),
     SettingsCategory.REMOTE to listOf("desktop pc computer laptop control tablet"),
-    SettingsCategory.DIAGNOSTICS to listOf("crash report bug problem support"),
+    SettingsCategory.DIAGNOSTICS to listOf("crash report bug problem support developer"),
     SettingsCategory.ABOUT to listOf("version credits licences help"),
     SettingsCategory.CROSS_SYNCING to listOf("cross syncing sync playlists youtube spotify accounts"),
     SettingsCategory.PLUGINS to listOf("extensions add-ons repository install sources deezer"),
@@ -72,12 +83,13 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.PERSONALIZATION, "App icon & name", "How Inami shows on your home screen", "launcher icon change logo rename app"),
     row(SettingsCategory.PERSONALIZATION, "Reduce motion", "Calmer transitions", "disable animations motion sickness accessibility less movement"),
     row(SettingsCategory.PERSONALIZATION, "Match album cover", "Mini player takes the cover's colours", "mini player colour artwork"),
-    row(SettingsCategory.NAVIGATION, "Manage tabs", "Show, hide and reorder library tabs", "library tabs order hide tab"),
-    row(SettingsCategory.NAVIGATION, "Show tab labels", "Names under the icons", "bottom bar text icons only"),
-    row(SettingsCategory.NAVIGATION, "Tab indicator", "How the open tab is marked", "selected tab pill highlight"),
-    row(SettingsCategory.NAVIGATION, "Skip button", "On the mini player, next to the play button", "mini player next button"),
-    row(SettingsCategory.NAVIGATION, "Play circle", "Round circle behind the mini player's play button", "mini player play button"),
-    row(SettingsCategory.NAVIGATION, "Activity indicator", "How running tasks show", "background tasks progress pill"),
+    row(SettingsCategory.HOME, "Manage tabs", "Show, hide and reorder library tabs", "library tabs order hide tab"),
+    row(SettingsCategory.HOME, "Show tab labels", "Names under the icons", "bottom bar text icons only"),
+    row(SettingsCategory.HOME, "Tab indicator", "How the open tab is marked", "selected tab pill highlight"),
+    row(SettingsCategory.PLAYER, "Skip button", "On the mini player, next to the play button", "mini player next button"),
+    row(SettingsCategory.PLAYER, "Play circle", "Round circle behind the mini player's play button", "mini player play button"),
+    row(SettingsCategory.PERSONALIZATION, "Show running tasks", "How downloads, scans and imports show", "activity indicator background tasks progress pill button strip mute"),
+    row(SettingsCategory.HOME, "Artists tab", "Show artists as a list, cards or a grid", "artist layout grid list view"),
     row(SettingsCategory.HOME, "New releases", "New music from artists you play", "new albums singles releases followed artists"),
     row(SettingsCategory.PLAYER, "Progress bar style", "The shape of the seek bar", "wavy seek bar slider squiggly"),
     row(SettingsCategory.PLAYER, "Swipe to change song", "Swipe the album art or the whole page", "gesture swipe next previous skip"),
@@ -94,7 +106,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.LIBRARY, "Match similar titles", "Treat small title differences as one song", "duplicates remaster live versions"),
     row(SettingsCategory.LIBRARY, "Merge artist spellings", "Group one artist's different spellings", "duplicate artists names"),
     row(
-        SettingsCategory.LIBRARY, "Upgrade to lossless", "Replace lossy files with Soulseek copies", "flac better quality mp3",
+        SettingsCategory.SOULSEEK, "Upgrade to lossless", "Replace lossy files with Soulseek copies", "flac better quality mp3",
         requires = needs(ProviderCapability.LIBRARY_UPGRADE),
     ),
     row(SettingsCategory.LIBRARY, "Predict song BPM", "Estimate the tempo of your songs", "tempo beats per minute"),
@@ -123,16 +135,25 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.TRANSLATION, "Auto save translations", "Keep translations for offline use", "store translated lyrics"),
     row(SettingsCategory.TRANSLATION, "Show translate icon on lyrics", "A button on the lyrics page", "translate button hide"),
     row(SettingsCategory.DOWNLOADS, "Concurrent downloads", "How many songs download at once", "parallel downloads speed limit"),
-    row(SettingsCategory.PROVIDERS, "Skip non-music parts", "SponsorBlock for music videos", "sponsorblock intro outro talking", requires = youTube),
-    row(SettingsCategory.PROVIDERS, "Open YouTube links in Inami", "Links from other apps play here", "default app links youtube", requires = youTube),
-    row(SettingsCategory.PROVIDERS, "yt-dlp flags", "Extra options for downloads", "custom arguments command line", requires = youTube),
+    row(SettingsCategory.YOUTUBE_MUSIC, "Skip non-music parts", "SponsorBlock for music videos", "sponsorblock intro outro talking", requires = youTube),
+    row(SettingsCategory.YOUTUBE_MUSIC, "Open YouTube links in Inami", "Links from other apps play here", "default app links youtube", requires = youTube),
+    row(SettingsCategory.YOUTUBE_MUSIC, "yt-dlp flags", "Extra options for downloads", "custom arguments command line", requires = youTube),
+    row(SettingsCategory.YOUTUBE_MUSIC, "Songs prepared ahead", "Search and playlist songs made ready before you tap one", "newpipe resolve amount preload", requires = youTube),
     row(SettingsCategory.LAST_FM, "Bring Last.fm favourites into your library", "Loved and most played songs", "import loved tracks top songs"),
     row(SettingsCategory.LAST_FM, "Import history", "Your old plays from Last.fm", "download scrobbles listening history"),
     row(SettingsCategory.LAST_FM, "API key", "Use your own Last.fm key", "last.fm key secret"),
     row(SettingsCategory.STORAGE, "Recycling bin", "Deleted songs stay restorable for a while", "trash restore deleted songs undelete"),
-    row(SettingsCategory.BACKUP_SYNC, "Create a backup", "Settings, playlists and stats in one file", "export save back up settings"),
-    row(SettingsCategory.BACKUP_SYNC, "Restore a backup", "Bring settings and playlists back", "import load backup recover"),
+    row(SettingsCategory.BACKUP_SYNC, CREATE_BACKUP_TITLE, "Settings, playlists and stats in one file", "export save back up settings"),
+    row(SettingsCategory.BACKUP_SYNC, RESTORE_BACKUP_TITLE, "Bring settings and playlists back", "import load backup recover"),
+    row(SettingsCategory.BACKUP_SYNC, "Remind me once a month", "A notification when the last backup gets old", "backup reminder notification"),
+    row(
+        SettingsCategory.BACKUP_SYNC, IMPORT_TITLE, "Playlists, equalizer presets and stats",
+        "import from spotify", "import from youtube music", "import from apple music", "import from poweramp",
+        "spotify apple music poweramp musicolet m3u csv takeout playlists import",
+        "switch from another player coming from",
+    ),
     row(SettingsCategory.BACKUP_SYNC, "Account logins", "Move your sign-ins to another device", "transfer login encrypted passphrase"),
+    row(SettingsCategory.DIAGNOSTICS, REPORT_TITLE, "Collects what is needed, you decide where it goes", "report a bug issue", "bug report crash feedback support contact github"),
     row(SettingsCategory.DIAGNOSTICS, "View logs", "App logs and crash reports", "error log crash report bug"),
     row(SettingsCategory.DIAGNOSTICS, "Profiled diagnostics", "Record a session and export it", "performance recording zip export"),
     row(

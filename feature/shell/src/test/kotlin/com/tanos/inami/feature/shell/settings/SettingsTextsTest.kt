@@ -36,7 +36,10 @@ class SettingsTextsTest {
 
     @Test
     fun `no text uses another separator or an old page name`() {
-        val wrong = texts.filter { (_, text) -> OLD_PATH.containsMatchIn(text) || OLD_NAMES.any { it in text } }
+        // The page list itself keeps old names, so that saved shortcuts still open.
+        val wrong = texts.filter { (file, text) ->
+            file != "SettingsCategory.kt" && (OLD_PATH.containsMatchIn(text) || OLD_NAMES.any { it in text })
+        }
         assertEquals(emptyList<Pair<String, String>>(), wrong)
     }
 
@@ -44,6 +47,6 @@ class SettingsTextsTest {
         val STRING = Regex("\"((?:[^\"\\\\\\n]|\\\\.)*)\"")
         val PATH = Regex("Settings › (.+)")
         val OLD_PATH = Regex("Settings(?: >|,| →) [A-Z]")
-        val OLD_NAMES = listOf("Customize enricher", "Networking settings", "Profile, Sharing", "engine in Providers", "Auto-enrich metadata", "Info sources", "Lyrics providers")
+        val OLD_NAMES = listOf("Customize enricher", "Networking settings", "Profile, Sharing", "engine in Providers", "Auto-enrich metadata", "Info sources", "Lyrics providers", "Music sources", "Backup & sync")
     }
 }

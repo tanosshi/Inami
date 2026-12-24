@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,7 +46,6 @@ import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.OnlineService
 
 class OnlineAccountActions(
@@ -57,37 +56,30 @@ class OnlineAccountActions(
 )
 
 @Composable
-internal fun OnlineAccountCard(service: OnlineService, connection: YouTubeMusicConnection, actions: OnlineAccountActions) {
+internal fun OnlineAccountCard(
+    service: OnlineService,
+    connection: YouTubeMusicConnection,
+    actions: OnlineAccountActions,
+    intro: String,
+) {
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         AnimatedContent(
             targetState = connection,
             contentKey = { it::class },
             transitionSpec = InamiMotion.current.crossfade(),
             label = "onlineAccount",
-        ) { state -> AccountCard(service, state, actions) }
+        ) { state -> AccountCard(service, state, actions, intro) }
     }
-}
-
-@Composable
-internal fun SpotifySettingsContent(
-    settings: AppSettings,
-    connection: YouTubeMusicConnection,
-    actions: OnlineAccountActions,
-    onOpenCrossSync: () -> Unit,
-) {
-    OnlineAccountCard(OnlineService.SPOTIFY, connection, actions)
-    SettingsSubheader("More")
-    SettingsNavigationRow(
-        icon = Icons.Rounded.Sync,
-        title = "Playlist sync",
-        subtitle = if (settings.crossSyncEnabled) "On" else "Off",
-        onClick = onOpenCrossSync,
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AccountCard(service: OnlineService, connection: YouTubeMusicConnection, actions: OnlineAccountActions) {
+private fun AccountCard(
+    service: OnlineService,
+    connection: YouTubeMusicConnection,
+    actions: OnlineAccountActions,
+    intro: String,
+) {
     val haptic = LocalHapticController.current
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (connection) {
@@ -120,16 +112,16 @@ private fun AccountCard(service: OnlineService, connection: YouTubeMusicConnecti
                 Column(Modifier.weight(1f)) {
                     Text(
                         when (connection) {
-                            YouTubeMusicConnection.Disconnected -> "Link ${service.label}"
+                            YouTubeMusicConnection.Disconnected -> "Sign in to ${service.label}"
                             YouTubeMusicConnection.Loading -> "Loading your library…"
                             is YouTubeMusicConnection.Error -> "Couldn't reach your account"
-                            is YouTubeMusicConnection.Connected -> "Account linked"
+                            is YouTubeMusicConnection.Connected -> "Signed in"
                         },
                         style = MaterialTheme.typography.titleLargeEmphasized,
                     )
                     Text(
                         when (connection) {
-                            YouTubeMusicConnection.Disconnected -> "Bring your playlists and liked songs into Inami."
+                            YouTubeMusicConnection.Disconnected -> intro
                             YouTubeMusicConnection.Loading -> "Fetching playlists from ${service.label}."
                             is YouTubeMusicConnection.Error -> connection.message
                             is YouTubeMusicConnection.Connected -> connectedSummary(connection)
@@ -184,9 +176,9 @@ private fun AccountCard(service: OnlineService, connection: YouTubeMusicConnecti
                     ) {
                         Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                         Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-                        Text("Log in with browser", style = ButtonDefaults.textStyleFor(height))
+                        Text("Sign in", style = ButtonDefaults.textStyleFor(height))
                     }
-                    OutlinedButton(
+                    TextButton(
                         onClick = {
                             haptic.quickClick()
                             actions.onCookieFile()
@@ -212,7 +204,7 @@ private fun AccountCard(service: OnlineService, connection: YouTubeMusicConnecti
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shapes = ButtonDefaults.shapes(),
-                        ) { Text("Log in again") }
+                        ) { Text("Sign in again") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(

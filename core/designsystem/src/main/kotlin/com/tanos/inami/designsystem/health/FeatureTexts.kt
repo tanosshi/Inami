@@ -75,7 +75,6 @@ val FeatureId.displayName: String
         FeatureId.AUTO_TRANSLATE_COMMENTS -> "translating comments"
         FeatureId.SAVE_TRANSLATIONS -> "saving translations"
         FeatureId.YOUTUBE -> "YouTube"
-        FeatureId.ONLINE_ACCOUNTS -> "online accounts"
         FeatureId.DOWNLOADS -> "downloads"
         FeatureId.LIKE_DOWNLOADS -> "saving liked songs"
         FeatureId.RESOLVED_DOWNLOADS -> "saving matched songs"

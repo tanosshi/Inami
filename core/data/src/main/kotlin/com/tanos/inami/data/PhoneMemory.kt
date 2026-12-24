@@ -1,0 +1,55 @@
+package com.tanos.inami.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Things that are true for this phone only, so they stay out of settings, backup files and Android's own backup. */
+@Singleton
+class PhoneMemory @Inject constructor(
+    @ApplicationContext context: Context,
+    @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+) {
+    private val prefs by lazy { context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
+    private val writes = MutableStateFlow(0)
+
+    /** When a backup file was last written from here; null when there was none. */
+    val lastBackupAtMs: Flow<Long?> = remembered { getLong(LAST_BACKUP, 0L).takeIf { it > 0L } }
+
+    val galaxyBudsSeen: Flow<Boolean> = remembered { getBoolean(GALAXY_BUDS, false) }
+
+    val backupReminder: Flow<Boolean> = remembered { getBoolean(BACKUP_REMINDER, false) }
+
+    fun wroteBackup(atMs: Long = System.currentTimeMillis()) = write { putLong(LAST_BACKUP, atMs) }
+
+    fun remindOfBackups(on: Boolean) = write { putBoolean(BACKUP_REMINDER, on) }
+
+    fun sawGalaxyBuds() = write { putBoolean(GALAXY_BUDS, true) }
+
+    private fun write(change: SharedPreferences.Editor.() -> Unit) {
+        prefs.edit(action = change)
+        writes.update { it + 1 }
+    }
+
+    private fun <T> remembered(read: SharedPreferences.() -> T): Flow<T> =
+        writes.map { prefs.read() }.distinctUntilChanged().flowOn(ioDispatcher)
+
+    private companion object {
+        const val PREFERENCES = "this_phone"
+        const val LAST_BACKUP = "last_backup_at"
+        const val BACKUP_REMINDER = "backup_reminder"
+        const val GALAXY_BUDS = "galaxy_buds_seen"
+    }
+}

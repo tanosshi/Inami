@@ -9,7 +9,6 @@ enum class FeatureId {
     AUTO_TRANSLATE_COMMENTS,
     SAVE_TRANSLATIONS,
     YOUTUBE,
-    ONLINE_ACCOUNTS,
     DOWNLOADS,
     LIKE_DOWNLOADS,
     RESOLVED_DOWNLOADS,
@@ -129,7 +128,7 @@ object FeatureRules {
         FeatureId.SOULSEEK_DOWNLOADS -> facts.soulseek() + facts.brokenFolder()
         FeatureId.YOUTUBE_PLAYLIST_DOWNLOADS, FeatureId.YOUTUBE_LIKE_DOWNLOADS ->
             facts.signIn(AccountService.YOUTUBE_MUSIC) + facts.saving()
-        FeatureId.AUTOPLAY, FeatureId.ONLINE_ACCOUNTS -> facts.youTube()
+        FeatureId.AUTOPLAY -> facts.youTube()
         FeatureId.FRESH_MIX ->
             facts.youTube() + listOfNotNull(Need.Feature(FeatureId.AUTOPLAY).takeUnless { facts.settings.autoplaySimilarSongs })
         FeatureId.DEEZER_ARTISTS -> if (facts.settings.hasPlayableOnlineSource) emptyList() else facts.youTube()
@@ -163,7 +162,6 @@ object FeatureRules {
             FeatureId.AUTO_TRANSLATE_COMMENTS -> settings.autoTranslateComments
             FeatureId.SAVE_TRANSLATIONS -> settings.autoSaveTranslations
             FeatureId.YOUTUBE -> settings.streamingEnabled
-            FeatureId.ONLINE_ACCOUNTS -> settings.streamingEnabled
             FeatureId.DOWNLOADS -> settings.hasPlayableOnlineSource
             FeatureId.LIKE_DOWNLOADS -> LikeAction.DOWNLOAD in settings.likeActions && settings.hasPlayableOnlineSource
             FeatureId.RESOLVED_DOWNLOADS -> settings.resolveImportDownloadsEnabled
@@ -244,7 +242,6 @@ object FeatureRules {
         FeatureId.AUTO_TRANSLATE_COMMENTS,
         FeatureId.SAVE_TRANSLATIONS,
         FeatureId.YOUTUBE,
-        FeatureId.ONLINE_ACCOUNTS,
         FeatureId.DOWNLOADS,
         FeatureId.LIKE_DOWNLOADS,
         FeatureId.RESOLVED_DOWNLOADS,
