@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.audio.AudioIndexController
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.MediaStoreChangeTracker
@@ -14,6 +15,7 @@ import com.tanos.inami.data.scan.MediaStoreScanner
 import com.tanos.inami.data.scan.RawScanItem
 import com.tanos.inami.data.scan.SafScanner
 import com.tanos.inami.model.ScanSource
+import dagger.Lazy
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -29,6 +31,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
     private val mediaStoreChangeTracker: MediaStoreChangeTracker,
     private val audioIndex: AudioIndexController,
     private val audioPermissionChecker: AudioPermissionChecker,
+    private val metadataRepository: Lazy<MetadataRepository>,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = runCatching {
@@ -55,7 +58,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
             runMetadataBackfillIfNeeded(mediaStoreItems)
             hideDuplicatesIfEnabled()
-            runCatching { audioIndex.schedule() }
+            followUp()
             return@runCatching Result.success()
         }
 
@@ -86,9 +89,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
             }
         }
         hideDuplicatesIfEnabled()
-        // A scan is the moment new songs appear: the audio index follows it so Smart Shuffle never ranks on nulls.
-        // Index bookkeeping must never fail a finished scan.
-        runCatching { audioIndex.schedule() }
+        followUp()
         Result.success()
     }.getOrElse {
         if (!inputData.getBoolean(KEY_QUIET, false)) {
@@ -97,6 +98,15 @@ internal class LibraryScanWorker @AssistedInject constructor(
         // Retry transient failures (e.g. cursor closed mid-scan) with WorkManager backoff.
         // Error subtypes (LinkageError etc.) are permanent — retrying can never succeed.
         if (it is Exception) Result.retry() else Result.failure()
+    }
+
+    /**
+     * A scan is the moment new songs appear: the audio index follows it so Smart Shuffle never ranks on nulls, and
+     * automatic enrichment picks them up. Neither may fail a finished scan.
+     */
+    private suspend fun followUp() {
+        runCatching { audioIndex.schedule() }
+        runCatching { metadataRepository.get().enrichNewSongs() }
     }
 
     /** Re-hides duplicates after every scan — the indexer's REPLACE upserts resurrect hidden rows. */

@@ -5,7 +5,9 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 
 internal object NetworkWorkPolicies {
-    val enrichmentExistingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE
+    /** What a person asks for replaces the run in progress; an automatic run never does. */
+    fun enrichmentExistingWorkPolicy(automatic: Boolean): ExistingWorkPolicy =
+        if (automatic) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE
 
     fun enrichmentConstraints(): Constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)

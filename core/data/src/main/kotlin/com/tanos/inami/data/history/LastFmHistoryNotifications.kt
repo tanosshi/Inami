@@ -99,7 +99,7 @@ class LastFmHistoryNotifications @Inject constructor(
     ): Notification {
         ensureChannel()
         val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))

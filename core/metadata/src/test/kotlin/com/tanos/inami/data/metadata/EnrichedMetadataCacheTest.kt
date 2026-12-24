@@ -1,6 +1,8 @@
 package com.tanos.inami.data.metadata
 
 import com.tanos.inami.database.MetadataCacheEntity
+import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.EditedField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -42,5 +44,38 @@ class EnrichedMetadataCacheTest {
         assertNull(merged.translatedLyrics)
         assertNull(merged.translatedLang)
         assertNull(merged.translationProvider)
+    }
+
+    @Test
+    fun `what a person typed survives a lookup and everything else is updated`() {
+        val old = MetadataCacheEntity(
+            songId = 1, title = "Mine", artist = "Old artist", genres = "My genre", releaseDate = "1999",
+            editedFields = EditedField.encode(setOf(EditedField.TITLE, EditedField.GENRES)),
+        )
+        val fetched = MetadataCacheEntity(
+            songId = 1, title = "Theirs", artist = "Artist", genres = "Pop", releaseDate = "2001",
+        ).toResult()
+
+        val merged = mergeEnrichedMetadata(1, old, fetched)
+        assertEquals("Mine", merged.title)
+        assertEquals("My genre", merged.genres)
+        assertEquals("Artist", merged.artist)
+        assertEquals("2001", merged.releaseDate)
+        assertEquals(old.editedFields, merged.editedFields)
+
+        val applied = fetched.withoutEdited(EditedField.decode(merged.editedFields))
+        assertNull(applied.title)
+        assertEquals(emptyList<String>(), applied.genres)
+        assertEquals("Artist", applied.artist)
+    }
+
+    @Test
+    fun `asking again forgets only the kinds that were asked for`() {
+        val stored = MetadataCacheEntity(songId = 1, lyrics = "La", artworkUrl = "https://cover", genres = "Pop").toResult()
+
+        val result = stored.forgetting(setOf(CustomProviderCategory.LYRICS))
+        assertNull(result.lyrics)
+        assertEquals("https://cover", result.artworkUrl)
+        assertEquals(listOf("Pop"), result.genres)
     }
 }

@@ -27,11 +27,7 @@ import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.providerCategory
 import com.tanos.inami.data.CommentProvider
 import com.tanos.inami.data.CommunityCommentsFetchResult
-import com.tanos.inami.data.CommentServiceAttempt
 import com.tanos.inami.data.EnrichedComment
-import com.tanos.inami.data.EnrichmentStatus
-import com.tanos.inami.data.EnrichmentLogEntry
-import com.tanos.inami.model.Song
 import com.tanos.inami.model.withSpeedTagsFrom
 
 
@@ -97,9 +93,8 @@ class MetadataFetcher(
     private fun allowedOrAll(options: Set<MetadataEnricherOption>?): Set<MetadataEnricherOption> =
         options?.let(::allowed) ?: usableOptions()
 
-    fun cancelActiveRequests() {
-        http.cancelActiveRequests()
-    }
+    /** Runs [block] so that cancelling it also ends its open requests, and nobody else's. */
+    suspend fun <T> abortOnCancel(block: suspend () -> T): T = http.abortOnCancel(block)
 
     suspend fun testCustomProvider(
         provider: CustomMetadataProvider,
@@ -393,6 +388,10 @@ class MetadataFetcher(
         val discogsForDates = datesDiscogs && (existing == null || existing.releaseDate == null)
         var genresConclusive = true
         var discogsConclusive = true
+        var artworkConclusive = identityLookup.conclusive
+        var lyricsConclusive = true
+        var relationsConclusive = true
+        var artistImageConclusive = true
 
         onProgress("Fetching metadata and lyrics...")
         val parallel = coroutineScope {
@@ -429,43 +428,47 @@ class MetadataFetcher(
                     }
                     val releaseId = mainAlRes?.musicBrainzReleaseId
                     val policy = behavior()
-                    CoverSearch.first(
-                        order = policy.orderedCoverSources,
-                        race = policy.raceCovers,
-                        http = http,
-                        health = sourceHealth,
-                        lookups = buildMap {
-                            if (useDeezerArtwork) {
-                                put(CoverSource.DEEZER) {
-                                    deezerCovers.fetchTrack(resolvedArtist, resolvedTitle, input.durationMs)
-                                        ?: deezerCovers.fetchAlbum(resolvedArtist, resolvedAlbum)
+                    val lookup = http.withOutcome {
+                        CoverSearch.first(
+                            order = policy.orderedCoverSources,
+                            race = policy.raceCovers,
+                            http = http,
+                            health = sourceHealth,
+                            lookups = buildMap {
+                                if (useDeezerArtwork) {
+                                    put(CoverSource.DEEZER) {
+                                        deezerCovers.fetchTrack(resolvedArtist, resolvedTitle, input.durationMs)
+                                            ?: deezerCovers.fetchAlbum(resolvedArtist, resolvedAlbum)
+                                    }
                                 }
-                            }
-                            if (useItunesArtwork) {
-                                put(CoverSource.ITUNES) {
-                                    songArt?.takeIf(String::isNotBlank)?.let { ArtworkResult(it, "iTunes song artwork", null) }
-                                        ?: resolvedAlbum.takeIf(String::isNotBlank)?.let {
-                                            artworkFetcher.fetch(resolvedArtist, it, useItunes = true, useBandcamp = false)
-                                        }
+                                if (useItunesArtwork) {
+                                    put(CoverSource.ITUNES) {
+                                        songArt?.takeIf(String::isNotBlank)?.let { ArtworkResult(it, "iTunes song artwork", null) }
+                                            ?: resolvedAlbum.takeIf(String::isNotBlank)?.let {
+                                                artworkFetcher.fetch(resolvedArtist, it, useItunes = true, useBandcamp = false)
+                                            }
+                                    }
                                 }
-                            }
-                            if (useBandcampArtwork && resolvedAlbum.isNotBlank()) {
-                                put(CoverSource.BANDCAMP) {
-                                    artworkFetcher.fetch(resolvedArtist, resolvedAlbum, useItunes = false, useBandcamp = true)
+                                if (useBandcampArtwork && resolvedAlbum.isNotBlank()) {
+                                    put(CoverSource.BANDCAMP) {
+                                        artworkFetcher.fetch(resolvedArtist, resolvedAlbum, useItunes = false, useBandcamp = true)
+                                    }
                                 }
-                            }
-                            if (useMusicBrainz || useCoverArtArchive) {
-                                put(CoverSource.COVER_ART_ARCHIVE) {
-                                    releaseId?.let(coverArtArchiveFetcher::fetchRelease)?.takeIf { !it.imageUrl.isNullOrBlank() }
-                                        ?: if (useCoverArtArchive && resolvedAlbum.isNotBlank()) {
-                                            coverArtArchiveFetcher.fetchAlbum(resolvedArtist, resolvedAlbum)
-                                        } else {
-                                            null
-                                        }
+                                if (useMusicBrainz || useCoverArtArchive) {
+                                    put(CoverSource.COVER_ART_ARCHIVE) {
+                                        releaseId?.let(coverArtArchiveFetcher::fetchRelease)?.takeIf { !it.imageUrl.isNullOrBlank() }
+                                            ?: if (useCoverArtArchive && resolvedAlbum.isNotBlank()) {
+                                                coverArtArchiveFetcher.fetchAlbum(resolvedArtist, resolvedAlbum)
+                                            } else {
+                                                null
+                                            }
+                                    }
                                 }
-                            }
-                        },
-                    ) ?: ArtworkResult(existing?.artworkUrl, "Existing cache", existing?.releaseDate)
+                            },
+                        )
+                    }
+                    artworkConclusive = lookup.conclusive && identityLookup.conclusive
+                    lookup.value ?: ArtworkResult(existing?.artworkUrl, "Existing cache", existing?.releaseDate)
                 }
             }
             val lyricsDeferred = async {
@@ -473,14 +476,18 @@ class MetadataFetcher(
                     FetchedLyrics(existing.lyrics, listOf("Existing cache"))
                 } else {
                     if (options.any { it.name.startsWith("LYRICS_") }) {
-                        lyricsFetcher.fetchDetailed(
-                            artist = resolvedArtist,
-                            track = resolvedTitle,
-                            playbackDurationMs = input.durationMs,
-                            normalTrackDurationMs = normalTrackDurationMs,
-                            enabledOptions = options,
-                            settleAfterMs = LYRICS_SETTLE_MS,
-                        )
+                        val lookup = http.withOutcome {
+                            lyricsFetcher.fetchDetailed(
+                                artist = resolvedArtist,
+                                track = resolvedTitle,
+                                playbackDurationMs = input.durationMs,
+                                normalTrackDurationMs = normalTrackDurationMs,
+                                enabledOptions = options,
+                                settleAfterMs = LYRICS_SETTLE_MS,
+                            )
+                        }
+                        lyricsConclusive = lookup.conclusive
+                        lookup.value
                     } else FetchedLyrics(null, emptyList())
                 }
             }
@@ -523,7 +530,11 @@ class MetadataFetcher(
                 } else {
                     if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options ||
                         MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
-                    ) relationsFetcher.fetch(resolvedArtist) else ArtistRelations(null, null, null, null)
+                    ) {
+                        val lookup = http.withOutcome { relationsFetcher.fetch(resolvedArtist) }
+                        relationsConclusive = lookup.conclusive
+                        lookup.value
+                    } else ArtistRelations(null, null, null, null)
                 }
             }
             val commentsDeferred = async {
@@ -677,15 +688,19 @@ class MetadataFetcher(
         ) {
             ArtistImage(null, null, null)
         } else {
-            artistImageFetcher.fetch(
-                name = artist,
-                wikidataId = relations.wikidataId.takeIf {
-                    MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
-                },
-                tumblrUrl = relations.tumblrUrl.takeIf { MetadataEnricherOption.ARTIST_IMAGES_TUMBLR in options },
-                bandcampUrl = relations.bandcampUrl,
-                useDeezer = MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options,
-            )
+            val lookup = http.withOutcome {
+                artistImageFetcher.fetch(
+                    name = artist,
+                    wikidataId = relations.wikidataId.takeIf {
+                        MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
+                    },
+                    tumblrUrl = relations.tumblrUrl.takeIf { MetadataEnricherOption.ARTIST_IMAGES_TUMBLR in options },
+                    bandcampUrl = relations.bandcampUrl,
+                    useDeezer = MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options,
+                )
+            }
+            artistImageConclusive = lookup.conclusive
+            lookup.value
         }
         if (MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options ||
             MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options
@@ -760,25 +775,25 @@ class MetadataFetcher(
 
 
         val requestFailures = http.failuresSince(httpCheckpoint)
-        val retryableFailures = requestFailures.filter { it.statusCode != 404 }
         val failedServices = requestFailures.map { failure ->
             val (service, field) = failure.url.serviceAndField()
             SourceFailure(service, field, failure.message ?: failure.kind.name.lowercase())
         }.distinctBy { Triple(it.service, it.field, it.detail) }
-        val retryableServices = retryableFailures.map { failure ->
-            val (service, field) = failure.url.serviceAndField()
-            SourceFailure(service, field, failure.message ?: failure.kind.name.lowercase())
-        }
 
-        val missingFields = buildList {
-            if (lyrics == null && retryableServices.any { it.field == "lyrics" }) add("lyrics")
-            if (artworkUrl == null && retryableServices.any { it.field == "artwork" }) add("artwork")
-            if (resolvedGenres.isEmpty() && retryableServices.any { it.field == "genres" }) add("genres")
-            if (artistImage.imageUrl == null && retryableServices.any { it.field == "artist image" }) add("artist image")
-            if (listeners == null && retryableServices.any { it.field == "listeners" }) add("listeners")
-            if ((hasCommentOption || customProviders.any { it.enabled && it.category == CustomProviderCategory.COMMENTS }) &&
-                !commentsFetchCompleted
-            ) add("comments")
+        val silentProviders = customOutcomes.filterNot { it.answered }.mapTo(HashSet()) { it.provider.category }
+        val unanswered = buildSet {
+            fun check(kind: CustomProviderCategory, missing: Boolean, conclusive: Boolean) {
+                if (missing && (!conclusive || kind in silentProviders)) add(kind)
+            }
+            check(CustomProviderCategory.LYRICS, lyrics.isNullOrBlank(), lyricsConclusive)
+            check(CustomProviderCategory.COVERS, artworkUrl.isNullOrBlank(), artworkConclusive)
+            check(CustomProviderCategory.TAGS, resolvedGenres.isEmpty(), genresConclusive && discogsConclusive && relationsConclusive)
+            check(
+                CustomProviderCategory.ARTIST_COVERS,
+                artistImage.imageUrl.isNullOrBlank(),
+                artistImageConclusive && relationsConclusive,
+            )
+            check(CustomProviderCategory.COMMENTS, comments.isEmpty(), commentsOutcome.attempts.all { it.answered })
         }
         val sourceAttempts = buildList {
             val commentServices = commentsOutcome.attempts.mapTo(mutableSetOf()) { it.service }
@@ -835,7 +850,8 @@ class MetadataFetcher(
             commentsFetchCompleted = commentsFetchCompleted,
             commentGroups = commentGroups,
             normalTrackDurationMs = normalTrackDurationMs,
-            missingFields = missingFields,
+            unanswered = unanswered,
+            sourcesBusy = requestFailures.any { it.kind == MetadataHttpFailureKind.OVERLOADED },
             sourceAttempts = sourceAttempts,
         ).also(::recordMetadataResult)
     }

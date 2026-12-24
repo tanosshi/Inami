@@ -20,23 +20,21 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.internal.AudioPermissionChecker
 import com.tanos.inami.data.internal.AudioPermissionStateTracker
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.MediaStoreChangeTracker
-import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.data.scan.LibraryIndexer
 import com.tanos.inami.data.scan.MediaStoreScanner
 import com.tanos.inami.data.scan.SafScanner
 import com.tanos.inami.data.work.LibraryScanWorker
-import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.AlbumDao
 import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.model.ScanSource
-import com.tanos.inami.model.Song
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
@@ -66,12 +64,12 @@ internal class LibraryRepositoryImpl @Inject constructor(
     private val albumDao: AlbumDao,
     private val artistDao: ArtistDao,
     private val genreDao: GenreDao,
-    private val metadataCacheDao: MetadataCacheDao,
     private val workManager: Lazy<WorkManager>,
     private val mediaStoreChangeTracker: MediaStoreChangeTracker,
     private val audioPermissionChecker: AudioPermissionChecker,
     private val audioPermissionStateTracker: AudioPermissionStateTracker,
     private val folderGrants: FolderGrants,
+    private val metadataRepository: Lazy<MetadataRepository>,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LibraryRepository {
@@ -111,6 +109,8 @@ internal class LibraryRepositoryImpl @Inject constructor(
             safScanner.scan(listOf(treeUri), ignoredTrees),
         )
         hideDuplicatesIfEnabled()
+        runCatching { metadataRepository.get().enrichNewSongs() }
+        Unit
     }
 
     override suspend fun addDownloadedFiles(treeUri: String, fileUris: Collection<String>) = withContext(ioDispatcher) {
@@ -331,12 +331,5 @@ internal class LibraryRepositoryImpl @Inject constructor(
 
         /** Lets the launch frames finish before the launch library check opens the database and queries MediaStore. */
         const val LAUNCH_CHANGE_CHECK_DELAY_MS = 1_500L
-    }
-
-    override suspend fun songsNeedingEnrichment(limit: Int): List<Song> = withContext(ioDispatcher) {
-        val ids = metadataCacheDao.songIdsNeedingEnrichment(limit)
-        if (ids.isEmpty()) return@withContext emptyList()
-        val songsById = songDao.getByIds(ids).associateBy { it.id }
-        ids.mapNotNull { songsById[it]?.toSong() }
     }
 }

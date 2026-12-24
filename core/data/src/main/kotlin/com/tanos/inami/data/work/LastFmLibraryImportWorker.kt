@@ -97,7 +97,7 @@ internal class LastFmLibraryImportWorker @AssistedInject constructor(
             Notification.Builder(applicationContext)
         }
         return builder
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
             .setContentTitle("Adding your Last.fm favourites")
             .setContentText(text)
             .setOnlyAlertOnce(true)

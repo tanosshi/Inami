@@ -14,11 +14,15 @@ import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
+import com.tanos.inami.database.SongInfoDao
+import com.tanos.inami.database.SongInfoStateEntity
 import com.tanos.inami.data.internal.TagEdit
 import com.tanos.inami.data.internal.TagWriteOutcome
 import com.tanos.inami.data.internal.TagWriter
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.EditedField
 import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,6 +41,7 @@ internal class TagEditRepositoryImpl @Inject constructor(
     private val genreDao: GenreDao,
     private val genreCurator: com.tanos.inami.data.GenreCurator,
     private val metadataCacheDao: MetadataCacheDao,
+    private val songInfoDao: SongInfoDao,
     private val tagWriter: TagWriter,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : TagEditRepository {
@@ -46,7 +51,9 @@ internal class TagEditRepositoryImpl @Inject constructor(
             ?: return@withContext TagWriteResult.Failed("Track not found")
 
         if (row.mediaUri.isOnlineMediaUri()) {
-            val previous = metadataCacheDao.get(row.id) ?: MetadataCacheEntity(songId = row.id, enriched = false)
+            val stored = metadataCacheDao.get(row.id) ?: MetadataCacheEntity(songId = row.id, enriched = false)
+            // This edit replaces an earlier one, so nothing is protected from it.
+            val previous = stored.copy(editedFields = "")
             val metadata = previous.copy(
                 title = request.newTitle?.takeIf(String::isNotBlank) ?: previous.title ?: row.title,
                 artist = request.newArtist?.takeIf(String::isNotBlank) ?: previous.artist ?: row.artist,
@@ -58,8 +65,9 @@ internal class TagEditRepositoryImpl @Inject constructor(
             if (request.userEdit && request.newGenre != null) genreDao.clearLinksForSong(row.id)
             metadataCacheDao.upsert(
                 com.tanos.inami.data.metadata.mergeEnrichedMetadata(row.id, previous, metadata.toResult())
-                    .copy(enriched = previous.enriched),
+                    .copy(enriched = previous.enriched, editedFields = stored.editedFieldsWith(request.typedFields)),
             )
+            rememberGenres(row.id, metadata.genres)
             LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao, genreCurator::tag)
                 .apply(row.id, metadata.toResult().copy(artworkUrl = null, artistImageUrl = null), request.newTrackNumber)
             return@withContext TagWriteResult.Success
@@ -127,7 +135,44 @@ internal class TagEditRepositoryImpl @Inject constructor(
             ),
             trackNumber = request.newTrackNumber,
         )
+        rememberEdit(row, request)
     }
+
+    /** Info lookups go through the cache, so it holds what the person typed and which fields those are. */
+    private suspend fun rememberEdit(row: SongEntity, request: TagEditRequest) {
+        if (request.typedFields.isEmpty()) return
+        val stored = metadataCacheDao.get(row.id) ?: MetadataCacheEntity(songId = row.id, enriched = false)
+        fun typed(field: EditedField, value: String?, current: String?) =
+            value?.takeIf { field in request.typedFields && it.isNotBlank() } ?: current
+        val updated = stored.copy(
+            title = typed(EditedField.TITLE, request.newTitle, stored.title),
+            artist = typed(EditedField.ARTIST, request.newArtist, stored.artist),
+            album = typed(EditedField.ALBUM, request.newAlbum, stored.album),
+            genres = typed(EditedField.GENRES, request.newGenre, stored.genres).orEmpty(),
+            releaseDate = typed(EditedField.YEAR, request.newYear?.toString(), stored.releaseDate),
+            editedFields = stored.editedFieldsWith(request.typedFields),
+        )
+        metadataCacheDao.upsert(updated)
+        rememberGenres(row.id, updated.genres)
+    }
+
+    private fun MetadataCacheEntity.editedFieldsWith(typed: Set<EditedField>): String =
+        EditedField.encode(EditedField.decode(editedFields) + typed)
+
+    private suspend fun rememberGenres(songId: Long, genres: String) {
+        if (genres.isBlank()) return
+        songInfoDao.upsert(
+            listOf(
+                SongInfoStateEntity(
+                    songId = songId,
+                    kind = CustomProviderCategory.TAGS.name,
+                    state = SongInfoStateEntity.FOUND,
+                    lastTriedAtEpochMs = System.currentTimeMillis(),
+                ),
+            ),
+        )
+    }
+
 
     // A fresh name per edit so image caches never serve the previous cover.
     private fun persistEditedCover(songId: Long, sourcePath: String): String? = runCatching {

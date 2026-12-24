@@ -134,65 +134,6 @@ interface MetadataCacheDao {
     @Query("SELECT EXISTS(SELECT 1 FROM metadata_cache WHERE songId = :songId AND enriched = 1)")
     suspend fun isEnriched(songId: Long): Boolean
 
-    @Query("UPDATE metadata_cache SET enriched = 0 WHERE songId IN (:songIds)")
-    suspend fun markNeedsEnrichment(songIds: List<Long>)
-
-    @Query("UPDATE metadata_cache SET enriched = 0")
-    suspend fun markAllNeedsEnrichment()
-
-    @Query(
-        """
-        SELECT s.id FROM songs s
-        LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0
-        ORDER BY s.id
-        LIMIT :limit OFFSET :offset
-        """,
-    )
-    suspend fun songIdsNeedingEnrichment(limit: Int, offset: Int = 0): List<Long>
-
-    @Query(
-        """
-        SELECT s.id AS songId, s.mediaUri AS mediaUri, s.title AS title, s.artist AS artist,
-               s.album AS album, s.durationMs AS durationMs
-        FROM songs s
-        LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE s.isDeleted = 0 AND s.isUnavailable = 0 AND s.id > :afterSongId
-          AND (m.songId IS NULL OR m.enriched = 0)
-        ORDER BY s.id ASC
-        LIMIT :limit
-        """,
-    )
-    suspend fun enrichmentCandidatesAfter(afterSongId: Long, limit: Int): List<EnrichmentCandidateRow>
-
-    @Query(
-        """
-        SELECT COUNT(s.id) FROM songs s
-        LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0
-        """,
-    )
-    fun observeCountNeedingEnrichment(): Flow<Int>
-
-    @Query(
-        """
-        SELECT COUNT(s.id) FROM songs s
-        INNER JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.enriched = 1
-        """,
-    )
-    fun observeCountEnrichedSongs(): Flow<Int>
-
-    @Query(
-        """
-        SELECT s.* FROM songs s
-        LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0
-        LIMIT :limit
-        """,
-    )
-    fun observeSongsNeedingEnrichment(limit: Int): Flow<List<SongEntity>>
-
     @Query(
         """
         SELECT s.* FROM songs s
@@ -203,9 +144,6 @@ interface MetadataCacheDao {
         """,
     )
     fun observeEnrichedSongs(limit: Int): Flow<List<SongEntity>>
-
-    @Query("SELECT * FROM songs WHERE id IN (:ids)")
-    fun observeSongsById(ids: Set<Long>): Flow<List<SongEntity>>
 
     @Query(
         """
@@ -302,15 +240,6 @@ data class WikimediaImageRow(
     val imageUrl: String,
 )
 
-data class EnrichmentCandidateRow(
-    val songId: Long,
-    val mediaUri: String,
-    val title: String,
-    val artist: String,
-    val album: String,
-    val durationMs: Long,
-)
-
 data class MetadataBackupRow(
     val mediaUri: String,
     val songId: Long,
@@ -344,6 +273,7 @@ data class MetadataBackupRow(
     val translatedLyrics: String?,
     val translatedLang: String?,
     val translationProvider: String?,
+    val editedFields: String,
 )
 
 data class CachedLyricsExportRow(

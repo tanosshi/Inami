@@ -1,5 +1,10 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -117,6 +122,55 @@ class MetadataHttpTest {
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `songs looked up side by side don't answer for each other's failures`() = runBlocking<Unit> {
+        val http = MetadataHttp(clientReturning(AtomicInteger(), 503))
+        val checkpoint = http.checkpoint()
+
+        http.abortOnCancel {
+            http.withOutcome { http.getText("https://one.test/item") }
+            assertEquals(1, http.failuresSince(checkpoint).size)
+        }
+        http.abortOnCancel { assertTrue(http.failuresSince(checkpoint).isEmpty()) }
+        assertEquals(1, http.failuresSince(checkpoint).size)
+    }
+
+    @Test
+    fun `cancelling one song ends its requests and nobody else's`() = runBlocking<Unit> {
+        val entered = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val cancelled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val http = MetadataHttp(
+            OkHttpClient.Builder().addInterceptor(
+                Interceptor { chain ->
+                    entered.countDown()
+                    while (release.count > 0) {
+                        if (chain.call().isCanceled()) {
+                            cancelled += chain.request().url.host
+                            throw IOException("cancelled")
+                        }
+                        Thread.sleep(1)
+                    }
+                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("test")
+                        .body("ok".toResponseBody("text/plain".toMediaType())).build()
+                },
+            ).build(),
+        )
+        val skipped = launch(Dispatchers.IO) {
+            http.abortOnCancel { http.withOutcome { http.getText("https://one.test/item") } }
+        }
+        val kept = async(Dispatchers.IO) {
+            http.abortOnCancel { http.withOutcome { http.getText("https://two.test/item") } }
+        }
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+        skipped.cancelAndJoin()
+        release.countDown()
+
+        assertEquals(RequestOutcome("ok", conclusive = true), kept.await())
+        assertEquals(setOf("one.test"), cancelled)
     }
 
     private fun clientReturning(calls: AtomicInteger, status: Int): OkHttpClient =

@@ -9,7 +9,6 @@ import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,7 +20,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,22 +32,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.filled.Tune
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Pending
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Button
@@ -58,11 +51,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,8 +79,10 @@ import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.MetadataFileApplyPhase
 import com.tanos.inami.data.MetadataFileApplyState
-import com.tanos.inami.data.EnrichmentRunState
+import com.tanos.inami.data.SongInfoMiss
+import com.tanos.inami.data.SongInfoState
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.Song
 import coil3.compose.AsyncImage
 import com.tanos.inami.designsystem.LocalHapticController
@@ -178,8 +171,7 @@ fun EnrichmentProgressScreen(
                     onPause = viewModel::pauseEnrichment,
                     onStop = viewModel::endEnrichment,
                     onResume = {
-                        if (state.selectedOptions.isEmpty() && state.enabledCustomProviderCount == 0) onCustomizeEnricher()
-                        else viewModel.forceRestart()
+                        if (state.hasSources) viewModel.forceRestart() else onCustomizeEnricher()
                     },
                     onRun = viewModel::runSelected,
                     onRetryFailed = viewModel::retryAllFailed,
@@ -214,17 +206,17 @@ fun EnrichmentProgressScreen(
                             CurrentSongCard(
                                 retainedProcessing.song,
                                 retainedProcessing.step,
-                                viewModel::skipCurrent,
+                                { viewModel.skipSong(retainedProcessing.song.id) },
                             )
                         }
                     }
                 }
             }
 
-            if (state.retrySongs.isNotEmpty()) {
+            if (state.misses.isNotEmpty()) {
                 item(key = "retry-header") {
                     SectionHeader(
-                        title = "Needs another try · ${state.retrySongs.size}",
+                        title = "Without a result · ${state.missCount}",
                         action = {
                             TextButton(onClick = { haptic.quickClick(); viewModel.retryAllFailed() }, shapes = ButtonDefaults.shapes()) {
                                 Text("Retry all")
@@ -232,14 +224,14 @@ fun EnrichmentProgressScreen(
                         },
                     )
                 }
-                itemsIndexed(state.retrySongs, key = { _, it -> "redo:${it.first.id}" }) { index, (song, fields) ->
+                itemsIndexed(state.misses, key = { _, it -> "redo:${it.song.id}" }) { index, miss ->
                     SongRow(
-                        song = song,
+                        song = miss.song,
                         index = index,
-                        count = state.retrySongs.size,
+                        count = state.misses.size,
                         icon = Icons.Default.ErrorOutline,
-                        tint = MaterialTheme.colorScheme.error,
-                        detail = "Missing ${fields.joinToString(", ") { it.lowercase() }}",
+                        tint = if (miss.unanswered.isEmpty()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error,
+                        detail = miss.describe(),
                         modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
                     )
                 }
@@ -304,6 +296,27 @@ fun EnrichmentProgressScreen(
     }
 }
 
+private val SongInfoMiss.unanswered: List<CustomProviderCategory>
+    get() = kinds.filterValues { it == SongInfoState.FAILED }.keys.toList()
+
+private fun SongInfoMiss.describe(): String {
+    val unanswered = unanswered
+    val notFound = kinds.keys - unanswered.toSet()
+    return listOfNotNull(
+        notFound.takeIf { it.isNotEmpty() }?.let { "Not found: ${it.joinToString { kind -> kind.noun }}" },
+        unanswered.takeIf { it.isNotEmpty() }?.let { "No answer: ${it.joinToString { kind -> kind.noun }}" },
+    ).joinToString(" · ")
+}
+
+private val CustomProviderCategory.noun: String
+    get() = when (this) {
+        CustomProviderCategory.LYRICS -> "lyrics"
+        CustomProviderCategory.COVERS -> "cover"
+        CustomProviderCategory.ARTIST_COVERS -> "artist photo"
+        CustomProviderCategory.TAGS -> "genre"
+        CustomProviderCategory.COMMENTS -> "comments"
+    }
+
 @Composable
 private fun ResetEnrichmentQueueDialog(
     onDismiss: () -> Unit,
@@ -328,7 +341,7 @@ private fun ResetEnrichmentQueueDialog(
         },
         text = {
             Text(
-                "Every song is queued again. Existing metadata stays.",
+                "Every song is looked up again, also those that already have everything. What you typed yourself stays.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

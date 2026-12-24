@@ -21,6 +21,7 @@ import com.tanos.inami.data.TagWriteResult
 import com.tanos.inami.data.isOnlineMediaUri
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.model.EditedField
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -54,6 +55,17 @@ enum class SongTagField(val label: String) {
     Genre("Genre"),
     Year("Year"),
     TrackNumber("Track"),
+    ;
+
+    internal val edited: EditedField?
+        get() = when (this) {
+            Title -> EditedField.TITLE
+            Artist -> EditedField.ARTIST
+            Album -> EditedField.ALBUM
+            Genre -> EditedField.GENRES
+            Year -> EditedField.YEAR
+            TrackNumber -> null
+        }
 }
 
 data class SongTagDraft(
@@ -110,6 +122,10 @@ data class SongTagEditorState(
         get() = draft != original || pendingCover != null || (fetchedLyrics != null && embedLyrics)
     val canSave: Boolean get() = hasChanges && !busy && !titleError && !yearError && !trackError
     fun isChanged(field: SongTagField): Boolean = draft[field] != original[field]
+
+    /** Changed by the person, not filled in by a lookup. */
+    val typedFields: Set<EditedField>
+        get() = SongTagField.entries.filter { isChanged(it) && it !in enrichedFields }.mapNotNullTo(HashSet()) { it.edited }
 }
 
 data class PropertyEntry(val label: String, val value: String, val copyable: Boolean = false)
@@ -449,6 +465,7 @@ class SongPropertiesViewModel @Inject constructor(
                 newLyrics = editor.fetchedLyrics?.takeIf { editor.embedLyrics },
                 newArtworkPath = editor.pendingCover?.path,
                 userEdit = true,
+                typedFields = editor.typedFields,
             )
             val result = try {
                 tagEditRepository.write(request)

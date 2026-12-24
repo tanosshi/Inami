@@ -8,17 +8,18 @@ import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MetadataService
 import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.SongInfoMiss
 import com.tanos.inami.model.Song
-import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.providerCategory
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,21 +27,23 @@ import javax.inject.Inject
 
 enum class EnrichmentScope { IDLE, SINGLE, BATCH }
 
-data class EnrichmentKind(val prefix: String, val title: String, val enabledInSettings: Boolean, val included: Boolean)
+data class EnrichmentKind(
+    val kind: CustomProviderCategory,
+    val title: String,
+    val enabledInSettings: Boolean,
+    val included: Boolean,
+)
 
 data class EnrichmentProgressUiState(
     val done: List<Song> = emptyList(),
     val pending: List<Song> = emptyList(),
-    val retrySongs: List<Pair<Song, List<String>>> = emptyList(),
-    val totalCount: Int = 0,
+    val misses: List<SongInfoMiss> = emptyList(),
+    val missCount: Int = 0,
     val backlogCount: Int = 0,
     val enrichedCount: Int = 0,
     val status: EnrichmentStatus = EnrichmentStatus.Idle,
     val run: EnrichmentRunSnapshot? = null,
     val logs: List<EnrichmentLogEntry> = emptyList(),
-    val retries: Map<Long, List<String>> = emptyMap(),
-    val selectedOptions: Set<MetadataEnricherOption> = emptySet(),
-    val enabledCustomProviderCount: Int = 0,
     val kinds: List<EnrichmentKind> = emptyList(),
 ) {
     val runTotal: Int
@@ -63,7 +66,10 @@ data class EnrichmentProgressUiState(
         get() = scope == EnrichmentScope.BATCH && runTotal - runCompleted >= backlogCount
 
     val canRun: Boolean
-        get() = kinds.any { it.included && it.enabledInSettings } || enabledCustomProviderCount > 0
+        get() = kinds.any { it.included && it.enabledInSettings }
+
+    val hasSources: Boolean
+        get() = kinds.any { it.enabledInSettings }
 }
 
 open class EnrichmentProgressViewModel @Inject constructor(
@@ -77,76 +83,54 @@ open class EnrichmentProgressViewModel @Inject constructor(
     val scanState: StateFlow<ScanState> = libraryRepository.observeScanState()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanState.Idle)
 
-    private val excludedKinds = MutableStateFlow<Set<String>>(emptySet())
+    private val excludedKinds = MutableStateFlow<Set<CustomProviderCategory>>(emptySet())
 
-    private val latestSettings: StateFlow<AppSettings?> = settings
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    private val baseState = combine(
-        metadataService.observeSongsNeedingEnrichment(limit = 12),
-        metadataService.observeEnrichedSongs(limit = 12),
-        metadataService.observeCountNeedingEnrichment(),
-        metadataService.observeCountEnrichedSongs(),
-        combine(metadataService.state, settings, excludedKinds) { s, st, excluded -> Triple(s, st, excluded) },
-    ) { pending, done, pendingCount, doneCount, extra ->
-        val (status, settingsValue, excluded) = extra
-        EnrichmentProgressUiState(
-            done = done,
-            pending = pending,
-            totalCount = doneCount + pendingCount,
-            backlogCount = pendingCount,
-            enrichedCount = doneCount,
-            status = status,
-            selectedOptions = settingsValue.metadataEnricherOptions,
-            enabledCustomProviderCount = settingsValue.customMetadataProviders.count { it.enabled },
-            kinds = KINDS.map { (prefix, title) ->
-                EnrichmentKind(
-                    prefix = prefix,
-                    title = title,
-                    enabledInSettings = settingsValue.metadataEnricherOptions.any { it.name.startsWith(prefix) },
-                    included = prefix !in excluded,
-                )
-            },
-        )
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val counts = excludedKinds.flatMapLatest { excluded ->
+        metadataService.observeSongInfoCounts(CustomProviderCategory.entries.toSet() - excluded)
     }
 
-    private val diagnostics = combine(
-        metadataService.enrichmentLogs,
-        metadataService.enrichmentRetries,
-    ) { logs, retries -> logs to retries }
-
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val retryDetails = metadataService.enrichmentRetries.flatMapLatest { retries ->
-        if (retries.isEmpty()) flowOf(emptyList<Pair<Song, List<String>>>())
-        else metadataService.observeSongsById(retries.keys).map { songs ->
-            songs.mapNotNull { song -> retries[song.id]?.let { song to it } }
+    private val kinds = combine(settings, excludedKinds) { current, excluded ->
+        val withSource = current.metadataEnricherOptions.mapTo(HashSet()) { it.providerCategory }
+        current.customMetadataProviders.filter { it.enabled }.mapTo(withSource) { it.category }
+        KINDS.map { (kind, title) ->
+            EnrichmentKind(kind = kind, title = title, enabledInSettings = kind in withSource, included = kind !in excluded)
         }
     }
 
-    val uiState: StateFlow<EnrichmentProgressUiState> = combine(
-        baseState,
-        metadataService.enrichmentRun,
-        diagnostics,
-        retryDetails,
-    ) { base, run, diag, retries ->
-        base.copy(
-            run = run,
-            logs = diag.first,
-            retries = diag.second,
-            retrySongs = retries,
+    private val library = combine(
+        metadataService.observeSongsNeedingEnrichment(limit = 12),
+        metadataService.observeEnrichedSongs(limit = 12),
+        counts,
+        metadataService.observeSongInfoMisses(),
+    ) { pending, done, counts, misses ->
+        EnrichmentProgressUiState(
+            done = done,
+            pending = pending,
+            backlogCount = counts.missing,
+            enrichedCount = counts.songs - counts.missing,
+            misses = misses,
+            missCount = counts.missed,
         )
     }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EnrichmentProgressUiState())
 
-    fun setKindIncluded(prefix: String, included: Boolean) {
-        excludedKinds.update { if (included) it - prefix else it + prefix }
+    val uiState: StateFlow<EnrichmentProgressUiState> = combine(
+        library,
+        kinds,
+        metadataService.state,
+        metadataService.enrichmentRun,
+        metadataService.enrichmentLogs,
+    ) { library, kinds, status, run, logs ->
+        library.copy(kinds = kinds, status = status, run = run, logs = logs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EnrichmentProgressUiState())
+
+    fun setKindIncluded(kind: CustomProviderCategory, included: Boolean) {
+        excludedKinds.update { if (included) it - kind else it + kind }
     }
 
     fun runSelected() {
-        val settings = latestSettings.value ?: return metadataService.retry()
         val excluded = excludedKinds.value
-        val options = settings.metadataEnricherOptions.filterTo(HashSet()) { option -> excluded.none(option.name::startsWith) }
-        metadataService.enrich(settings, options)
+        metadataService.enrich(if (excluded.isEmpty()) null else CustomProviderCategory.entries.toSet() - excluded)
     }
 
     fun grantWriteAccess(treeUri: String) {
@@ -158,9 +142,7 @@ open class EnrichmentProgressViewModel @Inject constructor(
 
     fun dismissCompletedFileApply() = metadataService.dismissCompletedFileApply()
 
-    fun skipCurrent() {
-        metadataService.skipCurrent()
-    }
+    fun skipSong(songId: Long) = metadataService.skipSong(songId)
 
     fun pauseEnrichment() {
         metadataService.cancel()
@@ -175,11 +157,11 @@ open class EnrichmentProgressViewModel @Inject constructor(
     }
 
     fun resetEntireQueue() {
-        viewModelScope.launch { metadataService.resetEnrichmentQueue() }
+        metadataService.enrichEverything()
     }
 
     fun retryAllFailed() {
-        viewModelScope.launch { metadataService.retryFailedEnrichment() }
+        metadataService.retryMisses()
     }
 
     fun dismissEnrichmentResult() {
@@ -188,11 +170,11 @@ open class EnrichmentProgressViewModel @Inject constructor(
 
     private companion object {
         val KINDS = listOf(
-            "COVERS_" to "Covers",
-            "LYRICS_" to "Lyrics",
-            "TAGS_" to "Tags",
-            "ARTIST_IMAGES_" to "Artist photos",
-            "COMMENTS_" to "Comments",
+            CustomProviderCategory.COVERS to "Covers",
+            CustomProviderCategory.LYRICS to "Lyrics",
+            CustomProviderCategory.TAGS to "Tags",
+            CustomProviderCategory.ARTIST_COVERS to "Artist photos",
+            CustomProviderCategory.COMMENTS to "Comments",
         )
     }
 }

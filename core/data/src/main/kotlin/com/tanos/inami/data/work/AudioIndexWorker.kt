@@ -235,7 +235,7 @@ class AudioIndexWorker @AssistedInject constructor(
     private fun foregroundInfo(title: String, done: Int, total: Int): ForegroundInfo {
         ensureChannel()
         val builder = Notification.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
             .setContentTitle(title)
             .setContentText(if (total > 0) "$done of $total songs" else "Preparing")
             .setOnlyAlertOnce(true)

@@ -62,6 +62,7 @@ import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.model.CustomProviderCategory
 
 private data class HeroText(val label: String, val detail: String)
 
@@ -103,7 +104,7 @@ internal fun EnrichmentHero(
         single != null -> HeroText("Enriching one song", single.song.title)
         scope == EnrichmentScope.BATCH && status is EnrichmentStatus.Waiting -> HeroText(status.reason, "Resumes on its own")
         scope == EnrichmentScope.BATCH -> HeroText("Enriching", "Keeps going in the background")
-        completedWithWarnings -> HeroText("Done with warnings", "${state.runCompleted} enriched · $warningCount failed")
+        completedWithWarnings -> HeroText("Done with warnings", "${state.runCompleted} looked up · $warningCount details missing")
         failedOrStopped -> HeroText("Stopped", (status as? EnrichmentStatus.Failed)?.message ?: "Enrichment was stopped")
         paused -> HeroText("Paused", "Your place is kept")
         state.backlogCount == 0 && state.enrichedCount > 0 -> HeroText("All caught up", "${state.enrichedCount} songs enriched")
@@ -171,7 +172,7 @@ internal fun EnrichmentHero(
             }
 
             AnimatedContent(
-                targetState = HeroControls(scope, needsAttention, paused, state.backlogCount > 0),
+                targetState = HeroControls(scope, needsAttention, paused || failedOrStopped, state.backlogCount > 0),
                 modifier = Modifier.fillMaxWidth(),
                 transitionSpec = {
                     (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.96f)) togetherWith
@@ -193,7 +194,7 @@ internal fun EnrichmentHero(
                         StopRunButton(onStop)
                     }
                     controls.scope == EnrichmentScope.SINGLE -> Unit
-                    controls.paused -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    controls.canResume -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { haptic.quickClick(); onResume() },
                             modifier = Modifier.weight(1f),
@@ -201,7 +202,7 @@ internal fun EnrichmentHero(
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text("Resume")
+                            Text(if (paused) "Resume" else "Go on")
                         }
                         StopRunButton(onStop)
                     }
@@ -209,7 +210,7 @@ internal fun EnrichmentHero(
                         Button(onClick = { haptic.quickClick(); onRetryFailed() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text("Retry failed")
+                            Text("Try again")
                         }
                         TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) {
                             Text("Dismiss")
@@ -251,7 +252,7 @@ private fun StopRunButton(onStop: () -> Unit) {
     }
 }
 
-private data class HeroControls(val scope: EnrichmentScope, val attention: Boolean, val paused: Boolean, val hasBacklog: Boolean)
+private data class HeroControls(val scope: EnrichmentScope, val attention: Boolean, val canResume: Boolean, val hasBacklog: Boolean)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -313,7 +314,7 @@ private fun RunProgress(state: EnrichmentProgressUiState, single: Boolean, color
 @Composable
 internal fun KindPicker(
     state: EnrichmentProgressUiState,
-    onToggle: (String, Boolean) -> Unit,
+    onToggle: (CustomProviderCategory, Boolean) -> Unit,
     onCustomize: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
@@ -329,7 +330,7 @@ internal fun KindPicker(
                     onClick = {
                         if (kind.enabledInSettings) {
                             haptic.toggleSwitch()
-                            onToggle(kind.prefix, !kind.included)
+                            onToggle(kind.kind, !kind.included)
                         } else {
                             haptic.quickClick()
                             onCustomize()

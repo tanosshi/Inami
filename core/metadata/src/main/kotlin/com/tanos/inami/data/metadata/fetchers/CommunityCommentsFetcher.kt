@@ -205,7 +205,7 @@ class CommunityCommentsFetcher internal constructor(
         val candidates = runCatching { online.search(service, "$artist $title", SEARCH_RESULT_LIMIT) }
             .getOrElse { error ->
                 details += "search failed: ${error.shortMessage()}"
-                return ProviderResult(label, emptyList(), details.joinToString("; "))
+                return ProviderResult(label, emptyList(), details.joinToString("; "), answered = false)
             }
         if (candidates.isEmpty()) details += "search returned no results"
 
@@ -214,13 +214,15 @@ class CommunityCommentsFetcher internal constructor(
         if (candidates.isNotEmpty() && matching.isEmpty()) {
             details += "none of ${candidates.size} results matched the artist and title"
         }
+        var answered = true
         matching.take(MAX_UPLOADS_TRIED).forEach { (index, candidate) ->
             val fetched = fetchCandidate(service, candidate.url, "result ${index + 1}", details, commentTarget)
             if (fetched.comments.isNotEmpty()) {
                 return ProviderResult(label, fetched.comments, details.joinToString("; "), candidate.url, fetched.continuation)
             }
+            answered = answered && fetched.answered
         }
-        return ProviderResult(label, emptyList(), details.joinToString("; "))
+        return ProviderResult(label, emptyList(), details.joinToString("; "), answered = answered)
     }
 
     private suspend fun fetchLastFm(artist: String, title: String): ProviderResult {
@@ -228,7 +230,7 @@ class CommunityCommentsFetcher internal constructor(
         val result = runCatching { gateway.fetch(artist, title) }
             .getOrElse { error ->
                 if (error is CancellationException) throw error
-                return ProviderResult(LAST_FM_SERVICE, emptyList(), "failed: ${error.shortMessage()}")
+                return ProviderResult(LAST_FM_SERVICE, emptyList(), "failed: ${error.shortMessage()}", answered = false)
             }
         val detail = when {
             result.comments.isNotEmpty() -> "${result.comments.size} comments"
@@ -249,7 +251,7 @@ class CommunityCommentsFetcher internal constructor(
         val page = runCatching { online.fetchComments(service, url, maxComments) }
             .getOrElse { error ->
                 details += "$label failed: ${error.shortMessage()}"
-                return CandidateFetch(emptyList(), null)
+                return CandidateFetch(emptyList(), null, answered = false)
             }
         val comments = page.comments.map { it.toEnriched(provider) }
         details += when {
@@ -264,6 +266,7 @@ class CommunityCommentsFetcher internal constructor(
     private data class CandidateFetch(
         val comments: List<EnrichedComment>,
         val continuation: String?,
+        val answered: Boolean = true,
     )
 
     private data class ProviderResult(
@@ -272,9 +275,10 @@ class CommunityCommentsFetcher internal constructor(
         val detail: String,
         val sourceUrl: String? = null,
         val continuation: String? = null,
+        val answered: Boolean = true,
     ) {
         val attempt: CommentServiceAttempt
-            get() = CommentServiceAttempt(service, comments.isNotEmpty(), detail)
+            get() = CommentServiceAttempt(service, comments.isNotEmpty(), detail, answered)
 
         val provider: CommentProvider
             get() = when (service) {

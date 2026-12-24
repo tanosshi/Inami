@@ -188,7 +188,7 @@ class TranslationBatchWorker @AssistedInject constructor(
 
     private fun foregroundInfo(text: String, completed: Int, total: Int): ForegroundInfo {
         val notification = Notification.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
             .setContentTitle("Saving translations")
             .setContentText(text)
             .setOnlyAlertOnce(true)

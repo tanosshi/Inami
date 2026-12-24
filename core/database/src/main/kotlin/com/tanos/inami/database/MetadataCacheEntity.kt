@@ -1,10 +1,13 @@
 package com.tanos.inami.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
 
-@Entity(tableName = "metadata_cache")
+// The index answers "which songs are enriched" without reading rows that carry whole lyrics and comment lists.
+@Entity(tableName = "metadata_cache", indices = [Index("enriched")])
 @Serializable
 data class MetadataCacheEntity(
     @PrimaryKey val songId: Long,
@@ -45,6 +48,8 @@ data class MetadataCacheEntity(
     val lyricsMissSignature: String? = null,
     /** Name of the online source [lyrics] came from, shown as the lyrics credit; null for local or unknown. */
     val lyricsProvider: String? = null,
+    /** [com.tanos.inami.model.EditedField] names a person typed themselves, comma separated; lookups never replace those. */
+    @ColumnInfo(defaultValue = "") val editedFields: String = "",
 )
 
 data class MetadataWithSong(

@@ -13,8 +13,15 @@ import coil3.request.ImageRequest
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.deviceLanguageCode
-import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.common.InamiConstants
+import com.tanos.inami.data.EnrichingSong
 import com.tanos.inami.data.EnrichmentCategoryProgress
+import com.tanos.inami.data.EnrichmentMode
+import com.tanos.inami.data.EnrichmentRequest
+import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.data.SongInfoCounts
+import com.tanos.inami.data.SongInfoMiss
+import com.tanos.inami.data.SongInfoState
 import com.tanos.inami.data.EnrichmentRunCodec
 import com.tanos.inami.data.EnrichmentRunSnapshot
 import com.tanos.inami.data.EnrichmentRunState
@@ -40,6 +47,11 @@ import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.data.metadata.MetadataNetworkException
+import com.tanos.inami.data.metadata.MetadataOverloadedException
+import com.tanos.inami.data.metadata.PendingEnrichment
+import com.tanos.inami.data.metadata.forgetting
+import com.tanos.inami.data.metadata.withoutEdited
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.CommentProvider
 import com.tanos.inami.data.CommunityCommentsFetchResult
@@ -47,13 +59,15 @@ import com.tanos.inami.data.metadata.CommentsFetchException
 import com.tanos.inami.data.metadata.decodeComments
 import com.tanos.inami.data.metadata.diffFrom
 import com.tanos.inami.data.metadata.encodeComments
-import com.tanos.inami.data.metadata.toEntity
 import com.tanos.inami.data.metadata.toResult
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataInspectorSummaryEntity
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.ProviderCommentsDao
 import com.tanos.inami.database.ProviderCommentsEntity
+import com.tanos.inami.database.SongInfoCode
+import com.tanos.inami.database.SongInfoDao
+import com.tanos.inami.database.SongInfoStateEntity
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.common.ApplicationScope
@@ -63,6 +77,9 @@ import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.network.http.ConnectivityMonitor
+import com.tanos.inami.model.EditedField
+import com.tanos.inami.model.providerCategory
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.activeTranslationProviders
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -72,21 +89,33 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -96,6 +125,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val fetcher: MetadataFetcher,
     private val rateLimiter: MusicBrainzRateLimiter,
     private val dao: MetadataCacheDao,
+    private val songInfoDao: SongInfoDao,
     private val genreDao: GenreDao,
     private val genreCurator: com.tanos.inami.data.GenreCurator,
     private val providerCommentsDao: ProviderCommentsDao,
@@ -108,8 +138,9 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val settingsRepository: com.tanos.inami.data.SettingsRepository,
     @param:LocalBackend private val lyricsRepository: LyricsRepository,
     private val lyricsIndexController: LyricsIndexController,
+    private val connectivity: ConnectivityMonitor,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
-    @ApplicationScope appScope: CoroutineScope,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : MetadataRepository {
 
     private data class CommentRequestKey(
@@ -141,26 +172,77 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val _enrichmentStatus = MutableStateFlow<EnrichmentStatus>(EnrichmentStatus.Idle)
     private val _enrichmentRun = MutableStateFlow<EnrichmentRunSnapshot?>(null)
     private val _enrichmentLogs = MutableStateFlow<List<EnrichmentLogEntry>>(emptyList())
-    private val _enrichmentRetries = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
     private val diagnosticsPrefs = context.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
-    private var currentEnrichJob: Job? = null
-    private val skipRequested = AtomicBoolean(false)
-    private var activeEnrichmentCategories: Set<CustomProviderCategory>? = null
+
+    /** Lookups the person can see and skip, the longest running first. */
+    private val activeLookups = CopyOnWriteArrayList<ActiveLookup>()
+
+    @Volatile
+    private var runSavedAtMs = 0L
+
+    private class ActiveLookup(val song: Song, val work: Job) {
+        @Volatile
+        var step = ""
+
+        @Volatile
+        var skipped = false
+    }
 
     init {
         restoreEnrichmentDiagnostics()
+        appScope.launch(ioDispatcher) {
+            settingsRepository.observeSettings().map { it.sourceIds() }.distinctUntilChanged().collect(::onSourcesChanged)
+        }
+        appScope.launch(ioDispatcher) {
+            settingsRepository.observeSettings().map { it.autoEnrichEnabled }.distinctUntilChanged().drop(1)
+                .collectLatest(::onAutomaticChanged)
+        }
+    }
+
+    private suspend fun onAutomaticChanged(enabled: Boolean) {
+        if (enabled) return enrichNewSongs()
+        val run = _enrichmentRun.value ?: return
+        if (run.isActive && run.request?.mode == EnrichmentMode.AUTOMATIC) endEnrichment()
+    }
+
+    /** What the old sources didn't have, a new one may know. */
+    private suspend fun onSourcesChanged(sources: Set<String>) {
+        val known = diagnosticsPrefs.getStringSet(KEY_SOURCES, null)
+        if (known == sources) return
+        if (known != null) {
+            (sources - known).mapTo(HashSet()) { it.substringBefore(':') }.forEach { songInfoDao.forgetNotFound(it) }
+        }
+        diagnosticsPrefs.edit().putStringSet(KEY_SOURCES, sources).apply()
     }
 
     override suspend fun enrich(
         songId: Long,
         input: MetadataInput,
-        batchCompleted: Int,
-        batchTotal: Int,
-        options: Set<MetadataEnricherOption>,
+        options: Set<MetadataEnricherOption>?,
         customProviderCategories: Set<CustomProviderCategory>?,
+        refetch: Set<CustomProviderCategory>,
         onProgress: (Song, String) -> Unit,
-    ): Pair<MetadataResult, List<MetadataDiff>> =
-        enrichSong(songId, input, batchCompleted, batchTotal, options, customProviderCategories, onProgress, tracked = true)
+    ): Pair<MetadataResult, List<MetadataDiff>> = withContext(ioDispatcher) {
+        val sources = options ?: settingsRepository.observeSettings().first().metadataEnricherOptions
+        val result = skippable(
+            songId = songId,
+            onStep = { lookup ->
+                // A run owns the shared status; a single lookup only borrows it while no run does.
+                if (_enrichmentRun.value?.isActive != true) {
+                    _enrichmentStatus.value = EnrichmentStatus.Processing(lookup.song, lookup.step)
+                }
+                onProgress(lookup.song, lookup.step)
+            },
+            onEnd = {
+                _enrichmentStatus.update { status ->
+                    if (status is EnrichmentStatus.Processing && status.runId == null) EnrichmentStatus.Idle else status
+                }
+            },
+        ) { report ->
+            lookUpSong(songId, input, sources, customProviderCategories, refetch, onStep = report)
+        }
+        result to result.diffFrom(input)
+    }
 
     override suspend fun enrichQuietly(
         songId: Long,
@@ -168,95 +250,180 @@ internal class MetadataRepositoryImpl @Inject constructor(
         options: Set<MetadataEnricherOption>,
         customProviderCategories: Set<CustomProviderCategory>?,
     ) {
-        enrichSong(songId, input, 0, 0, options, customProviderCategories, { _, _ -> }, tracked = false)
+        withContext(ioDispatcher) {
+            fetcher.abortOnCancel { lookUpSong(songId, input, options, customProviderCategories, emptySet()) {} }
+        }
     }
 
-    /** Untracked runs (other features' background work) stay out of the enrichment status, stop and skip. */
-    private suspend fun enrichSong(
+    override suspend fun enrichForRun(
+        item: PendingEnrichment,
+        options: Set<MetadataEnricherOption>,
+        refetch: Boolean,
+        lastTry: Boolean,
+        completed: Int,
+        total: Int,
+    ): Map<CustomProviderCategory, SongInfoState> = withContext(ioDispatcher) {
+        val result = skippable(item.songId, onStep = { publishRun(completed, total) }, onEnd = { publishRun(completed, total) }) { report ->
+            lookUpSong(
+                songId = item.songId,
+                input = item.input,
+                options = options.filterTo(HashSet()) { it.providerCategory in item.kinds },
+                customKinds = item.kinds,
+                refetch = if (refetch) item.kinds else emptySet(),
+                waitForSources = !lastTry,
+                onStep = report,
+            )
+        }
+        logSources(item.input, result)
+        val codes = songInfoDao.codes(item.songId)
+        item.kinds.associateWith { codes?.stateOf(it) ?: SongInfoState.UNKNOWN }
+    }
+
+    /** Runs [block] so that [skipSong] can end it together with its open requests, and nothing else. */
+    private suspend fun <T> skippable(
+        songId: Long,
+        onStep: (ActiveLookup) -> Unit,
+        onEnd: () -> Unit,
+        block: suspend ((String) -> Unit) -> T,
+    ): T {
+        val song = songDao.getById(songId)?.toSong() ?: return block {}
+        return coroutineScope {
+            var lookup: ActiveLookup? = null
+            val work = async(start = CoroutineStart.LAZY) {
+                fetcher.abortOnCancel {
+                    block { step ->
+                        lookup?.let {
+                            it.step = step
+                            onStep(it)
+                        }
+                    }
+                }
+            }
+            val active = ActiveLookup(song, work).also { lookup = it }
+            activeLookups += active
+            try {
+                work.await()
+            } catch (error: CancellationException) {
+                if (active.skipped && currentCoroutineContext().isActive) throw SkipEnrichmentException()
+                throw error
+            } finally {
+                activeLookups -= active
+                onEnd()
+            }
+        }
+    }
+
+    private fun publishRun(completed: Int, total: Int) {
+        val lookups = activeLookups.toList()
+        val first = lookups.firstOrNull() ?: return
+        val run = _enrichmentRun.value ?: return
+        if (run.state != EnrichmentRunState.RUNNING && run.state != EnrichmentRunState.WAITING) return
+        _enrichmentStatus.value = EnrichmentStatus.Processing(
+            song = first.song,
+            step = first.step,
+            completed = completed,
+            total = total,
+            runId = run.runId,
+            failedCategories = run.warningCount,
+            active = lookups.map { EnrichingSong(it.song, it.step) },
+        )
+    }
+
+    /**
+     * One song from request to database. Kinds in [refetch] are asked for even if they are already stored. With
+     * [waitForSources] a song nobody answered for is left as it was and reported, so the caller can ask again later.
+     */
+    private suspend fun lookUpSong(
         songId: Long,
         input: MetadataInput,
-        batchCompleted: Int,
-        batchTotal: Int,
         options: Set<MetadataEnricherOption>,
-        customProviderCategories: Set<CustomProviderCategory>?,
-        onProgress: (Song, String) -> Unit,
-        tracked: Boolean,
-    ): Pair<MetadataResult, List<MetadataDiff>> = withContext(ioDispatcher) {
-        if (tracked) {
-            skipRequested.set(false)
-            currentEnrichJob = coroutineContext[Job]
+        customKinds: Set<CustomProviderCategory>?,
+        refetch: Set<CustomProviderCategory>,
+        waitForSources: Boolean = false,
+        onStep: (String) -> Unit,
+    ): MetadataResult {
+        val appSettings = settingsRepository.observeSettings().first()
+        val customProviders = appSettings.customMetadataProviders
+            .filter { it.enabled && (customKinds == null || it.category in customKinds) }
+        val kinds = options.mapTo(HashSet()) { it.providerCategory }.apply { customProviders.mapTo(this) { it.category } }
+        val result = try {
+            fetchAndStore(songId, input, options, customProviders, kinds, refetch, waitForSources, onStep)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: MetadataNetworkException) {
+            throw error
+        } catch (error: MetadataOverloadedException) {
+            throw error
+        } catch (error: Exception) {
+            val now = System.currentTimeMillis()
+            songInfoDao.upsert(
+                kinds.map { SongInfoStateEntity(songId, it.name, SongInfoStateEntity.FAILED, now, error.javaClass.simpleName) },
+            )
+            throw error
         }
-        val song = songDao.getById(songId)?.toSong()
-        try {
-            if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options ||
-                MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
-            ) {
-                rateLimiter.awaitSlot()
-            }
-            val existing = dao.get(songId)
-            val existingResult = existing?.toResult()?.copy(
-                commentGroups = providerCommentGroups(providerCommentsDao.getForSong(songId)),
-            )
-            val appSettings = settingsRepository.observeSettings().first()
-            val customProviders = appSettings.customMetadataProviders
-                .filter { customProviderCategories == null || it.category in customProviderCategories }
-            val reportProgress: (String) -> Unit = { step ->
-                if (tracked && skipRequested.getAndSet(false)) throw SkipEnrichmentException()
-                if (tracked && song != null && isActive) {
-                    _enrichmentStatus.value = EnrichmentStatus.Processing(
-                        song = song,
-                        step = step,
-                        completed = batchCompleted,
-                        total = batchTotal,
-                        runId = _enrichmentRun.value?.runId,
-                        failedCategories = _enrichmentRun.value?.warningCount ?: 0,
-                    )
-                    onProgress(song, step)
-                }
-            }
-            val result = fetchMetadataWithPrimaryArtistRetry(
-                input = input,
-                existing = existingResult,
-                onRetry = { retryLabel ->
-                    reportProgress("Retrying failed sources with $retryLabel...")
-                },
-            ) { retryInput, retryExisting ->
-                fetcher.fetch(retryInput, retryExisting, options, customProviders, reportProgress)
-            }
+        persistEnrichmentTranslations(songId, input, result, appSettings)
+        return result
+    }
 
-            val existingLocalLyrics = existing?.lyrics
-                ?.takeIf { existing.lyricsOrigin == "LOCAL" && it.isNotBlank() }
-            val existingLocalIsSynced = LrcParser.parse(existingLocalLyrics) is Lyrics.Synced
-            val fetchedIsSynced = LrcParser.parse(result.lyrics) is Lyrics.Synced
-            val keepLocalLyrics = existingLocalLyrics != null && (existingLocalIsSynced || !fetchedIsSynced)
-            val finalResult = if (keepLocalLyrics) result.copy(lyrics = existing.lyrics) else result
-            val lyricsChanged = finalResult.lyrics != existing?.lyrics
+    private suspend fun fetchAndStore(
+        songId: Long,
+        input: MetadataInput,
+        options: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
+        kinds: Set<CustomProviderCategory>,
+        refetch: Set<CustomProviderCategory>,
+        waitForSources: Boolean,
+        onStep: (String) -> Unit,
+    ): MetadataResult {
+        if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options ||
+            MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
+        ) {
+            rateLimiter.awaitSlot()
+        }
+        val existing = dao.get(songId)
+        val storedComments = providerCommentGroups(providerCommentsDao.getForSong(songId))
+        val result = fetchMetadataWithPrimaryArtistRetry(
+            input = input,
+            existing = existing?.toResult()?.copy(commentGroups = storedComments)?.forgetting(refetch),
+            onRetry = { retryLabel -> onStep("Retrying failed sources with $retryLabel...") },
+        ) { retryInput, retryExisting ->
+            fetcher.fetch(retryInput, retryExisting, options, customProviders, onStep)
+        }
+        val answered = !result.unanswered.containsAll(kinds)
+        if (waitForSources && !answered) {
+            if (!connectivity.isConnected.value) throw MetadataNetworkException()
+            if (result.sourcesBusy) throw MetadataOverloadedException()
+        }
 
-            dao.upsert(
-                com.tanos.inami.data.metadata.mergeEnrichedMetadata(songId, existing, finalResult).let { cached ->
-                    if (keepLocalLyrics) cached.copy(lyricsOrigin = "LOCAL") else cached
-                },
-            )
-            if (lyricsChanged && !finalResult.lyrics.isNullOrBlank()) {
-                runCatching { lyricsIndexController.onLyricsChanged(songId) }
-            }
-            val localCover = fetchedImages.keep(finalResult.artworkUrl)
+        val localLyrics = existing?.lyrics?.takeIf { existing.lyricsOrigin == "LOCAL" && it.isNotBlank() }
+        val localIsSynced = LrcParser.parse(localLyrics) is Lyrics.Synced
+        val fetchedIsSynced = LrcParser.parse(result.lyrics) is Lyrics.Synced
+        val keepLocalLyrics = localLyrics != null && (localIsSynced || !fetchedIsSynced)
+        val finalResult = if (keepLocalLyrics) result.copy(lyrics = localLyrics) else result
+        val localCover = fetchedImages.keep(finalResult.artworkUrl)
+        val localArtistImage = fetchedImages.keep(finalResult.artistImageUrl)
+
+        val merged = com.tanos.inami.data.metadata.mergeEnrichedMetadata(songId, existing, finalResult)
+            .let { if (keepLocalLyrics) it.copy(lyricsOrigin = "LOCAL") else it }
+            // Nobody answered, so for the next automatic run this is still a new song.
+            .let { if (answered) it else it.copy(enriched = existing?.enriched == true) }
+        // Stopping between these writes would leave a song that counts as looked up without its data.
+        withContext(NonCancellable) {
+            dao.upsert(merged)
             applyEnrichedLibraryMetadata(
                 songId,
-                finalResult.copy(artworkUrl = localCover, artistImageUrl = fetchedImages.keep(finalResult.artistImageUrl)),
+                finalResult.copy(artworkUrl = localCover, artistImageUrl = localArtistImage)
+                    .withoutEdited(EditedField.decode(merged.editedFields)),
             )
             persistProviderComments(songId, finalResult.commentGroups)
-            persistEnrichmentTranslations(songId, input, finalResult, appSettings)
             attachFetchedArtwork(songId, localCover)
-            finalResult to finalResult.diffFrom(input)
-        } finally {
-            if (tracked) {
-                if (currentCoroutineContext().isActive) {
-                    _enrichmentStatus.value = EnrichmentStatus.Idle
-                }
-                currentEnrichJob = null
-            }
+            val hasComments = (finalResult.commentGroups.values + storedComments.values).any { it.isNotEmpty() }
+            songInfoDao.upsert(songInfoRows(merged, hasComments, kinds, finalResult.unanswered, System.currentTimeMillis()))
         }
+        if (merged.lyrics != existing?.lyrics && !merged.lyrics.isNullOrBlank()) {
+            runCatching { lyricsIndexController.onLyricsChanged(songId) }
+        }
+        return finalResult
     }
 
     private suspend fun applyEnrichedLibraryMetadata(songId: Long, result: MetadataResult) {
@@ -491,9 +658,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     ) {
         val providers = settings.activeTranslationProviders()
         if (settings.autoSaveTranslations && !result.lyrics.isNullOrBlank() && providers.isNotEmpty()) {
-            val startedAt = System.nanoTime()
             lyricsRepository.translate(songId, input.title, input.artist)
-            println("InamiMetadataTiming ${input.artist} - ${input.title} translate=${(System.nanoTime() - startedAt) / 1_000_000L}ms")
         }
         if (settings.autoTranslateComments && result.comments.isNotEmpty()) {
             val targetLanguage = resolveTargetLanguage(
@@ -504,10 +669,44 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun triggerEnrichment() {
-        activeEnrichmentCategories = null
-        val runId = BatchMetadataWorker.enqueue(context, manualRun = true)
-        _enrichmentStatus.value = EnrichmentStatus.Waiting("Queued", System.currentTimeMillis(), runId)
+    override fun enrichMissing(kinds: Set<CustomProviderCategory>?) = startRun(EnrichmentMode.MISSING, kinds)
+
+    override fun enrichEverything(kinds: Set<CustomProviderCategory>?) = startRun(EnrichmentMode.EVERYTHING, kinds)
+
+    override fun retryMisses() = startRun(EnrichmentMode.MISSES, null)
+
+    /** What a person asks for replaces a run in progress; whatever that one still had to do is part of the next. */
+    private fun startRun(mode: EnrichmentMode, kinds: Set<CustomProviderCategory>?) {
+        if (kinds?.isEmpty() == true) return
+        val now = System.currentTimeMillis()
+        enqueueRun(UUID.randomUUID().toString(), EnrichmentRequest(mode, kinds, now))
+    }
+
+    /** The run is on record before its work starts: that can take hours without a connection, or never see this process. */
+    private fun enqueueRun(runId: String, request: EnrichmentRequest) {
+        val now = System.currentTimeMillis()
+        synchronized(diagnosticsPrefs) {
+            val current = _enrichmentRun.value
+            val run = current?.takeIf { it.runId == runId }
+                ?: newEnrichmentRun(runId, emptySet(), 0, previous = current, nowMillis = now, request = request)
+            setEnrichmentRun(run.copy(state = EnrichmentRunState.WAITING, updatedAtMillis = now))
+        }
+        BatchMetadataWorker.enqueue(context, request, runId)
+        _enrichmentStatus.value = EnrichmentStatus.Waiting("Getting ready", now, runId)
+    }
+
+    override fun resumeEnrichment() {
+        val run = _enrichmentRun.value
+        val request = run?.request ?: return enrichMissing()
+        enqueueRun(run.runId, request)
+    }
+
+    override suspend fun enrichNewSongs() = withContext(ioDispatcher) {
+        val settings = settingsRepository.observeSettings().first()
+        if (!settings.autoEnrichEnabled || settings.sourceKinds().isEmpty()) return@withContext
+        // A run the person paused must not come back because a scan finished.
+        if (_enrichmentRun.value?.state == EnrichmentRunState.PAUSED || !songInfoDao.hasNewSongs()) return@withContext
+        BatchMetadataWorker.enqueueAutomatic(context, EnrichmentRequest(EnrichmentMode.AUTOMATIC, askedAtMillis = System.currentTimeMillis()))
     }
 
     private fun EnrichmentRunSnapshot.toRestoredStatus(): EnrichmentStatus = when (state) {
@@ -519,7 +718,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         EnrichmentRunState.COMPLETED_WITH_WARNINGS,
         -> EnrichmentStatus.Completed(completedSongs, failedSongs, runId)
         EnrichmentRunState.FAILED -> EnrichmentStatus.Failed(
-            message = "Metadata enrichment stopped with failures",
+            message = "Stopped because of problems",
             runId = runId,
             failedCount = failedSongs.coerceAtLeast(warningCount),
         )
@@ -528,22 +727,6 @@ internal class MetadataRepositoryImpl @Inject constructor(
         EnrichmentRunState.DISMISSED,
         -> EnrichmentStatus.Idle
     }
-
-    override suspend fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) =
-        withContext(ioDispatcher) {
-            if (categories.isEmpty()) return@withContext
-            androidx.work.WorkManager.getInstance(context)
-                .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
-            currentEnrichJob?.cancel()
-            activeEnrichmentCategories = categories
-            dao.markAllNeedsEnrichment()
-            val runId = BatchMetadataWorker.enqueue(context, manualRun = true, categories = categories)
-            _enrichmentStatus.value = EnrichmentStatus.Waiting(
-                "Preparing selected categories",
-                System.currentTimeMillis(),
-                runId,
-            )
-        }
 
     private suspend fun persistProviderComments(
         songId: Long,
@@ -595,20 +778,55 @@ internal class MetadataRepositoryImpl @Inject constructor(
         provider to row.commentsJson.decodeComments()
     }.toMap()
 
-    override fun observeCountNeedingEnrichment(): Flow<Int> =
-        dao.observeCountNeedingEnrichment()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> withSourceKinds(query: (Set<CustomProviderCategory>) -> Flow<T>): Flow<T> =
+        settingsRepository.observeSettings().map { it.sourceKinds() }.distinctUntilChanged().flatMapLatest { kinds ->
+            // A run writes several rows a second, and each write would otherwise repeat these library-wide queries.
+            query(kinds).transform { value ->
+                emit(value)
+                delay(LIBRARY_QUERY_INTERVAL_MS)
+            }
+        }
 
-    override fun observeCountEnrichedSongs(): Flow<Int> =
-        dao.observeCountEnrichedSongs()
+    override fun observeSongInfoCounts(kinds: Set<CustomProviderCategory>?): Flow<SongInfoCounts> =
+        withSourceKinds { sources ->
+            val chosen = if (kinds == null) sources else sources.intersect(kinds)
+            songInfoDao.observeGroups().map { it.toCounts(sources, chosen) }
+        }.distinctUntilChanged()
 
-    override fun observeSongsNeedingEnrichment(limit: Int): Flow<List<Song>> =
-        dao.observeSongsNeedingEnrichment(limit).map { entities -> entities.map { it.toSong() } }
+    override fun observeSongInfoMisses(limit: Int): Flow<List<SongInfoMiss>> = withSourceKinds { kinds ->
+        songInfoDao.observeMisses(
+            covers = CustomProviderCategory.COVERS in kinds,
+            lyrics = CustomProviderCategory.LYRICS in kinds,
+            tags = CustomProviderCategory.TAGS in kinds,
+            artistPhotos = CustomProviderCategory.ARTIST_COVERS in kinds,
+            comments = CustomProviderCategory.COMMENTS in kinds,
+            from = SongInfoCode.NOT_FOUND,
+            limit = limit,
+        ).map { rows ->
+            rows.map { row ->
+                SongInfoMiss(
+                    song = row.song.toSong(),
+                    kinds = kinds.associateWith(row.codes::stateOf)
+                        .filterValues { it == SongInfoState.NOT_FOUND || it == SongInfoState.FAILED },
+                )
+            }
+        }
+    }.distinctUntilChanged()
+
+    override fun observeSongsNeedingEnrichment(limit: Int): Flow<List<Song>> = withSourceKinds { kinds ->
+        songInfoDao.observeMissing(
+            covers = CustomProviderCategory.COVERS in kinds,
+            lyrics = CustomProviderCategory.LYRICS in kinds,
+            tags = CustomProviderCategory.TAGS in kinds,
+            artistPhotos = CustomProviderCategory.ARTIST_COVERS in kinds,
+            comments = CustomProviderCategory.COMMENTS in kinds,
+            limit = limit,
+        ).map { entities -> entities.map { it.toSong() } }
+    }.distinctUntilChanged()
 
     override fun observeEnrichedSongs(limit: Int): Flow<List<Song>> =
         dao.observeEnrichedSongs(limit).map { entities -> entities.map { it.toSong() } }
-
-    override fun observeSongsById(ids: Set<Long>): Flow<List<Song>> =
-        dao.observeSongsById(ids).map { entities -> entities.map { it.toSong() } }
 
     override fun observeEnrichmentStatus(): Flow<EnrichmentStatus> =
         _enrichmentStatus.asStateFlow()
@@ -616,33 +834,44 @@ internal class MetadataRepositoryImpl @Inject constructor(
     override fun observeEnrichmentRun(): Flow<EnrichmentRunSnapshot?> =
         _enrichmentRun.asStateFlow()
 
-    override fun startEnrichmentRun(runId: String, requestedCategories: Set<String>, totalSongs: Int) {
+    override fun startEnrichmentRun(
+        runId: String,
+        request: EnrichmentRequest,
+        requestedCategories: Set<String>,
+        remainingSongs: Int,
+    ): Int = synchronized(diagnosticsPrefs) {
+        val current = _enrichmentRun.value
+        val now = System.currentTimeMillis()
+        val snapshot = if (current?.runId == runId) {
+            current.copy(
+                state = EnrichmentRunState.RUNNING,
+                requestedCategories = requestedCategories,
+                totalSongs = current.completedSongs + remainingSongs,
+                failedSongs = 0,
+                updatedAtMillis = now,
+                request = request,
+            )
+        } else {
+            newEnrichmentRun(runId, requestedCategories, remainingSongs, previous = current, nowMillis = now, request = request)
+        }
+        setEnrichmentRun(snapshot)
+        snapshot.completedSongs
+    }
+
+    override fun updateEnrichmentCategories(runId: String, progress: List<EnrichmentCategoryProgress>) {
         synchronized(diagnosticsPrefs) {
+            // A song that is still unwinding must not turn a paused run back on.
             val current = _enrichmentRun.value
-            val snapshot = if (current?.runId == runId) {
-                current.copy(
-                    state = EnrichmentRunState.RUNNING,
-                    requestedCategories = requestedCategories,
-                    totalSongs = totalSongs,
-                    updatedAtMillis = System.currentTimeMillis(),
-                )
-            } else {
-                newEnrichmentRun(
-                    runId = runId,
-                    requestedCategories = requestedCategories,
-                    totalSongs = totalSongs,
-                    previous = current,
-                    nowMillis = System.currentTimeMillis(),
-                )
-            }
-            setEnrichmentRun(snapshot)
+                ?.takeIf { it.runId == runId && (it.state == EnrichmentRunState.RUNNING || it.state == EnrichmentRunState.WAITING) }
+                ?: return
+            setEnrichmentRun(current.updateCategories(progress))
         }
     }
 
-    override fun updateEnrichmentCategory(runId: String, progress: EnrichmentCategoryProgress) {
+    override fun updateEnrichmentCount(runId: String, completedSongs: Int, failedSongs: Int) {
         synchronized(diagnosticsPrefs) {
             val current = _enrichmentRun.value?.takeIf { it.runId == runId } ?: return
-            setEnrichmentRun(current.updateCategory(progress))
+            setEnrichmentRun(current.copy(completedSongs = completedSongs, failedSongs = failedSongs))
         }
     }
 
@@ -654,11 +883,11 @@ internal class MetadataRepositoryImpl @Inject constructor(
     ) {
         synchronized(diagnosticsPrefs) {
             val current = _enrichmentRun.value?.takeIf { it.runId == runId } ?: return
-            // The worker reports CANCELLED as it unwinds; a pause or stop the user already chose wins.
-            val userEnded = current.state == EnrichmentRunState.PAUSED || current.state == EnrichmentRunState.DISMISSED
+            // A pause or stop the person chose while the last songs finished wins.
+            if (current.state == EnrichmentRunState.PAUSED || current.state == EnrichmentRunState.DISMISSED) return
             setEnrichmentRun(
                 current.copy(
-                    state = if (state == EnrichmentRunState.CANCELLED && userEnded) current.state else state,
+                    state = state,
                     completedSongs = completedSongs,
                     failedSongs = failedSongs,
                     updatedAtMillis = System.currentTimeMillis(),
@@ -668,6 +897,25 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 ),
             )
         }
+    }
+
+    override fun holdEnrichmentRun(runId: String, reason: String) {
+        val now = System.currentTimeMillis()
+        synchronized(diagnosticsPrefs) {
+            val current = _enrichmentRun.value
+                ?.takeIf { it.runId == runId && (it.state == EnrichmentRunState.RUNNING || it.state == EnrichmentRunState.WAITING) }
+                ?: return
+            setEnrichmentRun(
+                current.copy(
+                    state = EnrichmentRunState.WAITING,
+                    updatedAtMillis = now,
+                    currentSongId = null,
+                    currentSongTitle = null,
+                    currentCategory = null,
+                ),
+            )
+        }
+        _enrichmentStatus.value = EnrichmentStatus.Waiting(reason, now, runId)
     }
 
     override fun dismissEnrichmentRun() {
@@ -685,32 +933,23 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun skipCurrent() {
-        skipRequested.set(true)
-        fetcher.cancelActiveRequests()
-    }
-
-    override fun stopEnrichment() {
-        androidx.work.WorkManager.getInstance(context)
-            .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
-        currentEnrichJob?.cancel()
-        val current = _enrichmentRun.value
-        if (current != null) {
-            setEnrichmentRun(current.copy(state = EnrichmentRunState.PAUSED, updatedAtMillis = System.currentTimeMillis()))
+    override fun skipSong(songId: Long) {
+        activeLookups.filter { it.song.id == songId }.forEach { lookup ->
+            lookup.skipped = true
+            lookup.work.cancel()
         }
-        _enrichmentStatus.value = EnrichmentStatus.Paused(runId = current?.runId)
     }
 
-    override fun endEnrichment() {
-        androidx.work.WorkManager.getInstance(context)
-            .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
-        currentEnrichJob?.cancel()
-        activeEnrichmentCategories = null
+    override fun stopEnrichment() = endRun(EnrichmentRunState.PAUSED, EnrichmentStatus.Paused(runId = _enrichmentRun.value?.runId))
+
+    override fun endEnrichment() = endRun(EnrichmentRunState.DISMISSED, EnrichmentStatus.Idle)
+
+    private fun endRun(state: EnrichmentRunState, status: EnrichmentStatus) {
         synchronized(diagnosticsPrefs) {
             _enrichmentRun.value?.let { current ->
                 setEnrichmentRun(
                     current.copy(
-                        state = EnrichmentRunState.DISMISSED,
+                        state = state,
                         updatedAtMillis = System.currentTimeMillis(),
                         currentSongId = null,
                         currentSongTitle = null,
@@ -719,35 +958,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 )
             }
         }
-        _enrichmentStatus.value = EnrichmentStatus.Idle
-    }
-
-    override fun restartEnrichment() {
-        androidx.work.WorkManager.getInstance(context).cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
-        val runId = BatchMetadataWorker.enqueue(
-            context,
-            manualRun = true,
-            categories = activeEnrichmentCategories,
-        )
-        _enrichmentStatus.value = EnrichmentStatus.Waiting(
-            "Restarting queue",
-            System.currentTimeMillis(),
-            runId,
-        )
-    }
-
-    override suspend fun resetEnrichmentQueue() = withContext(ioDispatcher) {
-        androidx.work.WorkManager.getInstance(context)
-            .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
-        currentEnrichJob?.cancel()
-        activeEnrichmentCategories = null
-        dao.markAllNeedsEnrichment()
-        val runId = BatchMetadataWorker.enqueue(context, manualRun = true)
-        _enrichmentStatus.value = EnrichmentStatus.Waiting(
-            "Restarting queue",
-            System.currentTimeMillis(),
-            runId,
-        )
+        androidx.work.WorkManager.getInstance(context).cancelUniqueWork(InamiConstants.WORK_ENRICHMENT)
+        _enrichmentStatus.value = status
     }
 
     override fun updateEnrichmentStatus(status: EnrichmentStatus) {
@@ -756,44 +968,21 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     override fun observeEnrichmentLogs(): Flow<List<EnrichmentLogEntry>> = _enrichmentLogs.asStateFlow()
 
-    override fun observeEnrichmentRetries(): Flow<Map<Long, List<String>>> = _enrichmentRetries.asStateFlow()
-
-    override fun recordEnrichmentDiagnostics(
-        songId: Long,
-        title: String,
-        attempts: List<com.tanos.inami.data.metadata.MetadataSourceAttempt>,
-        missingFields: List<String>,
-    ) {
-        _enrichmentRetries.value = _enrichmentRetries.value.toMutableMap().apply {
-            if (missingFields.isEmpty()) remove(songId) else put(songId, missingFields)
-        }
-        if (attempts.isEmpty()) {
-            persistEnrichmentDiagnostics()
-            return
-        }
-        val additions = attempts.map { attempt ->
+    private fun logSources(input: MetadataInput, result: MetadataResult) {
+        if (result.sourceAttempts.isEmpty()) return
+        val artist = result.artist?.takeIf(String::isNotBlank) ?: input.artist
+        val title = result.title?.takeIf(String::isNotBlank) ?: input.title
+        val label = if (artist.isBlank()) title else "$artist — $title"
+        val now = System.currentTimeMillis()
+        val additions = result.sourceAttempts.map { attempt ->
             EnrichmentLogEntry(
-                timestampMillis = System.currentTimeMillis(),
-                message = "$title · ${attempt.service}: ${if (attempt.worked) "worked" else attempt.detail}",
+                timestampMillis = now,
+                message = "$label · ${attempt.service}: ${if (attempt.worked) "worked" else attempt.detail}",
                 isError = !attempt.worked,
             )
         }
-        _enrichmentLogs.value = (_enrichmentLogs.value + additions).takeLast(MAX_ENRICHMENT_LOGS)
-        persistEnrichmentDiagnostics()
-    }
-
-    override fun clearEnrichmentDiagnostics() {
-        _enrichmentLogs.value = emptyList()
-        _enrichmentRetries.value = emptyMap()
-        persistEnrichmentDiagnostics()
-    }
-
-    override suspend fun retryFailedEnrichment() = withContext(ioDispatcher) {
-        val songIds = _enrichmentRetries.value.keys.toList()
-        if (songIds.isEmpty()) return@withContext
-        dao.markNeedsEnrichment(songIds)
-        _enrichmentStatus.value = EnrichmentStatus.Waiting("Retrying failed songs", System.currentTimeMillis())
-        BatchMetadataWorker.enqueue(context, manualRun = true)
+        _enrichmentLogs.update { (it + additions).takeLast(MAX_ENRICHMENT_LOGS) }
+        saveLogs()
     }
 
     override suspend fun exportCachedSyncedLyrics(
@@ -864,21 +1053,19 @@ internal class MetadataRepositoryImpl @Inject constructor(
     }
 
     private fun setEnrichmentRun(snapshot: EnrichmentRunSnapshot) {
+        val previous = _enrichmentRun.value
         _enrichmentRun.value = snapshot
-        diagnosticsPrefs.edit()
-            .putString(KEY_RUN, EnrichmentRunCodec.encode(snapshot))
-            .commit()
+        // Every song changes the snapshot many times; only a change of state has to reach the disk at once.
+        val now = System.currentTimeMillis()
+        if (previous?.state == snapshot.state && previous.runId == snapshot.runId && now - runSavedAtMs < RUN_SAVE_INTERVAL_MS) return
+        runSavedAtMs = now
+        diagnosticsPrefs.edit().putString(KEY_RUN, EnrichmentRunCodec.encode(snapshot)).apply()
     }
 
     private fun restoreEnrichmentDiagnostics() {
         runCatching {
-            val retryJson = JSONObject(diagnosticsPrefs.getString(KEY_RETRIES, "{}") ?: "{}")
-            _enrichmentRetries.value = buildMap {
-                retryJson.keys().forEach { key ->
-                    val fields = retryJson.optJSONArray(key) ?: return@forEach
-                    put(key.toLong(), List(fields.length()) { index -> fields.optString(index) })
-                }
-            }
+            // Misses used to live here as one JSON for the whole library; the database keeps them now.
+            if (KEY_OLD_RETRIES in diagnosticsPrefs) diagnosticsPrefs.edit().remove(KEY_OLD_RETRIES).apply()
             val logJson = JSONArray(diagnosticsPrefs.getString(KEY_LOGS, "[]") ?: "[]")
             _enrichmentLogs.value = List(logJson.length()) { index ->
                 val item = logJson.getJSONObject(index)
@@ -895,12 +1082,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun persistEnrichmentDiagnostics() {
-        val retries = JSONObject().apply {
-            _enrichmentRetries.value.forEach { (songId, fields) ->
-                put(songId.toString(), JSONArray(fields))
-            }
-        }
+    private fun saveLogs() {
         val logs = JSONArray().apply {
             _enrichmentLogs.value.forEach { entry ->
                 put(JSONObject().apply {
@@ -911,9 +1093,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
             }
         }
         diagnosticsPrefs.edit()
-            .putString(KEY_RETRIES, retries.toString())
             .putString(KEY_LOGS, logs.toString())
-            .commit()
+            .apply()
     }
 
     private companion object {
@@ -924,11 +1105,25 @@ internal class MetadataRepositoryImpl @Inject constructor(
         const val MAX_PARALLEL_FILE_NAME_QUERIES = 8
         const val MAX_ENRICHMENT_LOGS = 100
         const val DIAGNOSTICS_PREFS = "enrichment_diagnostics"
-        const val KEY_RETRIES = "retries"
+        const val KEY_OLD_RETRIES = "retries"
         const val KEY_LOGS = "logs"
         const val KEY_RUN = "run"
+        const val KEY_SOURCES = "known_sources"
+        const val RUN_SAVE_INTERVAL_MS = 3_000L
+        const val LIBRARY_QUERY_INTERVAL_MS = 1_000L
     }
 
+}
+
+/** Kinds of info with at least one source switched on. */
+internal fun AppSettings.sourceKinds(): Set<CustomProviderCategory> = buildSet {
+    metadataEnricherOptions.mapTo(this) { it.providerCategory }
+    customMetadataProviders.filter { it.enabled }.mapTo(this) { it.category }
+}
+
+private fun AppSettings.sourceIds(): Set<String> = buildSet {
+    metadataEnricherOptions.mapTo(this) { "${it.providerCategory.name}:${it.name}" }
+    customMetadataProviders.filter { it.enabled }.mapTo(this) { "${it.category.name}:${it.id}" }
 }
 
 private fun MetadataInspectorSummaryEntity.toInspectorSummary() = MetadataInspectorSummary(

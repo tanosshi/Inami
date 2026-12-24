@@ -43,8 +43,11 @@ class MetadataHttp(private val client: OkHttpClient) {
 
     fun checkpoint(): Long = failureSequence.get()
 
-    fun failuresSince(checkpoint: Long): List<MetadataHttpFailure> =
-        failures.filter { it.sequence > checkpoint }
+    /** Inside [abortOnCancel] only its own failures count, so songs looked up side by side don't blame each other. */
+    fun failuresSince(checkpoint: Long): List<MetadataHttpFailure> {
+        val owner = CURRENT_GROUP.get()?.root
+        return failures.filter { it.sequence > checkpoint && (owner == null || it.owner === owner) }
+    }
 
     fun cancelActiveRequests() {
         cancelEpoch.incrementAndGet()
@@ -119,15 +122,20 @@ class MetadataHttp(private val client: OkHttpClient) {
                 }
                 // The caller that made the call gave up on it; this one still wants the answer.
                 if (result.abandoned) continue
-                if (result.inconclusive) CURRENT_GROUP.get()?.markInconclusive()
+                result.failure?.let { failure ->
+                    CURRENT_GROUP.get()?.markInconclusive()
+                    if (CURRENT_GROUP.get()?.root !== failure.owner) {
+                        recordFailure(url, failure.kind, failure.message, failure.statusCode)
+                    }
+                }
                 return result.body
             }
             var body: String? = null
-            var inconclusive = false
+            var failure: MetadataHttpFailure? = null
             try {
                 val builder = Request.Builder().url(url)
                 headers.forEach { (name, value) -> builder.header(name, value) }
-                body = execute(url, builder.build(), timeout, onInconclusive = { inconclusive = true }) { response ->
+                body = execute(url, builder.build(), timeout, onInconclusive = { failure = it }) { response ->
                     response.body?.string()
                 }
                 if (search != null && body != null) rememberItunes(search, body)
@@ -135,7 +143,7 @@ class MetadataHttp(private val client: OkHttpClient) {
             } finally {
                 inFlight.remove(key, mine)
                 val abandoned = body == null && CURRENT_GROUP.get()?.aborted == true
-                mine.complete(SharedBody(body, abandoned, inconclusive))
+                mine.complete(SharedBody(body, abandoned, failure))
             }
         }
     }
@@ -230,14 +238,14 @@ class MetadataHttp(private val client: OkHttpClient) {
         url: String,
         request: Request,
         callTimeoutMs: Long,
-        onInconclusive: () -> Unit = {},
+        onInconclusive: (MetadataHttpFailure) -> Unit = {},
         read: (Response) -> T?,
     ): T? {
         val group = CURRENT_GROUP.get()
         val call = client.newCall(awaitPermit(url, request, group, onInconclusive) ?: return null)
-        fun inconclusive() {
-            onInconclusive()
+        fun inconclusive(kind: MetadataHttpFailureKind, message: String?, statusCode: Int? = null) {
             group?.markInconclusive()
+            onInconclusive(recordFailure(url, kind, message, statusCode))
         }
         activeCalls += call
         group?.join(call)
@@ -245,30 +253,26 @@ class MetadataHttp(private val client: OkHttpClient) {
             call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
             call.execute().use { response ->
                 if (!response.isSuccessful) {
-                    val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {
-                        inconclusive()
-                        MetadataHttpFailureKind.OVERLOADED
+                    val message = "HTTP ${response.code}"
+                    if (response.code == 406 || response.code == 429 || response.code >= 500) {
+                        inconclusive(MetadataHttpFailureKind.OVERLOADED, message, response.code)
                     } else {
-                        MetadataHttpFailureKind.HTTP
+                        recordFailure(url, MetadataHttpFailureKind.HTTP, message, response.code)
                     }
-                    recordFailure(url, kind, "HTTP ${response.code}", response.code)
                     null
                 } else {
                     read(response)
                 }
             }
         } catch (error: IOException) {
-            inconclusive()
             val cancelled = call.isCanceled()
-            recordFailure(
-                url = url,
+            inconclusive(
                 kind = if (cancelled) MetadataHttpFailureKind.CANCELLED else MetadataHttpFailureKind.NETWORK,
                 message = if (cancelled) "cancelled" else error.javaClass.simpleName,
             )
             null
         } catch (error: RuntimeException) {
-            inconclusive()
-            recordFailure(url, MetadataHttpFailureKind.OTHER, error.javaClass.simpleName)
+            inconclusive(MetadataHttpFailureKind.OTHER, error.javaClass.simpleName)
             null
         } finally {
             group?.leave(call)
@@ -284,19 +288,20 @@ class MetadataHttp(private val client: OkHttpClient) {
         url: String,
         request: Request,
         group: CallGroup?,
-        onInconclusive: () -> Unit,
+        onInconclusive: (MetadataHttpFailure) -> Unit,
     ): Request? {
         val limiter = rateLimiter ?: return request
         val epoch = cancelEpoch.get()
         val granted = limiter.acquire(request.url.host) { group?.aborted == true || cancelEpoch.get() != epoch }
         if (granted) return request.newBuilder().tag(RateLimitPermit::class.java, RateLimitPermit).build()
         val cancelled = group?.aborted == true || cancelEpoch.get() != epoch
-        onInconclusive()
         group?.markInconclusive()
-        recordFailure(
-            url = url,
-            kind = if (cancelled) MetadataHttpFailureKind.CANCELLED else MetadataHttpFailureKind.OVERLOADED,
-            message = if (cancelled) "cancelled" else "local rate limit",
+        onInconclusive(
+            recordFailure(
+                url = url,
+                kind = if (cancelled) MetadataHttpFailureKind.CANCELLED else MetadataHttpFailureKind.OVERLOADED,
+                message = if (cancelled) "cancelled" else "local rate limit",
+            ),
         )
         return null
     }
@@ -306,15 +311,18 @@ class MetadataHttp(private val client: OkHttpClient) {
         kind: MetadataHttpFailureKind,
         message: String?,
         statusCode: Int? = null,
-    ) {
-        failures += MetadataHttpFailure(
+    ): MetadataHttpFailure {
+        val failure = MetadataHttpFailure(
             sequence = failureSequence.incrementAndGet(),
             url = url,
             kind = kind,
             message = message,
             statusCode = statusCode,
+            owner = CURRENT_GROUP.get()?.root,
         )
+        failures += failure
         while (failures.size > MAX_RECORDED_FAILURES) failures.poll()
+        return failure
     }
 
     private companion object {
@@ -329,9 +337,12 @@ class MetadataHttp(private val client: OkHttpClient) {
 
 data class RequestOutcome<T>(val value: T, val conclusive: Boolean)
 
-internal class SharedBody(val body: String?, val abandoned: Boolean, val inconclusive: Boolean)
+/** [failure] is set when the source never really answered. */
+internal class SharedBody(val body: String?, val abandoned: Boolean, val failure: MetadataHttpFailure?)
 
-internal class CallGroup(private val parent: CallGroup?) {
+class CallGroup internal constructor(private val parent: CallGroup?) {
+    internal val root: CallGroup = parent?.root ?: this
+
     private val calls = ConcurrentHashMap.newKeySet<Call>()
 
     @Volatile
@@ -347,26 +358,29 @@ internal class CallGroup(private val parent: CallGroup?) {
     var finished = false
 
     @Volatile
-    var aborted = false
-        private set
+    private var abortedHere = false
+
+    val aborted: Boolean get() = abortedHere || parent?.aborted == true
 
     fun join(call: Call) {
         calls += call
+        parent?.join(call)
         if (aborted) call.cancel()
     }
 
     fun leave(call: Call) {
         calls -= call
+        parent?.leave(call)
     }
 
     fun abort() {
         if (finished) return
-        aborted = true
+        abortedHere = true
         calls.forEach(Call::cancel)
     }
 }
 
-private val CURRENT_GROUP = ThreadLocal<CallGroup?>()
+internal val CURRENT_GROUP = ThreadLocal<CallGroup?>()
 
 enum class MetadataHttpFailureKind { NETWORK, OVERLOADED, HTTP, CANCELLED, OTHER }
 
@@ -376,6 +390,7 @@ data class MetadataHttpFailure(
     val kind: MetadataHttpFailureKind,
     val message: String?,
     val statusCode: Int? = null,
+    val owner: CallGroup? = null,
 )
 
 private fun String.isLastFmUrl(): Boolean =

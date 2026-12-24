@@ -239,7 +239,7 @@ class BackgroundActivityMonitor @Inject constructor(
         if (task.demo) return
         when (task.kind) {
             ActivityKind.QUALITY_UPGRADE -> upgrades?.retryIssues()
-            ActivityKind.ENRICHMENT -> metadataService.retryFailedEnrichment()
+            ActivityKind.ENRICHMENT -> metadataService.retryMisses()
             else -> Unit
         }
     }

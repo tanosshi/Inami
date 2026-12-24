@@ -1,9 +1,52 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.Song
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+@Serializable
+enum class EnrichmentMode {
+    /** New songs only, started by the app after a scan. */
+    AUTOMATIC,
+
+    /** Whatever was never looked up or got no answer. */
+    MISSING,
+
+    /** Whatever was looked up without a result. */
+    MISSES,
+
+    /** Every song again, also what is already there. */
+    EVERYTHING,
+}
+
+/** What a run was asked to do. It is kept with the run, so resuming after a stop or a restart asks for the same. */
+@Serializable
+data class EnrichmentRequest(
+    val mode: EnrichmentMode,
+    /** Null stands for every kind that has a source switched on. */
+    val kinds: Set<CustomProviderCategory>? = null,
+    /** Lookups after this moment belong to this run and are not repeated when it resumes. */
+    val askedAtMillis: Long,
+)
+
+/** What is known about one kind of info of one song. */
+enum class SongInfoState { UNKNOWN, FOUND, NOT_FOUND, FAILED }
+
+data class SongInfoCounts(
+    val songs: Int = 0,
+    /** Songs a [EnrichmentMode.MISSING] run of the chosen kinds would look up. */
+    val missing: Int = 0,
+    val missingByKind: Map<CustomProviderCategory, Int> = emptyMap(),
+    /** Songs that were looked up and still lack something. */
+    val missed: Int = 0,
+)
+
+data class SongInfoMiss(
+    val song: Song,
+    val kinds: Map<CustomProviderCategory, SongInfoState>,
+)
 
 @Serializable
 enum class EnrichmentCategoryState {
@@ -55,31 +98,46 @@ data class EnrichmentRunSnapshot(
     val completedSongs: Int = 0,
     val failedSongs: Int = 0,
     val totalSongs: Int = 0,
+    /** Kinds in progress and the latest warnings; a finished kind without a problem leaves the list. */
     val items: List<EnrichmentCategoryProgress> = emptyList(),
     val supersededRunIds: List<String> = emptyList(),
+    val request: EnrichmentRequest? = null,
+    /** Warnings that no longer fit in [items]. */
+    val olderWarnings: Int = 0,
 ) {
     val warningCount: Int
-        get() = items.count { it.state in WARNING_STATES }
+        get() = olderWarnings + items.count { it.state in WARNING_STATES }
 
     val isActive: Boolean
         get() = state in ACTIVE_STATES
 
-    fun updateCategory(progress: EnrichmentCategoryProgress): EnrichmentRunSnapshot {
-        val updated = items
-            .filterNot { it.songId == progress.songId && it.category == progress.category }
-            .plus(progress)
-            .sortedWith(compareBy(EnrichmentCategoryProgress::songId, EnrichmentCategoryProgress::category))
+    fun updateCategory(progress: EnrichmentCategoryProgress): EnrichmentRunSnapshot = updateCategories(listOf(progress))
+
+    /** All of [progress] belongs to one song. */
+    fun updateCategories(progress: List<EnrichmentCategoryProgress>): EnrichmentRunSnapshot {
+        val latest = progress.lastOrNull() ?: return this
+        val replaced = progress.mapTo(HashSet()) { it.songId to it.category }
+        val updated = items.filterNotTo(ArrayList()) { (it.songId to it.category) in replaced }
+        progress.filterTo(updated) { it.state == EnrichmentCategoryState.RUNNING || it.state in WARNING_STATES }
+        var forgotten = 0
+        while (updated.size > MAX_ITEMS) {
+            val oldest = updated.indexOfFirst { it.state in WARNING_STATES }
+            if (oldest < 0) break
+            updated.removeAt(oldest)
+            forgotten++
+        }
         return copy(
-            state = when (progress.state) {
+            state = when (latest.state) {
                 EnrichmentCategoryState.RETRYING -> EnrichmentRunState.WAITING
                 EnrichmentCategoryState.CANCELLED -> EnrichmentRunState.CANCELLED
                 else -> EnrichmentRunState.RUNNING
             },
-            updatedAtMillis = progress.updatedAtMillis,
-            currentSongId = progress.songId,
-            currentSongTitle = progress.songTitle,
-            currentCategory = progress.category,
+            updatedAtMillis = latest.updatedAtMillis,
+            currentSongId = latest.songId,
+            currentSongTitle = latest.songTitle,
+            currentCategory = latest.category,
             items = updated,
+            olderWarnings = olderWarnings + forgotten,
         )
     }
 }
@@ -104,6 +162,13 @@ object EnrichmentRunCodec {
 
     fun encode(snapshot: EnrichmentRunSnapshot): String = json.encodeToString(snapshot)
 
+    fun encodeRequest(request: EnrichmentRequest): String = json.encodeToString(request)
+
+    fun decodeRequest(value: String?): EnrichmentRequest? =
+        value?.takeIf(String::isNotBlank)?.let { encoded ->
+            runCatching { json.decodeFromString<EnrichmentRequest>(encoded) }.getOrNull()
+        }
+
     fun decode(value: String?): EnrichmentRunSnapshot? =
         value?.takeIf(String::isNotBlank)?.let { encoded ->
             runCatching { json.decodeFromString<EnrichmentRunSnapshot>(encoded) }.getOrNull()
@@ -116,6 +181,7 @@ fun newEnrichmentRun(
     totalSongs: Int,
     previous: EnrichmentRunSnapshot?,
     nowMillis: Long,
+    request: EnrichmentRequest? = null,
 ): EnrichmentRunSnapshot {
     val superseded = buildList {
         addAll(previous?.supersededRunIds.orEmpty())
@@ -129,10 +195,12 @@ fun newEnrichmentRun(
         updatedAtMillis = nowMillis,
         totalSongs = totalSongs,
         supersededRunIds = superseded,
+        request = request,
     )
 }
 
 private const val MAX_SUPERSEDED_RUN_IDS = 20
+private const val MAX_ITEMS = 60
 
 @Serializable
 data class EnrichedComment(
@@ -148,6 +216,8 @@ data class CommentServiceAttempt(
     val service: String,
     val worked: Boolean,
     val detail: String,
+    /** False when the service couldn't be reached, so an empty result says nothing about the song. */
+    val answered: Boolean = true,
 )
 
 data class CommunityCommentsFetchResult(
@@ -176,6 +246,8 @@ sealed interface EnrichmentStatus {
         val total: Int = 0,
         val runId: String? = null,
         val failedCategories: Int = 0,
+        /** Every song in progress, the longest running first; a run works on several at once. */
+        val active: List<EnrichingSong> = emptyList(),
     ) : EnrichmentStatus
     data class Paused(
         val reason: String = "Paused by you",
@@ -197,6 +269,8 @@ sealed interface EnrichmentStatus {
         val runId: String? = null,
     ) : EnrichmentStatus
 }
+
+data class EnrichingSong(val song: Song, val step: String)
 
 data class EnrichmentLogEntry(
     val timestampMillis: Long,

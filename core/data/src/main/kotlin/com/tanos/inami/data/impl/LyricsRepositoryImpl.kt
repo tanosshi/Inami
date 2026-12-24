@@ -34,11 +34,13 @@ import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
 import com.tanos.inami.data.scan.LocalLyricsReader
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
+import com.tanos.inami.database.SongInfoDao
+import com.tanos.inami.database.SongInfoStateEntity
+import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsSample
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.CoroutineDispatcher
@@ -61,6 +63,7 @@ import javax.inject.Singleton
 internal class LyricsRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: MetadataCacheDao,
+    private val songInfoDao: SongInfoDao,
     private val fetcher: MetadataFetcher,
     private val settingsRepository: SettingsRepository,
     @param:LocalBackend private val musicRepository: MusicRepository,
@@ -91,6 +94,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
             val prefs = context.getSharedPreferences(MATCHER_PREFS, Context.MODE_PRIVATE)
             if (prefs.getInt(KEY_MATCHER_VERSION, 0) < LYRICS_MATCHER_VERSION) {
                 val songIds = dao.songIdsWithOnlineLyrics()
+                songInfoDao.forgetOnlineLyrics()
                 dao.clearOnlineLyrics()
                 prefs.edit().putInt(KEY_MATCHER_VERSION, LYRICS_MATCHER_VERSION).apply()
                 autoSaveScope.launch { runCatching { lyricsIndexController.onLyricsChanged(songIds) } }
@@ -487,6 +491,18 @@ internal class LyricsRepositoryImpl @Inject constructor(
             },
         )
         dao.upsert(merged)
+        if (raw.isNotBlank()) {
+            songInfoDao.upsert(
+                listOf(
+                    SongInfoStateEntity(
+                        songId = songId,
+                        kind = CustomProviderCategory.LYRICS.name,
+                        state = SongInfoStateEntity.FOUND,
+                        lastTriedAtEpochMs = merged.fetchedAtEpochMs,
+                    ),
+                ),
+            )
+        }
         if (lyricsChanged) {
             autoSaveScope.launch {
                 runCatching { lyricsIndexController.onLyricsChanged(songId) }

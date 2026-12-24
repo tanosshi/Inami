@@ -166,7 +166,7 @@ class PlaylistResolveController @Inject constructor(
                 val enrichmentActive = current.autoEnrichEnabled &&
                     (current.metadataEnricherOptions.isNotEmpty() || current.customMetadataProviders.any { it.enabled })
                 if (enrichmentActive) {
-                    runCatching { metadata.get().triggerEnrichment() }
+                    runCatching { metadata.get().enrichNewSongs() }
                 } else {
                     log("Enrichment skipped — enable Automatic enrichment in Settings")
                 }

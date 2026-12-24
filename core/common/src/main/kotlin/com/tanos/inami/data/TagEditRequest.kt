@@ -1,5 +1,7 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.model.EditedField
+
 data class TagEditRequest(
     val songId: Long,
     val newTitle: String? = null,
@@ -12,6 +14,8 @@ data class TagEditRequest(
     val newArtworkPath: String? = null,
     /** A hand edit: replaces the song's genres and adopts [newArtworkPath] as its library cover. */
     val userEdit: Boolean = false,
+    /** Fields the person changed by typing, as opposed to values a lookup filled in. */
+    val typedFields: Set<EditedField> = emptySet(),
 )
 
 fun String.isOnlineMediaUri(): Boolean =

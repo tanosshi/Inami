@@ -24,9 +24,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalDensity
 import com.tanos.inami.designsystem.component.LocalNowPlaying
 import com.tanos.inami.feature.shell.nav.DetachBackHandlersWhile
 import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
@@ -43,16 +41,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import com.tanos.inami.feature.shell.freshmix.FreshMixPickerSheet
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -93,9 +87,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.tanos.inami.designsystem.component.miniPlayerBarHeight
-import com.tanos.inami.model.BottomBarStyle
-import com.tanos.inami.model.NavMode
-import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -483,10 +474,6 @@ private fun InamiShellContent(
             BatchMetadataWorker.ACTION_OPEN_ENRICHMENT -> {
                 showSettings = false
                 backStack.add(EnrichmentProgress)
-            }
-            BatchMetadataWorker.ACTION_OPEN_LOGS -> {
-                showSettings = false
-                showLogs = true
             }
             RecyclingBinRepository.ACTION_OPEN_RECYCLE_BIN -> {
                 showSettings = false

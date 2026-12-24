@@ -1,15 +1,18 @@
 package com.tanos.inami.data.impl
 
 import com.tanos.inami.common.LibraryStreams
-import com.tanos.inami.common.diagnostics.FakeLibrary
 import androidx.core.net.toUri
+import com.tanos.inami.data.EnrichmentRequest
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.metadata.EnrichmentSettings
 import com.tanos.inami.data.metadata.EnrichmentSongSource
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.PendingEnrichment
+import com.tanos.inami.data.metadata.PlannedEnrichment
 import com.tanos.inami.data.scan.IgnoredFolderMatcher
-import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.SongInfoDao
+import com.tanos.inami.model.CustomProviderCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -38,54 +41,60 @@ class EnrichmentSettingsImpl @Inject constructor(
 
 @Singleton
 internal class EnrichmentSongSourceImpl @Inject constructor(
-    private val metadataCacheDao: MetadataCacheDao,
+    private val songInfoDao: SongInfoDao,
+    private val songDao: SongDao,
     private val settingsStore: SettingsDataStore,
 ) : EnrichmentSongSource {
-    override suspend fun songsNeedingEnrichment(limit: Int, onlineOnly: Boolean): List<PendingEnrichment> {
-        return songsNeedingEnrichmentAfter(0L, limit, onlineOnly)
-    }
-
-    override suspend fun songsNeedingEnrichmentAfter(
-        afterSongId: Long,
-        limit: Int,
+    override suspend fun plan(
+        request: EnrichmentRequest,
+        kinds: Set<CustomProviderCategory>,
         onlineOnly: Boolean,
-    ): List<PendingEnrichment> {
-        val settings = settingsStore.settings.first()
-        val ignoredUris = settingsStore.ignoredSafTrees.first()
-        val matcher = IgnoredFolderMatcher.fromTreeUris(ignoredUris)
-        val onlineMatcher = settings.downloadTreeUri
+    ): List<PlannedEnrichment> {
+        if (kinds.isEmpty()) return emptyList()
+        val ignored = IgnoredFolderMatcher.fromTreeUris(settingsStore.ignoredSafTrees.first())
+        val downloads = settingsStore.settings.first().downloadTreeUri
             ?.takeIf(String::isNotBlank)
             ?.let { IgnoredFolderMatcher.fromTreeUris(setOf(it)) }
-        val result = mutableListOf<PendingEnrichment>()
-        var cursor = afterSongId
-        while (result.size < limit) {
-            val candidates = metadataCacheDao.enrichmentCandidatesAfter(cursor, ENRICHMENT_SCAN_PAGE_SIZE)
-            if (candidates.isEmpty()) break
-            cursor = candidates.last().songId
-            for (song in candidates) {
-                if (FakeLibrary.isFake(song.mediaUri)) continue
-                val stream = LibraryStreams.parse(song.mediaUri)
-                val uri = song.mediaUri.toUri()
-                if (stream == null && matcher.containsDocument(uri)) continue
-                if (onlineOnly && stream == null && onlineMatcher?.containsDocument(uri) != true) continue
-
-                result += PendingEnrichment(
-                    songId = song.songId,
-                    input = MetadataInput(
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        durationMs = song.durationMs,
-                        sourceUrl = stream?.sourceUrl,
-                    ),
-                )
-                if (result.size >= limit) break
+        // Large libraries share a handful of combinations.
+        val shared = HashMap<Set<CustomProviderCategory>, Set<CustomProviderCategory>>()
+        val plan = ArrayList<PlannedEnrichment>()
+        var cursor = Long.MIN_VALUE
+        while (true) {
+            val rows = songInfoDao.page(cursor, PAGE_SIZE)
+            if (rows.isEmpty()) break
+            cursor = rows.last().songId
+            for (row in rows) {
+                val wanted = row.wantedKinds(request, kinds)
+                if (wanted.isEmpty()) continue
+                if (!LibraryStreams.isStream(row.mediaUri)) {
+                    val uri = row.mediaUri.toUri()
+                    if (ignored.containsDocument(uri)) continue
+                    if (onlineOnly && downloads?.containsDocument(uri) != true) continue
+                }
+                plan += PlannedEnrichment(row.songId, shared.getOrPut(wanted) { wanted })
             }
         }
-        return result
+        return plan
     }
 
+    override suspend fun load(planned: PlannedEnrichment): PendingEnrichment? {
+        val song = songDao.getById(planned.songId)?.takeUnless { it.isDeleted || it.isUnavailable } ?: return null
+        return PendingEnrichment(
+            songId = song.id,
+            input = MetadataInput(
+                title = song.title,
+                artist = song.artist,
+                album = song.album,
+                durationMs = song.durationMs,
+                sourceUrl = LibraryStreams.parse(song.mediaUri)?.sourceUrl,
+            ),
+            kinds = planned.kinds,
+        )
+    }
+
+    override suspend fun forgetRemovedSongs() = songInfoDao.pruneOrphans()
+
     private companion object {
-        const val ENRICHMENT_SCAN_PAGE_SIZE = 250
+        const val PAGE_SIZE = 500
     }
 }

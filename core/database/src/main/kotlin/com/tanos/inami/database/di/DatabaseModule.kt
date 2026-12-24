@@ -27,6 +27,7 @@ import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SmartShuffleDao
 import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.SongInfoDao
 import com.tanos.inami.database.StorageSenseDao
 import com.tanos.inami.database.StreamUrlCacheDao
 import com.tanos.inami.database.TelemetryDao
@@ -79,6 +80,8 @@ object DatabaseModule {
     @Provides fun provideCommentDao(db: InamiDatabase): CommentDao = db.commentDao()
 
     @Provides fun provideMetadataCacheDao(db: InamiDatabase): MetadataCacheDao = db.metadataCacheDao()
+
+    @Provides fun provideSongInfoDao(db: InamiDatabase): SongInfoDao = db.songInfoDao()
 
     @Provides fun provideProviderCommentsDao(db: InamiDatabase): ProviderCommentsDao = db.providerCommentsDao()
 

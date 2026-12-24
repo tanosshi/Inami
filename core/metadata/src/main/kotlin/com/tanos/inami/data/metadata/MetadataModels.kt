@@ -2,6 +2,7 @@ package com.tanos.inami.data.metadata
 
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.CommentProvider
+import com.tanos.inami.model.CustomProviderCategory
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -47,7 +48,10 @@ data class MetadataResult(
     val commentsFetchCompleted: Boolean = comments.isNotEmpty(),
     val commentGroups: Map<CommentProvider, List<EnrichedComment>> = emptyMap(),
     val normalTrackDurationMs: Long? = null,
-    val missingFields: List<String> = emptyList(),
+    /** Kinds that are still missing because a source couldn't be reached, not because it had nothing. */
+    val unanswered: Set<CustomProviderCategory> = emptySet(),
+    /** A source refused for now; asking again a little later can work. */
+    val sourcesBusy: Boolean = false,
     val sourceAttempts: List<MetadataSourceAttempt> = emptyList(),
 )
 

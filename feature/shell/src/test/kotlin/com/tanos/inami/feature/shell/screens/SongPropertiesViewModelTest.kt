@@ -43,8 +43,6 @@ class SongPropertiesViewModelTest {
                 enrich(
                     songId = song.id,
                     input = any(),
-                    batchCompleted = 0,
-                    batchTotal = 0,
                     options = setOf(option),
                     onProgress = any(),
                 )
@@ -75,8 +73,6 @@ class SongPropertiesViewModelTest {
             metadata.enrich(
                 songId = song.id,
                 input = match { it.title == song.title && it.artist == song.artist },
-                batchCompleted = 0,
-                batchTotal = 0,
                 options = setOf(option),
                 onProgress = any(),
             )

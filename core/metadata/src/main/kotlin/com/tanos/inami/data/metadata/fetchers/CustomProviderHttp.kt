@@ -68,6 +68,7 @@ internal class CustomProviderHttp(
         var currentHeaders = headers
         var requestBody = initialBody
         var redirectCount = 0
+        val group = CURRENT_GROUP.get()
 
         while (true) {
             val request = Request.Builder()
@@ -80,9 +81,11 @@ internal class CustomProviderHttp(
             val call = client.newCall(request)
             call.timeout().timeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             activeCalls += call
+            group?.join(call)
             val response = try {
                 call.execute()
             } catch (error: Throwable) {
+                group?.leave(call)
                 activeCalls -= call
                 throw error
             }
@@ -117,6 +120,7 @@ internal class CustomProviderHttp(
                 )
                 }
             } finally {
+                group?.leave(call)
                 activeCalls -= call
             }
         }

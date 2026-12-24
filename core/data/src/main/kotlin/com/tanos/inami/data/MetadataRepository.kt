@@ -4,7 +4,7 @@ import androidx.paging.PagingData
 import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
-import com.tanos.inami.data.metadata.MetadataSourceAttempt
+import com.tanos.inami.data.metadata.PendingEnrichment
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.CustomProviderCategory
@@ -18,15 +18,31 @@ interface MetadataRepository {
 
     suspend fun cachedMetadata(songId: Long): MetadataResult? = null
 
+    /**
+     * Looks up one song. Null [options] uses the sources the person switched on. Kinds in [refetch] are looked up
+     * again even if they are already stored.
+     */
     suspend fun enrich(
         songId: Long,
         input: MetadataInput,
-        batchCompleted: Int = 0,
-        batchTotal: Int = 0,
-        options: Set<MetadataEnricherOption> = MetadataEnricherOption.entries.toSet(),
+        options: Set<MetadataEnricherOption>? = null,
         customProviderCategories: Set<CustomProviderCategory>? = null,
+        refetch: Set<CustomProviderCategory> = emptySet(),
         onProgress: (Song, String) -> Unit = { _, _ -> },
     ): Pair<MetadataResult, List<MetadataDiff>>
+
+    /**
+     * One song of a run: only the kinds it asks for, and what became of each. Unless this is the [lastTry], a song
+     * nobody answered for throws a `MetadataNetworkException` or `MetadataOverloadedException`.
+     */
+    suspend fun enrichForRun(
+        item: PendingEnrichment,
+        options: Set<MetadataEnricherOption>,
+        refetch: Boolean,
+        lastTry: Boolean,
+        completed: Int,
+        total: Int,
+    ): Map<CustomProviderCategory, SongInfoState> = emptyMap()
 
     /** Enriches one song outside the enrichment queue: no status updates, and the queue's stop or skip never touch it. */
     suspend fun enrichQuietly(
@@ -69,27 +85,43 @@ interface MetadataRepository {
 
     suspend fun fetchArtistComments(name: String): List<EnrichedComment>
 
-    fun triggerEnrichment()
+    /** Fills in what is missing; null [kinds] stands for every kind with a source. */
+    fun enrichMissing(kinds: Set<CustomProviderCategory>? = null)
 
-    suspend fun startCategoryEnrichment(categories: Set<CustomProviderCategory>)
+    /** Looks everything up again, also what is already there. What a person typed themselves stays. */
+    fun enrichEverything(kinds: Set<CustomProviderCategory>? = null)
 
-    fun observeCountNeedingEnrichment(): Flow<Int>
+    /** Tries the songs again that were looked up without a result. */
+    fun retryMisses()
 
-    fun observeCountEnrichedSongs(): Flow<Int>
+    /** Enriches songs that arrived since the last run, if that is switched on. Safe to call after every scan. */
+    suspend fun enrichNewSongs()
+
+    /** Totals for [kinds], and one count for each kind with a source. Null [kinds] stands for all of those. */
+    fun observeSongInfoCounts(kinds: Set<CustomProviderCategory>? = null): Flow<SongInfoCounts>
+
+    fun observeSongInfoMisses(limit: Int = 50): Flow<List<SongInfoMiss>>
 
     fun observeSongsNeedingEnrichment(limit: Int = 12): Flow<List<Song>>
 
     fun observeEnrichedSongs(limit: Int = 12): Flow<List<Song>>
 
-    fun observeSongsById(ids: Set<Long>): Flow<List<Song>>
-
     fun observeEnrichmentStatus(): Flow<EnrichmentStatus>
 
     fun observeEnrichmentRun(): Flow<EnrichmentRunSnapshot?> = flowOf(null)
 
-    fun startEnrichmentRun(runId: String, requestedCategories: Set<String>, totalSongs: Int) = Unit
+    /** Starts the run, or goes on with it when it is the one that was stopped. Returns the songs it already finished. */
+    fun startEnrichmentRun(
+        runId: String,
+        request: EnrichmentRequest,
+        requestedCategories: Set<String>,
+        remainingSongs: Int,
+    ): Int = 0
 
-    fun updateEnrichmentCategory(runId: String, progress: EnrichmentCategoryProgress) = Unit
+    /** All of [progress] belongs to one song. */
+    fun updateEnrichmentCategories(runId: String, progress: List<EnrichmentCategoryProgress>) = Unit
+
+    fun updateEnrichmentCount(runId: String, completedSongs: Int, failedSongs: Int) = Unit
 
     fun finishEnrichmentRun(
         runId: String,
@@ -98,35 +130,25 @@ interface MetadataRepository {
         failedSongs: Int,
     ) = Unit
 
+    /** The system stopped the run or the connection is gone; it goes on by itself. */
+    fun holdEnrichmentRun(runId: String, reason: String) = Unit
+
     fun dismissEnrichmentRun() = Unit
 
-    fun skipCurrent()
+    /** Ends the lookup of this song only; the others of the run go on. */
+    fun skipSong(songId: Long)
 
     fun stopEnrichment()
 
     /** Cancels the run outright, unlike [stopEnrichment] which keeps it as paused and resumable. */
     fun endEnrichment()
 
-    fun restartEnrichment()
-
-    suspend fun resetEnrichmentQueue()
+    /** Goes on with the last run where it stopped. */
+    fun resumeEnrichment()
 
     fun updateEnrichmentStatus(status: EnrichmentStatus)
 
     fun observeEnrichmentLogs(): Flow<List<EnrichmentLogEntry>>
-
-    fun observeEnrichmentRetries(): Flow<Map<Long, List<String>>>
-
-    fun recordEnrichmentDiagnostics(
-        songId: Long,
-        title: String,
-        attempts: List<MetadataSourceAttempt>,
-        missingFields: List<String>,
-    )
-
-    fun clearEnrichmentDiagnostics()
-
-    suspend fun retryFailedEnrichment()
 
     suspend fun exportCachedSyncedLyrics(destinationTreeUri: String): LyricsExportSummary
 }

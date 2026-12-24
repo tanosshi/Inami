@@ -30,6 +30,7 @@ import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.SongInfoDao
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.PlayEventEntity
 import com.tanos.inami.database.PlayStatsDao
@@ -66,6 +67,7 @@ internal class SyncRepositoryImpl @Inject constructor(
     private val recapDao: RecapDao,
     private val telemetryDao: TelemetryDao,
     private val metadataDao: MetadataCacheDao,
+    private val songInfoDao: SongInfoDao,
     private val artistDao: ArtistDao,
     private val settingsRepository: SettingsRepository,
     private val settingsStore: SettingsDataStore,
@@ -202,6 +204,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                     releaseDate = entity.releaseDate.takeIf { BackupMetadataField.TAGS in fields },
                     genres = entity.genres.takeIf { BackupMetadataField.TAGS in fields },
                     sources = entity.sources.takeIf { BackupMetadataField.TAGS in fields },
+                    editedFields = entity.editedFields.takeIf { BackupMetadataField.TAGS in fields },
                     artistMbid = entity.artistMbid.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
                     artistCountry = entity.artistCountry.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
                     artistImageUrl = entity.artistImageUrl.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
@@ -384,6 +387,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                     }
                     metadataRestored++
                 }
+                songInfoDao.markFoundFromCache()
             }
         }
 
@@ -554,6 +558,7 @@ internal class SyncRepositoryImpl @Inject constructor(
         releaseDate = if (BackupMetadataField.TAGS in fields) item.releaseDate else releaseDate,
         genres = if (BackupMetadataField.TAGS in fields) item.genres.orEmpty() else genres,
         sources = if (BackupMetadataField.TAGS in fields) item.sources.orEmpty() else sources,
+        editedFields = if (BackupMetadataField.TAGS in fields) item.editedFields.orEmpty() else editedFields,
         artworkUrl = if (BackupMetadataField.ORIGINAL_COVER_URLS in fields) item.artworkUrl else artworkUrl,
         lyrics = if (BackupMetadataField.LYRICS in fields) item.lyrics else lyrics,
         lyricsOrigin = if (BackupMetadataField.LYRICS in fields) item.lyricsOrigin else lyricsOrigin,

@@ -27,6 +27,8 @@ data class CustomProviderResult(
     val lyrics: String? = null,
     val comments: List<EnrichedComment> = emptyList(),
     val error: String? = null,
+    /** False when the provider couldn't be reached. */
+    val answered: Boolean = true,
     val responseSample: String? = null,
     val finalHost: String? = null,
 ) {
@@ -62,8 +64,9 @@ class CustomMetadataProviderFetcher(
             return CustomProviderResult(
                 provider,
                 error = ProviderDiagnostics.redact(error.message ?: "Invalid provider request"),
+                answered = false,
             )
-        } ?: return CustomProviderResult(provider, error = "Provider request failed")
+        } ?: return CustomProviderResult(provider, error = "Provider request failed", answered = false)
 
         return when (provider.responseFormat) {
             CustomProviderResponseFormat.JSON -> fetchJson(provider, response.body)

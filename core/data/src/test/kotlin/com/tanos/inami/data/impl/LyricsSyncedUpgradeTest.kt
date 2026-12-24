@@ -47,6 +47,7 @@ class LyricsSyncedUpgradeTest {
         LyricsRepositoryImpl(
             context = mockk(relaxed = true),
             dao = dao,
+            songInfoDao = mockk(relaxed = true),
             fetcher = fetcher,
             settingsRepository = mockk<SettingsRepository> {
                 every { observeSettings() } returns flowOf(

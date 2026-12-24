@@ -46,7 +46,7 @@ internal fun downloadForegroundInfo(
             },
         )
         .setProgress(100, percent ?: 0, percent == null)
-        .setSmallIcon(android.R.drawable.stat_sys_download)
+        .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
         .setContentIntent(contentIntent)
         .setOnlyAlertOnce(true)
         .setOngoing(true)

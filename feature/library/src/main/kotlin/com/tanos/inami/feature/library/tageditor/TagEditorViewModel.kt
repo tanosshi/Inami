@@ -12,6 +12,7 @@ import com.tanos.inami.data.TagWriteResult
 import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.model.EditedField
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -43,14 +44,7 @@ class TagEditorViewModel @Inject constructor(
                 it.copy(
                     phase = TagEditorPhase.Editing,
                     song = song,
-                    editable = EditableTags(
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        genre = song.genres.firstOrNull().orEmpty(),
-                        year = song.year.takeIf { y -> y > 0 }?.toString().orEmpty(),
-                        trackNumber = song.trackNumber.takeIf { t -> t > 0 }?.toString().orEmpty(),
-                    ),
+                    editable = song.editableTags(),
                 )
             }
         }
@@ -102,14 +96,18 @@ class TagEditorViewModel @Inject constructor(
         val editable = current.editable
         _state.update { it.copy(phase = TagEditorPhase.Writing, errorMessage = null, needsSafGrant = false) }
         viewModelScope.launch {
+            val typed = editable.typedFields(song)
             val request = TagEditRequest(
                 songId = song.id,
                 newTitle = editable.title.trim().takeIf { it.isNotBlank() },
                 newArtist = editable.artist.trim().takeIf { it.isNotBlank() },
                 newAlbum = editable.album.trim().takeIf { it.isNotBlank() },
-                newGenre = editable.genre.trim().takeIf { it.isNotBlank() },
+                // The field shows one genre only, so an untouched one must not replace the others.
+                newGenre = editable.genre.trim().takeIf { it.isNotBlank() && EditedField.GENRES in typed },
                 newYear = editable.year.toIntOrNull()?.takeIf { it > 0 },
                 newTrackNumber = editable.trackNumber.toIntOrNull()?.takeIf { it > 0 },
+                userEdit = true,
+                typedFields = typed,
             )
             val result = runCatching { tagEditRepository.write(request) }
                 .getOrElse { TagWriteResult.Failed(it.userMessage ?: "Tag write failed") }
@@ -144,6 +142,26 @@ data class EditableTags(
     val year: String = "",
     val trackNumber: String = "",
 )
+
+private fun Song.editableTags() = EditableTags(
+    title = title,
+    artist = artist,
+    album = album,
+    genre = genres.firstOrNull().orEmpty(),
+    year = year.takeIf { it > 0 }?.toString().orEmpty(),
+    trackNumber = trackNumber.takeIf { it > 0 }?.toString().orEmpty(),
+)
+
+private fun EditableTags.typedFields(song: Song): Set<EditedField> {
+    val before = song.editableTags()
+    return buildSet {
+        if (title.trim() != before.title.trim()) add(EditedField.TITLE)
+        if (artist.trim() != before.artist.trim()) add(EditedField.ARTIST)
+        if (album.trim() != before.album.trim()) add(EditedField.ALBUM)
+        if (genre.trim() != before.genre.trim()) add(EditedField.GENRES)
+        if (year != before.year) add(EditedField.YEAR)
+    }
+}
 
 data class TagEditorState(
     val songId: Long = -1L,

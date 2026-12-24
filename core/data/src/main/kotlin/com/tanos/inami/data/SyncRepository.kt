@@ -194,4 +194,5 @@ data class BackupMetadata(
     val commentsJson: String? = null,
     val normalTrackDurationMs: Long? = null,
     val lyricsOrigin: String? = null,
+    val editedFields: String? = null,
 )

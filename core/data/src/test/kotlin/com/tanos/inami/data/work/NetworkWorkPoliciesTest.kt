@@ -10,11 +10,9 @@ import org.junit.Test
 class NetworkWorkPoliciesTest {
 
     @Test
-    fun `enrichment queues behind active work instead of silently replacing it`() {
-        assertEquals(
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
-            NetworkWorkPolicies.enrichmentExistingWorkPolicy,
-        )
+    fun `only what a person asks for replaces the enrichment run in progress`() {
+        assertEquals(ExistingWorkPolicy.REPLACE, NetworkWorkPolicies.enrichmentExistingWorkPolicy(automatic = false))
+        assertEquals(ExistingWorkPolicy.KEEP, NetworkWorkPolicies.enrichmentExistingWorkPolicy(automatic = true))
     }
 
     @Test

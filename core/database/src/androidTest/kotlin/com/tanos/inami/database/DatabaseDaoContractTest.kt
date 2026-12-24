@@ -253,15 +253,15 @@ class DatabaseDaoContractTest {
         db.commentDao().delete(commentId)
         assertTrue(db.commentDao().commentsForTrack(songId).first().isEmpty())
 
-        assertEquals(listOf(songId), db.metadataCacheDao().songIdsNeedingEnrichment(10))
+        assertTrue(db.songInfoDao().page(0L, 10).single().isNew)
         db.metadataCacheDao().upsert(
             MetadataCacheEntity(songId = songId, lyrics = "words", commentsJson = null, enriched = true),
         )
         assertTrue(db.metadataCacheDao().isEnriched(songId))
-        assertTrue(db.metadataCacheDao().songIdsNeedingEnrichment(10).isEmpty())
+        assertFalse(db.songInfoDao().page(0L, 10).single().isNew)
         assertEquals("words", db.metadataCacheDao().cachedLyricsForExport().single().lyrics)
-        db.metadataCacheDao().markNeedsEnrichment(listOf(songId))
-        assertFalse(db.metadataCacheDao().isEnriched(songId))
+        db.songInfoDao().markFoundFromCache()
+        assertEquals(SongInfoCode.FOUND, db.songInfoDao().codes(songId)?.lyrics)
 
         val first = ProviderCommentsEntity(songId, "one", "[1]", 1)
         val second = ProviderCommentsEntity(songId, "two", "[2]", 2)

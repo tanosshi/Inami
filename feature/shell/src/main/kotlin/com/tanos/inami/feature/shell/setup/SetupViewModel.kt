@@ -12,7 +12,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.ApplicationScope
-import com.tanos.inami.common.userMessage
 import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmHistoryRepository
 import com.tanos.inami.data.LastFmImportNetworkPolicy
@@ -37,7 +36,6 @@ import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,9 +43,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -299,10 +294,7 @@ internal class SetupViewModel @Inject constructor(
         appScope.launch {
             runCatching {
                 settingsRepository.setAutoEnrichEnabled(choice)
-                val current = settings.value
-                val hasSources = current != null &&
-                    (current.metadataEnricherOptions.isNotEmpty() || current.customMetadataProviders.any { it.enabled })
-                if (choice && hasSources) metadataRepository.get().triggerEnrichment()
+                if (choice) metadataRepository.get().enrichNewSongs()
             }
         }
     }

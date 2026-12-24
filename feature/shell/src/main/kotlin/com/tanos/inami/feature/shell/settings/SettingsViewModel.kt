@@ -7,7 +7,6 @@ import com.tanos.inami.data.CrossSyncStatus
 import com.tanos.inami.common.userMessage
 
 import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
@@ -912,13 +911,12 @@ class SettingsViewModel @Inject constructor(
 
     fun confirmEnrichment() {
         _showEnrichModal.value = false
-        metadataRepository.triggerEnrichment()
+        metadataRepository.enrichMissing()
     }
 
     fun applyEnrichedMetadataToFiles() = metadataFileApplyController.start()
 
-    fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) =
-        launchUpdate { metadataRepository.startCategoryEnrichment(categories) }
+    fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) = metadataRepository.enrichMissing(categories)
 
     fun dismissEnrichModal() {
         _showEnrichModal.value = false

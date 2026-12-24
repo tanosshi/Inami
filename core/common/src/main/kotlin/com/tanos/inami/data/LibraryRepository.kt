@@ -2,7 +2,6 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.model.ScanSource
-import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.Flow
 
 interface LibraryRepository {
@@ -54,8 +53,6 @@ interface LibraryRepository {
     fun cancelPeriodicScan()
 
     fun observePeriodicScanScheduled(): Flow<Boolean>
-
-    suspend fun songsNeedingEnrichment(limit: Int = 200): List<Song>
 }
 
 sealed interface ScanState {

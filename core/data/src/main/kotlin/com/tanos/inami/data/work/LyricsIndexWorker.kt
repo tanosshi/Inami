@@ -18,7 +18,6 @@ import com.tanos.inami.data.internal.LyricsIndexer
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
-import java.util.concurrent.TimeUnit
 
 @HiltWorker
 class LyricsIndexWorker @AssistedInject constructor(
@@ -140,7 +139,7 @@ class LyricsIndexWorker @AssistedInject constructor(
         max: Int = 100,
     ): Notification {
         val builder = Notification.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
             .setContentTitle(title)
             .setContentText(text)
             .setOnlyAlertOnce(true)
@@ -158,7 +157,7 @@ class LyricsIndexWorker @AssistedInject constructor(
 
     private fun statusNotification(title: String, text: String): Notification =
         Notification.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
             .setContentTitle(title)
             .setContentText(text)
             .setOnlyAlertOnce(true)

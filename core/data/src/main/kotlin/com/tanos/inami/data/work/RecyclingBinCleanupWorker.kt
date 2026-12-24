@@ -62,7 +62,7 @@ internal class RecyclingBinCleanupWorker @AssistedInject constructor(
         notificationManager.notify(
             NOTIFICATION_ID,
             Notification.Builder(applicationContext, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_menu_delete)
+                .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
                 .setContentTitle("Recycling bin needs confirmation")
                 .setContentText("$label waiting to be deleted. Open the recycling bin to confirm.")
                 .setAutoCancel(true)

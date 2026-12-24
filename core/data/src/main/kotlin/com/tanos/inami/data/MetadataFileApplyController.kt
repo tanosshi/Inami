@@ -10,7 +10,6 @@ import android.os.Build
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.metadata.BatchMetadataWorker
-import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -178,7 +177,7 @@ class MetadataFileApplyController @Inject constructor(
             manager.notify(
                 NOTIFICATION_ID,
                 builder
-                    .setSmallIcon(android.R.drawable.stat_notify_error)
+                    .setSmallIcon(com.tanos.inami.common.R.drawable.ic_notification_app)
                     .setContentTitle("Permission denied")
                     .setContentText("Grant access to the music folder to continue applying metadata.")
                     .setContentIntent(contentIntent)
