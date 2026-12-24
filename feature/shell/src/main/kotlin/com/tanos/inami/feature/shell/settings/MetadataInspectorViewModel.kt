@@ -116,7 +116,7 @@ class MetadataInspectorViewModel @Inject constructor(
                 appendLog("Done: ${song.title}")
             }
             .onFailure { error ->
-                appendLog("Failed: ${song.title} (${error.userMessage ?: "Could not refresh metadata"})")
+                appendLog("Failed: ${song.title} (${error.userMessage ?: "Couldn't look it up"})")
             }
         refreshing.update { it - song.id }
         processing.value = null

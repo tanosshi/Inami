@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.userMessage
+import com.tanos.inami.data.FileWriteAccess
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
@@ -18,6 +19,7 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.TagEditRequest
 import com.tanos.inami.data.TagWriteResult
+import com.tanos.inami.data.fileWriteAccess
 import com.tanos.inami.data.isOnlineMediaUri
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
@@ -134,11 +136,6 @@ data class PropertySection(val title: String, val entries: List<PropertyEntry>)
 
 data class EnrichedEntry(val label: String, val before: String, val after: String)
 
-sealed interface StorageAccessRequest {
-    data class MediaStoreWrite(val uri: String) : StorageAccessRequest
-    data object FolderGrant : StorageAccessRequest
-}
-
 sealed interface SongPropertiesEvent {
     data class Message(val text: String, val error: Boolean = false) : SongPropertiesEvent
     data class Saved(val text: String) : SongPropertiesEvent
@@ -158,7 +155,7 @@ data class SongPropertiesState(
     val canEdit: Boolean = false,
     val canChangeCover: Boolean = false,
     val editor: SongTagEditorState? = null,
-    val storageAccess: StorageAccessRequest? = null,
+    val storageAccess: FileWriteAccess? = null,
 )
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -379,7 +376,7 @@ class SongPropertiesViewModel @Inject constructor(
             val options = settings.metadataEnricherOptions
             if (options.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
                 _events.send(
-                    SongPropertiesEvent.Message("Turn on a metadata source in the enricher settings first", error = true),
+                    SongPropertiesEvent.Message("Turn on a source in Settings › Song info first", error = true),
                 )
                 return@launch
             }
@@ -435,7 +432,7 @@ class SongPropertiesViewModel @Inject constructor(
                 updateEditor { it.copy(enriching = false, enrichStep = null) }
                 _events.send(
                     SongPropertiesEvent.Message(
-                        error.userMessage?.takeIf(String::isNotBlank) ?: "Enrichment failed",
+                        error.userMessage?.takeIf(String::isNotBlank) ?: "Couldn't look this song up",
                         error = true,
                     ),
                 )
@@ -483,7 +480,7 @@ class SongPropertiesViewModel @Inject constructor(
 
                 is TagWriteResult.NeedsSafGrant -> {
                     updateEditor { it.copy(saving = false) }
-                    val access = song.storageAccessRequest()
+                    val access = fileWriteAccess(song.sourceUri)
                     if (access == null) {
                         _events.send(
                             SongPropertiesEvent.Message("Inami can't write to this file. Its storage may be read-only", error = true),
@@ -582,13 +579,6 @@ private val Song.isFileBacked: Boolean
 
 private val Song.hasOwnCover: Boolean
     get() = artworkUri?.let { it.isNotBlank() && !it.isOnlineMediaUri() } == true
-
-private fun Song.storageAccessRequest(): StorageAccessRequest? = when {
-    sourceUri.startsWith("content://media/") ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) StorageAccessRequest.MediaStoreWrite(sourceUri) else null
-    sourceUri.startsWith("content://") -> StorageAccessRequest.FolderGrant
-    else -> null
-}
 
 private fun Song.toDraft() = SongTagDraft(
     title = title,

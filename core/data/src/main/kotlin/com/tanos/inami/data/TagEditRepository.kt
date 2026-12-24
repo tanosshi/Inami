@@ -2,6 +2,9 @@ package com.tanos.inami.data
 
 interface TagEditRepository {
     suspend fun write(request: TagEditRequest): TagWriteResult
+
+    /** Finishes files that were cut off because the app was ended while writing them. */
+    suspend fun finishInterrupted()
 }
 
 

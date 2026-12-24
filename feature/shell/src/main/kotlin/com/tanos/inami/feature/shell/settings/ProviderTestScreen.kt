@@ -116,7 +116,7 @@ fun ProviderTestScreen(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Test providers", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text("Test sources", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 subtitle = {
                     Text(
                         "Test song: ${TEST_SONG_LABEL}",
@@ -255,9 +255,9 @@ private fun SummaryCard(state: ProviderTestUiState, onRetest: () -> Unit) {
                 }
                 Text(
                     if (state.running) {
-                        "${state.completed} of ${state.total} answered · all providers run at once"
+                        "${state.completed} of ${state.total} answered · all at the same time"
                     } else {
-                        "Tap a provider to see exactly what happened."
+                        "Tap a source to see exactly what happened."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
@@ -295,9 +295,9 @@ private fun SummaryCard(state: ProviderTestUiState, onRetest: () -> Unit) {
 private fun summaryHeadline(state: ProviderTestUiState): String {
     val working = state.count(ProviderTestStatus.WORKING)
     return when {
-        state.running -> "Testing ${state.total} providers"
-        working == state.total -> "Every provider works"
-        working == 0 -> "No provider answered"
+        state.running -> "Testing ${state.total} sources"
+        working == state.total -> "Every source works"
+        working == 0 -> "No source answered"
         else -> "$working of ${state.total} working"
     }
 }
@@ -539,7 +539,7 @@ private fun OfflineBanner() {
     ) {
         Icon(Icons.Filled.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
         Text(
-            "You're offline. Providers fail until you reconnect or turn off offline mode in Settings › Data & offline.",
+            "You're offline. Sources fail until you reconnect or turn off offline mode in Settings › Data & offline.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onErrorContainer,
         )
@@ -571,12 +571,12 @@ private fun NothingToTest(onNavigateUp: () -> Unit) {
         StatusBadge(ProviderTestStatus.NEEDS_SETUP, 88.dp)
         Text("Nothing to test", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
-            "Turn on at least one source in Settings › Metadata › Info sources, then test again.",
+            "Turn on at least one source in Settings › Song info, then test again.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Button(onClick = onNavigateUp, shapes = ButtonDefaults.shapes()) { Text("Choose providers") }
+        Button(onClick = onNavigateUp, shapes = ButtonDefaults.shapes()) { Text("Choose sources") }
     }
 }
 
@@ -677,9 +677,9 @@ private fun ProviderTestStatus.style(): StatusStyle = STATUS_STYLES.getValue(thi
 private fun ProviderTestStatus.explanation(): String = when (this) {
     ProviderTestStatus.WORKING -> "Returned usable data for the test song."
     ProviderTestStatus.NO_MATCH ->
-        "The provider responded but had nothing for the test song. It may still find other songs."
-    ProviderTestStatus.FAILED -> "The request failed, so this provider can't return metadata right now."
-    ProviderTestStatus.NEEDS_SETUP -> "This provider needs setup before it can return metadata."
+        "The source answered but had nothing for the test song. It may still find other songs."
+    ProviderTestStatus.FAILED -> "The request failed, so this source can't help right now."
+    ProviderTestStatus.NEEDS_SETUP -> "This source needs setup before it can answer."
 }
 
 private fun formatLatency(ms: Long): String = when {

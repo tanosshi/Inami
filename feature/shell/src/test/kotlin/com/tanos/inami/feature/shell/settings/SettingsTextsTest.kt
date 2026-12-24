@@ -44,6 +44,6 @@ class SettingsTextsTest {
         val STRING = Regex("\"((?:[^\"\\\\\\n]|\\\\.)*)\"")
         val PATH = Regex("Settings › (.+)")
         val OLD_PATH = Regex("Settings(?: >|,| →) [A-Z]")
-        val OLD_NAMES = listOf("Customize enricher", "Networking settings", "Profile, Sharing", "engine in Providers")
+        val OLD_NAMES = listOf("Customize enricher", "Networking settings", "Profile, Sharing", "engine in Providers", "Auto-enrich metadata", "Info sources", "Lyrics providers")
     }
 }

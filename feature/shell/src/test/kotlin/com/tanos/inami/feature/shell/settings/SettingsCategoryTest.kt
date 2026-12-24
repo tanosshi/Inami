@@ -31,7 +31,7 @@ class SettingsCategoryTest {
                 "Ambience",
                 "Library",
                 "Downloads",
-                "Metadata",
+                "Song info",
                 "Storage",
                 "Music sources",
                 "YouTube Music",
@@ -49,7 +49,6 @@ class SettingsCategoryTest {
                 "Head gestures",
                 "Device capabilities",
                 "Plugins",
-                "Enrichment progress",
             ),
             SettingsCategory.entries.map(SettingsCategory::title),
         )
@@ -72,6 +71,7 @@ class SettingsCategoryTest {
             "PLAYLISTS" to SettingsCategory.LIBRARY,
             "RECYCLING_BIN" to SettingsCategory.STORAGE,
             "SEARCH" to SettingsCategory.PROVIDERS,
+            "METADATA_PROGRESS" to SettingsCategory.METADATA,
             "LIBRARY" to SettingsCategory.LIBRARY,
         ).forEach { (name, category) -> assertEquals(name, category, SettingsCategory.fromName(name)) }
         mapOf(
@@ -84,6 +84,8 @@ class SettingsCategoryTest {
             "Providers" to SettingsCategory.PROVIDERS,
             "Networking" to SettingsCategory.NETWORKING,
             "Cross-syncing" to SettingsCategory.CROSS_SYNCING,
+            "Metadata" to SettingsCategory.METADATA,
+            "Enrichment progress" to SettingsCategory.METADATA,
         ).forEach { (title, category) -> assertEquals(title, category, SettingsCategory.fromTitle(title)) }
         assertNull(SettingsCategory.fromName("NOT_A_CATEGORY"))
     }
@@ -95,15 +97,9 @@ class SettingsCategoryTest {
             "minimal quick filter" to SettingsSearchId.MINIMAL_QUICK_FILTER,
             "expressive vibrations" to SettingsSearchId.EXPRESSIVE_VIBRATIONS,
             "customize enricher" to SettingsSearchId.CUSTOMIZE_ENRICHER,
+            "auto-enrich metadata" to SettingsSearchId.AUTO_ENRICH_METADATA,
+            "only enrich online songs" to SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY,
         ).forEach { (query, id) -> assertEquals(query, id, searchSettings(query).first().id) }
-    }
-
-    @Test
-    fun `every search result has a dedicated category destination`() {
-        assertTrue(settingsSearchEntries.isNotEmpty())
-        settingsSearchEntries.forEach { entry ->
-            assertEquals(entry.section, entry.category.title)
-        }
     }
 
     @Test

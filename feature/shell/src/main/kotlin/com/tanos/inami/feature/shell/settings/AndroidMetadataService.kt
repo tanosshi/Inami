@@ -1,21 +1,18 @@
 package com.tanos.inami.feature.shell.settings
 
-import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.EnrichmentRunSnapshot
 import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.data.FileWriteRequest
 import com.tanos.inami.data.MetadataFileApplyState
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MetadataService
-import com.tanos.inami.data.MetadataInspectorItem
 import com.tanos.inami.data.MetadataFileApplyController
 import com.tanos.inami.data.SongInfoCounts
 import com.tanos.inami.data.SongInfoMiss
 import com.tanos.inami.model.CustomProviderCategory
-import com.tanos.inami.model.Song
 import com.tanos.inami.common.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -33,16 +30,8 @@ class AndroidMetadataService @Inject constructor(
         .stateIn(applicationScope, SharingStarted.Eagerly, EnrichmentStatus.Idle)
 
     override val enrichmentRun: Flow<EnrichmentRunSnapshot?> = repository.observeEnrichmentRun()
-    override val enrichmentLogs: Flow<List<EnrichmentLogEntry>> = repository.observeEnrichmentLogs()
 
-    override val higherQualityCandidates: StateFlow<List<Song>> = MutableStateFlow(emptyList())
-    override val inspectorItems: StateFlow<List<MetadataInspectorItem>> = MutableStateFlow(emptyList())
-
-    override fun observeSongsNeedingEnrichment(limit: Int): Flow<List<Song>> =
-        repository.observeSongsNeedingEnrichment(limit)
-
-    override fun observeEnrichedSongs(limit: Int): Flow<List<Song>> =
-        repository.observeEnrichedSongs(limit)
+    override fun observeFileSongIds(): Flow<List<Long>> = repository.observeFileSongIds()
 
     override fun observeSongInfoCounts(kinds: Set<CustomProviderCategory>?): Flow<SongInfoCounts> =
         repository.observeSongInfoCounts(kinds)
@@ -68,13 +57,17 @@ class AndroidMetadataService @Inject constructor(
         repository.endEnrichment()
     }
 
-    override fun applyToFiles() {
-        fileApplyController.start()
-    }
+    override fun applyToFiles(request: FileWriteRequest) = fileApplyController.start(request)
+
+    override fun putOldFileInfoBack() = fileApplyController.putOldInfoBack()
+
+    override fun deleteOldFileInfo() = fileApplyController.deleteOldInfo()
 
     override fun skipSong(songId: Long) {
         repository.skipSong(songId)
     }
+
+    override fun skipBusySources() = repository.skipBusySources()
 
     override fun enrichEverything(kinds: Set<CustomProviderCategory>?) {
         repository.enrichEverything(kinds)
@@ -88,9 +81,7 @@ class AndroidMetadataService @Inject constructor(
         repository.retryMisses()
     }
 
-    override fun grantWriteAccess(treeUri: String) {
-        fileApplyController.resumeAfterPermissionGrant()
-    }
+    override fun continueFileApply() = fileApplyController.resumeAfterPermissionGrant()
 
     override fun stopFileApply() = fileApplyController.stop()
 

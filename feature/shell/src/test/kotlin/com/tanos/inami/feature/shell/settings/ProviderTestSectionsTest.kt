@@ -31,7 +31,7 @@ class ProviderTestSectionsTest {
             labels = labels,
         )
 
-        assertEquals(listOf("Lyrics", "Tags and details"), sections.map { it.title })
+        assertEquals(listOf("Lyrics", "Genres & tags"), sections.map { it.title })
         assertEquals(listOf("LYRICS_KUGOU", "custom:a"), sections.first().items.map { it.key })
         assertEquals(listOf("Kugou", "My lyrics"), sections.first().items.map { it.label })
     }

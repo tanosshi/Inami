@@ -9,6 +9,7 @@ import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.MetadataEnricherOption
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -102,9 +103,10 @@ interface MetadataRepository {
 
     fun observeSongInfoMisses(limit: Int = 50): Flow<List<SongInfoMiss>>
 
-    fun observeSongsNeedingEnrichment(limit: Int = 12): Flow<List<Song>>
+    /** Songs on the phone that have info to write into their files, in a fixed order. */
+    fun observeFileSongIds(): Flow<List<Long>>
 
-    fun observeEnrichedSongs(limit: Int = 12): Flow<List<Song>>
+    suspend fun songsForFiles(ids: List<Long>): List<Song>
 
     fun observeEnrichmentStatus(): Flow<EnrichmentStatus>
 
@@ -131,7 +133,13 @@ interface MetadataRepository {
     ) = Unit
 
     /** The system stopped the run or the connection is gone; it goes on by itself. */
-    fun holdEnrichmentRun(runId: String, reason: String) = Unit
+    fun holdEnrichmentRun(runId: String, reason: String, offline: Boolean = false) = Unit
+
+    /** The rest of the run no longer waits for sources that are busy. */
+    fun skipBusySources() = Unit
+
+    /** Returns once [skipBusySources] was asked for [runId]. */
+    suspend fun awaitBusySkip(runId: String): Unit = awaitCancellation()
 
     fun dismissEnrichmentRun() = Unit
 
@@ -147,8 +155,6 @@ interface MetadataRepository {
     fun resumeEnrichment()
 
     fun updateEnrichmentStatus(status: EnrichmentStatus)
-
-    fun observeEnrichmentLogs(): Flow<List<EnrichmentLogEntry>>
 
     suspend fun exportCachedSyncedLyrics(destinationTreeUri: String): LyricsExportSummary
 }

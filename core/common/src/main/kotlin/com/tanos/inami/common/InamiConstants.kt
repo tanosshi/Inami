@@ -27,5 +27,6 @@ object InamiConstants {
 
     // --- Unique WorkManager work names ---
     const val WORK_ENRICHMENT = "inami_enrichment"
+    const val WORK_FILE_WRITE = "inami_file_write"
     const val WORK_SCROBBLE_SYNC = "inami_scrobble_sync"
 }

@@ -257,7 +257,12 @@ sealed interface EnrichmentStatus {
         val reason: String,
         val resumesAtMillis: Long,
         val runId: String? = null,
-    ) : EnrichmentStatus
+        val cause: Cause = Cause.STARTING,
+        /** The source that asked for a pause, when it is known. */
+        val source: String? = null,
+    ) : EnrichmentStatus {
+        enum class Cause { STARTING, OFFLINE, BUSY_SOURCE }
+    }
     data class Failed(
         val message: String,
         val runId: String? = null,
@@ -272,12 +277,6 @@ sealed interface EnrichmentStatus {
 
 data class EnrichingSong(val song: Song, val step: String)
 
-data class EnrichmentLogEntry(
-    val timestampMillis: Long,
-    val message: String,
-    val isError: Boolean,
-)
-
 data class MetadataInspectorSummary(
     val songId: Long,
     val title: String,
@@ -289,35 +288,3 @@ data class MetadataInspectorSummary(
     val hasArtwork: Boolean,
     val hasLyrics: Boolean,
 )
-
-data class MetadataFileApplyState(
-    val availableSongs: List<Song> = emptyList(),
-    val phase: MetadataFileApplyPhase = MetadataFileApplyPhase.Idle,
-)
-
-sealed interface MetadataFileApplyPhase {
-    data object Idle : MetadataFileApplyPhase
-
-    data class Applying(
-        val currentSong: Song,
-        val completed: Int,
-        val total: Int,
-        val applied: Int,
-        val failed: Int,
-    ) : MetadataFileApplyPhase
-
-    data class PermissionDenied(
-        val currentSong: Song,
-        val completed: Int,
-        val total: Int,
-        val applied: Int,
-        val failed: Int,
-        val suggestedTreeHint: String?,
-    ) : MetadataFileApplyPhase
-
-    data class Completed(
-        val applied: Int,
-        val failed: Int,
-        val total: Int,
-    ) : MetadataFileApplyPhase
-}

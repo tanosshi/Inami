@@ -166,7 +166,13 @@ internal fun FeatureSheetContent(
         SheetHeader(icon = state.need.icon, title = texts.title, body = texts.body)
         val need = state.need
         if (need is Need.Source) {
-            SourceList(state = state, onToggle = onToggleSource, modifier = Modifier.weight(1f, fill = false))
+            SourceList(
+                choices = state.choices,
+                picked = state.picked,
+                busy = state.busy,
+                onToggle = onToggleSource,
+                modifier = Modifier.weight(1f, fill = false),
+            )
             SourceFootnote(picked = state.pickedChoices, online = online)
         }
         SheetError(state.error)
@@ -204,7 +210,7 @@ internal fun FeatureSheetContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SheetHeader(icon: ImageVector, title: String, body: String) {
+internal fun SheetHeader(icon: ImageVector, title: String, body: String) {
     val colors = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -224,8 +230,14 @@ private fun SheetHeader(icon: ImageVector, title: String, body: String) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SourceList(state: FeatureSheetState, onToggle: (String) -> Unit, modifier: Modifier = Modifier) {
-    val choices = state.choices
+internal fun SourceList(
+    /** Null while they load. */
+    choices: List<SourceChoice>?,
+    picked: Set<String>,
+    busy: Boolean,
+    onToggle: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     if (choices == null) {
         Box(modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
             LoadingIndicator(Modifier.size(48.dp))
@@ -234,15 +246,15 @@ private fun SourceList(state: FeatureSheetState, onToggle: (String) -> Unit, mod
     }
     LazyColumn(modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         itemsIndexed(choices, key = { _, choice -> choice.id }) { index, choice ->
-            val checked = choice.id in state.picked
+            val checked = choice.id in picked
             SegmentedListItem(
                 checked = checked,
                 onCheckedChange = { onToggle(choice.id) },
-                enabled = !state.busy,
+                enabled = !busy,
                 shapes = ListItemDefaults.segmentedShapes(index = index, count = choices.size),
                 colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                leadingContent = { Checkbox(checked = checked, onCheckedChange = null, enabled = !state.busy) },
-                supportingContent = choice.note()?.let { note ->
+                leadingContent = { Checkbox(checked = checked, onCheckedChange = null, enabled = !busy) },
+                supportingContent = choice.description.takeIf(String::isNotBlank)?.let { note ->
                     { Text(note, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 },
             ) { Text(choice.name) }
@@ -250,14 +262,9 @@ private fun SourceList(state: FeatureSheetState, onToggle: (String) -> Unit, mod
     }
 }
 
-private fun SourceChoice.note(): String? = listOfNotNull(
-    description.takeIf(String::isNotBlank),
-    "Also turns YouTube on".takeIf { needsYouTube },
-).joinToString(" · ").ifEmpty { null }
-
 /** Says before the tap who will be contacted, as the install dialog of a plugin does. */
 @Composable
-private fun SourceFootnote(picked: List<SourceChoice>, online: Boolean) {
+internal fun SourceFootnote(picked: List<SourceChoice>, online: Boolean) {
     val hosts = remember(picked) { picked.flatMap { it.hosts }.distinct() }
     val motion = InamiMotion.current
     AnimatedVisibility(
@@ -268,8 +275,8 @@ private fun SourceFootnote(picked: List<SourceChoice>, online: Boolean) {
         Text(
             text = buildString {
                 append("Inami will contact ").append(hosts.joinToString()).append('.')
-                if (picked.any { it.needsYouTube }) {
-                    append(" You're responsible for following the rules of these services where you live.")
+                if (picked.any { it.contactsYouTube }) {
+                    append(" You're responsible for following YouTube's rules where you live.")
                 }
                 if (!online && picked.any { !it.isInstalled }) {
                     append("\n\nYou're offline. Inami can finish this when you're back.")
@@ -282,7 +289,7 @@ private fun SourceFootnote(picked: List<SourceChoice>, online: Boolean) {
 }
 
 @Composable
-private fun SheetError(message: String?) {
+internal fun SheetError(message: String?) {
     val motion = InamiMotion.current
     var last by remember { mutableStateOf(message.orEmpty()) }
     if (message != null) last = message

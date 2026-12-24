@@ -1,9 +1,11 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.data.work.FileWriteWorker
 import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
 import com.tanos.inami.feature.library.browse.ArtistPickerHost
+import com.tanos.inami.feature.shell.nav.SongInfoPage
 import com.tanos.inami.feature.shell.news.NewsSheetHost
 import com.tanos.inami.feature.shell.settings.settingsCategory
 import android.util.Log
@@ -18,6 +20,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.data.PluginLinkInbox
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.designsystem.InamiMotion
 import android.content.res.Configuration
@@ -108,7 +111,6 @@ import com.tanos.inami.feature.shell.profile.lastFmProfileUrl
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
-import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
 import com.tanos.inami.feature.shell.device.DeviceCapabilitiesRoute
 import com.tanos.inami.feature.shell.storage.StorageRoute
@@ -140,7 +142,6 @@ import com.tanos.inami.feature.shell.perflab.PerfLabRoute
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
-import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.provider.ui.HigherQualitySongs
 import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.nav.MusicInsight
@@ -301,7 +302,6 @@ private fun InamiShellContent(
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
-    var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var showStorage by rememberSaveable { mutableStateOf(false) }
     var showDeviceCapabilities by rememberSaveable { mutableStateOf(false) }
@@ -312,7 +312,7 @@ private fun InamiShellContent(
     var searchReturnDepth by rememberSaveable { mutableStateOf(0) }
     var returnToSettingsAfterDownloads by rememberSaveable { mutableStateOf(false) }
     val shellChromeCovered = showSettings || showSearch || showDownloads || showLibrarySources || showLastFmConnect ||
-        showRecyclingBin || showFloatingLyricsCustomizer || showMetadataInspector || showMetadataEnricherSettings ||
+        showRecyclingBin || showFloatingLyricsCustomizer || showMetadataInspector ||
         showEqualizer || showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance ||
         showLogs || showBpmPredictor || showRecommendationAnalysis || showAudioIndex || showTelemetry || showDebug || showPerfLab ||
         showHeadGestures || showStorage || showDeviceCapabilities
@@ -372,10 +372,9 @@ private fun InamiShellContent(
             }
         }
     }
-    val settingsSubpageOpen = showMetadataEnricherSettings || showMetadataInspector || showEqualizer ||
+    val settingsSubpageOpen = showMetadataInspector || showEqualizer ||
         showStorage || showDeviceCapabilities || showRecyclingBin
     val closeSettingsSubpages: () -> Unit = {
-        showMetadataEnricherSettings = false
         showMetadataInspector = false
         showEqualizer = false
         showStorage = false
@@ -491,7 +490,6 @@ private fun InamiShellContent(
     }
     LaunchedEffect(showLibrarySources) { if (showLibrarySources) haptic.screenTransition() }
     LaunchedEffect(showMetadataInspector) { if (showMetadataInspector) haptic.screenTransition() }
-    LaunchedEffect(showMetadataEnricherSettings) { if (showMetadataEnricherSettings) haptic.screenTransition() }
     LaunchedEffect(showRecyclingBin) { if (showRecyclingBin) haptic.screenTransition() }
 
     RuntimePermissionOnboarding(
@@ -505,7 +503,11 @@ private fun InamiShellContent(
         when (notificationAction) {
             BatchMetadataWorker.ACTION_OPEN_ENRICHMENT -> {
                 showSettings = false
-                backStack.add(EnrichmentProgress)
+                backStack.add(SettingsCategoryDetail(SettingsCategory.METADATA))
+            }
+            FileWriteWorker.ACTION_OPEN_FILE_WRITE -> {
+                showSettings = false
+                backStack.add(SongInfoPage(SongInfoDestination.FILES))
             }
             RecyclingBinRepository.ACTION_OPEN_RECYCLE_BIN -> {
                 showSettings = false
@@ -895,13 +897,12 @@ private fun InamiShellContent(
                     onOpenPlayerLook = { showPlayerLook = true },
                     onOpenLyricsAppearance = { showLyricsAppearance = true },
                     onOpenMetadataInspector = { showMetadataInspector = true },
-                    onOpenEnricherSettings = { showMetadataEnricherSettings = true },
+                    onOpenSongInfo = { openFromSettings(SongInfoPage(it)) },
                     onOpenEqualizer = { showEqualizer = true },
                     onOpenStorage = { showStorage = true },
                     onOpenDeviceCapabilities = { showDeviceCapabilities = true },
                     onOpenHigherQualitySongs = { openFromSettings(HigherQualitySongs) },
                     onOpenTaildrive = { openFromSettings(TaildriveBrowser) },
-                    onOpenEnrichmentProgress = { openFromSettings(EnrichmentProgress) },
                     onOpenTranslationProgress = { openFromSettings(TranslationProgress) },
                     onOpenLogs = { showLogs = true },
                     onOpenDebug = { showDebug = true },
@@ -933,13 +934,6 @@ private fun InamiShellContent(
             BackHandler { showMetadataInspector = false }
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 MetadataInspectorScreen(onNavigateUp = { showMetadataInspector = false })
-            }
-        }
-
-        AnimatedScreen(visible = showMetadataEnricherSettings) {
-            BackHandler { showMetadataEnricherSettings = false }
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                MetadataEnricherSettingsRoute(onNavigateUp = { showMetadataEnricherSettings = false })
             }
         }
 
@@ -1352,7 +1346,6 @@ private fun InamiShellContent(
         showDeviceCapabilities = false
         cancelAndCloseLastFm()
         showMetadataInspector = false
-        showMetadataEnricherSettings = false
     }
     BackgroundActivityHost(
         style = settings.activityIndicatorStyle,
@@ -1376,7 +1369,8 @@ private fun InamiShellContent(
                             ActivityKind.QUALITY_UPGRADE -> HigherQualitySongs
                             ActivityKind.LYRICS_INDEX -> SettingsCategoryDetail(SettingsCategory.LYRICS)
                             ActivityKind.LAST_FM -> SettingsCategoryDetail(SettingsCategory.LAST_FM)
-                            else -> EnrichmentProgress
+                            ActivityKind.METADATA_APPLY -> SongInfoPage(SongInfoDestination.FILES)
+                            else -> SettingsCategoryDetail(SettingsCategory.METADATA)
                         },
                     )
                 }

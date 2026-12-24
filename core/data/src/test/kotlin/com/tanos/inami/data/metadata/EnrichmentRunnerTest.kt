@@ -3,8 +3,11 @@ package com.tanos.inami.data.metadata
 import com.tanos.inami.data.SongInfoState
 import com.tanos.inami.model.CustomProviderCategory.COVERS
 import com.tanos.inami.model.CustomProviderCategory.LYRICS
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -52,12 +55,43 @@ class EnrichmentRunnerTest {
         val result = EnrichmentRunner(parallelSongs = 1).run(songs(3)) { song, _, lastTry ->
             if (song.songId != 1L) return@run found
             tries += lastTry
-            SongOutcome.Busy
+            SongOutcome.Busy("Deezer")
         }
 
         assertEquals(listOf(false, false, true), tries)
         assertEquals(RunResult(completed = 2, failed = 1, end = RunEnd.FINISHED), result)
         assertEquals(120_000L, currentTime)
+    }
+
+    @Test
+    fun `the run only counts as waiting when every song waits`() = runTest {
+        val waits = mutableListOf<Pair<String, Long>>()
+
+        EnrichmentRunner(parallelSongs = 2, onBusy = { source, _ -> waits += source to currentTime }).run(songs(3)) { song, _, lastTry ->
+            when {
+                lastTry || song.songId == 1L && currentTime > 0 -> found
+                song.songId == 1L -> SongOutcome.Busy("Deezer")
+                else -> {
+                    delay(1_000)
+                    if (song.songId == 3L) SongOutcome.Busy("iTunes") else found
+                }
+            }
+        }
+
+        assertEquals("iTunes" to 2_000L, waits.first())
+    }
+
+    @Test
+    fun `skipping a busy source ends the pause and later ones`() = runTest {
+        val skip = CompletableDeferred<Unit>()
+        val result = async {
+            EnrichmentRunner(parallelSongs = 1, awaitSkip = { skip.await() }).run(songs(3)) { _, _, _ -> SongOutcome.Busy("Deezer") }
+        }
+        advanceTimeBy(5_000)
+        skip.complete(Unit)
+
+        assertEquals(RunResult(completed = 0, failed = 3, end = RunEnd.FINISHED), result.await())
+        assertEquals(5_000L, currentTime)
     }
 
     @Test

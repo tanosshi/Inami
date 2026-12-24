@@ -50,8 +50,8 @@ data class MetadataResult(
     val normalTrackDurationMs: Long? = null,
     /** Kinds that are still missing because a source couldn't be reached, not because it had nothing. */
     val unanswered: Set<CustomProviderCategory> = emptySet(),
-    /** A source refused for now; asking again a little later can work. */
-    val sourcesBusy: Boolean = false,
+    /** Sources that refused for now; asking again a little later can work. */
+    val busySources: Set<String> = emptySet(),
     val sourceAttempts: List<MetadataSourceAttempt> = emptyList(),
 )
 

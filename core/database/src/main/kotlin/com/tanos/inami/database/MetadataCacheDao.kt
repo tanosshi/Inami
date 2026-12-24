@@ -136,14 +136,15 @@ interface MetadataCacheDao {
 
     @Query(
         """
-        SELECT s.* FROM songs s
+        SELECT s.id FROM songs s
         INNER JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.enriched = 1
-        ORDER BY m.fetchedAtEpochMs DESC
-        LIMIT :limit
+        WHERE s.isDeleted = 0 AND s.isUnavailable = 0
+          AND (s.mediaUri LIKE 'content://%' OR s.mediaUri LIKE 'file://%')
+          AND (m.enriched = 1 OR m.lyrics IS NOT NULL OR m.artworkUrl IS NOT NULL OR m.genres <> '')
+        ORDER BY s.id
         """,
     )
-    fun observeEnrichedSongs(limit: Int): Flow<List<SongEntity>>
+    fun observeFileSongIds(): Flow<List<Long>>
 
     @Query(
         """

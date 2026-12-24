@@ -67,7 +67,7 @@ internal fun LyricsSettingsContent(
     onWordSyncedLyricsChange: (Boolean) -> Unit,
     onPredictiveWordLyricsChange: (Boolean) -> Unit,
     onLyricsSourceChange: (LyricsSource) -> Unit,
-    onOpenLyricsProviders: () -> Unit,
+    onOpenLyricsSources: () -> Unit,
     onLooseFileMatchingChange: (Boolean) -> Unit,
     onProcessLyricsChange: (Boolean) -> Unit,
     onFloatingLyricsChange: (Boolean) -> Unit,
@@ -160,10 +160,10 @@ internal fun LyricsSettingsContent(
         exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
     ) {
         SettingsNavigationRow(
-            icon = settingsIconFor("Lyrics providers"),
-            title = "Lyrics providers",
+            icon = settingsIconFor("Lyrics sources"),
+            title = "Lyrics sources",
             subtitle = "Which services Inami asks for lyrics",
-            onClick = onOpenLyricsProviders,
+            onClick = onOpenLyricsSources,
         )
     }
 

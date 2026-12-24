@@ -87,14 +87,14 @@ class SourceSetupTest {
     }
 
     @Test
-    fun `picking comments installs the source, leaves its other options alone and turns YouTube on`() =
+    fun `picking comments installs the source, leaves its other options and YouTube streaming alone`() =
         runTest(UnconfinedTestDispatcher()) {
             list("youtube-music-comments" to listOf("Comments"))
             installs("youtube-music-comments", MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC, MetadataEnricherOption.LYRICS_LRCLIB)
             val setup = setup()
             assertTrue(setup.enable(SourceKind.COMMENTS, setup.choices(SourceKind.COMMENTS).getOrThrow()).isSuccess)
             coVerify { settings.enableSources(InstalledSources(options = setOf(MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC))) }
-            coVerify { settings.setStreamingEnabled(true) }
+            coVerify(exactly = 0) { settings.setStreamingEnabled(any()) }
         }
 
     @Test

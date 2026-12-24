@@ -26,26 +26,26 @@ private class EnricherGroupTemplate(
 )
 
 private val enricherGroupTemplates = listOf(
-    EnricherGroupTemplate("LYRICS_", "Lyrics", "Download lyrics from the providers you trust.", Icons.Filled.Lyrics, CustomProviderCategory.LYRICS),
-    EnricherGroupTemplate("COVERS_", "Covers", "Find higher-quality album and track artwork.", Icons.Filled.Image, CustomProviderCategory.COVERS),
+    EnricherGroupTemplate("LYRICS_", "Lyrics", "Lyrics from the sources you trust.", Icons.Filled.Lyrics, CustomProviderCategory.LYRICS),
+    EnricherGroupTemplate("COVERS_", "Covers", "Sharp album and song artwork.", Icons.Filled.Image, CustomProviderCategory.COVERS),
     EnricherGroupTemplate(
         "ARTIST_IMAGES_",
-        "Artist covers",
-        "Find profile artwork for artists in your library.",
+        "Artist photos",
+        "Pictures of the artists in your library.",
         Icons.Filled.Image,
         CustomProviderCategory.ARTIST_COVERS,
     ),
     EnricherGroupTemplate(
         "TAGS_",
-        "Tags and details",
-        "Fill in genres, dates, credits, and artist details.",
+        "Genres & tags",
+        "Genres, dates, credits and artist details.",
         Icons.Filled.Sell,
         CustomProviderCategory.TAGS,
     ),
     EnricherGroupTemplate(
         "COMMENTS_",
-        "Community comments",
-        "Download public comments shown in the player.",
+        "Comments",
+        "What people say about a song, shown in the player.",
         Icons.Filled.Forum,
         CustomProviderCategory.COMMENTS,
     ),

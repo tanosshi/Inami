@@ -16,7 +16,6 @@ import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.ScanState
-import com.tanos.inami.data.MetadataFileApplyController
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SyncRepository
@@ -64,8 +63,6 @@ import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.TranslationProvider
-import com.tanos.inami.model.CustomProviderCategory
-import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.StreamLikeDownloadSource
@@ -100,7 +97,6 @@ class SettingsViewModel @Inject constructor(
     private val syncRepository: SyncRepository,
     private val libraryRepository: LibraryRepository,
     private val metadataRepository: MetadataRepository,
-    private val metadataFileApplyController: MetadataFileApplyController,
     private val accounts: OnlineAccounts,
     private val crossSyncRepository: CrossSyncRepository,
     private val playlistRepository: PlaylistRepository,
@@ -122,8 +118,6 @@ class SettingsViewModel @Inject constructor(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = AppSettings(),
             )
-
-    val metadataFileApplyState = metadataFileApplyController.state
 
     val scanState: StateFlow<ScanState> =
         libraryRepository.observeScanState()
@@ -148,9 +142,6 @@ class SettingsViewModel @Inject constructor(
     private val _lyricsExportState = MutableStateFlow<LyricsExportUiState>(LyricsExportUiState.Idle)
     val lyricsExportState: StateFlow<LyricsExportUiState> = _lyricsExportState.asStateFlow()
 
-
-    private val _showEnrichModal = MutableStateFlow(false)
-    val showEnrichModal: StateFlow<Boolean> = _showEnrichModal.asStateFlow()
 
     private val _showBackupSheet = MutableStateFlow(false)
     val showBackupSheet: StateFlow<Boolean> = _showBackupSheet.asStateFlow()
@@ -802,17 +793,8 @@ class SettingsViewModel @Inject constructor(
     fun setImproveStreamedAlbumCovers(enabled: Boolean) =
         launchUpdate { settingsRepository.setImproveStreamedAlbumCovers(enabled) }
 
-    fun setAutoEnrichEnabled(enabled: Boolean) =
-        launchUpdate {
-            settingsRepository.setAutoEnrichEnabled(enabled)
-            if (enabled) _showEnrichModal.value = true
-        }
-
     fun setAutoEnrichOnlineOnly(enabled: Boolean) =
         launchUpdate { settingsRepository.setAutoEnrichOnlineOnly(enabled) }
-
-    fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
-        launchUpdate { settingsRepository.setMetadataEnricherOptions(options) }
 
     fun setMinimalQuickFilterEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setMinimalQuickFilterEnabled(enabled) }
@@ -831,9 +813,7 @@ class SettingsViewModel @Inject constructor(
             settingsRepository.setTranslationProvidersEnabled(
                 current.translationProvidersEnabled + TranslationProvider.MUSIXMATCH,
             )
-            settingsRepository.setMetadataEnricherOptions(
-                current.metadataEnricherOptions + MetadataEnricherOption.LYRICS_MUSIXMATCH,
-            )
+            settingsRepository.setMetadataSources(setOf(MetadataEnricherOption.LYRICS_MUSIXMATCH), true)
         }
 
     fun setTranslationProviderOrder(order: List<TranslationProvider>) =
@@ -875,9 +855,6 @@ class SettingsViewModel @Inject constructor(
     fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) =
         launchUpdate { settingsRepository.setDuplicateRules(rules) }
 
-    fun setEnricherBehavior(behavior: com.tanos.inami.model.EnricherBehavior) =
-        launchUpdate { settingsRepository.setEnricherBehavior(behavior) }
-
     fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) =
         launchUpdate { settingsRepository.setSponsorBlock(settings) }
 
@@ -890,22 +867,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setShowTranslateIconOnLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setShowTranslateIconOnLyrics(enabled) }
-
-    fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) =
-        launchUpdate { settingsRepository.setCustomMetadataProviders(providers) }
-
-    fun confirmEnrichment() {
-        _showEnrichModal.value = false
-        metadataRepository.enrichMissing()
-    }
-
-    fun applyEnrichedMetadataToFiles() = metadataFileApplyController.start()
-
-    fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) = metadataRepository.enrichMissing(categories)
-
-    fun dismissEnrichModal() {
-        _showEnrichModal.value = false
-    }
 
     fun exportSyncedLyrics(destinationTreeUri: String) {
         if (_lyricsExportState.value is LyricsExportUiState.Exporting) return

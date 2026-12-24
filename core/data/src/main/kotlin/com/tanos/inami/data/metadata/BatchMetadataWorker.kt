@@ -106,11 +106,18 @@ class BatchMetadataWorker @AssistedInject constructor(
         if (plan.isNotEmpty()) goForeground(finishedBefore, run.total)
 
         val result = EnrichmentRunner(
-            onBusy = { _, resumesInMs ->
+            onBusy = { source, resumesInMs ->
                 repository.updateEnrichmentStatus(
-                    EnrichmentStatus.Waiting("A source is busy", System.currentTimeMillis() + resumesInMs, runId),
+                    EnrichmentStatus.Waiting(
+                        reason = "$source is busy",
+                        resumesAtMillis = System.currentTimeMillis() + resumesInMs,
+                        runId = runId,
+                        cause = EnrichmentStatus.Waiting.Cause.BUSY_SOURCE,
+                        source = source,
+                    ),
                 )
             },
+            awaitSkip = { repository.awaitBusySkip(runId) },
             onCount = { completed, failed ->
                 repository.updateEnrichmentCount(runId, completed, failed)
                 notifications.showProgress(completed + failed, run.total)
@@ -120,7 +127,7 @@ class BatchMetadataWorker @AssistedInject constructor(
         return when (result.end) {
             RunEnd.FINISHED -> finish(run, result)
             RunEnd.OFFLINE -> {
-                repository.holdEnrichmentRun(runId, "No connection")
+                repository.holdEnrichmentRun(runId, "No connection", offline = true)
                 Result.retry()
             }
             RunEnd.FAILING -> stop(runId, request, "Three songs in a row failed", result)
@@ -151,9 +158,9 @@ class BatchMetadataWorker @AssistedInject constructor(
         } catch (_: MetadataNetworkException) {
             report(run, item, EnrichmentCategoryState.RETRYING, "No connection")
             SongOutcome.Offline
-        } catch (_: MetadataOverloadedException) {
-            report(run, item, EnrichmentCategoryState.RETRYING, "A source is busy")
-            SongOutcome.Busy
+        } catch (error: MetadataOverloadedException) {
+            report(run, item, EnrichmentCategoryState.RETRYING, "${error.source} is busy")
+            SongOutcome.Busy(error.source)
         } catch (error: Exception) {
             Log.e(TAG, "Song ${item.songId} failed", error)
             report(run, item, EnrichmentCategoryState.FAILED, "Something went wrong")

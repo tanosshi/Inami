@@ -82,7 +82,7 @@ class TagEditorViewModel @Inject constructor(
                 }
                 .onFailure { e ->
                     _state.update {
-                        it.copy(phase = TagEditorPhase.Error, errorMessage = e.userMessage ?: "Enrichment failed")
+                        it.copy(phase = TagEditorPhase.Error, errorMessage = e.userMessage ?: "Couldn't look this song up")
                     }
                 }
         }

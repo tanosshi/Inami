@@ -40,7 +40,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -218,8 +217,7 @@ internal class PluginRepositoryImpl @Inject constructor(
 
     override suspend fun uninstall(installed: InstalledPlugin) = withContext(ioDispatcher) {
         if (installed.type == PluginType.METADATA) {
-            val providers = settingsRepository.observeSettings().first().customMetadataProviders
-            settingsRepository.setCustomMetadataProviders(providers.filterNot { it.id == installed.targetId })
+            settingsRepository.updateCustomMetadataProviders { providers -> providers.filterNot { it.id == installed.targetId } }
         }
         mutex.withLock {
             ensureLoaded()
@@ -250,10 +248,10 @@ internal class PluginRepositoryImpl @Inject constructor(
         val definition = decode<MetadataPluginDefinition>(text)
         PluginValidation.checkMetadata(definition, entry)?.let(::error)
         val targetId = "plugin:${source.url.removePrefix("https://")}:${entry.id}"
-        val providers = settingsRepository.observeSettings().first().customMetadataProviders
-        val enabled = providers.firstOrNull { it.id == targetId }?.enabled ?: true
-        val provider = PluginValidation.toProvider(definition, targetId, enabled)
-        settingsRepository.setCustomMetadataProviders(providers.filterNot { it.id == targetId } + provider)
+        settingsRepository.updateCustomMetadataProviders { providers ->
+            val enabled = providers.firstOrNull { it.id == targetId }?.enabled ?: true
+            providers.filterNot { it.id == targetId } + PluginValidation.toProvider(definition, targetId, enabled)
+        }
         return InstalledPlugin(source.url, entry.id, entry.type, entry.name, entry.version, entry.hosts, entry.sha256, targetId)
     }
 

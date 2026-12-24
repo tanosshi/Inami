@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.tanos.inami.feature.shell.settings.TelemetryOffDialog
-import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -40,7 +40,6 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.feature.shell.settings.enricherGroups
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.LyricsSource
 
 private class LyricsChoice(val source: LyricsSource, val icon: ImageVector, val title: String, val description: String)
@@ -94,7 +93,7 @@ internal fun SetupEnricherPage(
                     SetupNoteDivider()
                     SetupNoteRow(
                         Icons.Rounded.Info,
-                        "Sources couldn't load. Connect to the internet, or add them later in Settings › Metadata › Plugins.",
+                        "Sources couldn't load. Connect to the internet, or add them later in Settings › Song info › Get more sources.",
                     )
                 }
             }
@@ -128,8 +127,7 @@ internal fun SetupEnricherPage(
         SetupSegmentedColumn {
             groups.forEachIndexed { index, group ->
                 val on = group.isOn(settings.metadataEnricherOptions)
-                val needsYouTube = group.customProviderCategory == CustomProviderCategory.COMMENTS &&
-                    !settings.streamingEnabled && providers.has(ProviderIds.YOUTUBE)
+                val contactsYouTube = group.options.any { it.first == MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC }
                 SetupChoiceCard(
                     corners = OuterCorners.stacked(index, groups.size),
                     selected = on,
@@ -143,11 +141,11 @@ internal fun SetupEnricherPage(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (needsYouTube) {
+                        if (contactsYouTube) {
                             SetupFeatureLine(
                                 Icons.Rounded.Warning,
-                                "Turns on the YouTube engine",
-                                "YouTube Music and SoundCloud comments are read through it.",
+                                "Contacts YouTube",
+                                "You're responsible for following its rules where you live.",
                             )
                         }
                     },
@@ -156,7 +154,7 @@ internal fun SetupEnricherPage(
 
         }
 
-        SetupGroupTitle("Automatic enrichment")
+        SetupGroupTitle("Automatic")
         SetupSegmentedColumn {
             SetupSwitchItem(
                 index = 0,

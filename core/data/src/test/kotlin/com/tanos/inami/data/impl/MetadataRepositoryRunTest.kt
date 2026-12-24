@@ -165,7 +165,7 @@ class MetadataRepositoryRunTest {
     fun `a busy source leaves the song untouched until the last try`() = runBlocking<Unit> {
         val item = song("One")
         coEvery { fetcher.fetch(any(), any(), any(), any(), any()) } returns
-            result("One").copy(unanswered = setOf(LYRICS), sourcesBusy = true)
+            result("One").copy(unanswered = setOf(LYRICS), busySources = setOf("Deezer"))
 
         val first = runCatching { lookUp(item) }
         assertTrue("$first", first.exceptionOrNull() is MetadataOverloadedException)

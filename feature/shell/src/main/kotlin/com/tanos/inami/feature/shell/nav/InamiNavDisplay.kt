@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.nav
 
 import com.tanos.inami.feature.library.playlist.LikedSongsScreen
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoRoute
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.feature.shell.settings.settingsCategory
 import androidx.compose.material.icons.outlined.Lock
@@ -31,7 +32,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.NavEntry
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
@@ -67,12 +67,9 @@ import com.tanos.inami.feature.shell.screens.PlaylistsScreen
 import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
 import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
-import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
-import com.tanos.inami.feature.shell.settings.HiltEnrichmentProgressViewModel
 import com.tanos.inami.feature.shell.settings.ResolveProgressScreen
 import com.tanos.inami.feature.shell.settings.TranslationProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
-import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
 import com.tanos.inami.feature.shell.device.DeviceCapabilitiesRoute
 import com.tanos.inami.feature.shell.storage.StorageRoute
@@ -513,13 +510,12 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     onOpenMusicInsight = { backStack.add(MusicInsight) },
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
-                    onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
+                    onOpenSongInfo = { backStack.add(SongInfoPage(it)) },
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
                     onOpenStorage = { backStack.add(StorageSense) },
                     onOpenDeviceCapabilities = { backStack.add(DeviceCapabilities) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenTaildrive = { backStack.add(TaildriveBrowser) },
-                    onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = onOpenDownloads,
@@ -549,13 +545,12 @@ fun InamiNavDisplay(
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
                     },
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
-                    onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
+                    onOpenSongInfo = { backStack.add(SongInfoPage(it)) },
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
                     onOpenStorage = { backStack.add(StorageSense) },
                     onOpenDeviceCapabilities = { backStack.add(DeviceCapabilities) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenTaildrive = { backStack.add(TaildriveBrowser) },
-                    onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = onOpenDownloads,
@@ -601,8 +596,14 @@ fun InamiNavDisplay(
             entry<MetadataInspector> {
                 MetadataInspectorScreen(onNavigateUp = { onNavigateBack() })
             }
-            entry<MetadataEnricherSettings> {
-                MetadataEnricherSettingsRoute(onNavigateUp = { onNavigateBack() })
+            entry<SongInfoPage> { key ->
+                SongInfoRoute(
+                    page = key.page,
+                    onOpen = { backStack.add(SongInfoPage(it)) },
+                    onOpenPlugins = { backStack.add(SettingsCategoryDetail(SettingsCategory.PLUGINS)) },
+                    onOpenSong = { backStack.add(SongProperties(it)) },
+                    onNavigateUp = { onNavigateBack() },
+                )
             }
             entry<EqualizerSettings> {
                 EqualizerRoute(onNavigateUp = { onNavigateBack() })
@@ -617,13 +618,6 @@ fun InamiNavDisplay(
                 DeviceCapabilitiesRoute(
                     onNavigateUp = { onNavigateBack() },
                     onOpenExternalAudio = { backStack.add(SettingsCategoryDetail(SettingsCategory.EXTERNAL_AUDIO, null)) },
-                )
-            }
-            entry<EnrichmentProgress> {
-                EnrichmentProgressScreen(
-                    onNavigateUp = { onNavigateBack() },
-                    onCustomizeEnricher = { backStack.add(MetadataEnricherSettings) },
-                    viewModel = hiltViewModel<HiltEnrichmentProgressViewModel>(),
                 )
             }
             entry<ResolveProgress> {

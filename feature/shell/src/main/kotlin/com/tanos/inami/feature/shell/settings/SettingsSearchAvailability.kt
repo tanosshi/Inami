@@ -4,11 +4,6 @@ import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.ProviderEnvironment
 
-internal val SettingsSearchEntry.category: SettingsCategory
-    get() = checkNotNull(SettingsCategory.fromTitle(section)) {
-        "Unknown settings category: $section"
-    }
-
 /** Follows the conditions the pages show their rows under. */
 internal fun SettingsSearchEntry.isAvailable(providers: ProviderEnvironment): Boolean =
     category.isAvailable(providers) && requires?.invoke(providers) != false && when (id) {

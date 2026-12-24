@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.provider.ui.HigherQualitySongs
 import com.tanos.inami.provider.ui.PeerMessages
@@ -183,7 +184,7 @@ fun keyId(key: NavKey): String = when (key) {
     is GenreDetail -> "genre:${key.genreId}:${encodeRoutePart(key.genreName)}"
     is TagEditor -> "tagEditor:${key.songId}"
     MetadataInspector -> "metaInspector"
-    MetadataEnricherSettings -> "metadataEnricherSettings"
+    is SongInfoPage -> "songInfo:${key.page.name}"
     EqualizerSettings -> "equalizerSettings"
     StorageSense -> "storageSense"
     DeviceCapabilities -> "deviceCapabilities"
@@ -211,7 +212,6 @@ fun keyId(key: NavKey): String = when (key) {
     Lyrics -> "lyrics"
     Streaming -> "streaming"
     is Comments -> "comments:${key.trackId ?: ""}"
-    EnrichmentProgress -> "enrichmentProgress"
     HigherQualitySongs -> "higherQualitySongs"
     PeerMessages -> "peerMessages"
     PeerSharing -> "peerSharing"
@@ -308,7 +308,11 @@ fun resolveKey(id: String): NavKey? = when {
     }
     id.startsWith("tagEditor:") -> id.removePrefix("tagEditor:").toLongOrNull()?.let(::TagEditor)
     id == "metaInspector" -> MetadataInspector
-    id == "metadataEnricherSettings" -> MetadataEnricherSettings
+    id.startsWith("songInfo:") -> id.removePrefix("songInfo:").let { name ->
+        SongInfoDestination.entries.firstOrNull { it.name == name }?.let(::SongInfoPage)
+    }
+    // Pages of earlier versions that are part of Song info now.
+    id == "metadataEnricherSettings" || id == "enrichmentProgress" -> SettingsCategoryDetail(SettingsCategory.METADATA)
     id == "equalizerSettings" -> EqualizerSettings
     id == "storageSense" -> StorageSense
     id == "deviceCapabilities" -> DeviceCapabilities
@@ -342,7 +346,6 @@ fun resolveKey(id: String): NavKey? = when {
     id == "lyrics" -> Lyrics
     id == "streaming" -> Streaming
     id.startsWith("comments:") -> Comments(id.removePrefix("comments:").toLongOrNull())
-    id == "enrichmentProgress" -> EnrichmentProgress
     id == "higherQualitySongs" -> HigherQualitySongs
     id == "peerMessages" -> PeerMessages
     id == "peerSharing" -> PeerSharing

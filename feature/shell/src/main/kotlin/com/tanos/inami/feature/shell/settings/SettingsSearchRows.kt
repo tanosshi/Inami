@@ -7,11 +7,11 @@ import com.tanos.inami.provider.ProviderIds
 
 /** Every page is a result, so a new page can't be missing from search. Pages with a row of the same name keep that row. */
 internal fun settingsPageEntries(rows: List<SettingsSearchEntry>): List<SettingsSearchEntry> {
-    val named = rows.mapTo(mutableSetOf()) { it.section to it.title }
-    return SettingsCategory.entries.filter { (it.title to it.title) !in named }.map { category ->
+    val named = rows.mapTo(mutableSetOf()) { it.category to it.title }
+    return SettingsCategory.entries.filter { (it to it.title) !in named }.map { category ->
         SettingsSearchEntry(
             id = null,
-            section = category.title,
+            category = category,
             title = category.title,
             description = category.description,
             aliases = settingsPageAliases[category].orEmpty(),
@@ -32,7 +32,12 @@ private val settingsPageAliases: Map<SettingsCategory, List<String>> = mapOf(
     ),
     SettingsCategory.LIBRARY to listOf("scan folders playlists duplicates cleanup"),
     SettingsCategory.DOWNLOADS to listOf("offline music save songs"),
-    SettingsCategory.METADATA to listOf("covers artwork tags lyrics song info enricher"),
+    SettingsCategory.METADATA to listOf(
+        "covers artwork tags lyrics metadata enricher enrichment",
+        "redo metadata refresh song info",
+        "missing covers lyrics artwork look up again",
+        "enrichment progress queue status retry",
+    ),
     SettingsCategory.PROVIDERS to listOf("streaming engines providers online search"),
     SettingsCategory.YOUTUBE_MUSIC to listOf("youtube account sign in login playlists likes"),
     SettingsCategory.SPOTIFY to listOf("spotify account sign in login import playlists"),
@@ -47,11 +52,6 @@ private val settingsPageAliases: Map<SettingsCategory, List<String>> = mapOf(
     SettingsCategory.ABOUT to listOf("version credits licences help"),
     SettingsCategory.CROSS_SYNCING to listOf("cross syncing sync playlists youtube spotify accounts"),
     SettingsCategory.PLUGINS to listOf("extensions add-ons repository install sources deezer"),
-    SettingsCategory.METADATA_PROGRESS to listOf(
-        "redo metadata refresh song info",
-        "missing covers lyrics artwork look up again",
-        "enrichment queue status retry",
-    ),
 )
 
 private fun row(
@@ -60,7 +60,7 @@ private fun row(
     description: String,
     vararg aliases: String,
     requires: ((ProviderEnvironment) -> Boolean)? = null,
-) = SettingsSearchEntry(null, page.title, title, description, aliases.toList(), requires)
+) = SettingsSearchEntry(null, page, title, description, aliases.toList(), requires)
 
 private fun needs(capability: ProviderCapability): (ProviderEnvironment) -> Boolean = { it.supports(capability) }
 
@@ -98,16 +98,25 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
         requires = needs(ProviderCapability.LIBRARY_UPGRADE),
     ),
     row(SettingsCategory.LIBRARY, "Predict song BPM", "Estimate the tempo of your songs", "tempo beats per minute"),
-    row(SettingsCategory.METADATA, "When to look up info", "Which moments may start a lookup", "enrich after scan while playing"),
-    row(SettingsCategory.METADATA, "Test sources", "Check that each source responds", "provider health broken source not working"),
-    row(SettingsCategory.METADATA, "Enrich specific category", "Look up only covers, lyrics or tags", "redo metadata covers only lyrics only genres"),
-    row(SettingsCategory.METADATA, "Apply metadata", "Write found tags, artwork and lyrics to your files", "save tags embed cover write files"),
+    row(SettingsCategory.METADATA, "Covers", "Where album art comes from", "info sources album artwork cover art order deezer itunes", "redo covers only"),
+    row(SettingsCategory.METADATA, "Genres & tags", "Where genres, years and credits come from", "metadata tags info sources", "redo only genres"),
+    row(SettingsCategory.METADATA, "Artist photos", "Where artist pictures come from", "artist covers images info sources"),
+    row(SettingsCategory.METADATA, "Comments", "Where comments on songs come from", "community comments soundcloud last.fm youtube info sources"),
+    row(SettingsCategory.METADATA, "Get more sources", "Install sources for song info", "plugins install deezer add provider"),
+    row(SettingsCategory.METADATA, "When to look things up", "While playing, when songs are added, or only when you ask", "when to look up info enrich after scan while playing"),
+    row(SettingsCategory.METADATA, "Write info into your music files", "So other apps and players see it too", "apply metadata save tags embed cover write files"),
     row(
-        SettingsCategory.METADATA, "Improve streamed album covers", "Better artwork for streams", "sharp covers online songs",
+        SettingsCategory.METADATA, "Better covers for streamed songs", "Sharper artwork while you stream", "improve streamed album covers sharp online songs",
         requires = needs(ProviderCapability.STREAM),
     ),
+    row(SettingsCategory.METADATA, "Test sources", "Check that each source answers", "provider health broken source not working"),
+    row(SettingsCategory.METADATA, "Look inside a song's info", "Every field and where it came from", "metadata inspector fields json sources per song"),
+    row(
+        SettingsCategory.METADATA, "Your own sources", "Connect a web address yourself", "custom provider json html scrape api url",
+        requires = { it.channel == DistributionChannel.FULL },
+    ),
     row(SettingsCategory.LYRICS, "Customize lyrics", "Fonts, colours, spacing and motion", "lyrics text size blur alignment"),
-    row(SettingsCategory.LYRICS, "Lyrics providers", "Where online lyrics come from", "lyrics sources musixmatch lrclib"),
+    row(SettingsCategory.LYRICS, "Lyrics sources", "Where online lyrics come from", "lyrics providers musixmatch lrclib"),
     row(SettingsCategory.LYRICS, "Export synced lyrics", "Save .lrc files next to your songs", "lrc files save lyrics"),
     row(SettingsCategory.TRANSLATION, "Language to translate to", "The language you read", "target language english"),
     row(SettingsCategory.TRANSLATION, "Automatically translate comments", "Comments in your language", "translate comments"),
@@ -125,7 +134,6 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.BACKUP_SYNC, "Restore a backup", "Bring settings and playlists back", "import load backup recover"),
     row(SettingsCategory.BACKUP_SYNC, "Account logins", "Move your sign-ins to another device", "transfer login encrypted passphrase"),
     row(SettingsCategory.DIAGNOSTICS, "View logs", "App logs and crash reports", "error log crash report bug"),
-    row(SettingsCategory.DIAGNOSTICS, "Metadata inspector", "Song info per song, with refresh", "fields sources per song"),
     row(SettingsCategory.DIAGNOSTICS, "Profiled diagnostics", "Record a session and export it", "performance recording zip export"),
     row(
         SettingsCategory.ABOUT,

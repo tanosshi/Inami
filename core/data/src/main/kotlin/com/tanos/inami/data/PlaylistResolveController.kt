@@ -167,8 +167,8 @@ class PlaylistResolveController @Inject constructor(
                 val current = settings.observeSettings().first()
                 val hasSources = current.metadataEnricherOptions.isNotEmpty() || current.customMetadataProviders.any { it.enabled }
                 when {
-                    !hasSources -> log("Song info not looked up. Choose sources in Settings › Metadata › Info sources")
-                    !current.autoEnrichEnabled -> log("Song info not looked up. Turn on Auto-enrich metadata in Settings › Metadata")
+                    !hasSources -> log("Song info not looked up. Choose sources in Settings › Song info")
+                    !current.autoEnrichEnabled -> log("Song info not looked up. Turn on Enrich new songs by itself in Settings › Song info")
                     else -> runCatching { metadata.get().enrichNewSongs() }
                 }
             }

@@ -70,7 +70,7 @@ class FeatureSheetViewModelTest {
         FeatureSheetViewModel(health, sources, FeatureSwitches(settings, Optional.empty()), folder, settings, saved)
 
     private fun choice(id: String, recommended: Boolean) = SourceChoice(
-        id = id, name = id, description = "", hosts = emptyList(), recommended = recommended, needsYouTube = false,
+        id = id, name = id, description = "", hosts = emptyList(), recommended = recommended, contactsYouTube = false,
         installed = null, available = null,
     )
 

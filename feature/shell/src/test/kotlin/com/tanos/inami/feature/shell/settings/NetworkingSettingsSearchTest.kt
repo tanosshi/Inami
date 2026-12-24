@@ -15,7 +15,7 @@ class NetworkingSettingsSearchTest {
             SettingsSearchId.COMMENT_PROFILE_PICTURES,
             SettingsSearchId.ONLINE_SONG_PRELOADING,
         )
-        val entries = settingsSearchEntries.filter { it.section == SettingsCategory.NETWORKING.title }
+        val entries = settingsSearchEntries.filter { it.category == SettingsCategory.NETWORKING }
 
         assertEquals(expectedIds, entries.mapNotNull { it.id }.toSet())
         assertTrue(entries.all { it.category == SettingsCategory.NETWORKING })

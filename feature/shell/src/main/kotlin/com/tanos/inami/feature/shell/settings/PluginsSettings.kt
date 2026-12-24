@@ -370,6 +370,11 @@ private fun PluginsHero(
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onPrimaryContainer.copy(alpha = 0.8f),
                 )
+                Text(
+                    text = "Sources for song info. Themes are here too.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onPrimaryContainer.copy(alpha = 0.8f),
+                )
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 if (loading) {

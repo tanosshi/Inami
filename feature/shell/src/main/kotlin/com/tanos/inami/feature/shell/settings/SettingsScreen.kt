@@ -5,6 +5,8 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import android.content.Context
 import android.text.format.DateFormat
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoSettings
 import java.util.Calendar
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -85,20 +87,16 @@ import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QueryStats
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Science
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.diagnostics.ProfiledDiagnostics
 import androidx.compose.material.icons.filled.SubtitlesOff
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButtonDefaults
@@ -346,7 +344,6 @@ fun SettingsScreen(
     crossSyncingContent: @Composable () -> Unit = {},
     remoteContent: @Composable () -> Unit = {},
     lastFmHistoryContent: @Composable () -> Unit = {},
-    enrichmentProgressContent: @Composable () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onThemePresetChange: (ThemePresetId) -> Unit = {},
     onUseDynamicColorChange: (Boolean) -> Unit = {},
@@ -394,9 +391,6 @@ fun SettingsScreen(
     onOpenTelemetry: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
-    onOpenEnrichmentProgress: () -> Unit = {},
-    onApplyEnrichedFiles: () -> Unit = {},
-    onOpenSpecificEnrichment: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onReplaceSettingsWithProfileChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
@@ -455,11 +449,10 @@ fun SettingsScreen(
     onRetryTranslations: () -> Unit = {},
     onShowTranslateIconChange: (Boolean) -> Unit = {},
     onImproveStreamedAlbumCoversChange: (Boolean) -> Unit = {},
-    onAutoEnrichChange: (Boolean) -> Unit = {},
     onAutoEnrichOnlineOnlyChange: (Boolean) -> Unit = {},
     onMinimalQuickFilterChange: (Boolean) -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
-    onOpenEnricherSettings: () -> Unit = {},
+    onOpenSongInfo: (SongInfoDestination) -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onOpenTaildrive: () -> Unit = {},
@@ -565,9 +558,6 @@ fun SettingsScreen(
             }
             val settingsPane: @Composable (SettingsCategory?, Modifier, Boolean) -> Unit =
                 { visibleCategory, paneModifier, showBack ->
-                    if (visibleCategory == SettingsCategory.METADATA_PROGRESS) {
-                        Box(paneModifier.fillMaxSize()) { enrichmentProgressContent() }
-                    } else {
                     CompositionLocalProvider(
                         LocalSettingsSearchTargetTitle provides selectedSettingTitle.takeIf {
                             visibleCategory == selectedCategory
@@ -645,7 +635,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Look & feel") {
+    settingsSection(SettingsCategory.PERSONALIZATION, visibleCategory, providers) {
         SettingsSubheader("Colours")
         ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
         SwitchRow(
@@ -724,7 +714,7 @@ fun SettingsScreen(
         AdaptiveSettingsSection()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Navigation") {
+    settingsSection(SettingsCategory.NAVIGATION, visibleCategory, providers) {
         NavigationSettingsContent(
             navMode = settings.navMode,
             bottomBarStyle = settings.bottomBarStyle,
@@ -748,17 +738,17 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Home") {
+    settingsSection(SettingsCategory.HOME, visibleCategory, providers) {
         HomeSettingsContent(onOpenCategory = onOpenCategory)
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Widgets") {}
+    settingsSection(SettingsCategory.WIDGETS, visibleCategory, providers) {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Notifications") {
+    settingsSection(SettingsCategory.NOTIFICATIONS, visibleCategory, providers) {
         NotificationsCategoryContent()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Playback") {
+    settingsSection(SettingsCategory.PLAYBACK, visibleCategory, providers) {
         SettingsSubheader("Sound")
         SettingsNavigationRow(
             icon = settingsIconFor("Equalizer"),
@@ -857,7 +847,7 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Player") {
+    settingsSection(SettingsCategory.PLAYER, visibleCategory, providers) {
         SettingsSubheader("Appearance")
         SettingsNavigationRow(
             icon = settingsIconFor("Player look"),
@@ -905,7 +895,7 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Lyrics") {
+    settingsSection(SettingsCategory.LYRICS, visibleCategory, providers) {
         LyricsSettingsContent(
             settings = settings,
             lyricsExportState = lyricsExportState,
@@ -917,7 +907,7 @@ fun SettingsScreen(
             onWordSyncedLyricsChange = onWordSyncedLyricsChange,
             onPredictiveWordLyricsChange = onPredictiveWordLyricsChange,
             onLyricsSourceChange = onLyricsSourceChange,
-            onOpenLyricsProviders = onOpenEnricherSettings,
+            onOpenLyricsSources = { onOpenSongInfo(SongInfoDestination.LYRICS) },
             onLooseFileMatchingChange = onLyricsLooseFileMatchingChange,
             onProcessLyricsChange = onProcessLyricsChange,
             onFloatingLyricsChange = onFloatingLyricsChange,
@@ -934,11 +924,11 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Ambience") {
+    settingsSection(SettingsCategory.AMBIENCE, visibleCategory, providers) {
         AmbienceCategoryContent(onOpenNotificationStyle = onOpenNotificationStyle)
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Audio output") {
+    settingsSection(SettingsCategory.EXTERNAL_AUDIO, visibleCategory, providers) {
         SettingsNavigationRow(
             icon = settingsCategoryIcon(SettingsCategory.DEVICE_CAPABILITIES),
             title = "Device capabilities",
@@ -954,11 +944,11 @@ fun SettingsScreen(
         ExternalAudioCategoryContent()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Head gestures") {}
+    settingsSection(SettingsCategory.HEAD_GESTURES, visibleCategory, providers) {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Device capabilities") {}
+    settingsSection(SettingsCategory.DEVICE_CAPABILITIES, visibleCategory, providers) {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Library") {
+    settingsSection(SettingsCategory.LIBRARY, visibleCategory, providers) {
         SettingsSubheader("Your listening")
         SettingsNavigationRow(
             icon = settingsIconFor("Music Insight"),
@@ -1032,7 +1022,7 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Collections") {
+    settingsSection(SettingsCategory.COLLECTIONS, visibleCategory, providers) {
         SettingsSubheader("Tabs")
         LibraryLayoutSettings()
         SettingsSubheader("Pages")
@@ -1042,109 +1032,24 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Metadata") {
-        val selectedEnricherCount = settings.metadataEnricherOptions.size +
-            settings.customMetadataProviders.count { it.enabled }
-        val hasEnricherSources = selectedEnricherCount > 0
-        val enrichmentContexts = com.tanos.inami.model.EnrichmentContext.entries.size
-        SettingsSubheader("Song info")
-        SettingsNavigationRow(
-            icon = Icons.Filled.Tune,
-            title = "Info sources",
-            subtitle = if (hasEnricherSources) "$selectedEnricherCount sources selected" else "Nothing selected",
-            onClick = onOpenEnricherSettings,
+    settingsSection(SettingsCategory.METADATA, visibleCategory, providers) {
+        SongInfoSettings(
+            settings = settings,
+            onOpen = onOpenSongInfo,
+            onOpenCategory = { onOpenCategory(it, null) },
+            onOpenInspector = onOpenMetadataInspector,
+            onOnlineOnlyChange = onAutoEnrichOnlineOnlyChange,
+            onBetterCoversChange = onImproveStreamedAlbumCoversChange,
         )
-        var showEnricherBehavior by rememberSaveable { mutableStateOf(false) }
-        SettingsNavigationRow(
-            icon = Icons.Filled.Schedule,
-            title = "When to look up info",
-            subtitle = settings.enricherBehavior.contexts.size.let { on ->
-                if (on == enrichmentContexts) "Everywhere" else "In $on of $enrichmentContexts places"
-            },
-            onClick = { showEnricherBehavior = true },
-        )
-        if (showEnricherBehavior) EnricherBehaviorDialog(onDismiss = { showEnricherBehavior = false })
-        SwitchRow(
-            title = "Auto-enrich metadata",
-            subtitle = "Fetch missing artwork, lyrics and tags after a scan",
-            checked = settings.autoEnrichEnabled,
-            onCheckedChange = onAutoEnrichChange,
-            feature = FeatureId.AUTO_SONG_INFO,
-        )
-        AnimatedVisibility(
-            visible = settings.autoEnrichEnabled && providers.supports(ProviderCapability.STREAM),
-            enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
-                expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
-            exit = fadeOut(InamiMotion.current.effects()) +
-                shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
-        ) {
-            SwitchRow(
-                title = "Only enrich online songs",
-                subtitle = "Downloads and streams only",
-                checked = settings.autoEnrichOnlineOnly,
-                onCheckedChange = onAutoEnrichOnlineOnlyChange,
-            )
-        }
-        if (providers.supports(ProviderCapability.STREAM)) SwitchRow(
-            title = "Improve streamed album covers",
-            subtitle = "Better artwork for streams, tags unchanged",
-            checked = settings.improveStreamedAlbumCovers,
-            onCheckedChange = onImproveStreamedAlbumCoversChange,
-        )
-        SettingsNavigationRow(
-            icon = Icons.Filled.Sync,
-            title = "Enrichment progress",
-            subtitle = if (hasEnricherSources) "Artwork, lyrics and tag updates" else "No sources selected",
-            onClick = onOpenEnrichmentProgress,
-            enabled = hasEnricherSources,
-        )
-        SettingsNavigationRow(
-            icon = settingsCategoryIcon(SettingsCategory.PLUGINS),
-            title = "Plugins",
-            subtitle = "Add your own info and lyrics sources",
-            onClick = { onOpenCategory(SettingsCategory.PLUGINS, null) },
-        )
-        SettingsAdvancedSection(
-            stateKey = "metadata",
-            titles = setOf("Test sources", "Enrich specific category", "Apply metadata"),
-        ) {
-            var showEnricherTest by rememberSaveable { mutableStateOf(false) }
-            SettingsNavigationRow(
-                icon = Icons.Filled.NetworkCheck,
-                title = "Test sources",
-                subtitle = if (hasEnricherSources) "Check each source responds" else "No sources selected",
-                onClick = { showEnricherTest = true },
-                enabled = hasEnricherSources,
-            )
-            if (showEnricherTest) EnricherTestDialog(onDismiss = { showEnricherTest = false })
-            SettingsActionRow(
-                title = "Enrich specific category",
-                subtitle = "Enrich chosen categories only",
-                actionLabel = "Enrich",
-                onClick = onOpenSpecificEnrichment,
-                enabled = enricherGroups(providers.metadataLabels).any { group: EnricherGroup ->
-                    group.options.any { it.first in settings.metadataEnricherOptions } ||
-                        settings.customMetadataProviders.any {
-                            it.enabled && it.category == group.customProviderCategory
-                        }
-                },
-            )
-            SettingsActionRow(
-                title = "Apply metadata",
-                subtitle = "Write enriched tags, artwork and lyrics to files",
-                actionLabel = "Apply",
-                onClick = onApplyEnrichedFiles,
-            )
-        }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Storage") {}
+    settingsSection(SettingsCategory.STORAGE, visibleCategory, providers) {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Plugins") {
+    settingsSection(SettingsCategory.PLUGINS, visibleCategory, providers) {
         PluginsSettings()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Music sources") {
+    settingsSection(SettingsCategory.PROVIDERS, visibleCategory, providers) {
         val hasYouTube = providers.has(ProviderIds.YOUTUBE)
         val youTubeOn = hasYouTube && settings.streamingEnabled
         if (hasYouTube) SwitchRow(
@@ -1228,11 +1133,7 @@ fun SettingsScreen(
         onOpenPlayback = { onOpenCategory(SettingsCategory.PLAYBACK, SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS.name) },
     )
 
-    settingsSection(
-        providers = providers,
-        visibleCategory = visibleCategory,
-        title = "YouTube Music",
-    ) {
+    settingsSection(SettingsCategory.YOUTUBE_MUSIC, visibleCategory, providers) {
         YouTubeMusicSettingsContent(
             settings = settings,
             connection = youtubeMusicConnection,
@@ -1241,7 +1142,7 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Spotify") {
+    settingsSection(SettingsCategory.SPOTIFY, visibleCategory, providers) {
         SpotifySettingsContent(
             settings = settings,
             connection = spotifyConnection,
@@ -1250,11 +1151,11 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Soulseek") {
+    settingsSection(SettingsCategory.SOULSEEK, visibleCategory, providers) {
         LocalProviders.current.uis.forEach { it.SettingsPage() }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Downloads") {
+    settingsSection(SettingsCategory.DOWNLOADS, visibleCategory, providers) {
         SettingsActionRow(
             title = "Download folder",
             subtitle = settings.downloadTreeUri?.let(::readableTreeUri)
@@ -1310,7 +1211,7 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Last.fm") {
+    settingsSection(SettingsCategory.LAST_FM, visibleCategory, providers) {
         LastFmSettingsContent(
             settings = settings,
             profile = profile,
@@ -1325,11 +1226,11 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Discord") {
-        DiscordSettingsContent(onOpenCoverSources = onOpenEnricherSettings)
+    settingsSection(SettingsCategory.DISCORD, visibleCategory, providers) {
+        DiscordSettingsContent(onOpenCoverSources = { onOpenSongInfo(SongInfoDestination.COVERS) })
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Data & offline") {
+    settingsSection(SettingsCategory.NETWORKING, visibleCategory, providers) {
         SwitchRow(
             title = "Offline mode",
             subtitle = if (settings.networking.offlineMode) "All network access blocked" else "Block all network access",
@@ -1380,11 +1281,11 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Playlist sync") {
+    settingsSection(SettingsCategory.CROSS_SYNCING, visibleCategory, providers) {
         Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { crossSyncingContent() }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Translation") {
+    settingsSection(SettingsCategory.TRANSLATION, visibleCategory, providers) {
         TranslationSettingsSection(
             settings = settings,
             deviceLanguage = deviceLanguage,
@@ -1405,17 +1306,17 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Backup & sync") {
+    settingsSection(SettingsCategory.BACKUP_SYNC, visibleCategory, providers) {
         SettingsNote("Back up settings, playlists and stats to a file")
         BackupButtonGroup(onExport = onExportBackup, onImport = onImportBackup)
         LoginTransferSettings()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Remote") {
+    settingsSection(SettingsCategory.REMOTE, visibleCategory, providers) {
         Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { remoteContent() }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Diagnostics") {
+    settingsSection(SettingsCategory.DIAGNOSTICS, visibleCategory, providers) {
         SettingsSubheader("Telemetry")
         TelemetrySettingRow(
             checked = settings.telemetryEnabled,
@@ -1440,8 +1341,8 @@ fun SettingsScreen(
         }
         SettingsNavigationRow(
             icon = Icons.AutoMirrored.Filled.ManageSearch,
-            title = "Metadata inspector",
-            subtitle = "Fields per song, with refresh",
+            title = "Look inside a song's info",
+            subtitle = "Every field and where it came from",
             onClick = onOpenMetadataInspector,
         )
         if (providers.supports(ProviderCapability.RECOMMENDATIONS)) {
@@ -1481,7 +1382,7 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "About") {
+    settingsSection(SettingsCategory.ABOUT, visibleCategory, providers) {
         AboutSettings(onRunSetupAgain = onRunSetupAgain, onOpenCategory = onOpenCategory)
     }
                 }
@@ -1493,7 +1394,6 @@ fun SettingsScreen(
                     )
                     }
                 }
-            }
             }
 
             val twoPane = allowTwoPane
@@ -1626,14 +1526,11 @@ internal fun appFontDisplayName(font: AppFont): String =
     if (font == AppFont.CUSTOM) LocalCustomFont.current?.name ?: appFontLabel(font) else appFontLabel(font)
 
 private fun LazyListScope.settingsSection(
-    providers: ProviderEnvironment,
-    title: String,
+    category: SettingsCategory,
     visibleCategory: SettingsCategory?,
+    providers: ProviderEnvironment,
     content: @Composable () -> Unit,
 ) {
-    val category = checkNotNull(SettingsCategory.fromTitle(title)) {
-        "Unknown settings category: $title"
-    }
     if (visibleCategory != category || !category.isAvailable(providers)) return
     item(key = "content-${category.name}") {
         CompositionLocalProvider(LocalSettingsGroupTint provides category.groupTint()) {

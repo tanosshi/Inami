@@ -37,6 +37,7 @@ internal object StorageFolders {
                 File(files, "embedded_artwork"),
                 File(files, "edited-covers"),
                 File(noBackup, "remote_artwork"),
+                File(noBackup, "old-tags"),
             ),
             StorageArea.STREAM_CACHE to listOf(File(cache, "media_stream_cache"), File(cache, "soulseek_stream"), File(cache, "soulseek_replay")),
             StorageArea.WAVEFORMS to listOf(File(cache, "waveforms")),

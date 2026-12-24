@@ -2,14 +2,8 @@ package com.tanos.inami.feature.shell.screens
 
 import androidx.compose.ui.graphics.Shape
 import com.tanos.inami.designsystem.component.InamiTooltip
-import android.app.Activity
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -91,6 +85,7 @@ import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.feature.library.lastfm.LastFmTrackCard
+import com.tanos.inami.feature.shell.storage.rememberFileWriteAccessLauncher
 import kotlinx.coroutines.launch
 
 internal val PropertiesCoverShape: Shape
@@ -157,36 +152,14 @@ fun SongPropertiesScreen(
     }
     BackHandler(enabled = editor != null && !editor.saving) { leaveEditing() }
 
-    val writeRequestLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result -> viewModel.onStorageAccessResult(result.resultCode == Activity.RESULT_OK) }
-    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        val granted = uri != null && runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        }.isSuccess
-        viewModel.onStorageAccessResult(granted)
-    }
+    val askForWriteAccess = rememberFileWriteAccessLauncher(viewModel::onStorageAccessResult)
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.pickCover(uri)
     }
     LaunchedEffect(state.storageAccess) {
         val request = state.storageAccess ?: return@LaunchedEffect
         viewModel.storageAccessLaunched()
-        val launched = runCatching {
-            when (request) {
-                is StorageAccessRequest.MediaStoreWrite -> {
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) error("MediaStore write requests need Android 11")
-                    val sender = MediaStore.createWriteRequest(context.contentResolver, listOf(Uri.parse(request.uri)))
-                        .intentSender
-                    writeRequestLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                }
-                StorageAccessRequest.FolderGrant -> folderLauncher.launch(null)
-            }
-        }.isSuccess
-        if (!launched) viewModel.onStorageAccessResult(false)
+        askForWriteAccess(request)
     }
 
     val bottomInset = maxOf(
@@ -325,7 +298,7 @@ fun SongPropertiesScreen(
             text = {
                 Text(
                     if (editor?.enrichedThisSession == true) {
-                        "The file stays as it is. What the enricher found is already in your library."
+                        "The file stays as it is. What Inami found is already in your library."
                     } else {
                         "Your edits won't be saved."
                     },
@@ -388,7 +361,7 @@ private fun SongPropertiesContent(
                     ) {
                         LoadingIndicator(Modifier.size(32.dp))
                         Text(
-                            "Looking for better metadata…",
+                            "Looking up this song…",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -534,7 +507,7 @@ private fun LazyListScope.propertySection(section: PropertySection, onCopy: (Str
 
 private fun LazyListScope.enrichedSection(entries: List<EnrichedEntry>) {
     if (entries.isEmpty()) return
-    item(key = "enriched_header") { SegmentedListHeader("Found by the enricher") }
+    item(key = "enriched_header") { SegmentedListHeader("Found by Inami") }
     entries.forEachIndexed { index, entry ->
         item(key = "enriched_${entry.label}") {
             SegmentedListItem(index = index, count = entries.size) {

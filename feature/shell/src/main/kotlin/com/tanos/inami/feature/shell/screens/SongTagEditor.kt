@@ -370,7 +370,7 @@ private fun TagTextField(
                             tint = MaterialTheme.colorScheme.tertiary,
                         )
                         Spacer(Modifier.size(4.dp))
-                        Text("From the enricher", color = MaterialTheme.colorScheme.tertiary)
+                        Text("Found by Inami", color = MaterialTheme.colorScheme.tertiary)
                     }
                 }
             }

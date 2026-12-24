@@ -333,6 +333,11 @@ internal class SettingsDataStore(
         fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) {
             prefs[Keys.METADATA_ENRICHER_OPTIONS] = options.mapTo(mutableSetOf()) { it.name }
         }
+        fun setMetadataSources(options: Set<MetadataEnricherOption>, enabled: Boolean) {
+            val current = prefs[Keys.METADATA_ENRICHER_OPTIONS].orEmpty()
+            val names = options.mapTo(HashSet()) { it.name }
+            prefs[Keys.METADATA_ENRICHER_OPTIONS] = if (enabled) current + names else current - names
+        }
         fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) {
             prefs[Keys.CUSTOM_METADATA_PROVIDERS] = settingsJson.encodeToString(providers)
         }
@@ -563,8 +568,10 @@ internal class SettingsDataStore(
         fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) {
             prefs[Keys.DUPLICATE_RULES] = settingsJson.encodeToString(rules)
         }
-        fun setEnricherBehavior(behavior: com.tanos.inami.model.EnricherBehavior) {
-            prefs[Keys.ENRICHER_BEHAVIOR] = settingsJson.encodeToString(behavior)
+        fun updateEnricherBehavior(
+            transform: (com.tanos.inami.model.EnricherBehavior) -> com.tanos.inami.model.EnricherBehavior,
+        ) {
+            prefs[Keys.ENRICHER_BEHAVIOR] = settingsJson.encodeToString(transform(prefs[Keys.ENRICHER_BEHAVIOR].toEnricherBehavior()))
         }
         fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) {
             prefs[Keys.SPONSOR_BLOCK] = settingsJson.encodeToString(settings)
@@ -978,9 +985,7 @@ internal class SettingsDataStore(
             automaticUpdateCheck = this[Keys.AUTOMATIC_UPDATE_CHECK] ?: defaults.automaticUpdateCheck,
             hideDuplicatesEnabled = this[Keys.HIDE_DUPLICATES] ?: defaults.hideDuplicatesEnabled,
             duplicateRules = decodeDuplicateRules(),
-            enricherBehavior = this[Keys.ENRICHER_BEHAVIOR]
-                ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.EnricherBehavior>(encoded) }.getOrNull() }
-                ?: com.tanos.inami.model.EnricherBehavior(),
+            enricherBehavior = this[Keys.ENRICHER_BEHAVIOR].toEnricherBehavior(),
             sponsorBlock = this[Keys.SPONSOR_BLOCK]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.SponsorBlockSettings>(encoded) }.getOrNull() }
                 ?: com.tanos.inami.model.SponsorBlockSettings(),
@@ -1157,6 +1162,11 @@ private val settingsJson = Json {
     coerceInputValues = true
     encodeDefaults = true
 }
+
+private fun String?.toEnricherBehavior(): com.tanos.inami.model.EnricherBehavior =
+    this?.let { encoded ->
+        runCatching { settingsJson.decodeFromString<com.tanos.inami.model.EnricherBehavior>(encoded) }.getOrNull()
+    } ?: com.tanos.inami.model.EnricherBehavior()
 
 private fun String?.toSoulseekHiddenUploaders(): com.tanos.inami.model.SoulseekHiddenUploaders =
     this?.let { encoded ->

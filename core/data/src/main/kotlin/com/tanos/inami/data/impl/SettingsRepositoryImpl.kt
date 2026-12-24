@@ -60,6 +60,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Singleton
 internal class SettingsRepositoryImpl @Inject constructor(
@@ -70,6 +72,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     private val launcherAliasSwitcher: LauncherAliasSwitcher,
     @ApplicationScope applicationScope: CoroutineScope,
 ) : SettingsRepository {
+
+    private val customProviderEdits = Mutex()
 
     private val settings = store.settings
         .map { current ->
@@ -245,6 +249,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setAutoRescanOnPermissionGrant(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         store.edit { it.setMetadataEnricherOptions(options) }
+    override suspend fun setMetadataSources(options: Set<MetadataEnricherOption>, enabled: Boolean) =
+        store.edit { it.setMetadataSources(options, enabled) }
     override suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) =
         store.edit { it.setMinimalQuickFilterEnabled(enabled) }
     override suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) {
@@ -253,6 +259,13 @@ internal class SettingsRepositoryImpl @Inject constructor(
             if (secured) stripped else stripped.map { it.copy(enabled = false) }
         }
         store.edit { it.setCustomMetadataProviders(persisted) }
+    }
+    override suspend fun updateCustomMetadataProviders(
+        transform: (List<CustomMetadataProvider>) -> List<CustomMetadataProvider>,
+    ) = customProviderEdits.withLock {
+        // The shared settings flow can lag behind the write before this one.
+        val current = secureCustomProviderHeaders(store.settings.first()).customMetadataProviders
+        setCustomMetadataProviders(transform(current))
     }
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
     override suspend fun updateFloatingLyrics(transform: (FloatingLyricsSettings) -> FloatingLyricsSettings) =
@@ -289,8 +302,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) =
         store.edit { it.setDuplicateRules(rules) }
 
-    override suspend fun setEnricherBehavior(behavior: com.tanos.inami.model.EnricherBehavior) =
-        store.edit { it.setEnricherBehavior(behavior) }
+    override suspend fun updateEnricherBehavior(
+        transform: (com.tanos.inami.model.EnricherBehavior) -> com.tanos.inami.model.EnricherBehavior,
+    ) = store.edit { it.updateEnricherBehavior(transform) }
 
     override suspend fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) =
         store.edit { it.setSponsorBlock(settings) }

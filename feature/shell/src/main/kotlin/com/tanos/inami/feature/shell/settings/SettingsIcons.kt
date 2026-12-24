@@ -13,13 +13,11 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Downloading
@@ -166,10 +164,10 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Clean up lyrics" to { Icons.Filled.Lyrics },
     "Word-by-word lyrics" to { Icons.Filled.Lyrics },
     "Predictive word-by-word" to { Icons.Filled.AutoAwesome },
-    "Auto-enrich metadata" to { Icons.Filled.AutoFixHigh },
-    "Only enrich online songs" to { Icons.Filled.Cloud },
+    "Enrich new songs by itself" to { Icons.Filled.AutoFixHigh },
+    "Only songs from online" to { Icons.Filled.Cloud },
     "Tidy artist list" to { Icons.Filled.FilterList },
-    "Improve streamed album covers" to { Icons.Filled.Image },
+    "Better covers for streamed songs" to { Icons.Filled.Image },
     "Deezer artist search" to { Icons.Filled.PersonSearch },
     "Strict search" to { Icons.Filled.SavedSearch },
     "Ensure results are music" to { Icons.Filled.MusicNote },
@@ -246,10 +244,8 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Music folders" to { Icons.Filled.Folder },
     "Music Insight" to { Icons.Filled.Insights },
     "Upgrade to lossless" to { Icons.Filled.HighQuality },
-    "Lyrics providers" to { Icons.Filled.Source },
+    "Lyrics sources" to { Icons.Filled.Source },
     "Export synced lyrics" to { Icons.Filled.IosShare },
-    "Enrich specific category" to { Icons.Filled.Category },
-    "Apply metadata" to { Icons.Filled.DoneAll },
     "Output" to { Icons.Filled.Speaker },
     "Volume" to { Icons.AutoMirrored.Filled.VolumeUp },
     "Sample rate" to { Icons.Filled.GraphicEq },

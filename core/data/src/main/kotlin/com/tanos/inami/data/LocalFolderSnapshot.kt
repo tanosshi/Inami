@@ -14,6 +14,21 @@ class LocalFolderSnapshot private constructor(
     /** Songs directly inside [folderId]; none for a folder that no longer exists. */
     fun songIds(folderId: Long): List<Long> = songsByFolder[folderId].orEmpty()
 
+    /** Songs in any of [folderIds] and in the folders inside them. */
+    fun songIdsUnder(folderIds: Set<Long>): Set<Long> = songsByFolder
+        .filterKeys { id -> generateSequence(id) { tree.folder(it)?.parentId }.any { it in folderIds } }
+        .values.flatMapTo(HashSet()) { it }
+
+    /** How many of [songs] each of [folderIds] holds, the folders inside them included. */
+    fun countsUnder(folderIds: Set<Long>, songs: Set<Long>): Map<Long, Int> {
+        val counts = HashMap<Long, Int>()
+        songsByFolder.forEach { (id, inside) ->
+            val owner = generateSequence(id) { tree.folder(it)?.parentId }.firstOrNull { it in folderIds } ?: return@forEach
+            counts.merge(owner, inside.count { it in songs }, Int::plus)
+        }
+        return counts
+    }
+
     companion object {
         fun build(folderOfSong: Map<Long, String>): LocalFolderSnapshot {
             val counts = folderOfSong.values.groupingBy { it }.eachCount().map { (uri, count) -> SongFolderCountRow(uri, count) }

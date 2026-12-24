@@ -149,7 +149,7 @@ fun SettingsCategory.groupTint(): SettingsGroupTint = SettingsCategoryGroup.of(t
     SettingsCategory.HEAD_GESTURES,
     SettingsCategory.DEVICE_CAPABILITIES,
     -> SettingsCategoryGroup.LISTENING.tint
-    SettingsCategory.PLUGINS, SettingsCategory.METADATA_PROGRESS -> SettingsCategoryGroup.LIBRARY.tint
+    SettingsCategory.PLUGINS -> SettingsCategoryGroup.LIBRARY.tint
     SettingsCategory.CROSS_SYNCING -> SettingsCategoryGroup.ONLINE.tint
     else -> SettingsGroupTint.SECONDARY
 }
@@ -388,6 +388,5 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.HEAD_GESTURES -> Icons.Filled.SpatialTracking
     SettingsCategory.DEVICE_CAPABILITIES -> Icons.Filled.Memory
     SettingsCategory.PLUGINS -> Icons.Filled.Extension
-    SettingsCategory.METADATA_PROGRESS -> Icons.Filled.Sync
     SettingsCategory.DISCORD -> DiscordLogo
 }

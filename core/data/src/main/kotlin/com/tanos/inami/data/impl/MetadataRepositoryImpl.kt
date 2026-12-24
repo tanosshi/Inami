@@ -1,5 +1,7 @@
 package com.tanos.inami.data.impl
 
+import android.util.Log
+import androidx.core.content.edit
 import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import android.net.Uri
@@ -12,6 +14,7 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.EnrichingSong
@@ -26,7 +29,6 @@ import com.tanos.inami.data.EnrichmentRunCodec
 import com.tanos.inami.data.EnrichmentRunSnapshot
 import com.tanos.inami.data.EnrichmentRunState
 import com.tanos.inami.data.newEnrichmentRun
-import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.LyricsExportSummary
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.LyricsRepository
@@ -116,8 +118,6 @@ import javax.inject.Singleton
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.UUID
-import org.json.JSONArray
-import org.json.JSONObject
 
 @Singleton
 internal class MetadataRepositoryImpl @Inject constructor(
@@ -171,7 +171,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     private val _enrichmentStatus = MutableStateFlow<EnrichmentStatus>(EnrichmentStatus.Idle)
     private val _enrichmentRun = MutableStateFlow<EnrichmentRunSnapshot?>(null)
-    private val _enrichmentLogs = MutableStateFlow<List<EnrichmentLogEntry>>(emptyList())
+    private val impatientRunId = MutableStateFlow<String?>(null)
     private val diagnosticsPrefs = context.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
 
     /** Lookups the person can see and skip, the longest running first. */
@@ -274,7 +274,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 onStep = report,
             )
         }
-        logSources(item.input, result)
+        logSources(item.songId, result)
         val codes = songInfoDao.codes(item.songId)
         item.kinds.associateWith { codes?.stateOf(it) ?: SongInfoState.UNKNOWN }
     }
@@ -385,14 +385,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
         val result = fetchMetadataWithPrimaryArtistRetry(
             input = input,
             existing = existing?.toResult()?.copy(commentGroups = storedComments)?.forgetting(refetch),
-            onRetry = { retryLabel -> onStep("Retrying failed sources with $retryLabel...") },
+            onRetry = { retryLabel -> onStep("Looking again as $retryLabel") },
         ) { retryInput, retryExisting ->
             fetcher.fetch(retryInput, retryExisting, options, customProviders, onStep)
         }
         val answered = !result.unanswered.containsAll(kinds)
         if (waitForSources && !answered) {
             if (!connectivity.isConnected.value) throw MetadataNetworkException()
-            if (result.sourcesBusy) throw MetadataOverloadedException()
+            result.busySources.firstOrNull()?.let { throw MetadataOverloadedException(it) }
         }
 
         val localLyrics = existing?.lyrics?.takeIf { existing.lyricsOrigin == "LOCAL" && it.isNotBlank() }
@@ -712,7 +712,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private fun EnrichmentRunSnapshot.toRestoredStatus(): EnrichmentStatus = when (state) {
         EnrichmentRunState.RUNNING,
         EnrichmentRunState.WAITING,
-        -> EnrichmentStatus.Waiting("Restoring enrichment run", updatedAtMillis, runId)
+        -> EnrichmentStatus.Waiting("Getting ready", updatedAtMillis, runId)
         EnrichmentRunState.PAUSED -> EnrichmentStatus.Paused("Paused by you", runId)
         EnrichmentRunState.COMPLETED,
         EnrichmentRunState.COMPLETED_WITH_WARNINGS,
@@ -814,19 +814,13 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
     }.distinctUntilChanged()
 
-    override fun observeSongsNeedingEnrichment(limit: Int): Flow<List<Song>> = withSourceKinds { kinds ->
-        songInfoDao.observeMissing(
-            covers = CustomProviderCategory.COVERS in kinds,
-            lyrics = CustomProviderCategory.LYRICS in kinds,
-            tags = CustomProviderCategory.TAGS in kinds,
-            artistPhotos = CustomProviderCategory.ARTIST_COVERS in kinds,
-            comments = CustomProviderCategory.COMMENTS in kinds,
-            limit = limit,
-        ).map { entities -> entities.map { it.toSong() } }
-    }.distinctUntilChanged()
+    override fun observeFileSongIds(): Flow<List<Long>> = dao.observeFileSongIds().distinctUntilChanged().transform { ids ->
+        emit(ids)
+        delay(LIBRARY_QUERY_INTERVAL_MS)
+    }
 
-    override fun observeEnrichedSongs(limit: Int): Flow<List<Song>> =
-        dao.observeEnrichedSongs(limit).map { entities -> entities.map { it.toSong() } }
+    override suspend fun songsForFiles(ids: List<Long>): List<Song> =
+        ids.chunked(MAX_QUERY_IDS).flatMap { songDao.getByIds(it) }.map { it.toSong() }
 
     override fun observeEnrichmentStatus(): Flow<EnrichmentStatus> =
         _enrichmentStatus.asStateFlow()
@@ -899,7 +893,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun holdEnrichmentRun(runId: String, reason: String) {
+    override fun holdEnrichmentRun(runId: String, reason: String, offline: Boolean) {
         val now = System.currentTimeMillis()
         synchronized(diagnosticsPrefs) {
             val current = _enrichmentRun.value
@@ -915,7 +909,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 ),
             )
         }
-        _enrichmentStatus.value = EnrichmentStatus.Waiting(reason, now, runId)
+        val cause = if (offline) EnrichmentStatus.Waiting.Cause.OFFLINE else EnrichmentStatus.Waiting.Cause.STARTING
+        _enrichmentStatus.value = EnrichmentStatus.Waiting(reason, now, runId, cause)
     }
 
     override fun dismissEnrichmentRun() {
@@ -931,6 +926,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
         _enrichmentStatus.update { status ->
             if (status is EnrichmentStatus.Processing || status is EnrichmentStatus.Waiting) status else EnrichmentStatus.Idle
         }
+    }
+
+    override fun skipBusySources() {
+        impatientRunId.value = _enrichmentRun.value?.takeIf { it.isActive }?.runId ?: return
+    }
+
+    override suspend fun awaitBusySkip(runId: String) {
+        impatientRunId.first { it == runId }
     }
 
     override fun skipSong(songId: Long) {
@@ -966,23 +969,11 @@ internal class MetadataRepositoryImpl @Inject constructor(
         _enrichmentStatus.value = status
     }
 
-    override fun observeEnrichmentLogs(): Flow<List<EnrichmentLogEntry>> = _enrichmentLogs.asStateFlow()
-
-    private fun logSources(input: MetadataInput, result: MetadataResult) {
+    /** Ids only: people share their logs, and song titles say a lot about a person. */
+    private fun logSources(songId: Long, result: MetadataResult) {
         if (result.sourceAttempts.isEmpty()) return
-        val artist = result.artist?.takeIf(String::isNotBlank) ?: input.artist
-        val title = result.title?.takeIf(String::isNotBlank) ?: input.title
-        val label = if (artist.isBlank()) title else "$artist — $title"
-        val now = System.currentTimeMillis()
-        val additions = result.sourceAttempts.map { attempt ->
-            EnrichmentLogEntry(
-                timestampMillis = now,
-                message = "$label · ${attempt.service}: ${if (attempt.worked) "worked" else attempt.detail}",
-                isError = !attempt.worked,
-            )
-        }
-        _enrichmentLogs.update { (it + additions).takeLast(MAX_ENRICHMENT_LOGS) }
-        saveLogs()
+        val answers = result.sourceAttempts.joinToString { "${it.service}: ${if (it.worked) "found" else it.detail}" }
+        Log.i(SOURCES_TAG, ProviderDiagnostics.redact("Song $songId, $answers"))
     }
 
     override suspend fun exportCachedSyncedLyrics(
@@ -1064,37 +1055,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     private fun restoreEnrichmentDiagnostics() {
         runCatching {
-            // Misses used to live here as one JSON for the whole library; the database keeps them now.
-            if (KEY_OLD_RETRIES in diagnosticsPrefs) diagnosticsPrefs.edit().remove(KEY_OLD_RETRIES).apply()
-            val logJson = JSONArray(diagnosticsPrefs.getString(KEY_LOGS, "[]") ?: "[]")
-            _enrichmentLogs.value = List(logJson.length()) { index ->
-                val item = logJson.getJSONObject(index)
-                EnrichmentLogEntry(
-                    timestampMillis = item.optLong("time"),
-                    message = item.optString("message"),
-                    isError = item.optBoolean("error"),
-                )
-            }
+            // The database keeps the misses now, and the sources' answers are in the app log.
+            val old = OLD_DIAGNOSTICS.filter(diagnosticsPrefs::contains)
+            if (old.isNotEmpty()) diagnosticsPrefs.edit { old.forEach(::remove) }
             EnrichmentRunCodec.decode(diagnosticsPrefs.getString(KEY_RUN, null))?.let { snapshot ->
                 _enrichmentRun.value = snapshot
                 _enrichmentStatus.value = snapshot.toRestoredStatus()
             }
         }
-    }
-
-    private fun saveLogs() {
-        val logs = JSONArray().apply {
-            _enrichmentLogs.value.forEach { entry ->
-                put(JSONObject().apply {
-                    put("time", entry.timestampMillis)
-                    put("message", entry.message)
-                    put("error", entry.isError)
-                })
-            }
-        }
-        diagnosticsPrefs.edit()
-            .putString(KEY_LOGS, logs.toString())
-            .apply()
     }
 
     private companion object {
@@ -1103,14 +1071,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
         const val COMMENT_TRANSLATION_BATCH_SIZE = 20
         const val YOUTUBE_COMMENT_PROVIDER = "YouTube"
         const val MAX_PARALLEL_FILE_NAME_QUERIES = 8
-        const val MAX_ENRICHMENT_LOGS = 100
         const val DIAGNOSTICS_PREFS = "enrichment_diagnostics"
-        const val KEY_OLD_RETRIES = "retries"
-        const val KEY_LOGS = "logs"
+        val OLD_DIAGNOSTICS = listOf("retries", "logs")
+        const val SOURCES_TAG = "SongInfo"
         const val KEY_RUN = "run"
         const val KEY_SOURCES = "known_sources"
         const val RUN_SAVE_INTERVAL_MS = 3_000L
         const val LIBRARY_QUERY_INTERVAL_MS = 1_000L
+        const val MAX_QUERY_IDS = 900
     }
 
 }

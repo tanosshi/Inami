@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
 import com.tanos.inami.model.OnlineService
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.model.LibraryTab
@@ -126,7 +127,7 @@ data class TagEditor(val songId: Long) : NavKey
 data object MetadataInspector : NavKey
 
 @Serializable
-data object MetadataEnricherSettings : NavKey
+data class SongInfoPage(val page: SongInfoDestination) : NavKey
 
 @Serializable
 data object EqualizerSettings : NavKey
@@ -202,9 +203,6 @@ data object Streaming : NavKey
 
 @Serializable
 data class Comments(val trackId: Long? = null) : NavKey
-
-@Serializable
-data object EnrichmentProgress : NavKey
 
 @Serializable
 data object ResolveProgress : NavKey

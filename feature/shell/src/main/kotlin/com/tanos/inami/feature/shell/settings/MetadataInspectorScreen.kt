@@ -74,7 +74,7 @@ fun MetadataInspectorScreen(
                 }
             }
             Text(
-                text = "Metadata inspector",
+                text = "Look inside a song's info",
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
@@ -186,9 +186,9 @@ private fun MetadataRow(
                 if (isRefreshing) {
                     LoadingIndicator(modifier = Modifier.padding(end = 8.dp))
                 } else {
-                    InamiTooltip("Refresh metadata") {
+                    InamiTooltip("Look up again") {
                         IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh metadata")
+                            Icon(Icons.Default.Refresh, contentDescription = "Look up again")
                         }
                     }
                 }
@@ -197,7 +197,7 @@ private fun MetadataRow(
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                MetadataStatus("Metadata", row.hasMetadata)
+                MetadataStatus("Info", row.hasMetadata)
                 MetadataStatus("Enriched", row.enriched)
                 MetadataStatus("Artwork", row.hasArtwork)
                 MetadataStatus("Lyrics", row.hasLyrics)
@@ -223,10 +223,10 @@ private fun MetadataStatus(label: String, present: Boolean) {
 private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
     val haptic = LocalHapticController.current
     val clipboard = LocalClipboardManager.current
-    val json = remember(result) { result?.toJson(pretty = true) ?: "No cached metadata — refresh first" }
+    val json = remember(result) { result?.toJson(pretty = true) ?: "Nothing found yet. Look this song up first" }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Metadata JSON") },
+        title = { Text("Everything Inami knows") },
         text = {
             SelectionContainer {
                 Column(

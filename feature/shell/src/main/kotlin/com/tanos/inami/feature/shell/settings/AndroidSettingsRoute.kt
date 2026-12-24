@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings
 
 import com.tanos.inami.designsystem.health.OpenNeeds
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
 import com.tanos.inami.provider.ui.accountUi
 import com.tanos.inami.model.OnlineService
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -87,7 +88,6 @@ import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.feature.shell.settings.remote.AndroidRemoteSettings
 import kotlinx.coroutines.Dispatchers
@@ -111,13 +111,12 @@ fun SettingsRoute(
     onOpenPlayerLook: () -> Unit = {},
     onOpenLyricsAppearance: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
-    onOpenEnricherSettings: () -> Unit = {},
+    onOpenSongInfo: (SongInfoDestination) -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     onOpenDeviceCapabilities: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onOpenTaildrive: () -> Unit = {},
-    onOpenEnrichmentProgress: () -> Unit = {},
     onOpenTranslationProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
@@ -143,8 +142,6 @@ fun SettingsRoute(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
-    val showEnrichModal by viewModel.showEnrichModal.collectAsStateWithLifecycle()
-    val metadataFileApplyState by viewModel.metadataFileApplyState.collectAsStateWithLifecycle()
     val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
     val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
@@ -178,7 +175,6 @@ fun SettingsRoute(
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.sectionOpen() }
     LaunchedEffect(loginService) { if (loginService != null) haptic.sectionOpen() }
     LaunchedEffect(showLastFmLogout) { if (showLastFmLogout) haptic.sectionOpen() }
-    LaunchedEffect(showEnrichModal) { if (showEnrichModal) haptic.sectionOpen() }
     LaunchedEffect(showBackupSheet) { if (showBackupSheet) haptic.sectionOpen() }
 
     val downloadTreePicker = rememberLauncherForActivityResult(
@@ -235,24 +231,9 @@ fun SettingsRoute(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? -> if (uri != null) viewModel.inspectBackup(uri.toString()) }
 
-    var showApplyFilesSheet by rememberSaveable { mutableStateOf(false) }
-    var showSpecificEnrichmentSheet by remember { mutableStateOf(false) }
-    var selectedEnrichmentCategories by remember { mutableStateOf(emptySet<CustomProviderCategory>()) }
-    val metadataLabels = LocalProviders.current.metadataLabels
-    val allEnricherGroups = remember(metadataLabels) { enricherGroups(metadataLabels) }
-    val enabledEnricherGroups = remember(allEnricherGroups, settings.metadataEnricherOptions, settings.customMetadataProviders) {
-        allEnricherGroups.filter { group: EnricherGroup ->
-            group.options.any { it.first in settings.metadataEnricherOptions } ||
-                settings.customMetadataProviders.any { it.enabled && it.category == group.customProviderCategory }
-        }
-    }
-
     val settingsModalVisible = showSleepSheet ||
         loginService != null ||
         showLastFmLogout ||
-        showApplyFilesSheet ||
-        showSpecificEnrichmentSheet ||
-        showEnrichModal ||
         showBackupSheet
     LaunchedEffect(settingsModalVisible) {
         if (settingsModalVisible) focusManager.clearFocus(force = true)
@@ -385,16 +366,6 @@ fun SettingsRoute(
             onOpenTelemetry = onOpenTelemetry,
             onTelemetryChange = viewModel::setTelemetryEnabled,
             onOpenLibrarySources = onOpenLibrarySources,
-            onOpenEnrichmentProgress = {
-                haptic.screenTransition()
-                onOpenEnrichmentProgress()
-            },
-            onApplyEnrichedFiles = { showApplyFilesSheet = true },
-            onOpenSpecificEnrichment = {
-                haptic.quickClick()
-                selectedEnrichmentCategories = emptySet()
-                showSpecificEnrichmentSheet = true
-            },
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onReplaceSettingsWithProfileChange = viewModel::setReplaceSettingsWithProfile,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
@@ -452,11 +423,10 @@ fun SettingsRoute(
             },
             onShowTranslateIconChange = viewModel::setShowTranslateIconOnLyrics,
             onImproveStreamedAlbumCoversChange = viewModel::setImproveStreamedAlbumCovers,
-            onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
             onAutoEnrichOnlineOnlyChange = viewModel::setAutoEnrichOnlineOnly,
             onMinimalQuickFilterChange = viewModel::setMinimalQuickFilterEnabled,
             onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
-            onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
+            onOpenSongInfo = onOpenSongInfo,
             onOpenEqualizer = { haptic.quickClick(); onOpenEqualizer() },
             onOpenHigherQualitySongs = { haptic.quickClick(); onOpenHigherQualitySongs() },
             onOpenTaildrive = onOpenTaildrive,
@@ -487,88 +457,6 @@ fun SettingsRoute(
         }
     }
 
-    if (showSpecificEnrichmentSheet) {
-        SpecificEnrichmentSheet(
-            enabledGroups = enabledEnricherGroups,
-            sourceNames = remember(settings.metadataEnricherOptions, settings.customMetadataProviders) {
-                allEnricherGroups.associate { group ->
-                    group.customProviderCategory to (
-                        group.options.filter { it.first in settings.metadataEnricherOptions }.map { it.second } +
-                            settings.customMetadataProviders
-                                .filter { it.enabled && it.category == group.customProviderCategory }
-                                .map { it.name }
-                        )
-                }
-            },
-            selectedCategories = selectedEnrichmentCategories,
-            onSelectedCategoriesChange = { selectedEnrichmentCategories = it },
-            onDismiss = { showSpecificEnrichmentSheet = false },
-            onStart = {
-                if (selectedEnrichmentCategories.isNotEmpty()) {
-                    showSpecificEnrichmentSheet = false
-                    viewModel.startCategoryEnrichment(selectedEnrichmentCategories)
-                    haptic.screenTransition()
-                    onOpenEnrichmentProgress()
-                }
-            },
-        )
-    }
-
-    if (showApplyFilesSheet) {
-        ModalBottomSheet(onDismissRequest = { showApplyFilesSheet = false }) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (metadataFileApplyState.availableSongs.isEmpty()) {
-                    Text(
-                        "There is no enriched metadata available",
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                    )
-                    Text(
-                        "Run metadata enrichment first. Only songs with completed enrichment can be written back to local files.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = {
-                            haptic.screenTransition()
-                            showApplyFilesSheet = false
-                            onOpenEnrichmentProgress()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Text("Run metadata enrichment")
-                    }
-                } else {
-                    Text(
-                        "Apply enriched metadata?",
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                    )
-                    Text(
-                        "Apply metadata to ${metadataFileApplyState.availableSongs.size} tracks. Online entries are updated in your library; embedded tags in local music files will be overwritten.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = {
-                            haptic.quickClick()
-                            showApplyFilesSheet = false
-                            viewModel.applyEnrichedMetadataToFiles()
-                            onOpenEnrichmentProgress()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Text("Yes, I understand")
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-        }
-    }
-
     if (showSleepSheet) {
         SleepTimerSheet(
             state = sleepTimerState,
@@ -579,21 +467,6 @@ fun SettingsRoute(
             onResume = sleepTimerViewModel::resume,
             onCancel = { sleepTimerViewModel.cancel(); showSleepSheet = false },
             onDismiss = { showSleepSheet = false },
-        )
-    }
-
-    if (showEnrichModal) {
-        BatchEnrichmentSheet(
-            onConfirm = {
-                haptic.quickClick()
-                if (settings.metadataEnricherOptions.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
-                    viewModel.dismissEnrichModal()
-                    onOpenEnricherSettings()
-                } else {
-                    viewModel.confirmEnrichment()
-                }
-            },
-            onDismiss = { haptic.quickClick(); viewModel.dismissEnrichModal() },
         )
     }
 

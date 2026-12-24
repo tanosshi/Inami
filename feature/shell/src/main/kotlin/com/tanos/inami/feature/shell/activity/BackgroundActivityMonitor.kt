@@ -543,7 +543,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
     is EnrichmentStatus.Processing -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
         phase = ActivityPhase.RUNNING,
-        title = "Enriching library",
+        title = "Enriching your songs",
         detail = buildString {
             append(status.song.title)
             if (status.step.isNotBlank()) append(" · ").append(status.step)
@@ -557,7 +557,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
     is EnrichmentStatus.Waiting -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
         phase = ActivityPhase.WAITING,
-        title = "Enrichment waiting",
+        title = "Enriching is waiting",
         detail = status.reason,
         canCancel = true,
         canPause = true,
@@ -565,7 +565,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
     is EnrichmentStatus.Paused -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
         phase = ActivityPhase.PAUSED,
-        title = "Enrichment paused",
+        title = "Enriching is paused",
         detail = status.reason,
         canCancel = true,
         canResume = true,
@@ -573,7 +573,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
     is EnrichmentStatus.Failed -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
         phase = ActivityPhase.ATTENTION,
-        title = "Enrichment stopped",
+        title = "Enriching stopped",
         detail = status.message,
         canRetry = status.failedCount > 0,
     )
@@ -591,23 +591,28 @@ private fun applyTask(phase: MetadataFileApplyPhase): ActivityTask? = when (phas
     is MetadataFileApplyPhase.Applying -> ActivityTask(
         kind = ActivityKind.METADATA_APPLY,
         phase = ActivityPhase.RUNNING,
-        title = "Saving tags to files",
-        detail = phase.currentSong.title,
+        title = if (phase.restoring) "Putting the old info back" else "Writing info into files",
+        detail = phase.currentTitle,
         completed = phase.completed,
         total = phase.total,
     )
     is MetadataFileApplyPhase.PermissionDenied -> ActivityTask(
         kind = ActivityKind.METADATA_APPLY,
         phase = ActivityPhase.BLOCKED,
-        title = "Tag saving needs folder access",
-        detail = phase.currentSong.title,
+        title = "Android needs your OK to change files",
+        detail = phase.currentTitle,
         completed = phase.completed,
         total = phase.total,
     )
     is MetadataFileApplyPhase.Completed -> ActivityTask(
         kind = ActivityKind.METADATA_APPLY,
         phase = if (phase.failed > 0) ActivityPhase.ATTENTION else ActivityPhase.DONE,
-        title = if (phase.failed > 0) "${phase.failed} files could not be tagged" else "Saved tags to ${phase.applied} files",
+        title = when {
+            phase.failed > 0 -> "${phase.failed} files couldn't be changed"
+            phase.restoring -> "The old info is back in ${phase.applied} files"
+            else -> "Info written into ${phase.applied} files"
+        },
+        detail = phase.problem,
     )
 }
 
@@ -827,7 +832,7 @@ private fun demoSample(kind: ActivityKind): DemoSample = when (kind) {
     ActivityKind.DOWNLOADS -> DemoSample("Downloading 5 songs", "5 downloads finished", "A download failed")
     ActivityKind.SOULSEEK -> DemoSample("Downloading from Soulseek", "Saved from Soulseek", "Soulseek download failed", determinate = false)
     ActivityKind.PLAYLIST_RESOLVE -> DemoSample("Matching playlist songs", "Playlist songs matched", "4 playlist songs not found")
-    ActivityKind.ENRICHMENT -> DemoSample("Enriching library", "Enriched 40 songs", "2 songs could not be enriched")
+    ActivityKind.ENRICHMENT -> DemoSample("Enriching your songs", "Enriched 40 songs", "2 songs could not be enriched")
     ActivityKind.METADATA_APPLY -> DemoSample("Saving tags to files", "Saved tags to 40 files", "Tag saving needs folder access")
     ActivityKind.LIBRARY_SCAN -> DemoSample("Scanning library", "Library up to date", "Library scan failed")
     ActivityKind.TRANSLATION -> DemoSample("Translating lyrics", "Translated 40 songs", "3 translations failed")

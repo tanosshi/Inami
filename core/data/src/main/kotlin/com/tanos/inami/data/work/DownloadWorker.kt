@@ -202,7 +202,7 @@ internal class DownloadWorker @AssistedInject constructor(
                                         DownloadPhase.PROCESSING,
                                         1f,
                                         0L,
-                                        "Enriching metadata: retrying with $retryLabel",
+                                        "Looking for song info as $retryLabel",
                                     ),
                                 )
                             },
@@ -218,7 +218,7 @@ internal class DownloadWorker @AssistedInject constructor(
                                             DownloadPhase.PROCESSING,
                                             1f,
                                             0L,
-                                            "Enriching metadata: $step",
+                                            "Enriching: $step",
                                         ),
                                     )
                                 },
@@ -231,7 +231,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 } else {
                     null
                 }
-                reportProgress(DownloadPhase.TAGGING, 1f, 0L, "Writing metadata tags")
+                reportProgress(DownloadPhase.TAGGING, 1f, 0L, "Writing song info into the file")
                 val resolvedAlbum = preferredDownloadAlbum(album, enriched?.album)
                 if (enriched == null) {
                     runCatching { tagWriter.writeBasicTags(cacheFile, title, artist, resolvedAlbum) }
@@ -240,7 +240,6 @@ internal class DownloadWorker @AssistedInject constructor(
                     tagWriter.writeTags(
                         TagEdit(
                             sourceUri = cacheFile.toURI().toString(),
-                            isSafSourced = false,
                             title = enriched.title ?: title,
                             artist = enriched.artist ?: artist,
                             album = resolvedAlbum,

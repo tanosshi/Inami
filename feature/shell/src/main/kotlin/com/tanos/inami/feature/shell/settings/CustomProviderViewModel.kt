@@ -61,7 +61,7 @@ class CustomProviderViewModel @Inject constructor(
                         }
                         _testState.value = CustomProviderTestState.Success(
                             song = "$TEST_SONG — $TEST_ARTIST",
-                            summary = values.joinToString().ifBlank { "Provider returned usable data" },
+                            summary = values.joinToString().ifBlank { "The source answered with usable data" },
                             values = buildList {
                                 result.finalHost?.let { add("Final host" to it) }
                                 result.title?.let { add("Title" to it) }

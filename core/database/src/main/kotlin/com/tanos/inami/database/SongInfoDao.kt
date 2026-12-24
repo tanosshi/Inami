@@ -101,28 +101,6 @@ interface SongInfoDao {
     )
     fun observeGroups(): Flow<List<SongInfoGroupRow>>
 
-    /** Songs a run would look up for the kinds switched on. */
-    @Query(
-        """
-        SELECT s.* $STATES_JOIN
-        WHERE $LIVE_SONG AND (
-            (:covers AND $COVERS_CODE IN (0, 3)) OR (:lyrics AND $LYRICS_CODE IN (0, 3)) OR
-            (:tags AND $TAGS_CODE IN (0, 3)) OR (:artistPhotos AND $ARTIST_PHOTOS_CODE IN (0, 3)) OR
-            (:comments AND $COMMENTS_CODE IN (0, 3))
-        )
-        ORDER BY s.id
-        LIMIT :limit
-        """,
-    )
-    fun observeMissing(
-        covers: Boolean,
-        lyrics: Boolean,
-        tags: Boolean,
-        artistPhotos: Boolean,
-        comments: Boolean,
-        limit: Int,
-    ): Flow<List<SongEntity>>
-
     /** Songs with a kind that was looked up without a result, the latest try first. */
     @Query(
         """

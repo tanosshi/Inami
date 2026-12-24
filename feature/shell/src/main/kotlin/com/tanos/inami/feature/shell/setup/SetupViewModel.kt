@@ -251,11 +251,7 @@ internal class SetupViewModel @Inject constructor(
     }
 
     fun setEnricherGroup(group: EnricherGroup, enabled: Boolean) {
-        val current = settings.value ?: return
-        val groupOptions = group.options.map { it.first }.toSet()
-        val options = if (enabled) current.metadataEnricherOptions + groupOptions else current.metadataEnricherOptions - groupOptions
-        update { setMetadataEnricherOptions(options) }
-        if (enabled && groupOptions.any { it in youTubeEngineOptions } && !current.streamingEnabled) setYouTube(true)
+        update { setMetadataSources(group.options.mapTo(HashSet()) { it.first }, enabled) }
     }
 
     fun setAutoEnrich(enabled: Boolean) {
@@ -314,10 +310,6 @@ internal class SetupViewModel @Inject constructor(
         const val KEY_PAGE = "setup_page"
         const val STOP_TIMEOUT_MS = 5_000L
         const val PREVIEW_ARTWORK_CANDIDATES = 12
-        val youTubeEngineOptions = setOf(
-            MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC,
-            MetadataEnricherOption.COMMENTS_SOUNDCLOUD,
-        )
     }
 }
 

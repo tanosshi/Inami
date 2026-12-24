@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.provider.ui.HigherQualitySongs
 import androidx.navigation3.runtime.NavKey
@@ -47,7 +48,8 @@ class NavigationLogicTest {
             GenreDetail(7, "Alt | Rock"),
             TagEditor(7),
             MetadataInspector,
-            MetadataEnricherSettings,
+            SongInfoPage(SongInfoDestination.ARTIST_PHOTOS),
+            SongInfoPage(SongInfoDestination.FILES),
             RecyclingBin,
             CrossSyncing,
             SmartPlaylistEditor(null),
@@ -67,7 +69,6 @@ class NavigationLogicTest {
             Streaming,
             Comments(null),
             Comments(8),
-            EnrichmentProgress,
             HigherQualitySongs,
             ResolveProgress,
             TranslationProgress,
@@ -79,6 +80,10 @@ class NavigationLogicTest {
             SettingsCategoryDetail(SettingsCategory.PERSONALIZATION, "THEME_MODE"),
             resolveKey("settingsCategory:THEME|THEME_MODE"),
         )
+        listOf("enrichmentProgress", "metadataEnricherSettings").forEach { old ->
+            assertEquals(old, SettingsCategoryDetail(SettingsCategory.METADATA), resolveKey(old))
+        }
+        assertNull(resolveKey("songInfo:NOT_A_PAGE"))
         assertNull(resolveKey("playlist:not-a-number"))
         assertNull(resolveKey("unknown"))
     }

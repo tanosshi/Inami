@@ -2,10 +2,13 @@ package com.tanos.inami.data.metadata
 
 import com.tanos.inami.data.SongInfoState
 import com.tanos.inami.model.CustomProviderCategory
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal sealed interface SongOutcome {
     /** The sources were asked; [states] says what became of every kind. */
@@ -15,7 +18,7 @@ internal sealed interface SongOutcome {
     data object Skipped : SongOutcome
 
     /** A source asked for a pause. */
-    data object Busy : SongOutcome
+    data class Busy(val source: String) : SongOutcome
 
     data object Offline : SongOutcome
 
@@ -33,7 +36,10 @@ internal data class RunResult(val completed: Int, val failed: Int, val end: RunE
 internal class EnrichmentRunner(
     private val parallelSongs: Int = 4,
     private val busyPauseMs: Long = 60_000L,
-    private val onBusy: suspend (PlannedEnrichment, resumesInMs: Long) -> Unit = { _, _ -> },
+    /** Called when a pause leaves no song in progress; as long as one goes on, the run isn't waiting. */
+    private val onBusy: suspend (source: String, resumesInMs: Long) -> Unit = { _, _ -> },
+    /** Returns when busy sources are no longer worth a pause. */
+    private val awaitSkip: suspend () -> Unit = { awaitCancellation() },
     private val onCount: suspend (completed: Int, failed: Int) -> Unit = { _, _ -> },
 ) {
     private class Halt(val end: RunEnd) : Exception()
@@ -45,18 +51,25 @@ internal class EnrichmentRunner(
     ): RunResult {
         val next = AtomicInteger()
         val tally = Tally(completedBefore)
+        val pauses = Pauses(working = minOf(parallelSongs, plan.size))
         val end = try {
             coroutineScope {
-                repeat(minOf(parallelSongs, plan.size)) {
+                val skip = launch {
+                    awaitSkip()
+                    pauses.skipped.complete(Unit)
+                }
+                val songs = List(pauses.working) {
                     launch {
                         while (true) {
                             val song = plan.getOrNull(next.getAndIncrement()) ?: break
-                            val outcome = lookUpPatiently(song) { lastTry -> lookUp(song, tally.completed + tally.failed, lastTry) }
+                            val outcome = lookUpPatiently(song, pauses) { lastTry -> lookUp(song, tally.completed + tally.failed, lastTry) }
                             tally.add(outcome)?.let { throw Halt(it) }
                             onCount(tally.completed, tally.failed)
                         }
                     }
                 }
+                songs.joinAll()
+                skip.cancel()
             }
             RunEnd.FINISHED
         } catch (halt: Halt) {
@@ -66,16 +79,29 @@ internal class EnrichmentRunner(
     }
 
     /** A source that stays busy costs its kind for this song, never the rest of the run. */
-    private suspend fun lookUpPatiently(song: PlannedEnrichment, lookUp: suspend (lastTry: Boolean) -> SongOutcome): SongOutcome {
+    private suspend fun lookUpPatiently(
+        song: PlannedEnrichment,
+        pauses: Pauses,
+        lookUp: suspend (lastTry: Boolean) -> SongOutcome,
+    ): SongOutcome {
         for (round in 1..BUSY_ROUNDS) {
-            val outcome = lookUp(round == BUSY_ROUNDS)
-            if (outcome != SongOutcome.Busy) return outcome
-            if (round < BUSY_ROUNDS) {
-                onBusy(song, busyPauseMs)
-                delay(busyPauseMs)
+            val lastTry = round == BUSY_ROUNDS || pauses.skipped.isCompleted
+            val outcome = lookUp(lastTry)
+            if (outcome !is SongOutcome.Busy) return outcome
+            if (lastTry) break
+            if (pauses.waiting.incrementAndGet() == pauses.working) onBusy(outcome.source, busyPauseMs)
+            try {
+                withTimeoutOrNull(busyPauseMs) { pauses.skipped.await() }
+            } finally {
+                pauses.waiting.decrementAndGet()
             }
         }
         return SongOutcome.Looked(song.kinds.associateWith { SongInfoState.FAILED })
+    }
+
+    private class Pauses(val working: Int) {
+        val waiting = AtomicInteger()
+        val skipped = CompletableDeferred<Unit>()
     }
 
     private class Tally(completedBefore: Int) {
@@ -106,7 +132,7 @@ internal class EnrichmentRunner(
                 }
                 SongOutcome.Offline -> return RunEnd.OFFLINE
                 SongOutcome.Skipped -> completed++
-                SongOutcome.Busy -> Unit
+                is SongOutcome.Busy -> Unit
             }
             return when {
                 failedInRow >= MAX_FAILED_IN_ROW -> RunEnd.FAILING

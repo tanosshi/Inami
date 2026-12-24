@@ -14,8 +14,12 @@ class SettingsSearchIndexTest {
     @Test
     fun `plain words find the page or row with that name first`() {
         mapOf(
-            "enrichment progress" to "Enrichment progress",
-            "redo metadata" to "Enrichment progress",
+            "enrichment progress" to "Song info",
+            "redo metadata" to "Song info",
+            "metadata inspector" to "Look inside a song's info",
+            "apply metadata" to "Write info into your music files",
+            "custom provider" to "Your own sources",
+            "comments" to "Comments",
             "restore backup" to "Restore a backup",
             "reduce motion" to "Reduce motion",
             "airpods" to "Audio output",
@@ -101,7 +105,7 @@ class SettingsSearchIndexTest {
             "remove normal youtube videos" to SettingsSearchId.ENSURE_MUSIC_RESULTS,
             "blackout interface for oled" to SettingsSearchId.AMOLED_DARK,
             "rare tracks from peer network" to SettingsSearchId.SOULSEEK,
-            "comments" to SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
+            "load comments" to SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
             "hide comments button" to SettingsSearchId.PLAYER_LOOK,
             "shuffle and repeat controls" to SettingsSearchId.PLAYER_LOOK,
             "sleep timer button" to SettingsSearchId.PLAYER_LOOK,
@@ -150,7 +154,7 @@ class SettingsSearchIndexTest {
         val result = searchSettings("disable checking for missing album songs").first()
 
         assertEquals(SettingsSearchId.FIND_MISSING_ALBUM_SONGS, result.id)
-        assertEquals("Data & offline", result.section)
+        assertEquals(SettingsCategory.NETWORKING, result.category)
     }
 
     @Test

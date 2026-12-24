@@ -22,7 +22,7 @@ internal enum class SetupPage(val shortTitle: String, val icon: ImageVector) {
     LAST_FM("Last.fm", LastFmLogo),
     PERSONALIZE("Personalize", Icons.Rounded.Palette),
     LAYOUT("Layout", Icons.Rounded.Dashboard),
-    ENRICHER("Enricher", Icons.Rounded.AutoAwesome),
+    ENRICHER("Song info", Icons.Rounded.AutoAwesome),
     ROUNDUP("Roundup", Icons.Rounded.Celebration),
     ;
 

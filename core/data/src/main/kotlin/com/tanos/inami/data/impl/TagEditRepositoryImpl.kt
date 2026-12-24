@@ -2,9 +2,11 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.OldFileInfoRepository
 import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.TagEditRequest
 import com.tanos.inami.data.TagWriteResult
+import com.tanos.inami.data.internal.TagField
 import com.tanos.inami.data.isOnlineMediaUri
 import com.tanos.inami.data.metadata.LibraryMetadataApplier
 import com.tanos.inami.data.metadata.MetadataResult
@@ -43,6 +45,7 @@ internal class TagEditRepositoryImpl @Inject constructor(
     private val metadataCacheDao: MetadataCacheDao,
     private val songInfoDao: SongInfoDao,
     private val tagWriter: TagWriter,
+    private val oldFileInfo: OldFileInfoRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : TagEditRepository {
 
@@ -73,10 +76,10 @@ internal class TagEditRepositoryImpl @Inject constructor(
             return@withContext TagWriteResult.Success
         }
 
+        var takeBack: (() -> Unit)? = null
         val outcome = tagWriter.writeTags(
             TagEdit(
                 sourceUri = row.mediaUri,
-                isSafSourced = row.isSafSourced,
                 title = request.newTitle,
                 artist = request.newArtist,
                 album = request.newAlbum,
@@ -86,29 +89,38 @@ internal class TagEditRepositoryImpl @Inject constructor(
                 lyrics = request.newLyrics,
                 artworkPath = request.newArtworkPath,
             ),
-        )
+        ) { held -> if (request.keepOldInfo) takeBack = oldFileInfo.keep(row.mediaUri, row.title, held) }
+        if (outcome !is TagWriteOutcome.Success) takeBack?.invoke()
 
         when (outcome) {
             is TagWriteOutcome.Success -> {
                 if (request.userEdit) {
+                    oldFileInfo.forget(
+                        sourceUri = row.mediaUri,
+                        fields = request.typedFields.mapTo(HashSet()) { it.tagField },
+                        cover = request.newArtworkPath != null,
+                    )
                     applyUserEdit(row, request)
                     return@withContext TagWriteResult.Success
                 }
-                songDao.update(
-                    row.copy(
-                        title = request.newTitle?.takeIf { it.isNotBlank() } ?: row.title,
-                        artist = request.newArtist?.takeIf { it.isNotBlank() } ?: row.artist,
-                        album = request.newAlbum?.takeIf { it.isNotBlank() } ?: row.album,
-                        year = request.newYear?.takeIf { it > 0 } ?: row.year,
-                        trackNumber = request.newTrackNumber?.takeIf { it > 0 } ?: row.trackNumber,
-                    ),
+                // Read again: writing a large file takes long enough for the row to change meanwhile.
+                val current = songDao.getById(row.id) ?: return@withContext TagWriteResult.Success
+                val updated = current.copy(
+                    title = request.newTitle?.takeIf { it.isNotBlank() } ?: current.title,
+                    artist = request.newArtist?.takeIf { it.isNotBlank() } ?: current.artist,
+                    album = request.newAlbum?.takeIf { it.isNotBlank() } ?: current.album,
+                    year = request.newYear?.takeIf { it > 0 } ?: current.year,
+                    trackNumber = request.newTrackNumber?.takeIf { it > 0 } ?: current.trackNumber,
                 )
+                if (updated != current) songDao.update(updated)
                 TagWriteResult.Success
             }
             is TagWriteOutcome.NeedsSafGrant -> TagWriteResult.NeedsSafGrant(outcome.hint)
             is TagWriteOutcome.Failed -> TagWriteResult.Failed(outcome.reason)
         }
     }
+
+    override suspend fun finishInterrupted() = withContext(ioDispatcher) { tagWriter.finishInterrupted() }
 
     // Goes through the applier so a changed artist or album relinks the song; typed genres skip the curator.
     private suspend fun applyUserEdit(row: SongEntity, request: TagEditRequest) {
@@ -183,6 +195,15 @@ internal class TagEditRepositoryImpl @Inject constructor(
         source.copyTo(target, overwrite = true)
         Uri.fromFile(target).toString()
     }.getOrNull()
+
+    private val EditedField.tagField: TagField
+        get() = when (this) {
+            EditedField.TITLE -> TagField.TITLE
+            EditedField.ARTIST -> TagField.ARTIST
+            EditedField.ALBUM -> TagField.ALBUM
+            EditedField.GENRES -> TagField.GENRE
+            EditedField.YEAR -> TagField.YEAR
+        }
 
     private companion object {
         const val EDITED_COVERS_DIR = "edited-covers"

@@ -1,6 +1,7 @@
 package com.tanos.inami.designsystem.component
 
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
@@ -19,6 +20,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tanos.inami.designsystem.LocalHapticController
@@ -79,7 +81,8 @@ fun Modifier.reorderableRow(state: ReorderState, index: Int): Modifier =
 
 /**
  * The handle that starts a drag, plus "Move up" and "Move down" actions for screen readers and keyboards.
- * [rowHeightPx] is the height of one row, used to turn the drag distance into positions.
+ * [rowHeightPx] is the height of one row, used to turn the drag distance into positions. [touchPadding] widens
+ * the area that reacts; rows with room for it should pass 12 dp for a full 48 dp target.
  */
 @Composable
 fun ReorderHandle(
@@ -89,6 +92,7 @@ fun ReorderHandle(
     rowHeightPx: Float,
     onMove: (from: Int, to: Int) -> Unit,
     modifier: Modifier = Modifier,
+    touchPadding: Dp = 0.dp,
 ) {
     val haptic = LocalHapticController.current
     Icon(
@@ -96,7 +100,7 @@ fun ReorderHandle(
         contentDescription = "Reorder",
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
-            .size(24.dp)
+            .size(24.dp + touchPadding * 2)
             .semantics {
                 customActions = listOfNotNull(
                     CustomAccessibilityAction("Move up") { onMove(index, index - 1); true }.takeIf { index > 0 },
@@ -124,6 +128,7 @@ fun ReorderHandle(
                         if (state.drag(amount.y, count)) haptic.microDialPrecision()
                     },
                 )
-            },
+            }
+            .padding(touchPadding),
     )
 }

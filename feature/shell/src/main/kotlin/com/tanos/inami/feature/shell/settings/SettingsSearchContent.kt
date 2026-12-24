@@ -84,7 +84,7 @@ internal fun SettingsSearchContent(
     val results = remember(query, notAvailableYet, providers) {
         if (notAvailableYet != null) emptyList() else searchSettings(query) { it.isAvailable(providers) }
     }
-    val groupedResults = remember(results) { results.groupBy { it.section } }
+    val groupedResults = remember(results) { results.groupBy { it.category } }
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -134,9 +134,9 @@ internal fun SettingsSearchContent(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        groups.forEach { (section, entries) ->
+                        groups.forEach { (category, entries) ->
                             SettingsSearchSection(
-                                section = section,
+                                title = category.title,
                                 entries = entries,
                                 itemContent = itemContent,
                             )
@@ -150,7 +150,7 @@ internal fun SettingsSearchContent(
 
 @Composable
 private fun SettingsSearchSection(
-    section: String,
+    title: String,
     entries: List<SettingsSearchEntry>,
     itemContent: @Composable (SettingsSearchEntry) -> Unit,
 ) {
@@ -163,7 +163,7 @@ private fun SettingsSearchSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = section,
+                text = title,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
             )

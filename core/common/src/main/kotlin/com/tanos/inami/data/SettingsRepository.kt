@@ -141,8 +141,12 @@ interface SettingsRepository {
 
     suspend fun setAutoRescanOnPermissionGrant(enabled: Boolean)
     suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>)
+
+    /** Inside one DataStore transaction, so rapid taps never undo each other. */
+    suspend fun setMetadataSources(options: Set<MetadataEnricherOption>, enabled: Boolean) = Unit
     suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) = Unit
     suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>)
+    suspend fun updateCustomMetadataProviders(transform: (List<CustomMetadataProvider>) -> List<CustomMetadataProvider>) = Unit
     suspend fun setFloatingLyricsEnabled(enabled: Boolean)
     suspend fun updateFloatingLyrics(transform: (FloatingLyricsSettings) -> FloatingLyricsSettings) = Unit
     suspend fun setLyricsSource(source: LyricsSource)
@@ -167,7 +171,9 @@ interface SettingsRepository {
 
     suspend fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) = Unit
 
-    suspend fun setEnricherBehavior(behavior: com.tanos.inami.model.EnricherBehavior) = Unit
+    suspend fun updateEnricherBehavior(
+        transform: (com.tanos.inami.model.EnricherBehavior) -> com.tanos.inami.model.EnricherBehavior,
+    ) = Unit
 
     suspend fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) = Unit
 

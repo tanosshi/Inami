@@ -3,7 +3,6 @@ package com.tanos.inami.feature.shell.settings
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.material3.LoadingIndicator
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
@@ -32,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ExpandMore
@@ -227,7 +225,7 @@ fun CustomProviderEditorScreen(
             title = { Text("You're on your own") },
             text = {
                 Text(
-                    "A custom provider is a source you add yourself. Inami doesn't check it and doesn't vouch for it. " +
+                    "This is a source you add yourself. Inami doesn't check it and doesn't vouch for it. " +
                         "It sends song details and your IP address to the address you enter. Only add services whose " +
                         "terms allow it; what it fetches is your responsibility.",
                 )
@@ -258,7 +256,7 @@ fun CustomProviderEditorScreen(
         modifier = modifier,
         topBar = {
             InamiTopBar(
-                title = "Custom provider",
+                title = "Add a source",
                 onNavigateUp = onNavigateUp,
                 navigationLabel = "Back",
             )
@@ -377,9 +375,9 @@ fun CustomProviderEditorScreen(
                             Column {
                                 Text(
                                     when (responseFormat) {
-                                        CustomProviderResponseFormat.JSON -> "JSON provider"
+                                        CustomProviderResponseFormat.JSON -> "JSON source"
                                         CustomProviderResponseFormat.HTML -> "HTML scraper"
-                                        CustomProviderResponseFormat.TEXT -> "Plain-text provider"
+                                        CustomProviderResponseFormat.TEXT -> "Plain-text source"
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                 )
@@ -388,7 +386,7 @@ fun CustomProviderEditorScreen(
                                         CustomProviderResponseFormat.JSON ->
                                             "Read structured API responses using dot paths. Use {song}, {artist}, and {album} in requests."
                                         CustomProviderResponseFormat.HTML ->
-                                            "Scrape provider pages using CSS-like tag and class selectors. Use {song}, {artist}, and {album} in URLs."
+                                            "Read web pages using CSS-like tag and class selectors. Use {song}, {artist}, and {album} in URLs."
                                         CustomProviderResponseFormat.TEXT ->
                                             "Use the whole response: lyrics or LRC text, an image address, or comma-separated tags. Use {song}, {artist}, and {album} in URLs."
                                     },
@@ -400,7 +398,7 @@ fun CustomProviderEditorScreen(
 
                     Box {
                         OutlinedButton(onClick = { haptic.quickClick(); presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-                            Text("Load an existing-provider preset")
+                            Text("Start from an existing source")
                             Icon(Icons.Filled.ExpandMore, contentDescription = null)
                         }
                         InamiDropdownMenu(
@@ -431,7 +429,7 @@ fun CustomProviderEditorScreen(
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it; onResetTest() },
-                        label = { Text("Provider name") },
+                        label = { Text("Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -627,7 +625,7 @@ private fun ProviderTestResultDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (success != null) "Provider test succeeded" else "Provider test failed") },
+        title = { Text(if (success != null) "The source works" else "The source didn't answer") },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
@@ -712,15 +710,15 @@ private fun mappingFields(
 }
 
 private fun validateProvider(provider: CustomMetadataProvider): String? = when {
-    provider.name.isBlank() -> "Give the provider a name."
-    !provider.urlTemplate.startsWith("https://", ignoreCase = true) -> "Only HTTPS provider URLs are allowed."
+    provider.name.isBlank() -> "Give the source a name."
+    !provider.urlTemplate.startsWith("https://", ignoreCase = true) -> "Only HTTPS addresses are allowed."
     "{song}" !in provider.urlTemplate && "{artist}" !in provider.urlTemplate &&
         "{song}" !in provider.requestBodyTemplate && "{artist}" !in provider.requestBodyTemplate ->
         "Use at least one {song} or {artist} placeholder."
     provider.responseFormat == CustomProviderResponseFormat.HTML && provider.rootPath.isBlank() ->
         "Add the HTML selector for each result item."
     provider.category != CustomProviderCategory.TAGS && provider.mappings.values.none { it.isNotBlank() } ->
-        "Add the response path or HTML selector that contains the provider value."
+        "Add the response path or HTML selector that contains the value."
     provider.category == CustomProviderCategory.TAGS && provider.mappings.values.none { it.isNotBlank() } ->
         "Map at least one tag value."
     else -> null

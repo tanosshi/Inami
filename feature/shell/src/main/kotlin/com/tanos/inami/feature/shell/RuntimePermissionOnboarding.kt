@@ -165,7 +165,7 @@ internal fun RuntimePermissionOnboarding(
             text = {
                 Text(
                     "Allow notifications to control playback from the lock screen and notification " +
-                        "shade, and to see progress for downloads or long metadata jobs.",
+                        "shade, and to see progress for downloads and other long jobs.",
                 )
             },
             confirmButton = {

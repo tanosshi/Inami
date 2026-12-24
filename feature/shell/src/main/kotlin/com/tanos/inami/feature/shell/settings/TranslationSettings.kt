@@ -321,7 +321,7 @@ internal fun TranslationSettingsSection(
             title = { Text("Enable Musixmatch?") },
             text = {
                 Text(
-                    "This also turns on Musixmatch lyrics in the enricher.",
+                    "This also turns on Musixmatch as a lyrics source.",
                 )
             },
             confirmButton = {

@@ -16,6 +16,8 @@ data class TagEditRequest(
     val userEdit: Boolean = false,
     /** Fields the person changed by typing, as opposed to values a lookup filled in. */
     val typedFields: Set<EditedField> = emptySet(),
+    /** Remembers what the file holds now, so it can be put back. */
+    val keepOldInfo: Boolean = false,
 )
 
 fun String.isOnlineMediaUri(): Boolean =

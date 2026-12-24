@@ -64,8 +64,8 @@ enum class SettingsCategory(
         description = "Folder, source and automatic downloads",
     ),
     METADATA(
-        title = "Metadata",
-        description = "Song info, tags and plugins",
+        title = "Song info",
+        description = "Covers, lyrics, genres and where they come from",
     ),
     STORAGE(
         title = "Storage",
@@ -135,10 +135,6 @@ enum class SettingsCategory(
         title = "Plugins",
         description = "Extra sources and themes",
     ),
-    METADATA_PROGRESS(
-        title = "Enrichment progress",
-        description = "Status of artwork, lyrics and metadata updates",
-    ),
     ;
 
     companion object {
@@ -157,6 +153,7 @@ internal object SettingsCategoryAliases {
         "PLAYLISTS" to SettingsCategory.LIBRARY,
         "RECYCLING_BIN" to SettingsCategory.STORAGE,
         "SEARCH" to SettingsCategory.PROVIDERS,
+        "METADATA_PROGRESS" to SettingsCategory.METADATA,
     )
 
     val byTitle: Map<String, SettingsCategory> = mapOf(
@@ -169,6 +166,8 @@ internal object SettingsCategoryAliases {
         "Providers" to SettingsCategory.PROVIDERS,
         "Networking" to SettingsCategory.NETWORKING,
         "Cross-syncing" to SettingsCategory.CROSS_SYNCING,
+        "Metadata" to SettingsCategory.METADATA,
+        "Enrichment progress" to SettingsCategory.METADATA,
     )
 }
 

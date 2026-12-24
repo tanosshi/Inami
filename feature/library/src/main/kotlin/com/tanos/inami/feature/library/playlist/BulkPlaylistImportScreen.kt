@@ -738,7 +738,7 @@ private fun resultSubtitle(
     BulkPlaylistImportStatus.IMPORTING -> if (item.request.source == BulkPlaylistSource.SPOTIFY) {
         "Matching songs on YouTube Music"
     } else {
-        "Resolving playlist metadata"
+        "Reading the playlist"
     }
     BulkPlaylistImportStatus.SUCCEEDED -> {
         val count = item.playlist?.trackCount

@@ -851,7 +851,8 @@ class MetadataFetcher(
             commentGroups = commentGroups,
             normalTrackDurationMs = normalTrackDurationMs,
             unanswered = unanswered,
-            sourcesBusy = requestFailures.any { it.kind == MetadataHttpFailureKind.OVERLOADED },
+            busySources = requestFailures.filter { it.kind == MetadataHttpFailureKind.OVERLOADED }
+                .mapTo(LinkedHashSet()) { it.url.serviceAndField().first },
             sourceAttempts = sourceAttempts,
         ).also(::recordMetadataResult)
     }
@@ -1210,13 +1211,13 @@ private fun String.serviceAndField(): Pair<String, String> {
         "musicbrainz.org" in value -> "MusicBrainz" to "artist metadata"
         "wikidata.org" in value || "wikimedia.org" in value -> "Wikimedia" to "artist image"
         "tumblr.com" in value -> "Tumblr" to "artist image"
-        else -> substringAfter("://").substringBefore('/').ifBlank { "Metadata provider" } to "metadata"
+        else -> substringAfter("://").substringBefore('/').ifBlank { "A source" } to "song info"
     }
 }
 
 open class MetadataEnrichmentException(message: String) : Exception(message)
 class MetadataNetworkException : MetadataEnrichmentException("No internet connection")
-class MetadataOverloadedException : MetadataEnrichmentException("Metadata provider overloaded")
+class MetadataOverloadedException(val source: String) : MetadataEnrichmentException("$source is busy")
 class CommentsFetchException(message: String) : MetadataEnrichmentException(message)
 
 private const val TRUSTED_ITUNES_CONFIDENCE = 0.70

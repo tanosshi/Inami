@@ -2,7 +2,6 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.MetadataEnricherOption
-import com.tanos.inami.model.Song
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.CommunityCommentsFetchResult
 import kotlinx.coroutines.flow.Flow
@@ -13,13 +12,9 @@ import kotlinx.coroutines.flow.flowOf
 interface MetadataService : AutoCloseable {
     val state: StateFlow<EnrichmentStatus>
     val enrichmentRun: Flow<EnrichmentRunSnapshot?> get() = flowOf(null)
-    val enrichmentLogs: Flow<List<EnrichmentLogEntry>> get() = flowOf(emptyList())
 
-    val higherQualityCandidates: StateFlow<List<Song>>
-    val inspectorItems: StateFlow<List<MetadataInspectorItem>>
-    
-    fun observeSongsNeedingEnrichment(limit: Int = 12): Flow<List<Song>> = flowOf(emptyList())
-    fun observeEnrichedSongs(limit: Int = 12): Flow<List<Song>> = flowOf(emptyList())
+    /** Songs on the phone that have info to write into their files. */
+    fun observeFileSongIds(): Flow<List<Long>> = flowOf(emptyList())
     /** Totals for [kinds], and one count for each kind with a source. Null [kinds] stands for all of those. */
     fun observeSongInfoCounts(kinds: Set<CustomProviderCategory>? = null): Flow<SongInfoCounts> = flowOf(SongInfoCounts())
     fun observeSongInfoMisses(limit: Int = 50): Flow<List<SongInfoMiss>> = flowOf(emptyList())
@@ -33,9 +28,14 @@ interface MetadataService : AutoCloseable {
     fun retry()
     fun cancel()
     fun endEnrichment() {}
-    fun applyToFiles()
+    fun applyToFiles(request: FileWriteRequest) {}
+    fun putOldFileInfoBack() {}
+    fun deleteOldFileInfo() {}
 
     fun skipSong(songId: Long) {}
+
+    /** The rest of the run no longer waits for sources that are busy. */
+    fun skipBusySources() {}
 
     /** Looks everything up again, also what is already there. */
     fun enrichEverything(kinds: Set<CustomProviderCategory>? = null) {}
@@ -58,14 +58,10 @@ interface MetadataService : AutoCloseable {
         enabledOptions: Set<MetadataEnricherOption>? = null,
     ): Flow<CommunityCommentsFetchResult> = flowOf()
     
-    fun grantWriteAccess(treeUri: String) {}
+    /** Goes on after Android allowed the files that [MetadataFileApplyPhase.PermissionDenied] asked for. */
+    fun continueFileApply() {}
     fun dismissCompletedFileApply() {}
 
     /** Ends the file queue. Files that are written stay written, the rest are left alone. */
     fun stopFileApply() {}
 }
-
-data class MetadataInspectorItem(
-    val song: Song,
-    val details: Map<String, String>,
-)

@@ -23,7 +23,7 @@ enum class CoverSource(val label: String, val option: MetadataEnricherOption?) {
     DEEZER("Deezer", MetadataEnricherOption.COVERS_DEEZER),
     COVER_ART_ARCHIVE("Cover Art Archive", MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE),
     BANDCAMP("Bandcamp", MetadataEnricherOption.COVERS_BANDCAMP),
-    CUSTOM("Your custom providers", null),
+    CUSTOM("Added sources", null),
 }
 
 @Serializable

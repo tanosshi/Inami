@@ -11,6 +11,7 @@ import com.tanos.inami.model.InstalledSources
 import com.tanos.inami.model.PluginType
 import com.tanos.inami.model.SourceKind
 import com.tanos.inami.network.http.ConnectivityMonitor
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +28,8 @@ data class SourceChoice(
     /** Every server the source contacts; shown before it is added. */
     val hosts: List<String>,
     val recommended: Boolean,
-    val needsYouTube: Boolean,
+    /** YouTube has rules of its own, so the person hears about them first. */
+    val contactsYouTube: Boolean,
     internal val installed: InstalledPlugin?,
     internal val available: AvailablePlugin?,
 ) {
@@ -45,7 +47,7 @@ class SourceSetup @Inject constructor(
 ) {
     val online: StateFlow<Boolean> get() = connectivity.isConnected
 
-    private var waiting: Job? = null
+    private val waiting = ConcurrentHashMap<SourceKind, Job>()
 
     suspend fun choices(kind: SourceKind): Result<List<SourceChoice>> {
         plugins.loadInstalled()
@@ -91,15 +93,14 @@ class SourceSetup @Inject constructor(
                 },
             ),
         )
-        if (ready.any { (choice, _) -> choice.needsYouTube }) settings.setStreamingEnabled(true)
         if (failed.isNotEmpty()) messages.show("Couldn't add ${failed.joinToString()}")
         return Result.success(Unit)
     }
 
     /** For a phone without a connection: adds [picked] as soon as it is back, while Inami runs. */
     fun enableWhenOnline(kind: SourceKind, picked: List<SourceChoice>) {
-        waiting?.cancel()
-        waiting = scope.launch {
+        waiting.remove(kind)?.cancel()
+        waiting[kind] = scope.launch {
             connectivity.isConnected.first { it }
             enable(kind, picked).fold(
                 onSuccess = { messages.show("Added ${picked.joinToString { it.name }}") },
@@ -122,7 +123,7 @@ class SourceSetup @Inject constructor(
         description = description,
         hosts = hosts,
         recommended = id in RECOMMENDED.getValue(kind),
-        needsYouTube = id in NEED_YOUTUBE,
+        contactsYouTube = id == YOUTUBE_COMMENTS,
         installed = installed,
         available = available,
     )
@@ -161,6 +162,6 @@ class SourceSetup @Inject constructor(
             SourceKind.TRANSLATION to setOf("mymemory"),
         )
 
-        val NEED_YOUTUBE = setOf("youtube-music-comments", "soundcloud-comments")
+        const val YOUTUBE_COMMENTS = "youtube-music-comments"
     }
 }
