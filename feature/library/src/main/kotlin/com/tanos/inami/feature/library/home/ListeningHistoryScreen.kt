@@ -490,6 +490,7 @@ internal fun historyEntryLazyIndexes(
 ): Map<String, Int> {
     var index = 1
     val result = mutableMapOf<String, Int>()
+    if (state.lastFmAvailable) index++
     if (state.selectedDate != null) index++
     if (state.isLoading || state.errorMessage != null || (!state.isLoading && state.items.isEmpty())) index++
     rows.forEach { row ->

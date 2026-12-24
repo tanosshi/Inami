@@ -80,6 +80,7 @@ class ListeningHistoryTest {
         assertEquals(listOf(newer, older), sorted)
         assertTrue(rows.first() is HistoryRenderedRow.DateHeader)
         assertEquals(2, indexes[newer.stableKey])
+        assertEquals(3, historyEntryLazyIndexes(state.copy(lastFmAvailable = true), rows)[newer.stableKey])
         assertTrue(indexes.getValue(older.stableKey) > indexes.getValue(newer.stableKey))
     }
 
