@@ -1,6 +1,8 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.model.ArtistDiscography
+import com.tanos.inami.model.ArtistRelease
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RecommendationFailure
 import com.tanos.inami.model.RecommendationProviderResult
@@ -75,6 +77,13 @@ interface YouTubeMusicRepository : PlaylistAccount {
         RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
     suspend fun searchPlaylists(query: String, limit: Int = 8): Result<List<YouTubeMusicPlaylist>> =
         Result.success(emptyList())
+    /** Every album, EP and single of [artistName]; null when the catalog has no such artist. Needs no account. */
+    suspend fun artistDiscography(artistName: String): Result<ArtistDiscography?> = Result.success(null)
+
+    suspend fun releaseTracks(release: ArtistRelease): Result<List<RemoteTrack>> = Result.success(emptyList())
+
+    /** The catalog's own song list of an artist, features on other artists' releases included. */
+    suspend fun artistSongs(discography: ArtistDiscography): Result<List<RemoteTrack>> = Result.success(emptyList())
     suspend fun diagnosticReport(): String
 }
 

@@ -12,6 +12,8 @@ import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.*
+import com.tanos.inami.model.ArtistDiscography
+import com.tanos.inami.model.ArtistRelease
 import com.tanos.inami.model.RadioPage
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RecommendationCandidate
@@ -25,6 +27,7 @@ import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -103,6 +106,11 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     )
     override val connection: StateFlow<YouTubeMusicConnection> = _connection.asStateFlow()
     @Volatile private var lastDiagnostics: List<RequestDiagnostic> = emptyList()
+
+    // Public catalog pages are read signed out, so browsing an artist never touches the linked account.
+    private val artistCatalog = ArtistCatalog(File(context.cacheDir, "artist_catalog")) { endpoint, payload ->
+        postInnertube(cookies = "", endpoint = endpoint, payload = payload, transport = "innertube_artist_catalog")
+    }
     private val radioCache = object : LinkedHashMap<String, CachedRadioPage>(RADIO_CACHE_CAP, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, CachedRadioPage>): Boolean =
             size > RADIO_CACHE_CAP
@@ -498,6 +506,21 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 Log.i(TAG, "searchTracks: videos=$videos found ${tracks.size}, first ${tracks.take(3).map { it.sourceId }}")
             }
         }
+    }
+
+    override suspend fun artistDiscography(artistName: String): Result<ArtistDiscography?> = withContext(ioDispatcher) {
+        runCatchingCancellable { artistCatalog.discography(artistName) }
+            .onFailure { Log.w(TAG, "artistDiscography: failed: ${it.logSummary()}") }
+    }
+
+    override suspend fun releaseTracks(release: ArtistRelease): Result<List<RemoteTrack>> = withContext(ioDispatcher) {
+        runCatchingCancellable { artistCatalog.releaseTracks(release) }
+            .onFailure { Log.w(TAG, "releaseTracks: ${release.id} failed: ${it.logSummary()}") }
+    }
+
+    override suspend fun artistSongs(discography: ArtistDiscography): Result<List<RemoteTrack>> = withContext(ioDispatcher) {
+        runCatchingCancellable { artistCatalog.songs(discography) }
+            .onFailure { Log.w(TAG, "artistSongs: failed: ${it.logSummary()}") }
     }
 
     override suspend fun startRadio(
@@ -1205,7 +1228,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
 
     @Synchronized
     private fun recordDiagnostic(diagnostic: RequestDiagnostic) {
-        lastDiagnostics = lastDiagnostics + diagnostic
+        lastDiagnostics = (lastDiagnostics + diagnostic).takeLast(MAX_DIAGNOSTICS)
     }
 
     private companion object {
@@ -1224,6 +1247,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         const val WARM_CACHE_DELAY_MS = 2_000L
         const val STREAMING_DISABLED_SINCE_KEY = "streaming_disabled_since_sec"
         const val STREAMING_DISABLED_PURGE_SEC = 12 * 60 * 60L
+        const val MAX_DIAGNOSTICS = 40
         const val MAX_RADIO_PAGE_SIZE = 50
         const val RADIO_CACHE_CAP = 8
         const val RADIO_CACHE_TTL_MS = 20 * 60 * 1_000L
