@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.widget.studio
 
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.withAppLanguage
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
@@ -33,6 +35,8 @@ class WidgetStudioActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: SettingsRepository
 
     private val viewModel: WidgetStudioViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.withAppLanguage())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

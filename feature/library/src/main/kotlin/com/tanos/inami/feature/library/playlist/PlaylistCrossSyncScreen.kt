@@ -1,12 +1,12 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.provider.ui.accountServices
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.model.service
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.CrossSyncPlaylistLink
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -352,7 +352,7 @@ private fun PlaylistSyncUiState.explanation(phase: PlaylistSyncPhase): String {
         PlaylistSyncPhase.NEVER_SYNCED -> if (link?.fromYouTubeMusic == true) "The first sync loads the songs." else "The first sync brings both playlists together."
         PlaylistSyncPhase.DOWNLOADING, PlaylistSyncPhase.UP_TO_DATE -> {
             val synced = link?.lastSyncedAtSec?.let {
-                DateUtils.getRelativeTimeSpanString(it * 1_000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                timeAgo(it * 1_000)
             }
             val pair = when {
                 link?.followOnly == true -> "$here follows the playlist on ${service.label}. New songs come from there."

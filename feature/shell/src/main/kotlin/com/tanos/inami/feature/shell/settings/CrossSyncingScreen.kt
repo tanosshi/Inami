@@ -1,11 +1,11 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.foundation.layout.FlowRow
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.provider.ui.accountServices
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.data.AccountConnections
 import com.tanos.inami.model.OnlineService
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -379,7 +379,7 @@ private fun checkedLabel(epochSec: Long?): String =
     if (epochSec == null) {
         "Not synced yet"
     } else {
-        "Checked " + DateUtils.getRelativeTimeSpanString(epochSec * 1_000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+        "Checked " + timeAgo(epochSec * 1_000)
     }
 
 @OptIn(ExperimentalMaterial3Api::class)

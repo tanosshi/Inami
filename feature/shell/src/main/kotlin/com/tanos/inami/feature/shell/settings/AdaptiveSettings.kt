@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -25,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.WifiTethering
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.feature.shell.weekdayName
 import com.tanos.inami.model.CacheWarmReport
 import com.tanos.inami.model.WeeklyHabit
@@ -276,7 +276,7 @@ private fun AdaptiveChangeRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = relativeTime(change.atMs),
+                    text = timeAgo(change.atMs).replaceFirstChar(Char::uppercase),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.outline,
                     modifier = Modifier.weight(1f),
@@ -364,7 +364,7 @@ private fun AdaptiveSlowHoursRow(roughHours: List<Int>, warming: Boolean, report
                 text = when {
                     !warming -> "Saving songs ahead for these hours is off."
                     report == null -> "Inami saves your favourites from these hours an hour before, once you're on Wi-Fi."
-                    else -> "Saved ${report.songs} songs (${formatBytes(report.bytes)}) " + relativeTime(report.atMs) +
+                    else -> "Saved ${report.songs} songs (${formatBytes(report.bytes)}) " + timeAgo(report.atMs) +
                         ". Next save is an hour before the next slow hour, on Wi-Fi."
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -523,9 +523,6 @@ private fun sourceSummary(lookups: Int, useful: Int, failed: Int): String = when
     failed * 2 >= lookups -> "Failed $failed of its last $lookups lookups"
     else -> "Useful in $useful of its last $lookups lookups"
 }
-
-private fun relativeTime(atMs: Long): String =
-    DateUtils.getRelativeTimeSpanString(atMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
 private fun changeIcon(kind: AdaptiveChangeKind): ImageVector = when (kind) {
     AdaptiveChangeKind.SOURCE_SLOWED -> Icons.Rounded.Schedule

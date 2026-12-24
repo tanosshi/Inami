@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player.ambience
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.ambience.AmbienceIntents
+import com.tanos.inami.common.withAppLanguage
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.AppSettings
@@ -21,6 +23,8 @@ class AmbienceQuickActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: SettingsRepository
 
     private val viewModel: AmbienceViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.withAppLanguage())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

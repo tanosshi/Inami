@@ -1,6 +1,7 @@
 package com.tanos.inami
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -35,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.withAppLanguage
 import com.tanos.inami.feature.shell.InamiAppContent
 import com.tanos.inami.playback.UserInteractionClock
 import com.tanos.inami.remote.android.RemoteHostController
@@ -84,6 +86,8 @@ class MainActivity : ComponentActivity() {
         super.onUserInteraction()
         interactionClock.mark()
     }
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.withAppLanguage())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(

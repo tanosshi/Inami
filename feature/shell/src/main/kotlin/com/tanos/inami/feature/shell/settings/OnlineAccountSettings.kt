@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -252,7 +252,7 @@ private fun connectedSummary(connection: YouTubeMusicConnection.Connected): Stri
     val count = connection.library.playlists.size
     val playlists = if (count == 1) "1 playlist" else "$count playlists"
     val updated = connection.lastSuccessfulUpdateMillis.takeIf { it > 0L }?.let {
-        DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+        timeAgo(it)
     }
     return if (updated != null) "$playlists · updated $updated" else playlists
 }

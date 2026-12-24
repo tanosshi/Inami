@@ -1,8 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -592,11 +592,7 @@ private fun AutoPlaylistCard(
                         is AutoPlaylistLine.Filled -> {
                             SupportingLine(
                                 "${shown.songCount} songs · ${
-                                    DateUtils.getRelativeTimeSpanString(
-                                        shown.updatedAtMs,
-                                        System.currentTimeMillis(),
-                                        DateUtils.MINUTE_IN_MILLIS,
-                                    )
+                                    timeAgo(shown.updatedAtMs)
                                 }",
                             )
                             shown.removal?.let { SupportingLine(it) }

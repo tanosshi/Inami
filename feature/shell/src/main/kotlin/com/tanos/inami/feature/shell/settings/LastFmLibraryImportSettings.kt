@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -37,6 +36,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.data.LastFmImportStage
 import com.tanos.inami.data.LastFmImportStatus
 import com.tanos.inami.data.LastFmLibraryImporter
@@ -250,7 +250,7 @@ private fun ImportStatusRow(status: LastFmImportStatus, onSync: () -> Unit) {
                         append(if (status.songCount == 1) "1 song in your library" else "${status.songCount} songs in your library")
                         if (status.queuedDownloads > 0) append(" · ${status.queuedDownloads} downloading")
                         append(" · ")
-                        append(DateUtils.getRelativeTimeSpanString(lastRun, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS))
+                        append(timeAgo(lastRun))
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium,

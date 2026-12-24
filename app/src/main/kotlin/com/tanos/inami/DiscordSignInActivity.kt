@@ -1,8 +1,10 @@
 package com.tanos.inami
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import com.tanos.inami.common.withAppLanguage
 import com.tanos.inami.data.DiscordPresenceRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -13,6 +15,8 @@ class DiscordSignInActivity : ComponentActivity() {
 
     @Inject
     lateinit var discordPresence: DiscordPresenceRepository
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.withAppLanguage())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

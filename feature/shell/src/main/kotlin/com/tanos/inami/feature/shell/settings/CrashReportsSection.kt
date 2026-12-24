@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import android.content.Intent
@@ -196,7 +197,7 @@ private fun CrashReportRow(report: CrashReport, onClick: () -> Unit) {
             )
         }
         Text(
-            relativeTime(report.timeMillis),
+            relativeTime(report.timeMillis).replaceFirstChar(Char::uppercase),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -324,5 +325,5 @@ private val CrashKind.icon: ImageVector
 
 @Composable
 private fun relativeTime(millis: Long): String = remember(millis) {
-    DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+    timeAgo(millis)
 }

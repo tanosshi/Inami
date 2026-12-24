@@ -1,6 +1,7 @@
 package com.tanos.inami
 
 import android.app.Application
+import android.content.Context
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -23,6 +24,8 @@ import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
 import okhttp3.OkHttpClient
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.applyAppLanguage
+import com.tanos.inami.common.withAppLanguage
 import com.tanos.inami.common.diagnostics.CrashReports
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.common.diagnostics.TestersBuild
@@ -124,6 +127,13 @@ class InamiApplication : Application(), Configuration.Provider {
     private val postFrameMaintenanceStarted = AtomicBoolean(false)
     private var appCreatedElapsedRealtime = 0L
     private var activityCreatedElapsedRealtime = 0L
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(base.withAppLanguage())
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyAppLanguage()
+    }
 
     override fun onCreate() {
         CrashReports.install(this)

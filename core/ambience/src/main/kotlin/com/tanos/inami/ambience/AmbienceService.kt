@@ -162,7 +162,7 @@ class AmbienceService : Service() {
             else -> "Ambience"
         }
         val endsAt = state.timerEndsAtMs ?: return base
-        return "$base · stops at ${DateFormat.getTimeFormat(this).format(Date(endsAt))}"
+        return "$base · stops at ${DateFormat.getTimeFormat(applicationContext).format(Date(endsAt))}"
     }
 
     private fun ensureSession(state: AmbienceState): MediaSession {

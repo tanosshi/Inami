@@ -29,6 +29,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import com.tanos.inami.common.withAppLanguage
 import com.tanos.inami.feature.widget.di.widgetEntryPoint
 import com.tanos.inami.feature.widget.glance.WidgetReceivers
 import com.tanos.inami.feature.widget.glance.ui.SampleSnapshot
@@ -60,6 +61,8 @@ class WidgetLabActivity : ComponentActivity() {
     private lateinit var summary: TextView
     private lateinit var sheets: LinearLayout
     private lateinit var stage: FrameLayout
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.withAppLanguage())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
