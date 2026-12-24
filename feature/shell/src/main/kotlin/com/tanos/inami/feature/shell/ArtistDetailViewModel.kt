@@ -6,6 +6,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.model.RemoteTrack
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
@@ -17,14 +18,19 @@ class ArtistDetailViewModel @Inject constructor(
     soulseekController: Optional<SoulseekDownloadController>,
 ) : ArtistDetailStateModel(
     streamingRepository, settingsRepository, playerController,
-    playSoulseek = { track, pool ->
-        soulseekController.getOrNull()?.streamItem(
-            requireNotNull(track.soulseekItem),
-            track.title,
-            track.artist,
-            pool.mapNotNull { it.soulseekItem },
-            album = track.album,
-            artworkUri = track.thumbnailUrl,
-        )
-    },
+    playSoulseek = artistPageSoulseekPlayer(soulseekController),
 )
+
+/** Streams a Soulseek row of an artist page, with the other Soulseek rows as fallbacks. */
+internal fun artistPageSoulseekPlayer(
+    controller: Optional<SoulseekDownloadController>,
+): suspend (RemoteTrack, List<RemoteTrack>) -> Unit = { track, pool ->
+    controller.getOrNull()?.streamItem(
+        requireNotNull(track.soulseekItem),
+        track.title,
+        track.artist,
+        pool.mapNotNull { it.soulseekItem },
+        album = track.album,
+        artworkUri = track.thumbnailUrl,
+    )
+}

@@ -1,7 +1,9 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.userMessage
-
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.FavoritesRepository
@@ -12,7 +14,10 @@ import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,57 +25,69 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class ArtistLibraryUiState(
-    val artistId: Long? = null,
-    val artist: Artist? = null,
-    val songs: List<Song> = emptyList(),
-    val albums: List<Album> = emptyList(),
-    val playlists: List<Playlist> = emptyList(),
-    val favoriteSongIds: Set<Long> = emptySet(),
-    val message: String? = null,
-) {
-    val allFavorite: Boolean
-        get() = songs.isNotEmpty() && songs.all { it.id in favoriteSongIds }
-}
+@Immutable
+data class ArtistAlbumUi(
+    val album: Album,
+    /** Null for songs without an album in the library: there is no album page to open. */
+    val albumId: Long?,
+    val release: ArtistReleaseUi,
+)
 
+data class ArtistLibraryUiState(
+    val loaded: Boolean = false,
+    val artist: Artist? = null,
+    /** In the order the list shows them. */
+    val songs: List<Song> = emptyList(),
+    val albums: List<ArtistAlbumUi> = emptyList(),
+    val rows: List<ArtistMusicRow> = emptyList(),
+    val sort: ArtistMusicSort = ArtistMusicSort.NEWEST,
+    val durationMs: Long = 0L,
+    val playlists: List<Playlist> = emptyList(),
+    val allFavorite: Boolean = false,
+    val message: String? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ArtistLibraryViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val playlistRepository: PlaylistRepository,
     private val favoritesRepository: FavoritesRepository,
+    @param:Dispatcher(InamiDispatcher.Default) private val computation: CoroutineDispatcher,
 ) : ViewModel() {
     private val artistId = MutableStateFlow<Long?>(null)
+    private val sort = MutableStateFlow(ArtistMusicSort.NEWEST)
     private val message = MutableStateFlow<String?>(null)
     private val playlistsRequested = MutableStateFlow(false)
 
     val uiState: StateFlow<ArtistLibraryUiState> = artistId
         .filterNotNull()
         .flatMapLatest { id ->
+            val music = combine(musicRepository.observeArtistTracks(id), sort) { songs, order ->
+                artistLibraryPage(songs, id, order)
+            }.flowOn(computation)
             combine(
-                musicRepository.observeArtistTracks(id),
+                music,
                 musicRepository.observeArtists(listOf(id)).map { it.firstOrNull() },
                 playlistsRequested.flatMapLatest { requested ->
                     if (requested) playlistRepository.observePlaylists() else flowOf(emptyList())
                 },
                 favoritesRepository.observeFavorites(),
                 message,
-            ) { songs, artist, playlists, favoriteIds, currentMessage ->
-                val songIds = songs.mapTo(mutableSetOf(), Song::id)
-                ArtistLibraryUiState(
-                    artistId = id,
+            ) { page, artist, playlists, favoriteIds, currentMessage ->
+                page.copy(
                     artist = artist,
-                    songs = songs,
-                    albums = songs.toArtistAlbums(id),
                     playlists = playlists.filterNot(Playlist::isSmart),
-                    favoriteSongIds = favoriteIds.intersect(songIds),
+                    allFavorite = page.songs.isNotEmpty() && page.songs.all { it.id in favoriteIds },
                     message = currentMessage,
                 )
-            }
+            }.flowOn(computation)
         }
         .stateIn(
             scope = viewModelScope,
@@ -85,17 +102,20 @@ class ArtistLibraryViewModel @Inject constructor(
         }
     }
 
+    fun setSort(order: ArtistMusicSort) {
+        sort.value = order
+    }
+
     fun toggleAllFavorites() {
         val state = uiState.value
         if (state.songs.isEmpty()) return
         viewModelScope.launch {
             val favorite = !state.allFavorite
-            state.songs.forEach { favoritesRepository.setFavorite(it.id, favorite) }
-            message.value = if (favorite) {
-                "Added all songs to favorites"
-            } else {
-                "Removed all songs from favorites"
-            }
+            runCatching { favoritesRepository.setFavorites(state.songs.map(Song::id), favorite) }
+                .onSuccess {
+                    message.value = if (favorite) "Added all songs to favorites" else "Removed all songs from favorites"
+                }
+                .onFailure { message.value = it.userMessage ?: "Could not change favorites" }
         }
     }
 
@@ -133,23 +153,67 @@ class ArtistLibraryViewModel @Inject constructor(
     }
 }
 
-private fun List<Song>.toArtistAlbums(artistId: Long): List<Album> =
-    groupBy { it.album.trim().lowercase().ifBlank { "<unknown>" } }
-        .map { (key, songs) ->
-            val first = songs.first()
-            val storedAlbumId = songs.mapNotNull(Song::albumId)
-                .groupingBy { it }
-                .eachCount()
-                .maxByOrNull { it.value }
-                ?.key
-            Album(
-                id = storedAlbumId ?: key.hashCode().toLong(),
-                name = first.album.ifBlank { "<unknown>" },
-                artistId = artistId,
-                artistName = first.artist,
-                year = songs.firstOrNull { it.year > 0 }?.year,
-                artworkUri = songs.firstNotNullOfOrNull(Song::artworkUri),
-                trackCount = songs.size,
-            )
-        }
-        .sortedBy { it.name.lowercase() }
+/** An artist's library songs grouped by album. Songs without an album tag stay together at the end of their sort. */
+internal fun artistLibraryPage(songs: List<Song>, artistId: Long, sort: ArtistMusicSort): ArtistLibraryUiState {
+    val byKey = songs.groupBy { song -> song.album.trim().lowercase(Locale.ROOT).takeUnless { it == UNKNOWN_TAG }.orEmpty() }
+        .mapValues { (_, albumSongs) -> albumSongs.sortedWith(AlbumOrder) }
+    val albums = byKey.map { (key, albumSongs) -> albumSongs.toArtistAlbum(key, artistId) }
+        .sortedBy { it.release.title.lowercase(Locale.ROOT) }
+        .associateBy { it.release.key }
+    val releases = albums.values.map(ArtistAlbumUi::release).inListOrder(sort)
+    return ArtistLibraryUiState(
+        loaded = true,
+        songs = releases.flatMap { byKey.getValue(it.key) },
+        albums = releases.map { albums.getValue(it.key) },
+        rows = artistMusicRows(releases),
+        sort = sort,
+        durationMs = songs.sumOf(Song::durationMs),
+    )
+}
+
+private fun List<Song>.toArtistAlbum(key: String, artistId: Long): ArtistAlbumUi {
+    val albumId = mapNotNull(Song::albumId).groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+    val name = if (key.isEmpty()) "Unknown album" else first().album.trim()
+    val year = firstOrNull { it.year > 0 }?.year
+    val artwork = firstNotNullOfOrNull(Song::artworkUri)
+    val manyDiscs = distinctBy(Song::discNumber).size > 1
+    return ArtistAlbumUi(
+        album = Album(
+            id = albumId ?: key.hashCode().toLong(),
+            name = name,
+            artistId = artistId,
+            artistName = first().artist,
+            year = year,
+            artworkUri = artwork,
+            trackCount = size,
+        ),
+        albumId = albumId.takeIf { key.isNotEmpty() },
+        release = ArtistReleaseUi(
+            key = key,
+            title = name,
+            year = year,
+            artwork = artwork,
+            songs = map { song ->
+                ArtistSongUi(
+                    key = song.id.toString(),
+                    mediaKey = song.id.toString(),
+                    title = song.title,
+                    number = song.trackNumber.coerceAtLeast(0),
+                    detail = listOfNotNull(
+                        "Disc ${song.discNumber}".takeIf { manyDiscs && song.discNumber > 0 },
+                        songClock(song.durationMs).takeIf { song.durationMs > 0L },
+                        song.bitrate?.takeIf { it > 0 }?.let { "${it / 1_000} kbps" },
+                    ).joinToString(" · "),
+                    artwork = artwork,
+                )
+            },
+            durationMs = sumOf(Song::durationMs),
+            hasPage = albumId != null && key.isNotEmpty(),
+        ),
+    )
+}
+
+private const val UNKNOWN_TAG = "<unknown>"
+private val AlbumOrder: Comparator<Song> = compareBy<Song> { it.discNumber }
+    .thenBy { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }
+    .thenBy { it.title.lowercase(Locale.ROOT) }

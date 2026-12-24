@@ -1,45 +1,56 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.feature.shell.ArtistMusicRow
+import com.tanos.inami.feature.shell.ArtistMusicSort
 import com.tanos.inami.feature.shell.artistHasMoreSongs
-import com.tanos.inami.model.Album
+import com.tanos.inami.feature.shell.artistLibraryPage
 import com.tanos.inami.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArtistLibraryScreenTest {
     @Test
-    fun `tracks group by album and sort numbered before unnumbered`() {
-        val album = Album(1, "Album", 2, "Artist", year = 2024)
-        val groups = artistAlbumGroups(
-            songs = listOf(
+    fun `tracks group by album in disc order and sort numbered before unnumbered`() {
+        val page = page(
+            listOf(
                 song(1, "Zulu", 0),
                 song(2, "Second", 2),
                 song(3, "First", 1),
                 song(4, "Alpha", 0),
+                song(5, "Disc two", 1).copy(discNumber = 2),
             ),
-            albums = listOf(album),
-            sort = ArtistAlbumSort.YEAR,
         )
 
-        assertEquals(listOf("First", "Second", "Alpha", "Zulu"), groups.single().songs.map(Song::title))
+        assertEquals(listOf("First", "Second", "Alpha", "Zulu", "Disc two"), page.songs.map(Song::title))
     }
 
     @Test
-    fun `year sort places unknown albums first`() {
-        val albums = listOf(
-            Album(1, "Recent", 2, "Artist", year = 2024),
-            Album(2, "Unknown", 2, "Artist", year = null),
-            Album(3, "Old", 2, "Artist", year = 1999),
+    fun `newest albums come first and unknown years last in both directions`() {
+        val songs = listOf(
+            song(1, "A", 1, "Recent", 2024),
+            song(2, "B", 1, "Undated", 0),
+            song(3, "C", 1, "Old", 1999),
         )
-        val songs = albums.mapIndexed { index, album ->
-            song(index.toLong(), "Song $index", 1, album.name)
-        }
 
-        val groups = artistAlbumGroups(songs, albums, ArtistAlbumSort.YEAR)
+        assertEquals(listOf("Recent", "Old", "Undated"), page(songs).albums.map { it.album.name })
+        assertEquals(
+            listOf("Old", "Recent", "Undated"),
+            page(songs, ArtistMusicSort.OLDEST).albums.map { it.album.name },
+        )
+    }
 
-        assertEquals(listOf("Unknown", "Old", "Recent"), groups.map { it.album.name })
+    @Test
+    fun `songs without an album tag stay in the list and open no album page`() {
+        val page = page(listOf(song(1, "Loose", 0, ""), song(2, "Tagless", 0, "<unknown>")))
+
+        assertEquals(2, page.songs.size)
+        assertNull(page.albums.single().albumId)
+        assertFalse(page.albums.single().release.hasPage)
+        assertEquals(3, page.rows.size)
+        assertTrue(page.rows.first() is ArtistMusicRow.ReleaseHeader)
     }
 
     @Test
@@ -50,19 +61,14 @@ class ArtistLibraryScreenTest {
         assertFalse(artistHasMoreSongs(previousSize = 45, resultSize = 50, requestedLimit = 50, maxLimit = 50))
     }
 
-    @Test
-    fun `artist header offset follows both scroll directions and clamps`() {
-        assertEquals(-90f, updatedArtistHeaderOffset(0f, -90f, 180f))
-        assertEquals(-180f, updatedArtistHeaderOffset(-90f, -180f, 180f))
-        assertEquals(-90f, updatedArtistHeaderOffset(-180f, 90f, 180f))
-        assertEquals(0f, updatedArtistHeaderOffset(-90f, 180f, 180f))
-    }
+    private fun page(songs: List<Song>, sort: ArtistMusicSort = ArtistMusicSort.NEWEST) = artistLibraryPage(songs, 2, sort)
 
     private fun song(
         id: Long,
         title: String,
         track: Int,
         album: String = "Album",
+        year: Int = 0,
     ) = Song(
         id = id,
         title = title,
@@ -70,6 +76,7 @@ class ArtistLibraryScreenTest {
         album = album,
         durationMs = 1,
         trackNumber = track,
+        year = year,
         sourceUri = "content://song/$id",
     )
 }

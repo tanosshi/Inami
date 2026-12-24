@@ -789,7 +789,6 @@ fun ArtistDetailPresentation(
     favoriteSongIds: Set<Long>,
     onlineSongs: List<RemoteTrack>,
     onlineLoading: Boolean,
-    onlineHasMore: Boolean,
     onPlay: () -> Unit,
     onRadio: () -> Unit,
     onSongClick: (Song) -> Unit,
@@ -797,7 +796,6 @@ fun ArtistDetailPresentation(
     onSongOptions: (Song) -> Unit,
     onOpenLocalSongs: (() -> Unit)?,
     onOnlineSongClick: (RemoteTrack) -> Unit,
-    onLoadMoreOnlineSongs: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     selectedSongIds: Set<Long> = emptySet(),
@@ -818,7 +816,6 @@ fun ArtistDetailPresentation(
             favoriteSongIds = favoriteSongIds,
             onlineSongs = onlineSongs,
             onlineLoading = onlineLoading,
-            onlineHasMore = onlineHasMore,
             onPlay = onPlay,
             onRadio = onRadio,
             onSongClick = onSongClick,
@@ -826,7 +823,6 @@ fun ArtistDetailPresentation(
             onSongOptions = onSongOptions,
             onOpenLocalSongs = onOpenLocalSongs,
             onOnlineSongClick = onOnlineSongClick,
-            onLoadMoreOnlineSongs = onLoadMoreOnlineSongs,
             contentPadding = contentPadding,
             selectedSongIds = selectedSongIds,
             onNavigateUp = onNavigateUp,
@@ -847,7 +843,6 @@ private fun ArtistDetailColumn(
     favoriteSongIds: Set<Long>,
     onlineSongs: List<RemoteTrack>,
     onlineLoading: Boolean,
-    onlineHasMore: Boolean,
     onPlay: () -> Unit,
     onRadio: () -> Unit,
     onSongClick: (Song) -> Unit,
@@ -855,7 +850,6 @@ private fun ArtistDetailColumn(
     onSongOptions: (Song) -> Unit,
     onOpenLocalSongs: (() -> Unit)?,
     onOnlineSongClick: (RemoteTrack) -> Unit,
-    onLoadMoreOnlineSongs: () -> Unit,
     contentPadding: PaddingValues,
     selectedSongIds: Set<Long>,
     onNavigateUp: (() -> Unit)?,
@@ -964,11 +958,11 @@ private fun ArtistDetailColumn(
                 }
             }
         }
-        if (onlineSongs.isNotEmpty() || onlineLoading) {
+        if (onlineSongs.isNotEmpty() || onlineLoading || onOpenOnlineSongs != null) {
             item(key = "online-header") {
                 ArtistSectionHeader(
                     title = "Online songs",
-                    onClick = onOpenOnlineSongs?.takeIf { onlineSongs.size > ARTIST_ONLINE_PREVIEW || onlineHasMore },
+                    onClick = onOpenOnlineSongs,
                     loading = onlineLoading,
                 )
             }
@@ -993,7 +987,7 @@ private fun ArtistDetailColumn(
                 )
             }
         }
-        if (songs.isEmpty() && onlineSongs.isEmpty() && !onlineLoading) item { EmptyCollection(CollectionDetailKind.Album) }
+        if (songs.isEmpty() && onlineSongs.isEmpty() && !onlineLoading && onOpenOnlineSongs == null) item { EmptyCollection(CollectionDetailKind.Album) }
         footer?.let { content -> item(key = "artist-footer") { content() } }
     }
 }

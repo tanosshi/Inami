@@ -5,7 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +61,8 @@ fun SegmentedListItem(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     contentPadding: PaddingValues = SegmentedListDefaults.ContentPadding,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val motion = InamiMotion.current
@@ -88,11 +90,13 @@ fun SegmentedListItem(
             .drawBehind { drawRect(fill.value) }
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(
+                    Modifier.combinedClickable(
                         interactionSource = interactionSource,
                         indication = LocalIndication.current,
                         enabled = enabled,
                         onClickLabel = onClickLabel,
+                        onLongClickLabel = onLongClickLabel,
+                        onLongClick = onLongClick,
                         onClick = onClick,
                     )
                 } else {

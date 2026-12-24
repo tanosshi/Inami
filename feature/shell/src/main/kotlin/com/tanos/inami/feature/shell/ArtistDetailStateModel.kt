@@ -203,17 +203,26 @@ open class ArtistDetailStateModel(
         loadedArtist?.let { load(it, MAX_ONLINE_SONG_LIMIT) }
     }
 
-    fun play(track: RemoteTrack) {
+    /** Searches again even though the last search finished, for a page that came back empty or failed. */
+    fun searchAgain() {
+        val name = loadedArtist ?: return
+        completedLoad = null
+        streamingRepository.invalidateSearch(name)
+        if (!state.value.isLoading) load(name, requestedLimit)
+    }
+
+    /** Plays [track] and queues the rest of [queue], the list it was picked from. */
+    fun play(track: RemoteTrack, queue: List<RemoteTrack> = state.value.songs) {
         queueJob?.cancel()
         if (track.backend == StreamSource.SOULSEEK) {
             queueJob = viewModelScope.launch {
-                try { playSoulseek(track, state.value.songs) }
+                try { playSoulseek(track, queue) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { _state.update { it.copy(message = error.userMessage) } }
             }
             return
         }
-        val tracks = state.value.songs.filter { it.backend != StreamSource.SOULSEEK }
+        val tracks = queue.filter { it.backend != StreamSource.SOULSEEK }
             .takeIf { tracks -> tracks.any { it.sourceId == track.sourceId } } ?: listOf(track)
         playerController.setPendingStreamQueue(tracks.map { it.toPendingStreamSpec() },
             tracks.indexOfFirst { it.sourceId == track.sourceId })
@@ -231,7 +240,7 @@ open class ArtistDetailStateModel(
             .let { if (shuffle) it.shuffled() else it }
         val specs = local.map { it.toSpec() } + remote.map { it.toPendingStreamSpec() }
         if (specs.isEmpty()) {
-            state.value.songs.firstOrNull { it.backend == StreamSource.SOULSEEK }?.let(::play)
+            state.value.songs.firstOrNull { it.backend == StreamSource.SOULSEEK }?.let { play(it) }
             return
         }
         if (local.isNotEmpty()) {
@@ -267,6 +276,9 @@ open class ArtistDetailStateModel(
             }
         }
     }
+
+    protected fun showMessage(text: String) = _state.update { it.copy(message = text) }
+
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
     fun enqueue(track: RemoteTrack) {
@@ -396,7 +408,6 @@ open class ArtistDetailStateModel(
 
     private companion object {
         const val ONLINE_SONG_LIMIT = 10
-        const val ENRICH_BUDGET_MS = 2_500L
         const val MAX_ONLINE_SONG_LIMIT = 50
         const val PRERESOLVE_COUNT = 1
     }

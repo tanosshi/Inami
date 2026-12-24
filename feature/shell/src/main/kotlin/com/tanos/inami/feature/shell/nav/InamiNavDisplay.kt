@@ -373,7 +373,7 @@ fun InamiNavDisplay(
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                     onOpenLocalSongs = { id, name -> backStack.add(ArtistLocalSongs(id, name)) },
                     onOpenArtistByName = { name -> backStack.add(ArtistDetail(artistId = "lastfm:$name", artistName = name)) },
-                    onOpenOnlineSongs = { name -> backStack.add(ArtistOnlineSongs(name)) },
+                    onOpenOnlineSongs = { name, imageUrl -> backStack.add(ArtistOnlineSongs(name, imageUrl)) },
                     onOpenOnlineSongProperties = { track ->
                         backStack.add(
                             OnlineSongProperties(
