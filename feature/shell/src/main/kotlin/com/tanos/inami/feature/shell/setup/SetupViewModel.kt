@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.setup
 
 import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.PluginRepository
+import com.tanos.inami.data.news.AppNews
 import com.tanos.inami.model.PluginType
 import com.tanos.inami.provider.InstalledProviders
 import android.content.Context
@@ -62,6 +63,7 @@ internal class SetupViewModel @Inject constructor(
     lastFmWarmup: LastFmWarmup,
     installedProviders: InstalledProviders,
     private val pluginRepository: PluginRepository,
+    private val news: Lazy<AppNews>,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -188,6 +190,7 @@ internal class SetupViewModel @Inject constructor(
                 if (current != null && (current.streamingEnabled || current.soundCloudSearchEnabled || current.soulseekSearchEnabled)) {
                     settingsRepository.setLegalDisclaimerAccepted(true)
                 }
+                news.get().startFresh()
                 settingsRepository.setSetupCompleted(true)
             }
         }

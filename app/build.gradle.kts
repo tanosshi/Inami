@@ -134,7 +134,17 @@ val bundleYtDlp = tasks.register<BundleYtDlpTask>("bundleYtDlp") {
     outputDir.set(layout.buildDirectory.dir("generated/ytdlp/res"))
 }
 
+val packReleaseNotes = tasks.register<PackReleaseNotesTask>("packReleaseNotes") {
+    description = "Packs the release notes into the app for \"What's new\"."
+    group = "build"
+    notes.set(rootProject.layout.projectDirectory.dir("release-notes"))
+    outputDir.set(layout.buildDirectory.dir("generated/releaseNotes/assets"))
+}
+
 androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(packReleaseNotes, PackReleaseNotesTask::outputDir)
+    }
     // yt-dlp ships Python as zipped .so files that must be extracted to disk, so only the full build needs legacy packaging.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)

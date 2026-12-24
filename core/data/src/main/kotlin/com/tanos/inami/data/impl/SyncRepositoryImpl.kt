@@ -496,6 +496,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setTranslationTargetLanguage(s.translationTargetLanguage)
                 settingsRepository.setAutoTranslateLyrics(s.autoTranslateLyrics)
                 settingsRepository.setAutoSaveTranslations(s.autoSaveTranslations)
+                settingsRepository.setAutomaticUpdateCheck(s.automaticUpdateCheck)
                 settingsRepository.setShowTranslateIconOnLyrics(s.showTranslateIconOnLyrics)
             }
             BackupSettingsGroup.CUSTOM_PROVIDERS ->

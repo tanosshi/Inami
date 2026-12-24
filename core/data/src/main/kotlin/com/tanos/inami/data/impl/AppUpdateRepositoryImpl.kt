@@ -1,9 +1,13 @@
 package com.tanos.inami.data.impl
 
+import android.os.Build
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.data.AppUpdateCheck
+import com.tanos.inami.data.AppUpdateFile
 import com.tanos.inami.data.AppUpdateRepository
+import com.tanos.inami.data.compareVersions
+import com.tanos.inami.model.ReleaseNotes
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -42,10 +46,16 @@ internal class AppUpdateRepositoryImpl @Inject constructor(
                 else -> {
                     val release = json.decodeFromString(GitHubRelease.serializer(), response.body?.string().orEmpty())
                     val latest = release.tagName.removePrefix("v").removePrefix("V")
-                    if (compareVersions(latest, InamiConstants.APP_VERSION) > 0) {
-                        AppUpdateCheck.Available(latest, release.htmlUrl)
-                    } else {
-                        AppUpdateCheck.UpToDate(latest)
+                    when {
+                        // A tag that names no version can't be newer than anything.
+                        !VERSION.matches(latest) -> AppUpdateCheck.UpToDate(InamiConstants.APP_VERSION)
+                        compareVersions(latest, InamiConstants.APP_VERSION) > 0 -> AppUpdateCheck.Available(
+                            version = latest,
+                            releaseUrl = release.htmlUrl,
+                            notes = ReleaseNotes.parse(release.body.orEmpty(), version = latest),
+                            file = fileFor(Build.SUPPORTED_ABIS.toList(), release.assets),
+                        )
+                        else -> AppUpdateCheck.UpToDate(latest)
                     }
                 }
             }
@@ -73,6 +83,15 @@ internal class AppUpdateRepositoryImpl @Inject constructor(
     private data class GitHubRelease(
         @SerialName("tag_name") val tagName: String,
         @SerialName("html_url") val htmlUrl: String,
+        val body: String? = null,
+        val assets: List<GitHubFile> = emptyList(),
+    )
+
+    @Serializable
+    internal data class GitHubFile(
+        val name: String,
+        @SerialName("browser_download_url") val url: String,
+        val size: Long = 0L,
     )
 
     companion object {
@@ -81,16 +100,13 @@ internal class AppUpdateRepositoryImpl @Inject constructor(
         private const val HTTP_FORBIDDEN = 403
         private const val HTTP_NOT_FOUND = 404
         private const val HTTP_TOO_MANY_REQUESTS = 429
+        private const val UNIVERSAL = "universal"
+        private val VERSION = Regex("""\d+(\.\d+)*(-.+)?""")
 
-        /** Numeric dotted compare; a pre-release suffix (`1.2.0-beta`) sorts before its release. */
-        internal fun compareVersions(left: String, right: String): Int {
-            val a = left.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-            val b = right.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-            for (index in 0 until maxOf(a.size, b.size)) {
-                val diff = a.getOrElse(index) { 0 }.compareTo(b.getOrElse(index) { 0 })
-                if (diff != 0) return diff
-            }
-            return (right.contains('-')).compareTo(left.contains('-'))
-        }
+        /** The release has one file per processor type and one for all of them, named `app-full-arm64-v8a-release.apk`. */
+        internal fun fileFor(abis: List<String>, files: List<GitHubFile>): AppUpdateFile? =
+            (abis + UNIVERSAL).firstNotNullOfOrNull { abi ->
+                files.firstOrNull { it.name.endsWith(".apk") && "-$abi-" in it.name && it.url.startsWith("https://") }
+            }?.let { AppUpdateFile(url = it.url, sizeBytes = it.size) }
     }
 }

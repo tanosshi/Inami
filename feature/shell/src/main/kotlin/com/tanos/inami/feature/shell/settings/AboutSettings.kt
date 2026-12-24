@@ -3,10 +3,10 @@ package com.tanos.inami.feature.shell.settings
 import android.content.ClipData
 import android.content.Context
 import android.os.Build
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -107,12 +108,14 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.LastFmLinks
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.AppUpdateCheck
-import com.tanos.inami.data.AppUpdateRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.news.AppNews
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.externalaudio.UsbDriverInfo
 import com.tanos.inami.feature.shell.BuildConfig
+import com.tanos.inami.feature.shell.news.WhatsNewSheet
+import com.tanos.inami.model.ReleaseNotes
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
@@ -124,6 +127,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -166,12 +170,15 @@ internal data class AboutUiState(
     val driver: DriverVersionState = DriverVersionState.Loading,
     val update: UpdateStatus = UpdateStatus.Idle,
     val lastFmEnabled: Boolean = true,
+    val checksByItself: Boolean = true,
+    /** Of every version up to this one, newest first. */
+    val notes: List<ReleaseNotes> = emptyList(),
 )
 
 @HiltViewModel
 class AboutViewModel @Inject constructor(
-    private val appUpdateRepository: AppUpdateRepository,
-    settingsRepository: SettingsRepository,
+    private val news: AppNews,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AboutUiState())
@@ -188,17 +195,31 @@ class AboutViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settingsRepository.observeSettings()
-                .map { it.networking.lastFmTrackingEnabled }
+                .map { it.networking.lastFmTrackingEnabled to it.automaticUpdateCheck }
                 .distinctUntilChanged()
-                .collect { enabled -> _state.update { it.copy(lastFmEnabled = enabled) } }
+                .collect { (lastFm, checks) -> _state.update { it.copy(lastFmEnabled = lastFm, checksByItself = checks) } }
         }
+        viewModelScope.launch {
+            val notes = news.allNotes()
+            _state.update { it.copy(notes = notes) }
+        }
+        viewModelScope.launch {
+            // An update found earlier shows without asking again; a check that runs now has the last word.
+            news.update.filterNotNull().collect { found ->
+                _state.update { if (it.update == UpdateStatus.Idle) it.copy(update = UpdateStatus.Done(found)) else it }
+            }
+        }
+    }
+
+    fun setChecksByItself(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutomaticUpdateCheck(enabled) }
     }
 
     fun checkForUpdates() {
         if (checkJob?.isActive == true) return
         _state.update { it.copy(update = UpdateStatus.Checking) }
         checkJob = viewModelScope.launch {
-            val status = appUpdateRepository.checkForUpdate().fold(
+            val status = news.check().fold(
                 onSuccess = { UpdateStatus.Done(it) },
                 onFailure = { UpdateStatus.Failed(it.toUserMessage("Couldn't reach GitHub. Try again later.")) },
             )
@@ -210,6 +231,7 @@ class AboutViewModel @Inject constructor(
 @Composable
 internal fun AboutSettings(
     onRunSetupAgain: () -> Unit,
+    onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
     viewModel: AboutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -217,6 +239,7 @@ internal fun AboutSettings(
     var showImageCredits by rememberSaveable { mutableStateOf(false) }
     var showDataSources by rememberSaveable { mutableStateOf(false) }
     var showLicences by rememberSaveable { mutableStateOf(false) }
+    var showNotes by rememberSaveable { mutableStateOf(false) }
     val providers = LocalProviders.current
 
     AboutHero(state.driver)
@@ -231,12 +254,29 @@ internal fun AboutSettings(
     SettingsSubheader("Highlights")
     ExpressiveHighlights()
 
-    if (providers.channel == DistributionChannel.FULL) {
-        SettingsSubheader("Updates")
+    val updatesFromHere = providers.channel == DistributionChannel.FULL
+    if (updatesFromHere || state.notes.isNotEmpty()) SettingsSubheader("Updates")
+    if (updatesFromHere) {
         UpdateCard(
             status = state.update,
+            checksByItself = state.checksByItself,
             onCheck = viewModel::checkForUpdates,
-            onOpenRelease = uriHandler::openSafely,
+            onGet = uriHandler::openSafely,
+        )
+        SwitchRow(
+            title = "Look for updates by itself",
+            subtitle = "Asks GitHub once a day. Nothing about your music is sent.",
+            checked = state.checksByItself,
+            onCheckedChange = viewModel::setChecksByItself,
+            icon = Icons.Rounded.Update,
+        )
+    }
+    if (state.notes.isNotEmpty()) {
+        SettingsNavigationRow(
+            icon = Icons.Rounded.NewReleases,
+            title = "What's new",
+            subtitle = "What changed in ${state.notes.first().version} and earlier versions",
+            onClick = { showNotes = true },
         )
     }
 
@@ -297,6 +337,13 @@ internal fun AboutSettings(
         trailing = { OpenIcon() },
     )
 
+    if (showNotes && state.notes.isNotEmpty()) {
+        WhatsNewSheet(
+            notes = state.notes,
+            onOpenPlace = { place -> showNotes = false; onOpenCategory(place.category, place.settingId) },
+            onDismiss = { showNotes = false },
+        )
+    }
     if (showImageCredits) WikimediaCreditsSheet(onDismiss = { showImageCredits = false })
     if (showDataSources) DataSourcesSheet(onDismiss = { showDataSources = false })
     if (showLicences) OpenSourceLicencesSheet(onDismiss = { showLicences = false })
@@ -675,8 +722,9 @@ private fun VersionChip(
 @Composable
 private fun UpdateCard(
     status: UpdateStatus,
+    checksByItself: Boolean,
     onCheck: () -> Unit,
-    onOpenRelease: (String) -> Unit,
+    onGet: (String) -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
@@ -705,7 +753,7 @@ private fun UpdateCard(
                         fadeOut(motion.fastEffects())
                 },
                 label = "updateStatus",
-            ) { current -> UpdateStatusLine(current) }
+            ) { current -> UpdateStatusLine(current, checksByItself) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = { haptic.quickClick(); onCheck() },
@@ -733,7 +781,7 @@ private fun UpdateCard(
                     FilledTonalButton(
                         onClick = {
                             haptic.quickClick()
-                            available?.let { onOpenRelease(it.releaseUrl) }
+                            available?.let { onGet(it.file?.url ?: it.releaseUrl) }
                         },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.height(buttonHeight),
@@ -741,7 +789,7 @@ private fun UpdateCard(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(buttonHeight)))
                         Text(
-                            "Get it",
+                            available?.takeIf { it.file != null }?.let { "Get ${it.version}" } ?: "Open GitHub",
                             style = ButtonDefaults.textStyleFor(buttonHeight),
                             modifier = Modifier.padding(start = ButtonDefaults.iconSpacingFor(buttonHeight)),
                         )
@@ -754,14 +802,18 @@ private fun UpdateCard(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun UpdateStatusLine(status: UpdateStatus) {
+private fun UpdateStatusLine(status: UpdateStatus, checksByItself: Boolean) {
     val colors = MaterialTheme.colorScheme
     val current = InamiConstants.APP_VERSION
+    val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         when (status) {
             UpdateStatus.Idle -> {
                 StatusShape(Icons.Rounded.SystemUpdate, MaterialShapes.Cookie9Sided, colors.secondaryContainer, colors.onSecondaryContainer)
-                StatusText("Check GitHub for a newer release", "Inami only checks when you ask. You're on $current.")
+                StatusText(
+                    "You're on $current",
+                    if (checksByItself) "Inami looks for a newer version once a day." else "Inami only checks when you ask.",
+                )
             }
             UpdateStatus.Checking -> {
                 LoadingIndicator(Modifier.size(StatusShapeSize))
@@ -770,7 +822,7 @@ private fun UpdateStatusLine(status: UpdateStatus) {
             is UpdateStatus.Done -> when (val result = status.result) {
                 is AppUpdateCheck.Available -> {
                     StatusShape(Icons.Rounded.NewReleases, MaterialShapes.SoftBurst, colors.tertiary, colors.onTertiary)
-                    StatusText("Inami ${result.version} is out", "You're on $current. Get it from GitHub.")
+                    StatusText("Inami ${result.version} is out", listOfNotNull("You're on $current", result.file?.sizeBytes?.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) }).joinToString(" · "))
                 }
                 is AppUpdateCheck.UpToDate -> {
                     StatusShape(Icons.Rounded.CheckCircle, MaterialShapes.Cookie12Sided, colors.primary, colors.onPrimary)

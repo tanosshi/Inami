@@ -277,6 +277,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAutoSaveTranslations(enabled: Boolean) =
         store.edit { it.setAutoSaveTranslations(enabled) }
 
+    override suspend fun setAutomaticUpdateCheck(enabled: Boolean) =
+        store.edit { it.setAutomaticUpdateCheck(enabled) }
+
     override suspend fun setPlayerSwipeMode(mode: PlayerSwipeMode) =
         store.edit { it.setPlayerSwipeMode(mode) }
 

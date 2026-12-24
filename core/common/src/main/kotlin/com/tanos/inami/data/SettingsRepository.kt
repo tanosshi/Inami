@@ -159,6 +159,8 @@ interface SettingsRepository {
 
     suspend fun setAutoSaveTranslations(enabled: Boolean)
 
+    suspend fun setAutomaticUpdateCheck(enabled: Boolean)
+
     suspend fun setPlayerSwipeMode(mode: PlayerSwipeMode)
 
     suspend fun setHideDuplicatesEnabled(enabled: Boolean)

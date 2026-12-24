@@ -1484,7 +1484,7 @@ fun SettingsScreen(
     }
 
     settingsSection(providers = providers, visibleCategory = visibleCategory, title = "About") {
-        AboutSettings(onRunSetupAgain = onRunSetupAgain)
+        AboutSettings(onRunSetupAgain = onRunSetupAgain, onOpenCategory = onOpenCategory)
     }
                 }
                     PullSearchHint(

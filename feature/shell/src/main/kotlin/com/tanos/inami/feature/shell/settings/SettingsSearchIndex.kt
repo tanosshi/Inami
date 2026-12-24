@@ -675,7 +675,7 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.CHECK_FOR_UPDATES,
         "About",
         "Check for updates",
-        "See your app and DAC driver versions and look for a newer release on GitHub.",
+        "See your version and look for a newer one.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SOURCE_CODE,

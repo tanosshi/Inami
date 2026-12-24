@@ -4,6 +4,7 @@ import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
 import com.tanos.inami.feature.library.browse.ArtistPickerHost
+import com.tanos.inami.feature.shell.news.NewsSheetHost
 import com.tanos.inami.feature.shell.settings.settingsCategory
 import android.util.Log
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
@@ -1404,6 +1405,17 @@ private fun InamiShellContent(
     )
 
     ResolvePickerHost()
+
+    if (postFrameWorkReady) {
+        NewsSheetHost(
+            quiet = !showFullPlayer && !shellChromeCovered && notificationAction == null && !showProfileSheet &&
+                !showFreshMixPicker && !showPlayerSongOptions && backStack.currentTop == backStack.topLevelRoute,
+            onOpenPlace = { place ->
+                haptic.screenTransition()
+                backStack.add(SettingsCategoryDetail(place.category, place.settingId))
+            },
+        )
+    }
 }
 
 /** The artist page finds the library's artist by this name itself and shows online songs when there is none. */

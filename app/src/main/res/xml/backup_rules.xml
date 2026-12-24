@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <exclude domain="sharedpref" path="app_news.xml" />
     <exclude domain="sharedpref" path="custom_provider_secure.xml" />
     <exclude domain="sharedpref" path="lastfm_secure.xml" />
     <exclude domain="sharedpref" path="soulseek_secure.xml" />

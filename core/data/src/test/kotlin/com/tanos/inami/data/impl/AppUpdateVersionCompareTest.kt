@@ -1,6 +1,6 @@
 package com.tanos.inami.data.impl
 
-import com.tanos.inami.data.impl.AppUpdateRepositoryImpl.Companion.compareVersions
+import com.tanos.inami.data.compareVersions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

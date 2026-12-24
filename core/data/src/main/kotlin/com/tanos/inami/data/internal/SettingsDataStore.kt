@@ -350,6 +350,7 @@ internal class SettingsDataStore(
         fun setAutoTranslateLyrics(enabled: Boolean) { prefs[Keys.AUTO_TRANSLATE_LYRICS] = enabled }
         fun setAutoTranslateComments(enabled: Boolean) { prefs[Keys.AUTO_TRANSLATE_COMMENTS] = enabled }
         fun setAutoSaveTranslations(enabled: Boolean) { prefs[Keys.AUTO_SAVE_TRANSLATIONS] = enabled }
+        fun setAutomaticUpdateCheck(enabled: Boolean) { prefs[Keys.AUTOMATIC_UPDATE_CHECK] = enabled }
         fun setHideDuplicatesEnabled(enabled: Boolean) { prefs[Keys.HIDE_DUPLICATES] = enabled }
         fun setTelemetryEnabled(enabled: Boolean) { prefs[Keys.TELEMETRY_ENABLED] = enabled }
         fun setPlayerSwipeMode(mode: PlayerSwipeMode) { prefs[Keys.PLAYER_SWIPE_MODE] = mode.name }
@@ -692,6 +693,7 @@ internal class SettingsDataStore(
         val AUTO_TRANSLATE_LYRICS = booleanPreferencesKey("auto_translate_lyrics")
         val AUTO_TRANSLATE_COMMENTS = booleanPreferencesKey("auto_translate_comments")
         val AUTO_SAVE_TRANSLATIONS = booleanPreferencesKey("auto_save_translations")
+        val AUTOMATIC_UPDATE_CHECK = booleanPreferencesKey("automatic_update_check")
         val HIDE_DUPLICATES = booleanPreferencesKey("hide_duplicates")
         val TELEMETRY_ENABLED = booleanPreferencesKey("telemetry_enabled")
         val PLAYER_SWIPE_MODE = stringPreferencesKey("player_swipe_mode")
@@ -973,6 +975,7 @@ internal class SettingsDataStore(
             autoTranslateLyrics = this[Keys.AUTO_TRANSLATE_LYRICS] ?: defaults.autoTranslateLyrics,
             autoTranslateComments = this[Keys.AUTO_TRANSLATE_COMMENTS] ?: defaults.autoTranslateComments,
             autoSaveTranslations = this[Keys.AUTO_SAVE_TRANSLATIONS] ?: defaults.autoSaveTranslations,
+            automaticUpdateCheck = this[Keys.AUTOMATIC_UPDATE_CHECK] ?: defaults.automaticUpdateCheck,
             hideDuplicatesEnabled = this[Keys.HIDE_DUPLICATES] ?: defaults.hideDuplicatesEnabled,
             duplicateRules = decodeDuplicateRules(),
             enricherBehavior = this[Keys.ENRICHER_BEHAVIOR]

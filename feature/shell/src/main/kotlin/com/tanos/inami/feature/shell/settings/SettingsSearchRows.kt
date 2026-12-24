@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.ProviderEnvironment
 import com.tanos.inami.provider.ProviderIds
@@ -126,6 +127,20 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.DIAGNOSTICS, "View logs", "App logs and crash reports", "error log crash report bug"),
     row(SettingsCategory.DIAGNOSTICS, "Metadata inspector", "Song info per song, with refresh", "fields sources per song"),
     row(SettingsCategory.DIAGNOSTICS, "Profiled diagnostics", "Record a session and export it", "performance recording zip export"),
+    row(
+        SettingsCategory.ABOUT,
+        "What's new",
+        "What changed in every version",
+        "whats new changelog change log release notes patch notes",
+        "latest changes new features version history",
+    ),
+    row(
+        SettingsCategory.ABOUT,
+        "Look for updates by itself",
+        "Asks once a day whether there is a newer Inami",
+        "automatic update check new version notify",
+        requires = { it.channel == DistributionChannel.FULL },
+    ),
     row(SettingsCategory.ABOUT, "Open-source licences", "Libraries Inami is built with", "licenses third party"),
     row(SettingsCategory.ABOUT, "Privacy policy", "What Inami stores and sends", "privacy data tracking"),
 )

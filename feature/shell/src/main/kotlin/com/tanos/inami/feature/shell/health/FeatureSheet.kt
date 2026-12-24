@@ -293,7 +293,7 @@ private fun SheetError(message: String?) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SheetButtons(
+internal fun SheetButtons(
     confirm: String,
     decline: String,
     enabled: Boolean,
