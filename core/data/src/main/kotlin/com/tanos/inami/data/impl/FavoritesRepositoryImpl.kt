@@ -4,8 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.tanos.inami.data.FavoriteArtist
 import com.tanos.inami.data.FavoritesRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -55,6 +57,29 @@ class FavoritesRepositoryImpl @Inject constructor(
         setFavoriteId(PLAYLIST_KEY, playlistId, favorite)
     }
 
+    override fun observeFavoriteArtists(): Flow<List<FavoriteArtist>> =
+        dataStore.data
+            .map { prefs -> prefs[ARTIST_KEY].orEmpty() }
+            .distinctUntilChanged()
+            .map { saved -> saved.map(::decodeArtist).sortedBy { it.name.lowercase() } }
+
+    override suspend fun setArtistsFavorite(artists: Collection<FavoriteArtist>, favorite: Boolean) {
+        if (artists.isEmpty()) return
+        val byKey = artists.associateBy(FavoriteArtist::key)
+        dataStore.edit { prefs ->
+            val others = prefs[ARTIST_KEY].orEmpty().filterTo(mutableSetOf()) { decodeArtist(it).key !in byKey }
+            prefs[ARTIST_KEY] = if (favorite) others + byKey.values.map(::encodeArtist) else others
+        }
+    }
+
+    private fun encodeArtist(artist: FavoriteArtist): String =
+        artist.name.replace(ARTIST_SEPARATOR, ' ') + ARTIST_SEPARATOR + artist.imageUrl.orEmpty()
+
+    private fun decodeArtist(saved: String) = FavoriteArtist(
+        name = saved.substringBefore(ARTIST_SEPARATOR),
+        imageUrl = saved.substringAfter(ARTIST_SEPARATOR, "").ifBlank { null },
+    )
+
     private fun observeIds(key: Preferences.Key<Set<String>>): Flow<Set<Long>> =
         dataStore.data.map { prefs -> prefs[key].orEmpty().mapNotNullTo(mutableSetOf()) { it.toLongOrNull() } }
 
@@ -70,5 +95,7 @@ class FavoritesRepositoryImpl @Inject constructor(
         val KEY = stringSetPreferencesKey("favorite_song_ids")
         val ALBUM_KEY = stringSetPreferencesKey("favorite_album_ids")
         val PLAYLIST_KEY = stringSetPreferencesKey("favorite_playlist_ids")
+        val ARTIST_KEY = stringSetPreferencesKey("favorite_artists")
+        const val ARTIST_SEPARATOR = '\n'
     }
 }

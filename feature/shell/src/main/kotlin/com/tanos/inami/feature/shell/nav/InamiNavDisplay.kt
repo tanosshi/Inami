@@ -323,6 +323,7 @@ fun InamiNavDisplay(
             entry<Favourites> {
                 FavouritesScreen(
                     contentPadding = contentPadding,
+                    onOpenArtist = onOpenArtist,
                     onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
                     onOpenPlaylist = { backStack.add(PlaylistDetail(it)) },
                 )
@@ -460,6 +461,7 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
                     onOpenPlaylist = { backStack.add(PlaylistDetail(it)) },
+                    onOpenArtist = onOpenArtist,
                     onOpenPicker = { backStack.add(FavouritesPicker) },
                 )
             }

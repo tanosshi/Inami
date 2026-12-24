@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.tanos.inami.common.userMessage
+import com.tanos.inami.data.FavoriteArtist
 import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.favoriteArtistKey
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SongPagingRequest
@@ -66,7 +68,12 @@ sealed interface PickerSaveState {
 }
 
 sealed interface SongPickerEvent {
-    data class Saved(val added: Int, val requested: Int, val targetName: String) : SongPickerEvent
+    data class Saved(
+        val added: Int,
+        val requested: Int,
+        val targetName: String,
+        val songsOnly: Boolean = true,
+    ) : SongPickerEvent
     data class Message(val text: String) : SongPickerEvent
 }
 
@@ -159,14 +166,40 @@ class SongPickerViewModel @Inject constructor(
     private val _selected = MutableStateFlow<Set<Long>>(emptySet())
     val selected: StateFlow<Set<Long>> = _selected.asStateFlow()
 
+    /** Favourites hold an album or artist itself, so picking one there never picks its songs. */
+    private val pickedEntities = MutableStateFlow<Map<String, PickedEntity>>(emptyMap())
+
+    val pickedEntityCount: StateFlow<Int> = pickedEntities.map { it.size }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    private val heldEntities: StateFlow<Set<String>> = target.filterNotNull()
+        .flatMapLatest { target ->
+            if (target != SongPickerTarget.Favourites) return@flatMapLatest flowOf(emptySet())
+            combine(
+                favoritesRepository.observeFavoriteAlbums(),
+                favoritesRepository.observeFavoriteArtists(),
+                musicRepository.observeArtists(SortOrder.TITLE_ASC),
+            ) { albums, liked, library ->
+                val held = albums.mapTo(HashSet(), ::albumKey)
+                if (liked.isNotEmpty()) {
+                    val names = liked.mapTo(HashSet(), FavoriteArtist::key)
+                    library.forEach { if (favoriteArtistKey(it.name) in names) held += artistKey(it.id) }
+                }
+                held
+            }
+        }
+        .catch { emit(emptySet()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     private val groupSongs = MutableStateFlow<Map<String, List<Long>>>(emptyMap())
 
     private val _loadingGroups = MutableStateFlow<Set<String>>(emptySet())
     val loadingGroups: StateFlow<Set<String>> = _loadingGroups.asStateFlow()
 
     val groupStates: StateFlow<Map<String, GroupSelection>> =
-        combine(groupSongs, _selected, existing) { groups, selected, existing ->
-            groups.mapValues { (_, ids) ->
+        combine(groupSongs, _selected, existing, pickedEntities, heldEntities) { groups, selected, existing, entities, held ->
+            entities.mapValues { GroupSelection.ALL } + held.associateWith { GroupSelection.ADDED } + groups.mapValues { (_, ids) ->
                 val fresh = ids.filterNot { it in existing }
                 val picked = fresh.count { it in selected }
                 when {
@@ -194,14 +227,24 @@ class SongPickerViewModel @Inject constructor(
     fun clearSelection() {
         if (_saveState.value != PickerSaveState.Idle) return
         _selected.value = emptySet()
+        pickedEntities.value = emptyMap()
     }
 
-    fun toggleAlbum(album: Album) = toggleGroup(albumKey(album.id)) {
-        musicRepository.observeAlbumTracks(album.id).first().map { it.id }
+    fun toggleAlbum(album: Album) {
+        if (target.value == SongPickerTarget.Favourites) return toggleEntity(albumKey(album.id), PickedEntity.OfAlbum(album.id))
+        toggleGroup(albumKey(album.id)) { musicRepository.observeAlbumTracks(album.id).first().map { it.id } }
     }
 
-    fun toggleArtist(artist: Artist) = toggleGroup(artistKey(artist.id)) {
-        musicRepository.observeArtistTracks(artist.id).first().map { it.id }
+    fun toggleArtist(artist: Artist) {
+        if (target.value == SongPickerTarget.Favourites) {
+            return toggleEntity(artistKey(artist.id), PickedEntity.OfArtist(FavoriteArtist(artist.name, artist.imageUri)))
+        }
+        toggleGroup(artistKey(artist.id)) { musicRepository.observeArtistTracks(artist.id).first().map { it.id } }
+    }
+
+    private fun toggleEntity(key: String, entity: PickedEntity) {
+        if (_saveState.value != PickerSaveState.Idle || key in heldEntities.value) return
+        pickedEntities.update { current -> if (key in current) current - key else current + (key to entity) }
     }
 
     private fun toggleGroup(key: String, load: suspend () -> List<Long>) {
@@ -244,7 +287,8 @@ class SongPickerViewModel @Inject constructor(
         val destination = target.value ?: return
         val held = existing.value
         val ids = _selected.value.filterNot { it in held }
-        if (ids.isEmpty()) return
+        val entities = pickedEntities.value.values.toList()
+        if (ids.isEmpty() && entities.isEmpty()) return
         val name = targetName.value ?: "the playlist"
         _saveState.value = if (destination is SongPickerTarget.OnlinePlaylist) {
             PickerSaveState.Matching(0, ids.size, OnlineService.ofPlaylist(destination.remoteId))
@@ -254,7 +298,7 @@ class SongPickerViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val added = when (destination) {
-                    SongPickerTarget.Favourites -> ids.size.also { favoritesRepository.setFavorites(ids, favorite = true) }
+                    SongPickerTarget.Favourites -> addToFavourites(ids, entities)
                     is SongPickerTarget.Playlist -> ids.size.also { playlistRepository.addToPlaylist(destination.id, ids) }
                     is SongPickerTarget.OnlinePlaylist -> addToOnlinePlaylist(destination.remoteId, ids)
                 }
@@ -262,16 +306,24 @@ class SongPickerViewModel @Inject constructor(
                     _events.send(SongPickerEvent.Message("These songs weren't found online"))
                 } else {
                     _selected.value = emptySet()
-                    _events.send(SongPickerEvent.Saved(added, ids.size, name))
+                    pickedEntities.value = emptyMap()
+                    _events.send(SongPickerEvent.Saved(added, ids.size + entities.size, name, songsOnly = entities.isEmpty()))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                _events.send(SongPickerEvent.Message(error.userMessage ?: "Couldn't add songs to $name"))
+                _events.send(SongPickerEvent.Message(error.userMessage ?: "Couldn't add to $name"))
             } finally {
                 _saveState.value = PickerSaveState.Idle
             }
         }
+    }
+
+    private suspend fun addToFavourites(songIds: List<Long>, entities: List<PickedEntity>): Int {
+        favoritesRepository.setFavorites(songIds, favorite = true)
+        favoritesRepository.setArtistsFavorite(entities.filterIsInstance<PickedEntity.OfArtist>().map { it.artist }, favorite = true)
+        entities.filterIsInstance<PickedEntity.OfAlbum>().forEach { favoritesRepository.setAlbumFavorite(it.id, favorite = true) }
+        return songIds.size + entities.size
     }
 
     private suspend fun addToOnlinePlaylist(remoteId: String, songIds: List<Long>): Int {
@@ -291,6 +343,11 @@ class SongPickerViewModel @Inject constructor(
         accounts.of(service).addToPlaylist(remoteId, trackIds).getOrThrow()
         playlistEdits.onlinePlaylistChanged(remoteId)
         return trackIds.size
+    }
+
+    private sealed interface PickedEntity {
+        data class OfAlbum(val id: Long) : PickedEntity
+        data class OfArtist(val artist: FavoriteArtist) : PickedEntity
     }
 
     companion object {

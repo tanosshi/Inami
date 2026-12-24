@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.home.OnThisDayScreen
 import com.tanos.inami.feature.library.home.RecentlyAddedScreen
@@ -59,6 +60,7 @@ fun PushedFavouritesScreen(
     contentPadding: PaddingValues,
     onOpenAlbum: (Long) -> Unit,
     onOpenPlaylist: (Long) -> Unit,
+    onOpenArtist: (ArtistDetail) -> Unit,
     onOpenPicker: () -> Unit,
 ) {
     PushedScreenScaffold(
@@ -77,6 +79,7 @@ fun PushedFavouritesScreen(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             onOpenAlbum = onOpenAlbum,
             onOpenPlaylist = onOpenPlaylist,
+            onOpenArtist = onOpenArtist,
         )
     }
 }

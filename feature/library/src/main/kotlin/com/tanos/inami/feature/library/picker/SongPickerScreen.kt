@@ -129,7 +129,9 @@ fun SongPickerScreen(
     val existing = viewModel.existing.collectAsStateWithLifecycle()
     val groupStates = viewModel.groupStates.collectAsStateWithLifecycle()
     val loadingGroups = viewModel.loadingGroups.collectAsStateWithLifecycle()
-    val count = remember { derivedStateOf { selection.value.size } }
+    val pickedEntities = viewModel.pickedEntityCount.collectAsStateWithLifecycle()
+    val count = remember { derivedStateOf { selection.value.size + pickedEntities.value } }
+    val favourites = target is SongPickerTarget.Favourites
     var tab by rememberSaveable { mutableStateOf(PickerTab.TRACKS) }
     val snackbar = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -166,6 +168,7 @@ fun SongPickerScreen(
         topBar = {
             PickerTopBar(
                 name = name,
+                songsOnly = !favourites,
                 count = count,
                 busy = busy,
                 scrollBehavior = scrollBehavior,
@@ -181,7 +184,8 @@ fun SongPickerScreen(
                 count = count,
                 saveState = saveState,
                 targetName = name,
-                icon = if (target is SongPickerTarget.Favourites) Icons.Rounded.Favorite else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                songsOnly = !favourites,
+                icon = if (favourites) Icons.Rounded.Favorite else Icons.AutoMirrored.Rounded.PlaylistAdd,
                 fabScroll = fabScroll,
                 onClick = {
                     haptic.quickClick()
@@ -258,6 +262,7 @@ fun SongPickerScreen(
                         supportingOf = { "${songCount(it.trackCount)} · ${it.artistName}" },
                         artworkOf = Album::artworkUri,
                         circularArt = false,
+                        addedLabel = if (favourites) "Already in" else "All in",
                         onToggle = { album -> toggle { viewModel.toggleAlbum(album) } },
                     )
                     PickerTab.ARTISTS -> GroupList(
@@ -274,6 +279,7 @@ fun SongPickerScreen(
                         supportingOf = { songCount(it.trackCount) },
                         artworkOf = Artist::imageUri,
                         circularArt = true,
+                        addedLabel = if (favourites) "Already in" else "All in",
                         onToggle = { artist -> toggle { viewModel.toggleArtist(artist) } },
                     )
                 }
@@ -292,6 +298,7 @@ private enum class PickerTab(val label: String, val icon: ImageVector, val noun:
 @Composable
 private fun PickerTopBar(
     name: String?,
+    songsOnly: Boolean,
     count: State<Int>,
     busy: Boolean,
     scrollBehavior: TopAppBarScrollBehavior,
@@ -320,8 +327,7 @@ private fun PickerTopBar(
                 Text(
                     text = when (selected) {
                         0 -> "Pick tracks, albums or artists"
-                        1 -> "1 song selected"
-                        else -> "$selected songs selected"
+                        else -> if (songsOnly) "${songCount(selected)} selected" else "$selected selected"
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -358,6 +364,7 @@ private fun PickerFab(
     count: State<Int>,
     saveState: PickerSaveState,
     targetName: String?,
+    songsOnly: Boolean,
     icon: ImageVector,
     fabScroll: FabScrollState,
     onClick: () -> Unit,
@@ -371,8 +378,8 @@ private fun PickerFab(
         exit = scaleOut(motion.fastSpatial(), targetScale = 0.6f) + fadeOut(motion.fastEffects()),
     ) {
         val description = when (saveState) {
-            PickerSaveState.Idle -> "Add ${songCount(selected)} to ${targetName ?: "the playlist"}"
-            PickerSaveState.Saving -> "Adding songs"
+            PickerSaveState.Idle -> "Add ${if (songsOnly) songCount(selected) else selected} to ${targetName ?: "the playlist"}"
+            PickerSaveState.Saving -> if (songsOnly) "Adding songs" else "Adding"
             is PickerSaveState.Matching -> "Matching songs on ${saveState.service.label}, ${saveState.done} of ${saveState.total}"
         }
         SmallExtendedFloatingActionButton(
@@ -483,6 +490,7 @@ private fun <T> GroupList(
     supportingOf: (T) -> String,
     artworkOf: (T) -> String?,
     circularArt: Boolean,
+    addedLabel: String,
     onToggle: (T) -> Unit,
 ) {
     when {
@@ -516,7 +524,7 @@ private fun <T> GroupList(
                     index = index,
                     count = total,
                     title = titleOf(group),
-                    supporting = if (added) "All in ${targetName ?: "this playlist"}" else supportingOf(group),
+                    supporting = if (added) "$addedLabel ${targetName ?: "this playlist"}" else supportingOf(group),
                     artworkUri = artworkOf(group),
                     circularArt = circularArt,
                     checked = state == GroupSelection.ALL,
@@ -636,6 +644,7 @@ private fun NoMatches(query: String) {
 private fun songCount(count: Int): String = if (count == 1) "1 song" else "$count songs"
 
 private fun savedText(event: SongPickerEvent.Saved): String = when {
+    !event.songsOnly -> "Added ${event.added} to ${event.targetName}"
     event.added < event.requested -> "Added ${event.added} of ${event.requested} songs to ${event.targetName}"
     else -> "Added ${songCount(event.added)} to ${event.targetName}"
 }

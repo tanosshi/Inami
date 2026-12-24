@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -151,6 +152,7 @@ fun SongRow(
     searchQuery: String = "",
     lyricsQuery: String? = null,
     matchedLyrics: List<String> = emptyList(),
+    artworkShape: Shape = InamiArtworkShapes.thumbnail,
 ) {
     val haptic = LocalHapticController.current
     val subtitle = remember(artist, album) {
@@ -250,7 +252,6 @@ fun SongRow(
             }
         },
         leadingContent = {
-            val artworkShape = InamiArtworkShapes.thumbnail
             Box(Modifier.size(48.dp)) {
                 ArtworkImage(
                     model = artworkUri,

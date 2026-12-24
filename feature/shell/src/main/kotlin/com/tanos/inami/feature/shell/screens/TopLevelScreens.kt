@@ -285,12 +285,16 @@ fun FavouritesScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenAlbum: (Long) -> Unit = {},
     onOpenPlaylist: (Long) -> Unit = {},
+    onOpenArtist: (ArtistDetail) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryFavouritesScreen(
         onSongClick = handoff::playSong,
         onAlbumClick = onOpenAlbum,
         onPlaylistClick = onOpenPlaylist,
+        onArtistClick = { artist ->
+            onOpenArtist(ArtistDetail(artist.libraryId?.toString() ?: "liked:${artist.key}", artist.name, artist.artwork))
+        },
         onPlaySongs = { songs -> handoff.playPlaylist(songs) },
         onShuffleSongs = handoff::shufflePlaylist,
         modifier = modifier,
@@ -365,6 +369,7 @@ fun TabPageContent(
             contentPadding = contentPadding,
             onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
             onOpenPlaylist = { backStack.add(PlaylistDetail(it)) },
+            onOpenArtist = backStack::add,
         )
         else -> TracksScreen(contentPadding = contentPadding)
     }

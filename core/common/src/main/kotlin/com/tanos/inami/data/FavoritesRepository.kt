@@ -1,6 +1,7 @@
 package com.tanos.inami.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 interface FavoritesRepository {
     fun observeFavorites(): Flow<Set<Long>>
@@ -20,4 +21,11 @@ interface FavoritesRepository {
     fun observeFavoritePlaylists(): Flow<Set<Long>>
 
     suspend fun setPlaylistFavorite(playlistId: Long, favorite: Boolean)
+
+    /** Empty for another device's library, which does not share liked artists. */
+    fun observeFavoriteArtists(): Flow<List<FavoriteArtist>> = flowOf(emptyList())
+
+    suspend fun setArtistsFavorite(artists: Collection<FavoriteArtist>, favorite: Boolean) {
+        throw UnsupportedOperationException("Liked artists are kept on this phone only")
+    }
 }

@@ -202,6 +202,9 @@ class SwitchingFavoritesRepository(private val active: StateFlow<InamiBackendSer
     override suspend fun setAlbumFavorite(albumId: Long, favorite: Boolean) = current.setAlbumFavorite(albumId, favorite)
     override fun observeFavoritePlaylists() = active.follow { it.favorites.observeFavoritePlaylists() }
     override suspend fun setPlaylistFavorite(playlistId: Long, favorite: Boolean) = current.setPlaylistFavorite(playlistId, favorite)
+    override fun observeFavoriteArtists() = active.follow { it.favorites.observeFavoriteArtists() }
+    override suspend fun setArtistsFavorite(artists: Collection<FavoriteArtist>, favorite: Boolean) =
+        current.setArtistsFavorite(artists, favorite)
 }
 
 /** The history of the library on screen: [local] for this phone, the active device's own otherwise. */
