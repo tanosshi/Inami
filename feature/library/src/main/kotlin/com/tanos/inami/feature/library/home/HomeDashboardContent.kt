@@ -75,6 +75,7 @@ class HomeDashboardActions(
     val onOpenRelease: (com.tanos.inami.model.NewRelease) -> Unit = {},
     val onDismissReleases: () -> Unit = {},
     val onOpenArtistByName: (String) -> Unit = {},
+    val onOpenAmbience: () -> Unit = {},
 )
 
 /** On this day; null while another device's library is shown, since the history is this phone's. */
@@ -100,6 +101,10 @@ fun HomeDashboardContent(
     snackbarHostState: SnackbarHostState? = null,
     rangeOverride: HomeRange? = null,
     onClearRangeOverride: () -> Unit = {},
+    /** Stands in for the sections while there isn't a single song. */
+    emptyLibrary: @Composable (Modifier) -> Unit = {},
+    /** The row of Ambience sounds, which another module owns. */
+    relaxingSounds: @Composable (PaddingValues) -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val localMemories = memories.takeUnless { LocalBackendUiPolicy.current.remote }
@@ -167,7 +172,10 @@ fun HomeDashboardContent(
             verticalArrangement = Arrangement.spacedBy(SectionSpacing),
         ) {
             item(key = "home-greeting") {
-                HomeGreeting(Modifier.homeSection(this).padding(horizontal = HomeEdgePadding))
+                HomeGreeting(
+                    subtitle = if (state.isLoaded && state.isLibraryEmpty) "Let's find you something to play" else "Pick up where you left off",
+                    modifier = Modifier.homeSection(this).padding(horizontal = HomeEdgePadding),
+                )
             }
             if (rangeOverride != null) {
                 item(key = "home-range-override") {
@@ -207,17 +215,12 @@ fun HomeDashboardContent(
                     HomeLoadingSkeleton(Modifier.homeSection(this))
                 }
                 state.isLibraryEmpty -> {
-                    if (HomeSection.SHORTCUTS in visibleSections) shortcuts(actions)
                     item(key = "home-empty") {
-                        HomeEmptyLibrary(
-                            isRefreshing = state.isRefreshing,
-                            onRescan = refresh,
-                            modifier = Modifier.homeSection(this).padding(horizontal = HomeEdgePadding),
-                        )
+                        emptyLibrary(Modifier.homeSection(this).padding(horizontal = HomeEdgePadding))
                     }
                 }
                 else -> visibleSections.forEach { section ->
-                    homeSection(section, state, actions, lastFm, lastFmActions, localMemories)
+                    homeSection(section, state, actions, lastFm, lastFmActions, localMemories, relaxingSounds)
                 }
             }
             if (state.isLoaded && lastFm != null && lastFm.enabled && lastFm.connected) {
@@ -269,6 +272,7 @@ private fun LazyListScope.homeSection(
     lastFm: LastFmHomeUiState?,
     lastFmActions: LastFmHomeActions?,
     memories: HomeMemoriesState?,
+    relaxingSounds: @Composable (PaddingValues) -> Unit,
 ) {
     if (section == HomeSection.SHORTCUTS) {
         shortcuts(actions)
@@ -288,6 +292,13 @@ private fun LazyListScope.homeSection(
                 subtitle = "Picked from what you play",
                 modifier = modifier,
             ) { SuggestionCarousel(state.suggestions, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
+            HomeSection.RELAXING_SOUNDS -> HomeSection(
+                title = "Relaxing sounds",
+                subtitle = "On their own or under your music",
+                actionLabel = "More",
+                onAction = actions.onOpenAmbience,
+                modifier = modifier,
+            ) { relaxingSounds(PaddingValues(horizontal = HomeEdgePadding)) }
             HomeSection.SPEED_DIAL -> HomeSection(
                 title = "Speed dial",
                 subtitle = "Your go-to songs",

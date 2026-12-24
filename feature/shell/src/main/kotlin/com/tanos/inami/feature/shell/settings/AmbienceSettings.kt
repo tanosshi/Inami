@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.drawable.Icon
 import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -176,7 +177,11 @@ private fun AmbienceLinkRow(
     }
 }
 
-private fun requestAddTile(context: Context, onResult: (Boolean) -> Unit) {
+/** Android only lets apps ask for this since version 13. */
+@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+internal val canAddAmbienceTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+internal fun requestAddTile(context: Context, onResult: (Boolean) -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val statusBar = context.getSystemService(StatusBarManager::class.java) ?: return
     statusBar.requestAddTileService(

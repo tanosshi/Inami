@@ -17,6 +17,10 @@ interface MetadataService : AutoCloseable {
     fun observeFileSongIds(): Flow<List<Long>> = flowOf(emptyList())
     /** Totals for [kinds], and one count for each kind with a source. Null [kinds] stands for all of those. */
     fun observeSongInfoCounts(kinds: Set<CustomProviderCategory>? = null): Flow<SongInfoCounts> = flowOf(SongInfoCounts())
+
+    /** Songs that show no cover, whether or not a source for covers is chosen. */
+    suspend fun songsWithoutCover(): Int = 0
+
     fun observeSongInfoMisses(limit: Int = 50): Flow<List<SongInfoMiss>> = flowOf(emptyList())
 
     val metadataFileApplyState: StateFlow<MetadataFileApplyState> get() = MutableStateFlow(MetadataFileApplyState())

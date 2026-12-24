@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.model.UserGoal
 import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.model.visibleTextOrNull
@@ -512,6 +513,7 @@ class SearchViewModel @Inject constructor(
                     accepted = settings.legalDisclaimerAccepted,
                     hasEnabledOnlineSearch = settings.hasPlayableOnlineSource,
                     soulseekFilterEnabled = settings.soulseekSearchEnabled && !settings.networking.isOffline,
+                    soulseekFirst = UserGoal.SOULSEEK in settings.goals,
                     soundCloudFilterEnabled = settings.soundCloudSearchEnabled && !settings.networking.isOffline,
                     youtubeMusicFilterEnabled = settings.streamingEnabled && !settings.networking.isOffline,
                 )
@@ -534,6 +536,7 @@ class SearchViewModel @Inject constructor(
                 disclaimerAccepted = disclosure.accepted,
                 hasEnabledOnlineSearch = disclosure.hasEnabledOnlineSearch,
                 soulseekFilterEnabled = disclosure.soulseekFilterEnabled,
+                soulseekFirst = disclosure.soulseekFirst,
                 soundCloudFilterEnabled = disclosure.soundCloudFilterEnabled,
                 youtubeMusicFilterEnabled = disclosure.youtubeMusicFilterEnabled,
                 lyricsQuery = lq,
@@ -595,6 +598,7 @@ class SearchViewModel @Inject constructor(
         val accepted: Boolean,
         val hasEnabledOnlineSearch: Boolean,
         val soulseekFilterEnabled: Boolean,
+        val soulseekFirst: Boolean,
         val soundCloudFilterEnabled: Boolean,
         val youtubeMusicFilterEnabled: Boolean,
     )

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.material.icons.rounded.Shield
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
@@ -63,8 +63,8 @@ private val localWelcomeSatellites = listOf(
 private val welcomeHighlights = listOf(
     Icons.Rounded.Usb to "Bit-perfect to USB DACs",
     Icons.Rounded.Lyrics to "Word-synced lyrics",
-    Icons.Rounded.TravelExplore to "Streaming engines",
-    Icons.Rounded.Podcasts to "Last.fm scrobbling",
+    Icons.Rounded.TravelExplore to "Music from many places",
+    Icons.Rounded.Shield to "No account, no ads",
 )
 
 /** The play build is a player for the music on the phone, so it leads with that instead of online engines. */
@@ -72,7 +72,7 @@ private val localWelcomeHighlights = listOf(
     Icons.Rounded.Usb to "Bit-perfect to USB DACs",
     Icons.Rounded.Lyrics to "Word-synced lyrics",
     Icons.Rounded.Equalizer to "Parametric equalizer",
-    Icons.Rounded.Podcasts to "Last.fm scrobbling",
+    Icons.Rounded.Shield to "No account, no ads",
 )
 
 @OptIn(ExperimentalLayoutApi::class)

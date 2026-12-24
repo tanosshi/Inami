@@ -84,6 +84,19 @@ class SongInfoStatesTest {
     }
 
     @Test
+    fun `songs without a cover are the person's own that show none`() = runBlocking<Unit> {
+        song("Has one", artwork = "content://art/1")
+        song("Online", uri = "inami-stream:youtube:abc", artwork = "https://thumb")
+        val found = song("Found one")
+        state(found, COVERS, SongInfoStateEntity.FOUND)
+        val missed = song("Missed")
+        state(missed, COVERS, SongInfoStateEntity.NOT_FOUND)
+        song("Never looked up")
+
+        assertEquals(2, dao.countWithoutCover())
+    }
+
+    @Test
     fun `misses are tried again only on request and only what is missing`() = runBlocking<Unit> {
         val id = song("One")
         db.metadataCacheDao().upsert(MetadataCacheEntity(songId = id, enriched = true))

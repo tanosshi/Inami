@@ -141,7 +141,7 @@ private fun assess(state: DeviceCapabilitiesUiState): List<Finding> = buildList 
                 FindingTone.WARNING,
                 "$hiRes hi-res ${plural(hiRes)} play at ${khz(mixer)}",
                 "Your music goes up to ${khz(maxRate)}. Inami resamples it cleanly, but for the original rate connect a " +
-                    "USB DAC and turn on direct output in External Audio.",
+                    "USB DAC and choose it in Settings › Audio output.",
             ),
         )
     }

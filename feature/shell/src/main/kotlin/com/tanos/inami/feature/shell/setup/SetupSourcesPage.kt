@@ -8,24 +8,30 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
 
-/** Only part of the guide when the build has online providers; each one adds its own card. */
+/** Each online provider of this build adds its own card. */
 @Composable
-internal fun SetupEnginesPage(
+internal fun SetupSourcesPage(
     settings: AppSettings,
+    soulseekHasOwnPage: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val motion = InamiMotion.current
-    val providers = LocalProviders.current.uis
+    val installed = LocalProviders.current.uis
+    val providers = remember(installed, soulseekHasOwnPage) {
+        if (soulseekHasOwnPage) installed.filter { it.providerId != ProviderIds.SOULSEEK } else installed
+    }
 
     SetupPageLayout(
-        page = SetupPage.ENGINES,
+        page = SetupPage.SOURCES,
         title = "Find music beyond your library",
-        subtitle = "Turn on the engines you want. Pick one, several or none, and change it later in Settings › Accounts & sources.",
+        subtitle = "Turn on where Inami may look. One, several or none; change it any time in Settings › Accounts & sources.",
         modifier = modifier,
     ) {
         SetupSegmentedColumn {

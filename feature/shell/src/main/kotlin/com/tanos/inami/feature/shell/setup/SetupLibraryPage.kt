@@ -43,7 +43,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +54,7 @@ import com.tanos.inami.data.ScanState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.hasPermission
-import com.tanos.inami.feature.shell.requiredAudioPermission
+import com.tanos.inami.feature.shell.rememberAudioAccess
 import java.text.NumberFormat
 
 @Composable
@@ -67,9 +66,12 @@ internal fun SetupLibraryPage(
     val context = LocalContext.current
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
-    val audioPermission = remember { requiredAudioPermission() }
-    var audioGranted by remember { mutableStateOf(context.hasPermission(audioPermission)) }
-    var audioDenied by rememberSaveable { mutableStateOf(false) }
+    val audio = rememberAudioAccess(
+        onAllowed = {
+            haptic.successPulse()
+            onAudioPermissionGranted()
+        },
+    )
     val notificationsNeeded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     var notificationsGranted by remember {
         mutableStateOf(!notificationsNeeded || context.hasPermission(Manifest.permission.POST_NOTIFICATIONS))
@@ -79,22 +81,10 @@ internal fun SetupLibraryPage(
     val folders by viewModel.folders.collectAsStateWithLifecycle()
 
     LifecycleResumeEffect(Unit) {
-        val granted = context.hasPermission(audioPermission)
-        if (granted && !audioGranted) onAudioPermissionGranted()
-        audioGranted = granted
-        if (granted) audioDenied = false
         if (notificationsNeeded) notificationsGranted = context.hasPermission(Manifest.permission.POST_NOTIFICATIONS)
         onPauseOrDispose { }
     }
 
-    val audioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        audioGranted = granted
-        audioDenied = !granted
-        if (granted) {
-            haptic.successPulse()
-            onAudioPermissionGranted()
-        }
-    }
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsGranted = granted
     }
@@ -115,19 +105,13 @@ internal fun SetupLibraryPage(
             LibraryStatusCard(songCount = songCount, scan = scan, onRescan = viewModel::rescanLibrary)
             SetupChoiceCard(
                 corners = OuterCorners.stacked(1, 3),
-                selected = audioGranted,
+                selected = audio.allowed,
                 icon = Icons.Rounded.LibraryMusic,
-                title = if (audioGranted) "Music access allowed" else "Allow music access",
-                description = if (audioGranted) "Inami finds new songs on its own." else "Finds every song stored on this phone.",
-                onClick = {
-                    when {
-                        audioGranted -> Unit
-                        audioDenied -> context.startActivity(appSettingsIntent(context.packageName))
-                        else -> audioLauncher.launch(audioPermission)
-                    }
-                },
-                enabled = !audioGranted,
-                extra = if (audioDenied && !audioGranted) {
+                title = if (audio.allowed) "Music access allowed" else "Allow music access",
+                description = if (audio.allowed) "Inami finds new songs on its own." else "Finds every song stored on this phone.",
+                onClick = audio.ask,
+                enabled = !audio.allowed,
+                extra = if (audio.declined && !audio.allowed) {
                     {
                         Text(
                             "Access was declined. Tap again to open Android's app settings, or choose folders below.",

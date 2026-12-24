@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.lyrics
 
-import androidx.compose.material3.TextButton
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import android.content.Context
@@ -697,13 +696,7 @@ fun LoadLyricsPrompt(
                 ) {
                     Text("Load lyrics")
                 }
-                if (prompt != null) {
-                    TextButton(
-                        onClick = prompt.onAction,
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                        shapes = ButtonDefaults.shapes(),
-                    ) { Text(prompt.action) }
-                }
+                if (prompt != null) LyricsSourceButtons(prompt, Color.White)
             }
         }
     }

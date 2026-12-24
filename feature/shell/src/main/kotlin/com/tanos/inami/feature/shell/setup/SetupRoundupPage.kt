@@ -58,8 +58,10 @@ internal fun SetupRoundupPage(
     val pendingAutoEnrich by viewModel.autoEnrich.collectAsStateWithLifecycle()
     val currentPage by viewModel.page.collectAsStateWithLifecycle()
     val formatter = remember { NumberFormat.getIntegerInstance() }
-    val metadataLabels = LocalProviders.current.metadataLabels
-    val rows = viewModel.pages.filter { it != SetupPage.WELCOME && it != SetupPage.ROUNDUP }
+    val pages by viewModel.pages.collectAsStateWithLifecycle()
+    val goals by viewModel.goals.collectAsStateWithLifecycle()
+    val providers = LocalProviders.current
+    val rows = remember(pages) { pages - setOf(SetupPage.WELCOME, SetupPage.ROUNDUP) }
     val summary: (SetupPage) -> String = { page ->
         when (page) {
             SetupPage.LIBRARY -> listOfNotNull(
@@ -67,7 +69,16 @@ internal fun SetupRoundupPage(
                 plural(folders.size, "folder").takeIf { folders.isNotEmpty() },
             ).joinToString(" · ")
             SetupPage.IMPORT -> importState.receipts.joinToString(" · ") { it.title }.ifEmpty { "Nothing imported" }
-            SetupPage.ENGINES -> listOfNotNull(
+            SetupPage.GOALS -> goals.joinToString(" · ") { it.text(providers.hasProviders).title }.ifEmpty { "Play my music" }
+            SetupPage.SOULSEEK -> if (settings.soulseekEnabled) "On" else "Not set up"
+            SetupPage.SOUND -> "Full quality"
+            SetupPage.RELAX -> if (settings.ambience.keepPlayingWithMedia) "On their own or under your music" else "Pause while music plays"
+            SetupPage.LYRICS -> listOfNotNull(
+                lyricsSourceLabel(settings.lyricsSource),
+                "word by word".takeIf { settings.wordSyncedLyrics },
+                "translated".takeIf { settings.autoTranslateLyrics },
+            ).joinToString(" · ")
+            SetupPage.SOURCES -> listOfNotNull(
                 "YouTube Music".takeIf { settings.streamingEnabled },
                 "SoundCloud".takeIf { settings.soundCloudSearchEnabled },
                 "Soulseek".takeIf { settings.soulseekEnabled },
@@ -102,9 +113,9 @@ internal fun SetupRoundupPage(
                 },
             ).joinToString(" · ")
             SetupPage.ENRICHER -> listOfNotNull(
-                enricherGroups(metadataLabels).filter { it.isOn(settings.metadataEnricherOptions) }
+                enricherGroups(providers.metadataLabels).filter { it.isOn(settings.metadataEnricherOptions) }
                     .joinToString(", ") { it.title }
-                    .ifEmpty { "Nothing to enrich" },
+                    .ifEmpty { "Nothing chosen" },
                 if (pendingAutoEnrich ?: settings.autoEnrichEnabled) "automatic" else null,
                 "lyrics: ${lyricsSourceLabel(settings.lyricsSource).lowercase()}",
             ).joinToString(" · ")

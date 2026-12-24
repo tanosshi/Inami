@@ -42,6 +42,14 @@ private val COMPATIBLE_MODELS = listOf(
     BudsModel("Galaxy Buds Live", verified = false),
 )
 
+/** True when [name] says it is one of these models. "Galaxy Buds3 FE" and "Galaxy Buds2" have no motion sensor. */
+internal fun tracksHead(name: String): Boolean = COMPATIBLE_MODELS.any { model ->
+    val start = name.indexOf(model.name, ignoreCase = true)
+    if (start < 0) return@any false
+    val rest = name.substring(start + model.name.length)
+    rest.firstOrNull()?.let { it.isLetterOrDigit() || it == '+' } != true && !rest.trimStart().startsWith("FE", ignoreCase = true)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CompatibleModelsSheet(onDismiss: () -> Unit) {

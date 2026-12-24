@@ -35,6 +35,9 @@ fun HomeDashboardScreen(
     onOpenOnThisDay: () -> Unit = {},
     onOpenAlbum: (Long) -> Unit = {},
     onOpenSongProperties: ((Long) -> Unit)? = null,
+    onOpenAmbience: () -> Unit = {},
+    emptyLibrary: @Composable (Modifier) -> Unit = {},
+    relaxingSounds: @Composable (PaddingValues) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
     lastFmViewModel: LastFmHomeViewModel = hiltViewModel(),
     memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
@@ -111,6 +114,7 @@ fun HomeDashboardScreen(
         onOpenRelease = viewModel::openRelease,
         onDismissReleases = viewModel::dismissNewReleases,
         onOpenArtistByName = onOpenArtistByName,
+        onOpenAmbience = onOpenAmbience,
     )
     val releaseSheet by viewModel.newReleaseSheet.collectAsStateWithLifecycle()
     releaseSheet?.let { sheet ->
@@ -137,6 +141,8 @@ fun HomeDashboardScreen(
             snackbarHostState = snackbarHostState,
             rangeOverride = rangeOverride,
             onClearRangeOverride = { rangeViewModel.set(null) },
+            emptyLibrary = emptyLibrary,
+            relaxingSounds = relaxingSounds,
         )
     }
     songMenu?.let { menu ->

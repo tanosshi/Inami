@@ -36,6 +36,8 @@ class AndroidMetadataService @Inject constructor(
     override fun observeSongInfoCounts(kinds: Set<CustomProviderCategory>?): Flow<SongInfoCounts> =
         repository.observeSongInfoCounts(kinds)
 
+    override suspend fun songsWithoutCover(): Int = repository.songsWithoutCover()
+
     override fun observeSongInfoMisses(limit: Int): Flow<List<SongInfoMiss>> =
         repository.observeSongInfoMisses(limit)
 

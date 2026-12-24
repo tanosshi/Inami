@@ -6,6 +6,7 @@ import com.tanos.inami.data.internal.CustomProviderSecretStore
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.withoutStoredHeaders
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.GoalDefaults
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
@@ -19,6 +20,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
+import com.tanos.inami.model.UserGoal
 import com.tanos.inami.network.http.ConnectivityMonitor
 import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.model.DownloadFormat
@@ -468,6 +470,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun updateLastFmPreferences(
         transform: (com.tanos.inami.model.LastFmPreferences) -> com.tanos.inami.model.LastFmPreferences,
     ) = store.edit { it.updateLastFmPreferences(transform) }
+    override suspend fun answerGoals(goals: Set<UserGoal>) = store.updateGoalDefaults { GoalDefaults.answer(it, goals) }
+
+    override suspend fun finishGoals() = store.updateGoalDefaults(GoalDefaults::finish)
+
     override suspend fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) = store.edit { it.setHomeLayout(layout) }
     override suspend fun updateLibraryDisplay(
         transform: (com.tanos.inami.model.LibraryDisplaySettings) -> com.tanos.inami.model.LibraryDisplaySettings,

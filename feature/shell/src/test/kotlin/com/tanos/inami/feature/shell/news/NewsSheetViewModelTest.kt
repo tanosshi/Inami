@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell.news
 
 import com.tanos.inami.data.AppUpdateCheck
+import com.tanos.inami.data.PhoneMemory
+import com.tanos.inami.data.PhoneQuestion
 import com.tanos.inami.data.news.AppNews
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.settingsSearchEntries
@@ -12,6 +14,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +51,11 @@ class NewsSheetViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = NewsSheetViewModel(news) { host }
+    private val connected = MutableStateFlow<HardwareQuestion?>(null)
+    private val hardware = mockk<HardwareMoments> { every { question } returns connected }
+    private val memory = mockk<PhoneMemory>(relaxed = true)
+
+    private fun viewModel() = NewsSheetViewModel(news, { host }, hardware, memory)
 
     @Test
     fun `when both want to open, only what's new does`() = runTest(dispatcher) {
@@ -85,6 +92,34 @@ class NewsSheetViewModelTest {
         runCurrent()
         assertNull(late.sheet.value)
         coVerify(exactly = 1) { news.markNotesRead() }
+    }
+
+    @Test
+    fun `something plugged in later is asked about once, when there was no news`() = runTest(dispatcher) {
+        val dac = HardwareQuestion.UsbDac("FiiO KA3")
+        val viewModel = viewModel().apply { setQuiet(true); onOpened() }
+        advanceTimeBy(3_600_000)
+        assertNull(viewModel.sheet.value)
+        viewModel.setQuiet(false)
+        connected.value = dac
+        runCurrent()
+        assertNull(viewModel.sheet.value)
+        viewModel.setQuiet(true)
+        runCurrent()
+        assertEquals(NewsSheet.Hardware(dac), viewModel.sheet.value)
+        verify(exactly = 1) { memory.markAsked(PhoneQuestion.USB_DAC) }
+    }
+
+    @Test
+    fun `no question follows a sheet that already opened`() = runTest(dispatcher) {
+        coEvery { news.updateToOffer() } returns update
+        connected.value = HardwareQuestion.GalaxyBuds("Galaxy Buds3 Pro")
+        val viewModel = viewModel().apply { setQuiet(true); onOpened() }
+        advanceTimeBy(10_000)
+        assertEquals(NewsSheet.NewVersion(update), viewModel.sheet.value)
+        viewModel.close()
+        advanceTimeBy(600_000)
+        assertNull(viewModel.sheet.value)
     }
 
     @Test

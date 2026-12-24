@@ -101,7 +101,7 @@ fun ambienceStatusText(state: AmbienceState, settings: AmbienceSettings): String
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AmbienceSoundGrid(
-    selected: AmbienceSound,
+    selected: AmbienceSound?,
     playing: Boolean,
     enabled: Boolean,
     onSelect: (AmbienceSound) -> Unit,
@@ -127,7 +127,7 @@ fun AmbienceSoundGrid(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AmbienceSoundTile(
+internal fun AmbienceSoundTile(
     sound: AmbienceSound,
     selected: Boolean,
     playing: Boolean,

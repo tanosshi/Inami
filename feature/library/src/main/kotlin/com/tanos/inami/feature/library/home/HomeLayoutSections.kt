@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.ContainedLoadingIndicator
 import com.tanos.inami.designsystem.delayedBy
 import androidx.compose.animation.AnimatedContent
@@ -102,7 +103,7 @@ fun homeSectionAvailability(
     lastFm: LastFmHomeUiState?,
     memories: HomeMemoriesState? = null,
 ): HomeSectionAvailability = when (section) {
-    HomeSection.SHORTCUTS -> HomeSectionAvailability(true, "Always available")
+    HomeSection.SHORTCUTS, HomeSection.RELAXING_SOUNDS -> HomeSectionAvailability(true, "Always available")
     HomeSection.NEW_RELEASES -> HomeSectionAvailability(
         state.newReleases.releases.isNotEmpty(),
         newReleaseHint(state.newReleases, state.newReleases.windowDays),
@@ -149,6 +150,7 @@ fun homeSectionAvailability(
 internal val HomeSection.icon: ImageVector
     get() = when (this) {
         HomeSection.SHORTCUTS -> Icons.Rounded.TouchApp
+        HomeSection.RELAXING_SOUNDS -> Icons.Rounded.Waves
         HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
         HomeSection.SPEED_DIAL -> Icons.Rounded.Dashboard
         HomeSection.QUICK_PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay

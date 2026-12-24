@@ -165,8 +165,7 @@ fun InamiNavDisplay(
                     onOpenFavourites = { backStack.openHomeDestination(FavouritesDetail) },
                     onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
                     onOpenGenres = { backStack.openHomeDestination(GenresDetail) },
-                    onOpenFolderPicker = { backStack.add(FolderPicker) },
-                    onOpenSettings = onOpenSettings,
+                    onOpenPage = backStack::add,
                     contentPadding = contentPadding,
                     onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
                 )

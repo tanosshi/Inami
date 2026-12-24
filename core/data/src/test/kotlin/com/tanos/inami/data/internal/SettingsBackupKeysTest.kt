@@ -3,6 +3,7 @@ package com.tanos.inami.data.internal
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.model.FloatingLyricsSide
 import com.tanos.inami.model.LyricsLook
@@ -14,6 +15,7 @@ import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +103,20 @@ class SettingsBackupKeysTest {
         )
         assertTrue(restored.isEmpty())
         assertTrue(prefs.asMap().isEmpty())
+    }
+
+    @Test
+    fun `goals fill an empty answer but never replace one`() {
+        val goals = stringSetPreferencesKey("goals")
+        val backup = mapOf("goals" to JsonArray(listOf(JsonPrimitive("STATS"))))
+        val unanswered = mutablePreferencesOf()
+        val answered = mutablePreferencesOf(goals to setOf("RELAX"))
+
+        SettingsBackupKeys.restore(unanswered, backup, setOf(BackupSettingsGroup.APPEARANCE))
+        SettingsBackupKeys.restore(answered, backup, setOf(BackupSettingsGroup.APPEARANCE))
+
+        assertEquals(setOf("STATS"), unanswered[goals])
+        assertEquals(setOf("RELAX"), answered[goals])
     }
 
     private fun store(scope: CoroutineScope): SettingsDataStore {

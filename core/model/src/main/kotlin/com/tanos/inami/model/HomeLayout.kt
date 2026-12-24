@@ -17,6 +17,7 @@ enum class HomeSection(
     val defaultRange: HomeRange? = null,
 ) {
     SHORTCUTS("Shortcuts", "Recently played, added, most played and favourites"),
+    RELAXING_SOUNDS("Relaxing sounds", "Rain, ocean, streams and noise, playing with one tap", defaultVisible = false),
     NEW_RELEASES("New releases", "Fresh music from the artists you play the most", defaultVisible = false, defaultRange = HomeRange.YEAR),
     ON_THIS_DAY("On this day", "What you played on this date in earlier years", defaultVisible = false),
     SPEED_DIAL("Speed dial", "Swipeable pages of the songs you reach for most", defaultRange = HomeRange.MONTH),
@@ -116,6 +117,7 @@ data class HomeLayout(
     companion object {
         val DEFAULT_SECTIONS: List<HomeSectionSetting> = listOf(
             HomeSection.SHORTCUTS,
+            HomeSection.RELAXING_SOUNDS,
             HomeSection.NEW_RELEASES,
             HomeSection.ON_THIS_DAY,
             HomeSection.MADE_FOR_YOU,

@@ -43,6 +43,11 @@ interface FeatureHealth {
     /** Remembers "Not now", so [id] stops asking by itself. */
     fun notNow(id: FeatureId)
 
+    /** Whether pages may still suggest switching [id] on; false for good after [stopOffering]. */
+    fun mayOffer(id: FeatureId): Flow<Boolean> = flowOf(true)
+
+    fun stopOffering(id: FeatureId) = Unit
+
     fun open(destination: FeatureDestination)
 
     /** Permissions have no flow of their own; call when the app comes back to the front. */

@@ -142,11 +142,7 @@ fun EmbeddedLyricsContent(
                     TextButton(onClick = onLoad, enabled = state.canLoad, shapes = ButtonDefaults.shapes()) {
                         Text(if (state.isLoading) "Loading…" else "Load lyrics", color = accentColor)
                     }
-                    if (prompt != null) {
-                        TextButton(onClick = prompt.onAction, shapes = ButtonDefaults.shapes()) {
-                            Text(prompt.action, color = accentColor)
-                        }
-                    }
+                    if (prompt != null) LyricsSourceButtons(prompt, accentColor)
                 }
             }
 

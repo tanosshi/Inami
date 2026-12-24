@@ -55,6 +55,7 @@ private val lyricsChoices = listOf(
 internal fun SetupEnricherPage(
     settings: AppSettings,
     viewModel: SetupViewModel,
+    lyricsHavePage: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val motion = InamiMotion.current
@@ -72,8 +73,8 @@ internal fun SetupEnricherPage(
 
     SetupPageLayout(
         page = SetupPage.ENRICHER,
-        title = "What should Inami enrich most?",
-        subtitle = "Pick the sources Inami may use, then what matters most. Fine-tune them later in Settings.",
+        title = "Fill in what's missing",
+        subtitle = "Pick where Inami may look, then what it should look for. Change it any time in Settings › Song info.",
         modifier = modifier,
     ) {
         SetupGroupTitle("Sources")
@@ -123,7 +124,7 @@ internal fun SetupEnricherPage(
             }
         }
 
-        if (groups.isNotEmpty()) SetupGroupTitle("Enrich")
+        if (groups.isNotEmpty()) SetupGroupTitle("Look for")
         SetupSegmentedColumn {
             groups.forEachIndexed { index, group ->
                 val on = group.isOn(settings.metadataEnricherOptions)
@@ -160,8 +161,8 @@ internal fun SetupEnricherPage(
                 index = 0,
                 count = 1,
                 icon = Icons.Rounded.AutoMode,
-                title = "Enrich automatically",
-                description = "Starts in the background after this step.",
+                title = "Look things up by itself",
+                description = "Starts in the background when you leave this page.",
                 checked = autoEnrich,
                 onCheckedChange = viewModel::setAutoEnrich,
             )
@@ -194,9 +195,10 @@ internal fun SetupEnricherPage(
             enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
             exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
         ) {
-            SetupNote(Icons.Rounded.Info, "Pick at least one category above so there's something to fetch.")
+            SetupNote(Icons.Rounded.Info, "Pick something to look for above, otherwise this has nothing to do.")
         }
 
+        if (lyricsHavePage) return@SetupPageLayout
         SetupGroupTitle("Lyrics")
         Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
             val rows = lyricsChoices.chunked(2)

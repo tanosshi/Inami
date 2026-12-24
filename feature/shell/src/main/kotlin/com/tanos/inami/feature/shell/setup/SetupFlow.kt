@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.absoluteValue
@@ -56,8 +57,10 @@ internal fun SetupFlow(
     var finishing by rememberSaveable { mutableStateOf(false) }
     var lastPage by remember { mutableStateOf(page) }
 
-    val pages = viewModel.pages
-    BackHandler(enabled = !viewModel.isFirst(page) && !finishing) { viewModel.back() }
+    val pages by viewModel.pages.collectAsStateWithLifecycle()
+    val goals by viewModel.goals.collectAsStateWithLifecycle()
+    val currentPages by rememberUpdatedState(pages)
+    BackHandler(enabled = page != pages.first() && !finishing) { viewModel.back() }
 
     val pagerState = rememberPagerState(initialPage = pages.indexOf(page).coerceAtLeast(0)) { pages.size }
     PagerSwipeHaptics(pagerState)
@@ -75,7 +78,7 @@ internal fun SetupFlow(
     }
     // A swipe that settles on another page moves the ViewModel's page.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { settled -> viewModel.goTo(pages[settled]) }
+        snapshotFlow { pagerState.settledPage }.collect { settled -> currentPages.getOrNull(settled)?.let(viewModel::goTo) }
     }
 
     val settings = settingsState
@@ -96,10 +99,10 @@ internal fun SetupFlow(
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = !finishing,
-                    key = { it },
+                    key = { pages.getOrNull(it)?.name ?: it },
                     modifier = Modifier.weight(1f),
                 ) { index ->
-                    val target = pages[index]
+                    val target = pages.getOrNull(index) ?: return@HorizontalPager
                     val pageModifier = Modifier.graphicsLayer {
                         val distance = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction)
                             .absoluteValue
@@ -113,11 +116,16 @@ internal fun SetupFlow(
                             SetupPage.WELCOME -> SetupWelcomePage()
                             SetupPage.LIBRARY -> SetupLibraryPage(viewModel, onAudioPermissionGranted)
                             SetupPage.IMPORT -> SetupImportPage(importViewModel, onNext = viewModel::next)
-                            SetupPage.ENGINES -> SetupEnginesPage(settings)
+                            SetupPage.GOALS -> SetupGoalsPage(goals, viewModel::toggleGoal)
+                            SetupPage.SOURCES -> SetupSourcesPage(settings, soulseekHasOwnPage = SetupPage.SOULSEEK in pages)
+                            SetupPage.SOULSEEK -> SetupSoulseekPage()
+                            SetupPage.SOUND -> SetupSoundPage()
+                            SetupPage.RELAX -> SetupRelaxPage(shown = page == SetupPage.RELAX)
+                            SetupPage.LYRICS -> SetupLyricsPage(settings, viewModel)
                             SetupPage.LAST_FM -> SetupLastFmPage(settings, viewModel, lastFm, onNext = viewModel::next)
                             SetupPage.PERSONALIZE -> SetupPersonalizePage(settings, viewModel)
                             SetupPage.LAYOUT -> SetupLayoutPage(settings, viewModel)
-                            SetupPage.ENRICHER -> SetupEnricherPage(settings, viewModel)
+                            SetupPage.ENRICHER -> SetupEnricherPage(settings, viewModel, lyricsHavePage = SetupPage.LYRICS in pages)
                             SetupPage.ROUNDUP -> SetupRoundupPage(settings, viewModel, importState, profile)
                         }
                     }
@@ -129,13 +137,15 @@ internal fun SetupFlow(
                     SetupPrimaryButton(
                         label = when (page) {
                             SetupPage.WELCOME -> "Get started"
+                            SetupPage.GOALS -> if (goals.isEmpty()) "Just play my music" else "Continue"
+                            SetupPage.SOULSEEK -> if (settings.soulseekEnabled) "Continue" else "Not now"
                             SetupPage.LIBRARY -> if (songCount > 0 || folders.isNotEmpty()) "Continue" else "Skip for now"
                             SetupPage.IMPORT -> if (importState.receipts.isEmpty()) "Skip" else "Continue"
                             SetupPage.LAST_FM -> if (profile.isLoggedIn) "Continue" else "Not now"
                             SetupPage.ROUNDUP -> "Finish setup"
                             else -> "Continue"
                         },
-                        onClick = { if (viewModel.isLast(page)) complete() else viewModel.next() },
+                        onClick = { if (page == pages.last()) complete() else viewModel.next() },
                         enabled = !finishing,
                     )
                 }

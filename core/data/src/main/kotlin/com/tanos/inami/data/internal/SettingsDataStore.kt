@@ -32,6 +32,7 @@ import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsStyle
+import com.tanos.inami.model.UserGoal
 import com.tanos.inami.model.normalizeLyricsTimingOffsetMs
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
@@ -173,6 +174,21 @@ internal class SettingsDataStore(
             val current = prefs.toAppSettings()
             val updated = transform(current)
             if (updated != current) MutablePreferencesScope(prefs).setPlayerLook(updated)
+        }
+    }
+
+    suspend fun updateGoalDefaults(transform: (AppSettings) -> AppSettings) {
+        dataStore.edit { prefs ->
+            val current = prefs.toAppSettings()
+            val updated = transform(current)
+            with(MutablePreferencesScope(prefs)) {
+                if (updated.goals != current.goals) setGoals(updated.goals)
+                if (updated.lyricsSource != current.lyricsSource) setLyricsSource(updated.lyricsSource)
+                if (updated.homeLayout != current.homeLayout) setHomeLayout(updated.homeLayout)
+                if (updated.streamLikeDownloadSource != current.streamLikeDownloadSource) {
+                    setStreamLikeDownloadSource(updated.streamLikeDownloadSource)
+                }
+            }
         }
     }
 
@@ -502,6 +518,7 @@ internal class SettingsDataStore(
         }
         fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
         fun setSetupCompleted(completed: Boolean) { prefs[Keys.SETUP_COMPLETED] = completed }
+        fun setGoals(goals: Set<UserGoal>) { prefs[Keys.GOALS] = goals.mapTo(HashSet()) { it.name } }
 
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
         fun setSoulseekStreamingEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_STREAMING] = enabled }
@@ -757,6 +774,7 @@ internal class SettingsDataStore(
         val STREAM_LIKE_DOWNLOAD_SOURCE = stringPreferencesKey("stream_like_download_source")
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
+        val GOALS = stringSetPreferencesKey("goals")
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
         val SOULSEEK_STREAMING = booleanPreferencesKey("soulseek_streaming_enabled")
         val SOUNDCLOUD_SEARCH = booleanPreferencesKey("soundcloud_search_enabled")
@@ -1100,6 +1118,9 @@ internal class SettingsDataStore(
             ),
             legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
             setupCompleted = this[Keys.SETUP_COMPLETED] ?: defaults.setupCompleted,
+            goals = this[Keys.GOALS]
+                ?.mapNotNullTo(LinkedHashSet()) { name -> UserGoal.entries.firstOrNull { it.name == name } }
+                ?: defaults.goals,
             soulseekSearchEnabled = this[Keys.SOULSEEK_SEARCH] ?: defaults.soulseekSearchEnabled,
             soulseekStreamingEnabled = this[Keys.SOULSEEK_STREAMING] ?: defaults.soulseekStreamingEnabled,
             soundCloudSearchEnabled = this[Keys.SOUNDCLOUD_SEARCH] ?: defaults.soundCloudSearchEnabled,

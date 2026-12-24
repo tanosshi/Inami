@@ -1,12 +1,16 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.data.work.FileWriteWorker
 import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
 import com.tanos.inami.feature.library.browse.ArtistPickerHost
+import com.tanos.inami.feature.shell.nav.HeadGestures
 import com.tanos.inami.feature.shell.nav.SongInfoPage
+import com.tanos.inami.feature.shell.news.CoversHint
+import com.tanos.inami.feature.shell.news.HardwareQuestion
 import com.tanos.inami.feature.shell.news.NewsSheetHost
 import com.tanos.inami.feature.shell.settings.settingsCategory
 import android.util.Log
@@ -1391,6 +1395,16 @@ private fun InamiShellContent(
                 modifier = placement,
             )
             if (postFrameWorkReady) {
+                CoversHint(
+                    quiet = !showFullPlayer && !menuOpen && !showFreshMixPicker && !shellChromeCovered &&
+                        !LocalBackendUiPolicy.current.remote && freshMixPrompt == FreshMixPrompt.Hidden &&
+                        backStack.currentTop == backStack.topLevelRoute,
+                    onChooseSources = {
+                        haptic.screenTransition()
+                        backStack.add(SongInfoPage(SongInfoDestination.COVERS))
+                    },
+                    modifier = placement,
+                )
                 HabitQuickAction(
                     hidden = showFullPlayer || menuOpen || showFreshMixPicker || shellChromeCovered ||
                         freshMixPrompt != FreshMixPrompt.Hidden || backStack.currentTop != backStack.topLevelRoute,
@@ -1413,6 +1427,15 @@ private fun InamiShellContent(
             onOpenPlace = { place ->
                 haptic.screenTransition()
                 backStack.add(SettingsCategoryDetail(place.category, place.settingId))
+            },
+            onSetUp = { question ->
+                haptic.screenTransition()
+                backStack.add(
+                    when (question) {
+                        is HardwareQuestion.UsbDac -> SettingsCategoryDetail(SettingsCategory.EXTERNAL_AUDIO)
+                        is HardwareQuestion.GalaxyBuds -> HeadGestures()
+                    },
+                )
             },
         )
     }

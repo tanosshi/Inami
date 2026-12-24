@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material.icons.rounded.Waves
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
@@ -36,12 +37,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -518,6 +517,7 @@ private fun SectionDetails(
 
 internal fun sectionIcon(section: HomeSection): ImageVector = when (section) {
     HomeSection.SHORTCUTS -> Icons.Rounded.TouchApp
+    HomeSection.RELAXING_SOUNDS -> Icons.Rounded.Waves
     HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
     HomeSection.SPEED_DIAL -> Icons.Rounded.Dashboard
     HomeSection.QUICK_PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay

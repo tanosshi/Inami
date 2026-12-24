@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.withContext
+
+/** Questions Inami asks by itself, each of them once. */
+enum class PhoneQuestion { GALAXY_BUDS, USB_DAC, COVERS }
 
 /** Things that are true for this phone only, so they stay out of settings, backup files and Android's own backup. */
 @Singleton
@@ -31,6 +35,21 @@ class PhoneMemory @Inject constructor(
     val galaxyBudsSeen: Flow<Boolean> = remembered { getBoolean(GALAXY_BUDS, false) }
 
     val backupReminder: Flow<Boolean> = remembered { getBoolean(BACKUP_REMINDER, false) }
+
+    val asked: Flow<Set<PhoneQuestion>> =
+        remembered { PhoneQuestion.entries.filterTo(mutableSetOf()) { getBoolean(ASKED + it.name, false) } }
+
+    val exploreOpened: Flow<Boolean> = remembered { getBoolean(EXPLORE_OPENED, false) }
+
+    /** Remembers the first call as the moment Inami was first used. */
+    suspend fun firstUsedAtMs(): Long = withContext(ioDispatcher) {
+        prefs.getLong(FIRST_USED, 0L).takeIf { it > 0L }
+            ?: System.currentTimeMillis().also { now -> prefs.edit { putLong(FIRST_USED, now) } }
+    }
+
+    fun markAsked(question: PhoneQuestion) = write { putBoolean(ASKED + question.name, true) }
+
+    fun openedExplore() = write { putBoolean(EXPLORE_OPENED, true) }
 
     fun wroteBackup(atMs: Long = System.currentTimeMillis()) = write { putLong(LAST_BACKUP, atMs) }
 
@@ -51,5 +70,8 @@ class PhoneMemory @Inject constructor(
         const val LAST_BACKUP = "last_backup_at"
         const val BACKUP_REMINDER = "backup_reminder"
         const val GALAXY_BUDS = "galaxy_buds_seen"
+        const val ASKED = "asked_"
+        const val EXPLORE_OPENED = "explore_opened"
+        const val FIRST_USED = "first_used_at"
     }
 }

@@ -794,6 +794,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
             songInfoDao.observeGroups().map { it.toCounts(sources, chosen) }
         }.distinctUntilChanged()
 
+    override suspend fun songsWithoutCover(): Int = songInfoDao.countWithoutCover()
+
     override fun observeSongInfoMisses(limit: Int): Flow<List<SongInfoMiss>> = withSourceKinds { kinds ->
         songInfoDao.observeMisses(
             covers = CustomProviderCategory.COVERS in kinds,

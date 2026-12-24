@@ -4,6 +4,7 @@ import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.PluginRepository
 import com.tanos.inami.data.news.AppNews
 import com.tanos.inami.model.PluginType
+import com.tanos.inami.model.UserGoal
 import com.tanos.inami.provider.InstalledProviders
 import android.content.Context
 import android.content.Intent
@@ -33,6 +34,8 @@ import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ProviderIds
 import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,6 +47,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -98,15 +102,23 @@ internal class SetupViewModel @Inject constructor(
         }
     }
 
-    /** The play build has no online engines, so its guide skips that page. */
-    val pages: List<SetupPage> = SetupPage.entries.filter { it != SetupPage.ENGINES || !installedProviders.isEmpty }
-
     val settings: StateFlow<AppSettings?> = settingsRepository.observeSettings()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val page: StateFlow<SetupPage> = savedState.getStateFlow(KEY_PAGE, SetupPage.WELCOME.ordinal)
-        .map(::pageAt)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, pageAt(savedState.get<Int>(KEY_PAGE) ?: 0))
+    private val hasSearch = installedProviders.supports(ProviderCapability.SEARCH)
+    private val hasSoulseek = installedProviders.has(ProviderIds.SOULSEEK)
+
+    /** Null until a tile is tapped, so the answer from an earlier run shows first. */
+    private val pickedGoals = MutableStateFlow(savedState.get<ArrayList<String>>(KEY_GOALS)?.toGoals())
+
+    val goals: StateFlow<Set<UserGoal>> = combine(pickedGoals, settings) { picked, saved -> picked ?: saved?.goals.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, pickedGoals.value.orEmpty())
+
+    val pages: StateFlow<List<SetupPage>> = goals.map(::pagesFor)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, pagesFor(goals.value))
+
+    val page: StateFlow<SetupPage> = combine(savedState.getStateFlow(KEY_PAGE, SetupPage.WELCOME.name), pages, ::pageNamed)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, pageNamed(savedState[KEY_PAGE], pages.value))
 
     val songCount: StateFlow<Int> = musicRepository.observeSongCount()
         .catch { emit(0) }
@@ -146,8 +158,9 @@ internal class SetupViewModel @Inject constructor(
             settings.collect { current ->
                 val completed = current?.setupCompleted ?: return@collect
                 if (wasCompleted && !completed) {
-                    savedState[KEY_PAGE] = SetupPage.WELCOME.ordinal
+                    savedState[KEY_PAGE] = SetupPage.WELCOME.name
                     libraryPageSeen = false
+                    pick(null)
                 }
                 wasCompleted = completed
             }
@@ -159,29 +172,47 @@ internal class SetupViewModel @Inject constructor(
         if (current == target) return
         if (current == SetupPage.LIBRARY) libraryPageSeen = true
         if (current == SetupPage.ENRICHER) applyAutoEnrich()
-        savedState[KEY_PAGE] = target.ordinal
+        if (current == SetupPage.GOALS && target > current) answerGoals()
+        savedState[KEY_PAGE] = target.name
     }
 
-    fun next() {
-        pages.getOrNull(pages.indexOf(page.value) + 1)?.let(::goTo)
+    fun next() = step(1)
+
+    fun back() = step(-1)
+
+    private fun step(by: Int) {
+        val shown = pages.value
+        shown.getOrNull(shown.indexOf(page.value) + by)?.let(::goTo)
     }
 
-    fun back() {
-        pages.getOrNull(pages.indexOf(page.value) - 1)?.let(::goTo)
+    fun toggleGoal(goal: UserGoal) = pick(if (goal in goals.value) goals.value - goal else goals.value + goal)
+
+    private fun pick(goals: Set<UserGoal>?) {
+        pickedGoals.value = goals
+        savedState[KEY_GOALS] = goals?.mapTo(ArrayList(), UserGoal::name)
     }
 
-    fun isFirst(target: SetupPage): Boolean = target == pages.first()
+    /** Moving on without picking anything means "just play my music". */
+    private fun answerGoals() {
+        if (goals.value.isEmpty()) pick(setOf(UserGoal.MY_MUSIC))
+        val answer = pickedGoals.value ?: return
+        appScope.launch { runCatching { settingsRepository.answerGoals(answer) } }
+    }
 
-    fun isLast(target: SetupPage): Boolean = target == pages.last()
+    private fun pagesFor(goals: Set<UserGoal>): List<SetupPage> = setupPages(goals, hasSearch, hasSoulseek)
 
-    private fun pageAt(ordinal: Int): SetupPage =
-        SetupPage.entries.getOrNull(ordinal)?.takeIf { it in pages } ?: SetupPage.WELCOME
+    private fun pageNamed(name: String?, shown: List<SetupPage>): SetupPage =
+        shown.firstOrNull { it.name == name } ?: SetupPage.WELCOME
+
+    private fun List<String>.toGoals(): Set<UserGoal> = UserGoal.entries.filterTo(LinkedHashSet()) { it.name in this }
 
     /** Finishing and skipping both keep everything chosen so far; only the remaining steps are left at defaults. */
     fun complete() {
         if (page.value == SetupPage.ENRICHER) applyAutoEnrich()
         if (page.value == SetupPage.LIBRARY) libraryPageSeen = true
         val current = settings.value
+        // Skipping without an answer leaves every starting value alone, so running setup again can't rearrange Home.
+        val answer = pickedGoals.value?.takeIf(Set<UserGoal>::isNotEmpty)
         val permissionStepSeen = libraryPageSeen
         appScope.launch(Dispatchers.IO) {
             runCatching {
@@ -190,6 +221,8 @@ internal class SetupViewModel @Inject constructor(
                 if (current != null && (current.streamingEnabled || current.soundCloudSearchEnabled || current.soulseekSearchEnabled)) {
                     settingsRepository.setLegalDisclaimerAccepted(true)
                 }
+                if (answer != null) settingsRepository.answerGoals(answer)
+                settingsRepository.finishGoals()
                 news.get().startFresh()
                 settingsRepository.setSetupCompleted(true)
             }
@@ -218,6 +251,9 @@ internal class SetupViewModel @Inject constructor(
     fun applyPlayerLook(preset: PlayerLookPreset) = update { updatePlayerLook(preset::applyTo) }
     fun setAnimationSpeed(speed: AnimationSpeed) = update { setAnimationSpeed(speed) }
     fun setLyricsSource(source: LyricsSource) = update { setLyricsSource(source) }
+    fun setWordSyncedLyrics(enabled: Boolean) = update { setWordSyncedLyrics(enabled) }
+    fun setAutoTranslate(enabled: Boolean) = update { setAutoTranslateLyrics(enabled) }
+    fun setTranslationLanguage(code: String) = update { setTranslationTargetLanguage(code) }
     fun setScrobbling(enabled: Boolean) = update { setScrobblingEnabled(enabled) }
 
     fun setGapless(enabled: Boolean) = update {
@@ -230,7 +266,6 @@ internal class SetupViewModel @Inject constructor(
         if (enabled) setGaplessPlaybackEnabled(false)
     }
 
-    fun setYouTube(enabled: Boolean) = update { setStreamingEnabled(enabled) }
 
     fun addMusicFolder(treeUri: Uri) {
         runCatching {
@@ -307,7 +342,8 @@ internal class SetupViewModel @Inject constructor(
     }.getOrNull()?.takeIf(String::isNotBlank) ?: "Music folder"
 
     private companion object {
-        const val KEY_PAGE = "setup_page"
+        const val KEY_PAGE = "setup_page_name"
+        const val KEY_GOALS = "setup_goals"
         const val STOP_TIMEOUT_MS = 5_000L
         const val PREVIEW_ARTWORK_CANDIDATES = 12
     }

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
@@ -492,6 +494,8 @@ internal fun SetupOptionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     corners: OuterCorners = OuterCorners.Alone,
+    /** Several tiles can be on at once. */
+    multiple: Boolean = false,
 ) {
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
@@ -517,8 +521,8 @@ internal fun SetupOptionTile(
         contentColor = content,
         interactionSource = interactionSource,
         modifier = modifier.semantics {
-            this.selected = selected
-            role = Role.RadioButton
+            if (multiple) toggleableState = ToggleableState(selected) else this.selected = selected
+            role = if (multiple) Role.Checkbox else Role.RadioButton
         },
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -35,14 +35,11 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -84,7 +81,6 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.ScrollItemHaptics
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
-import com.tanos.inami.designsystem.component.InamiDecorativeShape
 import com.tanos.inami.designsystem.component.pressScale
 import com.tanos.inami.model.Song
 import java.util.Calendar
@@ -189,12 +185,12 @@ internal fun HomeSection(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun HomeGreeting(modifier: Modifier = Modifier) {
+internal fun HomeGreeting(subtitle: String, modifier: Modifier = Modifier) {
     val greeting = remember { greetingFor(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     Column(modifier = modifier.semantics(mergeDescendants = true) {}) {
         Text(greeting, style = MaterialTheme.typography.headlineMediumEmphasized)
         Text(
-            "Pick up where you left off",
+            subtitle,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -512,54 +508,6 @@ internal fun MediaTile(
     ) {
         artwork(Modifier.pressScale(interactionSource))
         Column(Modifier.padding(top = 8.dp), horizontalAlignment = horizontalAlignment) { text() }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun HomeEmptyLibrary(isRefreshing: Boolean, onRescan: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(104.dp).background(MaterialTheme.colorScheme.secondaryContainer, InamiDecorativeShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.LibraryMusic,
-                contentDescription = null,
-                modifier = Modifier.size(44.dp),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-        }
-        Text(
-            "Nothing here yet",
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Text(
-            "Scan your device for music, then play a few songs to fill your home.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Button(
-            onClick = onRescan,
-            enabled = !isRefreshing,
-            shapes = ButtonDefaults.shapes(),
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            if (isRefreshing) {
-                LoadingIndicator(Modifier.size(20.dp))
-                Text("Scanning", Modifier.padding(start = 8.dp))
-            } else {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Text("Scan library", Modifier.padding(start = 8.dp))
-            }
-        }
     }
 }
 

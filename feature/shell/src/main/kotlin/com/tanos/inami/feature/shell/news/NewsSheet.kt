@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,17 +79,23 @@ import kotlinx.coroutines.launch
 internal fun NewsSheetHost(
     quiet: Boolean,
     onOpenPlace: (NewsPlace) -> Unit,
+    onSetUp: (HardwareQuestion) -> Unit,
     viewModel: NewsSheetViewModel = hiltViewModel(),
 ) {
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     val uriHandler = LocalUriHandler.current
+    val currentQuiet by rememberUpdatedState(quiet)
     LaunchedEffect(quiet) { viewModel.setQuiet(quiet) }
     var leftAt by rememberSaveable { mutableLongStateOf(0L) }
     LifecycleStartEffect(viewModel) {
         // Coming back after a while counts as opening Inami again; turning the phone doesn't.
         if (System.currentTimeMillis() - leftAt > NEW_OPENING_AFTER_MS) viewModel.onOpened()
-        onStopOrDispose { leftAt = System.currentTimeMillis() }
+        viewModel.setQuiet(currentQuiet)
+        onStopOrDispose {
+            leftAt = System.currentTimeMillis()
+            viewModel.setQuiet(false)
+        }
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -115,6 +122,13 @@ internal fun NewsSheetHost(
                 onOpenRelease = { haptic.quickClick(); uriHandler.openSafely(content.update.releaseUrl) },
                 onLater = { haptic.quickClick(); viewModel.close() },
                 onSkip = { haptic.quickClick(); viewModel.skip(content.update) },
+            )
+        }
+        is NewsSheet.Hardware -> ModalBottomSheet(onDismissRequest = viewModel::close, sheetState = sheetState) {
+            HardwareSheetContent(
+                question = content.question,
+                onConfirm = { haptic.quickClick(); viewModel.close(); onSetUp(content.question) },
+                onDecline = { haptic.quickClick(); viewModel.close() },
             )
         }
         null -> Unit

@@ -204,6 +204,8 @@ data class AppSettings(
     val downloadOnWifiOnly: Boolean = true,
     val legalDisclaimerAccepted: Boolean = false,
     val setupCompleted: Boolean = false,
+    /** Empty until someone answered the question in setup. */
+    val goals: Set<UserGoal> = emptySet(),
 
     val networking: NetworkingSettings = NetworkingSettings(),
     val streamingFallbacks: StreamingFallbackSettings = StreamingFallbackSettings(),

@@ -14,6 +14,8 @@ data class SearchUiState(
     val disclaimerAccepted: Boolean = true,
     val hasEnabledOnlineSearch: Boolean = false,
     val soulseekFilterEnabled: Boolean = false,
+    /** Soulseek is what this person said they want Inami for, so search opens on it. */
+    val soulseekFirst: Boolean = false,
     val soundCloudFilterEnabled: Boolean = false,
     val youtubeMusicFilterEnabled: Boolean = false,
     val message: String? = null,

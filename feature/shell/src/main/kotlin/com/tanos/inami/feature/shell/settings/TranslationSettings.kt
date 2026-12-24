@@ -521,7 +521,7 @@ private fun ProviderPriorityBox(
 }
 
 @Composable
-private fun LanguagePickerDialog(
+internal fun LanguagePickerDialog(
     current: String,
     deviceLanguage: String,
     onSelect: (String) -> Unit,

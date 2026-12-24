@@ -73,7 +73,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -105,6 +104,8 @@ fun InamiSearchPresentation(
     activityStatus: String? = null,
     downloadActivityStatus: String? = null,
     activeFilter: SearchFilter? = null,
+    /** Shown first, as soon as it is one of [filters]. */
+    startFilter: SearchFilter = SearchFilter.All,
     onFilterChange: ((SearchFilter) -> Unit)? = null,
     onSubmit: () -> Unit = {},
     suggestions: List<String> = emptyList(),
@@ -116,9 +117,9 @@ fun InamiSearchPresentation(
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
     val scope = rememberCoroutineScope()
-    var rememberedFilter by rememberSaveable { mutableStateOf(SearchFilter.All) }
-    val selectedFilter = activeFilter ?: rememberedFilter
-    val selectFilter: (SearchFilter) -> Unit = { rememberedFilter = it; onFilterChange?.invoke(it) }
+    var chosenFilter by rememberSaveable { mutableStateOf<SearchFilter?>(null) }
+    val selectedFilter = activeFilter ?: chosenFilter ?: startFilter.takeIf(filters::contains) ?: SearchFilter.All
+    val selectFilter: (SearchFilter) -> Unit = { chosenFilter = it; onFilterChange?.invoke(it) }
     val currentSelectFilter by rememberUpdatedState(selectFilter)
     val currentFilters by rememberUpdatedState(filters)
     val pagerState = rememberPagerState(initialPage = filters.indexOf(selectedFilter).coerceAtLeast(0)) {

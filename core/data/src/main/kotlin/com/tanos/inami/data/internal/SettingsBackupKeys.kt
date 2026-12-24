@@ -39,6 +39,7 @@ internal object SettingsBackupKeys {
             "bottom_bar_labels", "bottom_bar_album_backdrop", "mini_player_skip_button", "mini_player_play_button_filled")
         add(appearance, Kind.LONG, "custom_seed_argb")
         add(appearance, Kind.INT, "corner_radius_dp")
+        add(appearance, Kind.STRING_SET, GOALS)
 
         val player = BackupSettingsGroup.PLAYER
         add(player, Kind.STRING, "progress_bar_style", "progress_bar_dragging_style", "progress_bar_paused_style",
@@ -128,6 +129,8 @@ internal object SettingsBackupKeys {
         values.forEach { (name, element) ->
             val entry = table[name] ?: return@forEach
             val group = entry.group?.takeIf { it in groups } ?: return@forEach
+            // Only this phone's owner knows what they want it for, so an answer given here stays.
+            if (name == GOALS && !prefs[stringSetPreferencesKey(GOALS)].isNullOrEmpty()) return@forEach
             if (write(prefs, name, entry.kind, element)) restored += group
         }
         return restored
@@ -157,4 +160,6 @@ internal object SettingsBackupKeys {
         }
         return true
     }
+
+    private const val GOALS = "goals"
 }

@@ -89,6 +89,12 @@ interface SongInfoDao {
     )
     suspend fun hasNewSongs(): Boolean
 
+    @Query(
+        "SELECT COUNT(*) FROM songs s LEFT JOIN song_info_state sc ON sc.songId = s.id AND sc.kind = 'COVERS' " +
+            "WHERE $LIVE_SONG AND NOT $STREAM_SONG AND NOT ($HAS_COVER OR COALESCE(sc.state, '') = 'FOUND')",
+    )
+    suspend fun countWithoutCover(): Int
+
     @Query("SELECT $CODES $STATES_JOIN WHERE s.id = :songId")
     suspend fun codes(songId: Long): SongInfoCodes?
 

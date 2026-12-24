@@ -1,6 +1,11 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.feature.player.ambience.RelaxingSoundsRow
+import com.tanos.inami.feature.shell.home.HomeStart
 import com.tanos.inami.feature.shell.nav.LikedSongs
+import com.tanos.inami.feature.shell.nav.Search
+import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
+import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
@@ -37,7 +42,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Button
@@ -160,8 +164,7 @@ fun HomeScreen(
     onOpenFavourites: () -> Unit = {},
     onGenreClick: (Long, String) -> Unit = { _, _ -> },
     onOpenGenres: () -> Unit = {},
-    onOpenFolderPicker: () -> Unit = {},
-    onOpenSettings: () -> Unit = {},
+    onOpenPage: (NavKey) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenOnThisDay: () -> Unit = {},
@@ -190,6 +193,15 @@ fun HomeScreen(
         onOpenPlaylist = { playlist ->
             if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
         },
+        onOpenAmbience = { onOpenPage(SettingsCategoryDetail(SettingsCategory.AMBIENCE)) },
+        emptyLibrary = { startModifier ->
+            HomeStart(
+                onSearchOnline = { onOpenPage(Search) },
+                onChooseSources = { onOpenPage(SettingsCategoryDetail(SettingsCategory.PROVIDERS)) },
+                modifier = startModifier,
+            )
+        },
+        relaxingSounds = { edges -> RelaxingSoundsRow(contentPadding = edges) },
     )
 }
 
@@ -325,8 +337,7 @@ fun TabPageContent(
             onOpenFavourites = { backStack.openHomeDestination(FavouritesDetail) },
             onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
             onOpenGenres = { backStack.openHomeDestination(GenresDetail) },
-            onOpenFolderPicker = { backStack.add(FolderPicker) },
-            onOpenSettings = onOpenSettings,
+            onOpenPage = backStack::add,
             contentPadding = contentPadding,
             onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
         )

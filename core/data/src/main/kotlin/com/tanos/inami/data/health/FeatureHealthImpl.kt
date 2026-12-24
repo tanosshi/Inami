@@ -47,9 +47,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Optional
@@ -69,6 +71,7 @@ internal class FeatureHealthImpl @Inject constructor(
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : FeatureHealth {
     private val declined by lazy { context.getSharedPreferences("feature_prompts", Context.MODE_PRIVATE) }
+    private val offerChanges = MutableStateFlow(0)
     private val permissions = MutableStateFlow<Set<AppPermission>?>(null)
 
     private class Services(val signedIn: Set<AccountService>, val soulseekSharing: Boolean)
@@ -164,6 +167,18 @@ internal class FeatureHealthImpl @Inject constructor(
             if (needs.isNotEmpty()) declined.edit { putBoolean(declinedKey(id, needs), true) }
         }
     }
+
+    override fun mayOffer(id: FeatureId): Flow<Boolean> = offerChanges
+        .map { !declined.getBoolean(offerKey(id), false) }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
+
+    override fun stopOffering(id: FeatureId) {
+        declined.edit { putBoolean(offerKey(id), true) }
+        offerChanges.update { it + 1 }
+    }
+
+    private fun offerKey(id: FeatureId) = "${id.name}:offer"
 
     override fun open(destination: FeatureDestination) {
         _destinations.tryEmit(destination)

@@ -101,6 +101,9 @@ interface MetadataRepository {
     /** Totals for [kinds], and one count for each kind with a source. Null [kinds] stands for all of those. */
     fun observeSongInfoCounts(kinds: Set<CustomProviderCategory>? = null): Flow<SongInfoCounts>
 
+    /** Songs that show no cover, whether or not a source for covers is chosen. */
+    suspend fun songsWithoutCover(): Int = 0
+
     fun observeSongInfoMisses(limit: Int = 50): Flow<List<SongInfoMiss>>
 
     /** Songs on the phone that have info to write into their files, in a fixed order. */
