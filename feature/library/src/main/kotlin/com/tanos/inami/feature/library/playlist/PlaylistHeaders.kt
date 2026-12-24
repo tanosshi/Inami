@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.min
@@ -357,19 +358,15 @@ internal fun PosterCollectionHeader(
                 }
             }
         }
-        Row(
+        CollectionActionRow(
+            enabled = playEnabled,
+            onPlay = onPlay,
+            onShuffle = onShuffle,
             modifier = Modifier
-                .fillMaxWidth()
                 .fadeWhileFastScrolling(actionsHidden)
                 .padding(start = 8.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            leadingActions()
-            Spacer(Modifier.weight(1f))
-            ShuffleCircle(playEnabled, onShuffle)
-            Spacer(Modifier.width(12.dp))
-            PlayPill(playEnabled, onPlay)
-        }
+            leadingActions = leadingActions,
+        )
     }
 }
 
@@ -469,8 +466,28 @@ internal fun Modifier.fadeWhileFastScrolling(dragging: Boolean): Modifier {
     return graphicsLayer { this.alpha = alpha }
 }
 
+/** Icons at the start, then shuffle as an icon and play at the end. Playlists, albums and artists share it. */
 @Composable
-private fun PlayPill(enabled: Boolean, onPlay: () -> Unit) {
+fun CollectionActionRow(
+    enabled: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+    playBusy: Boolean = false,
+    shuffleBusy: Boolean = false,
+    leadingActions: @Composable RowScope.() -> Unit,
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        leadingActions()
+        Spacer(Modifier.weight(1f))
+        ShuffleCircle(enabled, shuffleBusy, onShuffle)
+        Spacer(Modifier.width(12.dp))
+        PlayPill(enabled, playBusy, onPlay)
+    }
+}
+
+@Composable
+private fun PlayPill(enabled: Boolean, busy: Boolean, onPlay: () -> Unit) {
     val haptic = LocalHapticController.current
     Button(
         onClick = {
@@ -482,14 +499,14 @@ private fun PlayPill(enabled: Boolean, onPlay: () -> Unit) {
         modifier = Modifier.height(HeaderActionSize).widthIn(min = 120.dp),
         contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
     ) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))
+        if (busy) ActionBusy() else Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(8.dp))
         Text("Play", style = MaterialTheme.typography.titleMedium)
     }
 }
 
 @Composable
-private fun ShuffleCircle(enabled: Boolean, onShuffle: () -> Unit) {
+private fun ShuffleCircle(enabled: Boolean, busy: Boolean, onShuffle: () -> Unit) {
     val haptic = LocalHapticController.current
     InamiTooltip("Shuffle") {
         FilledTonalIconButton(
@@ -499,11 +516,20 @@ private fun ShuffleCircle(enabled: Boolean, onShuffle: () -> Unit) {
             },
             enabled = enabled,
             shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.size(HeaderActionSize),
+            modifier = Modifier.size(HeaderActionSize).semantics { contentDescription = "Shuffle" },
         ) {
-            Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+            if (busy) ActionBusy() else Icon(Icons.Filled.Shuffle, contentDescription = null)
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ActionBusy() {
+    androidx.compose.material3.LoadingIndicator(
+        color = androidx.compose.material3.LocalContentColor.current,
+        modifier = Modifier.size(24.dp).semantics { stateDescription = "Loading songs" },
+    )
 }
 
 @Composable
@@ -512,7 +538,7 @@ private fun LikeButton(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
 }
 
 @Composable
-internal fun CollectionLikeButton(liked: Boolean, enabled: Boolean, subject: String, onToggle: () -> Unit) {
+fun CollectionLikeButton(liked: Boolean, enabled: Boolean, subject: String, onToggle: () -> Unit) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     InamiTooltip(if (liked) "Unlike $subject" else "Like $subject") {

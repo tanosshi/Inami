@@ -135,6 +135,12 @@ fun ArtistOnlineSongsScreen(
                 preparing = preparing,
                 onPlay = { viewModel.playShown(ArtistPlayRequest.PLAY) },
                 onShuffle = { viewModel.playShown(ArtistPlayRequest.SHUFFLE) },
+                leadingActions = {
+                    ArtistLikeButton(
+                        names = listOf(name, key.artistName),
+                        imageUrl = key.imageUrl ?: state.imageUrl ?: music.imageUrl,
+                    )
+                },
             )
         }
         if (music.releaseCount > 0) {

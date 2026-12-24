@@ -771,7 +771,14 @@ fun ArtistDetailScreen(
             title = pageTitle,
             subtitle = pageSubtitle,
             onPlay = { artistDetailViewModel.playAll(songs) },
-            onRadio = { artistDetailViewModel.playAll(songs, shuffle = true) },
+            onShuffle = { artistDetailViewModel.playAll(songs, shuffle = true) },
+            leadingActions = {
+                ArtistLikeButton(
+                    names = listOf(artist?.name, onlineState.displayName, onlineName),
+                    imageUrl = backdropUri,
+                    viewModel = favouritesViewModel,
+                )
+            },
             songs = songs,
             favoriteSongIds = favoriteSongIds,
             onSongClick = { handoff.playSong(it.id) },

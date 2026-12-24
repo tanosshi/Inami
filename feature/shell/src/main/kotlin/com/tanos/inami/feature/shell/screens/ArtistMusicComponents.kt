@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,12 +31,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -46,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -62,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -78,6 +70,7 @@ import com.tanos.inami.designsystem.component.InamiDecorativeShape
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.feature.library.playlist.CollectionActionRow
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.NowPlayingBars
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
@@ -151,7 +144,7 @@ internal fun ArtistMusicHero(
     onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
     preparing: ArtistPlayRequest? = null,
-    trailing: @Composable () -> Unit = {},
+    leadingActions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -179,89 +172,15 @@ internal fun ArtistMusicHero(
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayButtons(enabled, preparing, onPlay, onShuffle, Modifier.weight(1f))
-            trailing()
-        }
-    }
-}
-
-/** Play and shuffle in one group: the pressed button widens and its neighbour gives way. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PlayButtons(
-    enabled: Boolean,
-    preparing: ArtistPlayRequest?,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = LocalHapticController.current
-    val playInteraction = remember { MutableInteractionSource() }
-    val shuffleInteraction = remember { MutableInteractionSource() }
-    val height = ButtonDefaults.MediumContainerHeight
-    val padding = PaddingValues(horizontal = 16.dp)
-    val play = {
-        haptic.successPulse()
-        onPlay()
-    }
-    val shuffle = {
-        haptic.successPulse()
-        onShuffle()
-    }
-    ButtonGroup(
-        overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        customItem(
-            buttonGroupContent = {
-                Button(
-                    onClick = play,
-                    enabled = enabled,
-                    shapes = ButtonDefaults.shapesFor(height),
-                    contentPadding = padding,
-                    interactionSource = playInteraction,
-                    modifier = Modifier.weight(1f).heightIn(min = height).animateWidth(playInteraction),
-                ) { PlayButtonLabel(Icons.Filled.PlayArrow, "Play", preparing == ArtistPlayRequest.PLAY) }
-            },
-            menuContent = { menuState ->
-                DropdownMenuItem(text = { Text("Play") }, enabled = enabled, onClick = { menuState.dismiss(); play() })
-            },
-        )
-        customItem(
-            buttonGroupContent = {
-                FilledTonalButton(
-                    onClick = shuffle,
-                    enabled = enabled,
-                    shapes = ButtonDefaults.shapesFor(height),
-                    contentPadding = padding,
-                    interactionSource = shuffleInteraction,
-                    modifier = Modifier.weight(1f).heightIn(min = height).animateWidth(shuffleInteraction),
-                ) { PlayButtonLabel(Icons.Filled.Shuffle, "Shuffle", preparing == ArtistPlayRequest.SHUFFLE) }
-            },
-            menuContent = { menuState ->
-                DropdownMenuItem(text = { Text("Shuffle") }, enabled = enabled, onClick = { menuState.dismiss(); shuffle() })
-            },
+        CollectionActionRow(
+            enabled = enabled,
+            onPlay = onPlay,
+            onShuffle = onShuffle,
+            playBusy = preparing == ArtistPlayRequest.PLAY,
+            shuffleBusy = preparing == ArtistPlayRequest.SHUFFLE,
+            leadingActions = leadingActions,
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PlayButtonLabel(icon: ImageVector, label: String, busy: Boolean) {
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-        if (busy) {
-            LoadingIndicator(
-                color = LocalContentColor.current,
-                modifier = Modifier.size(24.dp).semantics { stateDescription = "Loading songs" },
-            )
-        } else {
-            Icon(icon, contentDescription = null)
-        }
-    }
-    Spacer(Modifier.width(8.dp))
-    Text(label, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1)
 }
 
 /** What the list shows and how it is sorted. Sits on the page colour so rows pass under it while it is pinned. */

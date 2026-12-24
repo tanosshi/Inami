@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -52,7 +53,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButtonDefaults
@@ -83,7 +83,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -97,6 +96,7 @@ import com.tanos.inami.designsystem.component.ReorderState
 import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.feature.library.playlist.CollectionActionRow
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.Song
 import androidx.compose.material3.Surface
@@ -420,8 +420,6 @@ private fun CollectionPlayActions(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
-    secondaryLabel: String = "Shuffle",
-    secondaryIcon: ImageVector = Icons.Filled.Shuffle,
 ) {
     val height = ButtonDefaults.MediumContainerHeight
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -443,9 +441,9 @@ private fun CollectionPlayActions(
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.weight(1f).heightIn(min = height),
         ) {
-            Icon(secondaryIcon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+            Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
             Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
-            Text(secondaryLabel, style = ButtonDefaults.textStyleFor(height))
+            Text("Shuffle", style = ButtonDefaults.textStyleFor(height))
         }
     }
 }
@@ -790,7 +788,7 @@ fun ArtistDetailPresentation(
     onlineSongs: List<RemoteTrack>,
     onlineLoading: Boolean,
     onPlay: () -> Unit,
-    onRadio: () -> Unit,
+    onShuffle: () -> Unit,
     onSongClick: (Song) -> Unit,
     onSongSelect: (Song) -> Unit,
     onSongOptions: (Song) -> Unit,
@@ -804,6 +802,7 @@ fun ArtistDetailPresentation(
     onOnlineSongOptions: (RemoteTrack) -> Unit = {},
     onOpenOnlineSongs: (() -> Unit)? = null,
     onlineResolvingIds: Set<String> = emptySet(),
+    leadingActions: @Composable RowScope.() -> Unit = {},
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val maxContentWidth = if (maxWidth >= 720.dp) 1_100.dp else maxWidth
@@ -817,7 +816,8 @@ fun ArtistDetailPresentation(
             onlineSongs = onlineSongs,
             onlineLoading = onlineLoading,
             onPlay = onPlay,
-            onRadio = onRadio,
+            onShuffle = onShuffle,
+            leadingActions = leadingActions,
             onSongClick = onSongClick,
             onSongSelect = onSongSelect,
             onSongOptions = onSongOptions,
@@ -844,7 +844,7 @@ private fun ArtistDetailColumn(
     onlineSongs: List<RemoteTrack>,
     onlineLoading: Boolean,
     onPlay: () -> Unit,
-    onRadio: () -> Unit,
+    onShuffle: () -> Unit,
     onSongClick: (Song) -> Unit,
     onSongSelect: (Song) -> Unit,
     onSongOptions: (Song) -> Unit,
@@ -858,6 +858,7 @@ private fun ArtistDetailColumn(
     onOnlineSongOptions: (RemoteTrack) -> Unit = {},
     onOpenOnlineSongs: (() -> Unit)? = null,
     onlineResolvingIds: Set<String> = emptySet(),
+    leadingActions: @Composable RowScope.() -> Unit = {},
 ) {
     val background = MaterialTheme.colorScheme.background
     val pages = remember(songs, favoriteSongIds) { rankedArtistSongs(songs, favoriteSongIds).chunked(5) }
@@ -905,13 +906,12 @@ private fun ArtistDetailColumn(
             }
         }
         item {
-            CollectionPlayActions(
+            CollectionActionRow(
                 enabled = songs.isNotEmpty() || onlineSongs.isNotEmpty(),
                 onPlay = onPlay,
-                onShuffle = onRadio,
-                secondaryLabel = "Radio",
-                secondaryIcon = Icons.Filled.Radio,
-                modifier = Modifier.fillMaxWidth().padding(16.dp, 14.dp),
+                onShuffle = onShuffle,
+                modifier = Modifier.padding(start = 8.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
+                leadingActions = leadingActions,
             )
         }
         if (songs.isNotEmpty()) {

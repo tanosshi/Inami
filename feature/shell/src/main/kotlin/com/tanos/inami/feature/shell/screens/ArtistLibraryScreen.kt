@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -21,8 +20,6 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -144,11 +141,8 @@ fun ArtistLibraryScreen(
                 enabled = state.songs.isNotEmpty(),
                 onPlay = { handoff.playPlaylist(state.songs) },
                 onShuffle = { handoff.shufflePlaylist(state.songs) },
-                trailing = {
-                    FavoriteAllButton(state.allFavorite, state.songs.isNotEmpty()) {
-                        haptic.quickClick()
-                        viewModel.toggleAllFavorites()
-                    }
+                leadingActions = {
+                    ArtistLikeButton(names = listOf(state.artist?.name, name, artistName), imageUrl = state.artist?.imageUri)
                 },
             )
         }
@@ -246,6 +240,14 @@ fun ArtistLibraryScreen(
                 showActions = false
                 handoff.shufflePlaylist(state.songs)
             }
+            ArtistActionRow(
+                if (state.allFavorite) "Remove all songs from favourites" else "Add all songs to favourites",
+                if (state.allFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            ) {
+                showActions = false
+                haptic.quickClick()
+                viewModel.toggleAllFavorites()
+            }
             ArtistActionRow("Add all to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
                 showActions = false
                 viewModel.showPlaylistPicker()
@@ -306,23 +308,6 @@ fun ArtistLibraryScreen(
                 TextButton(onClick = { showRemoveWarning = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FavoriteAllButton(checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
-    val label = if (checked) "Remove all from favorites" else "Add all to favorites"
-    InamiTooltip(label) {
-        FilledTonalIconToggleButton(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-            enabled = enabled,
-            shapes = IconButtonDefaults.toggleableShapes(),
-            modifier = Modifier.size(56.dp),
-        ) {
-            Icon(if (checked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = label)
-        }
     }
 }
 
