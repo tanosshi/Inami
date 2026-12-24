@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.streaming.search
 
 import androidx.compose.material3.SearchBarDefaults
+import com.tanos.inami.designsystem.component.InamiTabPager
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.designsystem.InamiMotion
@@ -10,7 +11,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -230,7 +230,7 @@ fun InamiSearchPresentation(
         )
         activityStatus?.let { ActionStatusText(it) }
         downloadActivityStatus?.let { ActionStatusText(it) }
-        HorizontalPager(
+        InamiTabPager(
             state = pagerState,
             key = { page -> filters.getOrNull(page) ?: page },
             modifier = Modifier.weight(1f).fillMaxWidth(),

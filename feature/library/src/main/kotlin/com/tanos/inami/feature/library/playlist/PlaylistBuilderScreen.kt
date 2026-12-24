@@ -1395,7 +1395,6 @@ private fun PlaylistTrackList(
     InamiFastScrollbar(
         listState = reorderState.listState,
         items = fastScrollKeys,
-        itemKey = { it },
         itemToLazyIndex = { it + 1 },
         // Playlists keep the user's own order, so title letters would jump around; label by position instead.
         labelForItem = { _, index, total -> "Song ${index + 1} of $total" },

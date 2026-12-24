@@ -110,7 +110,6 @@ private fun GenresContent(
         InamiFastGridScrollbar(
             gridState = gridState,
             items = entries,
-            itemKey = GenreGridEntry::key,
             labelForItem = { entry, index, totalCount ->
                 when (entry) {
                     is GenreGridEntry.Header -> entry.title

@@ -110,7 +110,6 @@ internal fun <T> LibraryCollection(
         InamiFastGridScrollbar(
             gridState = gridState,
             items = items,
-            itemKey = itemKey,
             labelForItem = labelForItem,
             contentPadding = gridPadding,
             modifier = modifier.then(tagged),
@@ -143,7 +142,6 @@ internal fun <T> LibraryCollection(
         InamiFastScrollbar(
             listState = listState,
             items = items,
-            itemKey = itemKey,
             labelForItem = labelForItem,
             contentPadding = listPadding,
             modifier = modifier.then(tagged),

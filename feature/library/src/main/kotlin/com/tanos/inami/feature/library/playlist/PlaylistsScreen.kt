@@ -60,7 +60,6 @@ import com.tanos.inami.feature.library.browse.LibraryStateHost
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibraryViewModel
-import com.tanos.inami.feature.library.browse.InamiFastScrollbar
 import com.tanos.inami.feature.library.browse.LibraryCollection
 import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.feature.library.browse.ScrollToTopOnSortChange

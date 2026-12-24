@@ -64,6 +64,42 @@ class FastScrollLabelFormatterTest {
         assertEquals(-140f, fastScrollPreviewX(-294f, 6f, 120f, 40f, side = 1f), 0f)
     }
 
+    @Test
+    fun `last screenful maps to the end of the track`() {
+        assertEquals(0, fastScrollTopIndex(0f, itemCount = 30, visibleCount = 10))
+        assertEquals(10, fastScrollTopIndex(0.5f, itemCount = 30, visibleCount = 10))
+        assertEquals(29, fastScrollTopIndex(1f, itemCount = 30, visibleCount = 10))
+    }
+
+    @Test
+    fun `only a deliberate drag in the lane grabs the scrollbar`() {
+        // A quick swipe leaves the slop before any rest, on the pill or beside it.
+        assertEquals(FastScrollIntent.PASS, intent(dy = 30f, elapsed = 24, onThumb = false))
+        assertEquals(FastScrollIntent.PASS, intent(dy = 30f, elapsed = 24, onThumb = true))
+        // A slow scroll never rests, and a flick after a rest is still a flick.
+        assertEquals(FastScrollIntent.PASS, intent(dy = 5f, elapsed = 120, onThumb = false))
+        assertEquals(FastScrollIntent.PASS, intent(dy = 12f, elapsed = 260, onThumb = false, speed = 2000f))
+
+        assertEquals(FastScrollIntent.WAIT, intent(dy = 1f, elapsed = 120, onThumb = false))
+        assertEquals(FastScrollIntent.GRAB, intent(dy = 12f, elapsed = 260, onThumb = false))
+        assertEquals(FastScrollIntent.GRAB, intent(dy = 12f, elapsed = 100, onThumb = true))
+        assertEquals(FastScrollIntent.PASS, intent(dx = 12f, dy = 4f, elapsed = 260, onThumb = false))
+        // A long press belongs to the row, unless the pill itself is held.
+        assertEquals(FastScrollIntent.PASS, intent(dy = 0f, elapsed = 450, onThumb = false))
+        assertEquals(FastScrollIntent.WAIT, intent(dy = 0f, elapsed = 450, onThumb = true))
+    }
+
+    private fun intent(dy: Float, elapsed: Long, onThumb: Boolean, dx: Float = 0f, speed: Float = 200f) = fastScrollIntent(
+        deltaX = dx,
+        deltaY = dy,
+        elapsedMillis = elapsed,
+        speed = speed,
+        onThumb = onThumb,
+        touchSlop = 8f,
+        maxGrabSpeed = 900f,
+        longPressMillis = 400,
+    )
+
     private fun label(
         song: Song,
         field: LibrarySortField,

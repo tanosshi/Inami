@@ -139,7 +139,6 @@ private fun PagedTrackList(
         InamiFastScrollbar(
             listState = listState,
             items = fastScrollItems,
-            itemKey = { it?.id ?: "unloaded" },
             labelForItem = { song, index, totalCount ->
                 song?.let { trackFastScrollLabel(it, sortField, index, totalCount, locale) }
                     ?: "${index + 1} / $totalCount"

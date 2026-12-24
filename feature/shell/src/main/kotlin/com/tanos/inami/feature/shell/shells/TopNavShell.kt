@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -92,6 +91,7 @@ import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.InamiSwipeLinkedTabRow
+import com.tanos.inami.designsystem.component.InamiTabPager
 import com.tanos.inami.feature.library.browse.LibraryEntityType
 import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
 import com.tanos.inami.feature.library.browse.LibraryViewModel
@@ -536,10 +536,6 @@ fun TopNavShell(
             } else {
                 innerPadding
             }
-            android.util.Log.d(
-                "InamiShell",
-                "root=$atTabRoot innerTop=${innerPadding.calculateTopPadding()} pageTop=${pagePadding.calculateTopPadding()} pageBottom=${pagePadding.calculateBottomPadding()}",
-            )
             val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
             val detailPadding = PaddingValues(
                 start = innerPadding.calculateStartPadding(layoutDirection),
@@ -548,7 +544,7 @@ fun TopNavShell(
                 bottom = innerPadding.calculateBottomPadding(),
             )
             Box(Modifier.fillMaxSize()) {
-                HorizontalPager(
+                InamiTabPager(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxSize()

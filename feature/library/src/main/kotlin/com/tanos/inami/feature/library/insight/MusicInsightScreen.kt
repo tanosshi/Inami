@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -57,6 +56,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
+import com.tanos.inami.designsystem.component.InamiTabPager
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.model.InsightRange
 import com.tanos.inami.model.InsightSong
@@ -180,7 +180,7 @@ fun MusicInsightScreen(
             top = scaffoldPadding.calculateTopPadding() + 8.dp,
             bottom = maxOf(scaffoldPadding.calculateBottomPadding(), contentPadding.calculateBottomPadding()) + 24.dp,
         )
-        HorizontalPager(
+        InamiTabPager(
             state = pager,
             beyondViewportPageCount = 1,
             key = { ranges[it].name },
