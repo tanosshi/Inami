@@ -27,15 +27,21 @@ internal class SpotifyPage<T>(val items: List<T>, val listed: Int, val total: In
 /** A song at one place of a playlist. [uid] names the place, so a song that is in there twice has two. */
 internal data class SpotifyEntry(val uid: String, val track: RemoteTrack)
 
+/** [revision] changes with every edit of the playlist; Liked Songs has none. */
+internal class SpotifyLibraryEntry(val playlist: YouTubeMusicPlaylist, val revision: String?)
+
 internal object SpotifyParser {
     fun username(data: JsonObject): String = data.child("me", "profile")?.text("username")
         ?: throw IOException("Spotify didn't name the account")
 
-    fun playlists(data: JsonObject, username: String): SpotifyPage<YouTubeMusicPlaylist> {
+    fun playlists(data: JsonObject, username: String): SpotifyPage<SpotifyLibraryEntry> {
         val library = data.child("me", "libraryV3") ?: throw IOException("Spotify answered without the account's playlists")
         val listed = library.list("items")
         return SpotifyPage(
-            items = listed.mapNotNull { entry -> (entry as? JsonObject)?.child("item", "data")?.let { libraryEntry(it, username) } },
+            items = listed.mapNotNull { entry ->
+                val item = (entry as? JsonObject)?.child("item", "data") ?: return@mapNotNull null
+                libraryEntry(item, username)?.let { SpotifyLibraryEntry(it, item.text("revisionId")) }
+            },
             listed = listed.size,
             total = library.total() ?: listed.size,
         )
@@ -100,6 +106,9 @@ internal object SpotifyParser {
             total = content.total() ?: throw IOException("Spotify didn't count the playlist's songs"),
         )
     }
+
+    fun songCount(data: JsonObject): Int =
+        data.child("playlistV2", "content")?.total() ?: throw IOException("Spotify didn't count the playlist's songs")
 
     fun searchResults(data: JsonObject): List<RemoteTrack> {
         val tracks = data.child("searchV2", "tracksV2") ?: throw IOException("Spotify search answered without songs")

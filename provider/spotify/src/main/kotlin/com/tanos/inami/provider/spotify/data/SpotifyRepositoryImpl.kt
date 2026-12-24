@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.spotify.data
 
+import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Log
 import com.tanos.inami.common.ListMove
 import com.tanos.inami.common.TrackMatching
@@ -79,10 +80,10 @@ internal class SpotifyRepositoryImpl @Inject constructor(
             return saved.library
         }
         _connection.value = saved?.connected(isRefreshing = true) ?: YouTubeMusicConnection.Loading
-        val library = try {
+        val loaded = try {
             val username = SpotifyParser.username(client.query(SpotifyQueries.PROFILE, repeatable = true, buildJsonObject {}))
             store.username = username
-            readLibrary(username)
+            countSongs(readLibrary(username), saved)
         } catch (cancelled: CancellationException) {
             showSaved(saved)
             throw cancelled
@@ -96,13 +97,14 @@ internal class SpotifyRepositoryImpl @Inject constructor(
         // The user may have disconnected while this loaded; a renewed session belongs to the same account.
         if (store.session == null) throw UserFacingException("Connect Spotify first.")
         if (store.session != session) Log.i(TAG, "session renewed")
-        save(library)
+        save(loaded)
+        val library = loaded.library
         Log.i(TAG, "library loaded: ${library.playlists.size} playlists")
         library
     }
 
-    private suspend fun readLibrary(username: String): YouTubeMusicLibrary {
-        val playlists = readPages(LIBRARY_PAGE) { offset ->
+    private suspend fun readLibrary(username: String): List<SpotifyLibraryEntry> =
+        readPages(LIBRARY_PAGE) { offset ->
             val data = client.query(SpotifyQueries.LIBRARY, repeatable = true, buildJsonObject {
                 putJsonArray("filters") { add(JsonPrimitive("Playlists")) }
                 put("order", JsonNull)
@@ -115,8 +117,49 @@ internal class SpotifyRepositoryImpl @Inject constructor(
                 put("includeFoldersWhenFlattening", false)
             })
             SpotifyParser.playlists(data, username)
-        }.distinctBy { it.id }
-        return YouTubeMusicLibrary(playlists.sortedByDescending { it.isLikedSongs })
+        }.distinctBy { it.playlist.id }.sortedByDescending { it.playlist.isLikedSongs }
+
+    /**
+     * Spotify lists playlists without their song counts, so each one is asked for. Only playlists edited since the last
+     * count are, and the list shows in the meantime. A count that can't be read leaves the last known one.
+     */
+    private suspend fun countSongs(entries: List<SpotifyLibraryEntry>, saved: SavedLibrary?): SavedLibrary = coroutineScope {
+        val known = saved?.library?.playlists.orEmpty().associate { it.id to it.trackCount }
+        val playlists = entries.map { it.playlist.copy(trackCount = it.playlist.trackCount ?: known[it.playlist.id]) }
+        if (store.session != null) {
+            _connection.value = SavedLibrary(YouTubeMusicLibrary(playlists), saved?.savedAtMs ?: 0L).connected(isRefreshing = true)
+        }
+
+        val gate = Semaphore(PARALLEL_PAGES)
+        val refused = AtomicBoolean(false)
+        val counted = entries.filter { entry ->
+            val id = entry.playlist.id
+            id != SpotifyIds.LIKED_SONGS &&
+                (known[id] == null || entry.revision == null || saved?.countedRevisions?.get(id) != entry.revision)
+        }.map { entry ->
+            async {
+                gate.withPermit {
+                    if (refused.get()) return@withPermit null
+                    songCount(entry.playlist.id)
+                        // Asked to slow down or signed out: the rest would fail the same way.
+                        .onFailure { if (it is UserFacingException) refused.set(true) }
+                        .getOrNull()?.let { entry.playlist.id to it }
+                }
+            }
+        }.awaitAll().filterNotNull().toMap()
+
+        SavedLibrary(
+            library = YouTubeMusicLibrary(playlists.map { it.copy(trackCount = counted[it.id] ?: it.trackCount) }),
+            savedAtMs = System.currentTimeMillis(),
+            countedRevisions = entries.mapNotNull { entry ->
+                val id = entry.playlist.id
+                (if (id in counted) entry.revision else saved?.countedRevisions?.get(id))?.let { id to it }
+            }.toMap(),
+        )
+    }
+
+    private suspend fun songCount(playlistId: String): Result<Int> = attempt("count songs") {
+        SpotifyParser.songCount(songsPage(playlistId, offset = 0, limit = 0))
     }
 
     override suspend fun playlistTracks(playlistId: String, preferCache: Boolean): Result<List<RemoteTrack>> {
@@ -143,14 +186,16 @@ internal class SpotifyRepositoryImpl @Inject constructor(
     }
 
     private suspend fun entries(playlistId: String): List<SpotifyEntry> = readPages(SONGS_PAGE) { offset ->
-        val data = client.query(SpotifyQueries.PLAYLIST_SONGS, repeatable = true, buildJsonObject {
+        SpotifyParser.playlistSongs(songsPage(playlistId, offset, SONGS_PAGE))
+    }
+
+    private suspend fun songsPage(playlistId: String, offset: Int, limit: Int): JsonObject =
+        client.query(SpotifyQueries.PLAYLIST_SONGS, repeatable = true, buildJsonObject {
             put("uri", playlistId)
             put("offset", offset)
-            put("limit", SONGS_PAGE)
+            put("limit", limit)
             put("includeEpisodeContentRatingsV2", false)
         })
-        SpotifyParser.playlistSongs(data)
-    }
 
     override suspend fun playlistMetadata(playlistId: String): Result<YouTubeMusicPlaylist> = attempt("read playlist details") {
         listed(playlistId) ?: SpotifyParser.playlist(
@@ -177,6 +222,7 @@ internal class SpotifyRepositoryImpl @Inject constructor(
             }
         }
         forgetSongs(remotePlaylistId)
+        changeSongCount(remotePlaylistId, by = trackIds.distinct().size)
         Log.i(TAG, "playlist=$remotePlaylistId added ${trackIds.size} songs")
         trackIds.associateWith { it }
     }
@@ -195,6 +241,7 @@ internal class SpotifyRepositoryImpl @Inject constructor(
         val uids = entries(remotePlaylistId).filter { it.track.sourceId in trackIds }.map { it.uid }
         uids.chunked(EDIT_LIMIT).forEach { chunk -> edit(SpotifyQueries.REMOVE, remotePlaylistId) { putTexts("uids", chunk) } }
         forgetSongs(remotePlaylistId)
+        changeSongCount(remotePlaylistId, by = -uids.size)
         Log.i(TAG, "playlist=$remotePlaylistId removed ${uids.size} of ${trackIds.size} songs")
     }
 
@@ -333,8 +380,7 @@ internal class SpotifyRepositoryImpl @Inject constructor(
     private fun SavedLibrary.connected(isRefreshing: Boolean = false, refreshError: String? = null) =
         YouTubeMusicConnection.Connected(library, isRefreshing, refreshError, lastSuccessfulUpdateMillis = savedAtMs)
 
-    private fun save(library: YouTubeMusicLibrary) {
-        val saved = SavedLibrary(library, System.currentTimeMillis())
+    private fun save(saved: SavedLibrary) {
         store.library = saved
         _connection.value = saved.connected()
     }
@@ -342,7 +388,13 @@ internal class SpotifyRepositoryImpl @Inject constructor(
     /** Spotify's own list lags behind an edit, so the edit goes in here. */
     private suspend fun changeSavedLibrary(change: (List<YouTubeMusicPlaylist>) -> List<YouTubeMusicPlaylist>) = libraryLock.withLock {
         val saved = store.library ?: return@withLock
-        save(saved.library.copy(playlists = change(saved.library.playlists)))
+        save(saved.copy(library = saved.library.copy(playlists = change(saved.library.playlists)), savedAtMs = System.currentTimeMillis()))
+    }
+
+    private suspend fun changeSongCount(playlistId: String, by: Int) = changeSavedLibrary { playlists ->
+        playlists.map { playlist ->
+            if (playlist.id == playlistId) playlist.copy(trackCount = playlist.trackCount?.plus(by)?.coerceAtLeast(0)) else playlist
+        }
     }
 
     private fun listed(playlistId: String): YouTubeMusicPlaylist? =

@@ -59,6 +59,39 @@ class SpotifyRepositoryImplTest {
     }
 
     @Test
+    fun `song counts show before a playlist is opened and only edited playlists are counted again`() = runBlocking {
+        fun counts() = (repository.connection.value as YouTubeMusicConnection.Connected).library.playlists.map { it.trackCount }
+        suspend fun refresh() {
+            store.library = store.library?.copy(savedAtMs = 0)
+            repository.refreshLibrary().getOrThrow()
+        }
+        spotify.songs(7)
+        repository.connect("sp_dc=secret").getOrThrow()
+        assertEquals(listOf(3, 7, 7), counts())
+        assertEquals(2, spotify.counted)
+
+        refresh()
+        assertEquals(2, spotify.counted)
+
+        spotify.songs(9)
+        spotify.mixRevision = "r2"
+        refresh()
+        assertEquals(listOf(3, 9, 7), counts())
+        assertEquals(3, spotify.counted)
+
+        repository.addToPlaylist(MIX, listOf("spotify:track:new")).getOrThrow()
+        assertEquals(listOf(3, 10, 7), counts())
+
+        spotify.failingOffset = 0
+        spotify.mixRevision = "r3"
+        refresh()
+        assertEquals("a failed count keeps the last one", listOf(3, 10, 7), counts())
+        spotify.failingOffset = -1
+        refresh()
+        assertEquals(5, spotify.counted)
+    }
+
+    @Test
     fun `a refused login is forgotten and says so`() = runBlocking {
         spotify.tokenCode = 401
         assertTrue(repository.connect("sp_dc=old").exceptionOrNull() is SpotifyLoginExpiredException)
@@ -195,6 +228,8 @@ private class FakeSpotifyServer : Dispatcher() {
     @Volatile var tokenCode = 200
     @Volatile var failingOffset = -1
     @Volatile var loseNextAddAnswer = false
+    @Volatile var mixRevision = "r1"
+    @Volatile var counted = 0
     private var next = 0
     private var songs = listOf<Pair<String, String>>()
 
@@ -234,9 +269,10 @@ private class FakeSpotifyServer : Dispatcher() {
         fun texts(key: String) = variables.list(key).map { it.toString().trim('"') }
         return when (root.text("operationName")) {
             SpotifyQueries.PROFILE -> json("""{"data":{"me":{"profile":{"username":"me too"}}}}""")
-            SpotifyQueries.LIBRARY -> json(LIBRARY)
+            SpotifyQueries.LIBRARY -> json(LIBRARY.replace("MIX_REVISION", mixRevision))
             SpotifyQueries.PLAYLIST_SONGS -> {
                 val offset = variables.number("offset")!!.toInt()
+                if (variables.number("limit") == 0L) counted++
                 if (offset == failingOffset) return MockResponse().setResponseCode(404)
                 val page = songs.drop(offset).take(variables.number("limit")!!.toInt()).joinToString(",") { (uid, uri) -> songJson(uid, uri) }
                 json("""{"data":{"playlistV2":{"content":{"totalCount":${songs.size},"items":[$page]}}}}""")
@@ -265,10 +301,10 @@ private class FakeSpotifyServer : Dispatcher() {
     private companion object {
         fun entry(data: String) = """{"item":{"data":$data}}"""
         val LIBRARY = """{"data":{"me":{"libraryV3":{"totalCount":4,"items":[""" + listOf(
-            entry("""{"__typename":"Playlist","uri":"$MIX","name":"Mix","ownerV2":{"data":{"username":"me too"}},"currentUserCapabilities":{"canEditItems":true,"canView":true}}"""),
+            entry("""{"__typename":"Playlist","uri":"$MIX","revisionId":"MIX_REVISION","name":"Mix","ownerV2":{"data":{"username":"me too"}},"currentUserCapabilities":{"canEditItems":true,"canView":true}}"""),
             entry("""{"__typename":"NotFound"}"""),
             entry("""{"__typename":"PseudoPlaylist","uri":"spotify:collection:tracks","name":"Liked Songs","count":3}"""),
-            entry("""{"__typename":"Playlist","uri":"spotify:playlist:theirs","name":"Theirs","ownerV2":{"data":{"username":"other"}},"currentUserCapabilities":{"canEditItems":false,"canView":true}}"""),
+            entry("""{"__typename":"Playlist","uri":"spotify:playlist:theirs","revisionId":"t1","name":"Theirs","ownerV2":{"data":{"username":"other"}},"currentUserCapabilities":{"canEditItems":false,"canView":true}}"""),
         ).joinToString(",") + "]}}}}"
     }
 }

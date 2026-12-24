@@ -17,7 +17,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Serializable
-internal data class SavedLibrary(val library: YouTubeMusicLibrary, val savedAtMs: Long)
+internal data class SavedLibrary(
+    val library: YouTubeMusicLibrary,
+    val savedAtMs: Long,
+    /** The revision each playlist had when its songs were counted. */
+    val countedRevisions: Map<String, String> = emptyMap(),
+)
 
 internal interface SpotifyAccountStore {
     var session: String?
