@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -138,6 +139,7 @@ fun ListeningHistoryRoute(
         },
         onSourceChange = viewModel::setSource,
         onRetry = viewModel::retry,
+        onClearFilters = viewModel::clearFilters,
         onHighlightFinished = viewModel::clearHighlight,
         modifier = modifier,
         contentPadding = contentPadding,
@@ -200,6 +202,7 @@ fun ListeningHistoryScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onSourceChange: (HistorySource) -> Unit = {},
+    onClearFilters: () -> Unit = {},
 ) {
     val renderedRows = remember(state.items, state.selectedDate, state.activeSort, mode) {
         historyRenderedRows(mode, state)
@@ -275,8 +278,10 @@ fun ListeningHistoryScreen(
                         isLoading = state.isLoading,
                         isEmpty = state.items.isEmpty(),
                         selectedDate = state.selectedDate,
+                        filtered = state.activeSort.filters.isNotEmpty(),
                         errorMessage = state.errorMessage,
                         onRetry = onRetry,
+                        onClearFilters = onClearFilters,
                     )
                 }
             }
@@ -402,8 +407,10 @@ private fun HistoryInlineState(
     isLoading: Boolean,
     isEmpty: Boolean,
     selectedDate: LocalDate?,
+    filtered: Boolean,
     errorMessage: String?,
     onRetry: () -> Unit,
+    onClearFilters: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -420,6 +427,17 @@ private fun HistoryInlineState(
             errorMessage != null -> {
                 Text(errorMessage, color = MaterialTheme.colorScheme.error)
                 Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+            }
+            isEmpty && filtered -> {
+                val haptics = LocalHapticController.current
+                Text("No plays match these filters", style = MaterialTheme.typography.titleMediumEmphasized)
+                FilledTonalButton(
+                    onClick = {
+                        haptics.quickClick()
+                        onClearFilters()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Clear filters") }
             }
             isEmpty -> {
                 Text(

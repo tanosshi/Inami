@@ -8,14 +8,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Switch
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
@@ -25,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -83,8 +87,9 @@ fun LibrarySortFilterSheet(
     var staged by remember(current, entityType, skipAwareRanking) {
         mutableStateOf(current.validFor(entityType, skipAwareRanking))
     }
-    var showingFilters by remember(initialSection) {
-        mutableStateOf(initialSection == LibrarySortFilterSection.FILTER)
+    val filterChoices = remember(entityType) { entityType.availableFilters() }
+    var showingFilters by remember(initialSection, filterChoices) {
+        mutableStateOf(initialSection == LibrarySortFilterSection.FILTER && filterChoices.isNotEmpty())
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     LaunchedEffect(Unit) { haptics.sectionOpen() }
@@ -119,22 +124,24 @@ fun LibrarySortFilterSheet(
                         style = MaterialTheme.typography.titleLarge,
                     )
                 }
-                TextButton(
-                    onClick = {
-                        haptics.toggleSwitch()
-                        showingFilters = !showingFilters
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    AnimatedContent(
-                        targetState = showingFilters,
-                        transitionSpec = {
-                            fadeIn(motion.effects()) togetherWith
-                                fadeOut(motion.fastEffects())
+                if (filterChoices.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            haptics.toggleSwitch()
+                            showingFilters = !showingFilters
                         },
-                        label = "library-sort-filter-switch",
-                    ) { filters ->
-                        Text(if (filters) "Show sorting" else "Show filters")
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        AnimatedContent(
+                            targetState = showingFilters,
+                            transitionSpec = {
+                                fadeIn(motion.effects()) togetherWith
+                                    fadeOut(motion.fastEffects())
+                            },
+                            label = "library-sort-filter-switch",
+                        ) { filters ->
+                            Text(if (filters) "Show sorting" else "Show filters")
+                        }
                     }
                 }
             }
@@ -148,7 +155,7 @@ fun LibrarySortFilterSheet(
             ) { filters ->
                 if (filters) {
                     FilterChoices(
-                        choices = entityType.availableFilters(),
+                        choices = filterChoices,
                         selected = staged.filters,
                         mode = staged.filterMode,
                         onModeChange = { staged = staged.copy(filterMode = it) },
@@ -394,26 +401,32 @@ private fun FilterChoices(
 ) {
     val haptics = LocalHapticController.current
     Column(modifier = Modifier.padding(vertical = 8.dp)) {
-        if (choices.isEmpty()) {
-            Text(
-                text = "No filters available for this view",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 16.dp),
-            )
-            return@Column
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.forEach { option ->
+                val isSelected = option in selected
+                FilterChip(
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    selected = isSelected,
+                    onClick = {
+                        haptics.toggleSwitch()
+                        onToggle(option)
+                    },
+                    label = { Text(option.label) },
+                    leadingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
-        choices.forEach { option ->
-            FilterChip(
-                shape = MaterialTheme.shapes.extraLargeIncreased,
-                selected = option in selected,
-                onClick = {
-                    haptics.toggleSwitch()
-                    onToggle(option)
-                },
-                label = { Text(option.label) },
-            )
-        }
+        if (choices.size < 2) return@Column
         Text(
             text = "Match filters",
             style = MaterialTheme.typography.labelLarge,
@@ -481,15 +494,31 @@ internal fun LibraryEntityType.availableSortFields(skipAwareRanking: Boolean): L
     )
 }
 
-private fun LibraryEntityType.availableFilters(): List<LibraryFilterOption> = when (this) {
-    LibraryEntityType.TRACKS -> LibraryFilterOption.entries
+internal fun LibraryEntityType.availableFilters(): List<LibraryFilterOption> = when (this) {
+    LibraryEntityType.TRACKS -> listOf(
+        LibraryFilterOption.LIKED,
+        LibraryFilterOption.DOWNLOADED,
+        LibraryFilterOption.NEVER_PLAYED,
+        LibraryFilterOption.ADDED_TODAY,
+        LibraryFilterOption.ADDED_THIS_WEEK,
+        LibraryFilterOption.DUPLICATES,
+    )
     LibraryEntityType.ALBUMS,
     LibraryEntityType.PLAYLISTS,
     -> listOf(LibraryFilterOption.LIKED)
-    LibraryEntityType.ARTISTS,
-    LibraryEntityType.RECENT_HISTORY,
-    LibraryEntityType.MOST_HISTORY,
-    -> emptyList()
+    LibraryEntityType.RECENT_HISTORY -> listOf(
+        LibraryFilterOption.LIKED,
+        LibraryFilterOption.PLAYED_THIS_WEEK,
+        LibraryFilterOption.ON_REPEAT,
+        LibraryFilterOption.LATE_NIGHT,
+    )
+    LibraryEntityType.MOST_HISTORY -> listOf(
+        LibraryFilterOption.LIKED,
+        LibraryFilterOption.PLAYED_THIS_WEEK,
+        LibraryFilterOption.TEN_PLUS_PLAYS,
+        LibraryFilterOption.OVER_A_MONTH_AGO,
+    )
+    LibraryEntityType.ARTISTS -> emptyList()
 }
 
 internal fun LibrarySortFilterState.validFor(

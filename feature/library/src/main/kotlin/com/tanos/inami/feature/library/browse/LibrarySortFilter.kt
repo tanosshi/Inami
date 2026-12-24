@@ -39,6 +39,11 @@ enum class LibraryFilterOption(val label: String) {
     ADDED_TODAY("Added today"),
     ADDED_THIS_WEEK("Added this week"),
     DUPLICATES("Duplicates"),
+    PLAYED_THIS_WEEK("Played this week"),
+    ON_REPEAT("On repeat"),
+    LATE_NIGHT("Late night"),
+    TEN_PLUS_PLAYS("10+ plays"),
+    OVER_A_MONTH_AGO("Over a month ago"),
 }
 
 enum class FavouriteSort(val label: String, private val order: SortOrder) {
@@ -116,12 +121,18 @@ fun filterLibrarySongs(
                 LibraryFilterOption.ADDED_TODAY -> song.dateAddedSec >= startOfToday
                 LibraryFilterOption.ADDED_THIS_WEEK -> song.dateAddedSec >= startOfWeek
                 LibraryFilterOption.DUPLICATES -> song.duplicateKey() in duplicateKeys
+                LibraryFilterOption.PLAYED_THIS_WEEK,
+                LibraryFilterOption.ON_REPEAT,
+                LibraryFilterOption.LATE_NIGHT,
+                LibraryFilterOption.TEN_PLUS_PLAYS,
+                LibraryFilterOption.OVER_A_MONTH_AGO,
+                -> true
             }
         }
     }
 }
 
-private inline fun <T> Iterable<T>.matches(
+internal inline fun <T> Iterable<T>.matches(
     mode: LibraryFilterMode,
     predicate: (T) -> Boolean,
 ): Boolean = when (mode) {

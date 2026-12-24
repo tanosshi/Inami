@@ -175,7 +175,7 @@ class LibraryViewModel @Inject constructor(
                 nowEpochSeconds = moment?.epochSec ?: (System.currentTimeMillis() / 1_000L),
                 utcOffsetSeconds = moment?.utcOffsetSec ?: 0,
                 skipAware = skipAware,
-                filters = sortFilter.filters.mapTo(mutableSetOf(), LibraryFilterOption::toSongLibraryFilter),
+                filters = sortFilter.filters.mapNotNullTo(mutableSetOf(), LibraryFilterOption::toSongLibraryFilter),
                 matchAllFilters = sortFilter.filterMode == LibraryFilterMode.AND,
                 favoriteSongIds = favoriteIds.takeIf {
                     LibraryFilterOption.LIKED in sortFilter.filters
@@ -338,13 +338,20 @@ class LibraryViewModel @Inject constructor(
 }
 
 
-private fun LibraryFilterOption.toSongLibraryFilter(): SongLibraryFilter = when (this) {
+/** Null for the filters only listening history offers. */
+private fun LibraryFilterOption.toSongLibraryFilter(): SongLibraryFilter? = when (this) {
     LibraryFilterOption.LIKED -> SongLibraryFilter.LIKED
     LibraryFilterOption.DOWNLOADED -> SongLibraryFilter.DOWNLOADED
     LibraryFilterOption.NEVER_PLAYED -> SongLibraryFilter.NEVER_PLAYED
     LibraryFilterOption.ADDED_TODAY -> SongLibraryFilter.ADDED_TODAY
     LibraryFilterOption.ADDED_THIS_WEEK -> SongLibraryFilter.ADDED_THIS_WEEK
     LibraryFilterOption.DUPLICATES -> SongLibraryFilter.DUPLICATES
+    LibraryFilterOption.PLAYED_THIS_WEEK,
+    LibraryFilterOption.ON_REPEAT,
+    LibraryFilterOption.LATE_NIGHT,
+    LibraryFilterOption.TEN_PLUS_PLAYS,
+    LibraryFilterOption.OVER_A_MONTH_AGO,
+    -> null
 }
 
 internal fun <T> Flow<T>.heldWhile(held: StateFlow<Boolean>): Flow<T> = channelFlow {

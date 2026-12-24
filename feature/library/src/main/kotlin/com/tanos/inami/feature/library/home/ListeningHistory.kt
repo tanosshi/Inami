@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import com.tanos.inami.data.ListeningHistorySource
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.feature.library.browse.LibraryFilterMode
+import com.tanos.inami.feature.library.browse.LibraryFilterOption
 import com.tanos.inami.feature.library.browse.LibrarySortDirection
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibrarySortFilterState
@@ -150,6 +153,9 @@ private data class HistoryQuery(
     val lastFm: Boolean = false,
 )
 
+private fun LibrarySortFilterState.withoutFilters() =
+    copy(filters = emptySet(), filterMode = LibraryFilterMode.AND)
+
 private val HistoryQuery.cacheKey get() = Triple(mode, source, selectedDate)
 
 private data class HistoryLoadResult(
@@ -170,6 +176,7 @@ class ListeningHistoryViewModel @Inject constructor(
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
     settingsRepository: SettingsRepository,
     private val bridge: LastFmLibraryBridge,
+    favoritesRepository: FavoritesRepository,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val mode = MutableStateFlow(ListeningHistoryMode.RECENTLY_PLAYED)
@@ -206,7 +213,8 @@ class ListeningHistoryViewModel @Inject constructor(
     }.distinctUntilChanged()
 
     private val query = combine(
-        combine(mode, selectedDate, sort, refreshToken, ::QueryBase),
+        // Filters only narrow the loaded list, so changing them must not load it again.
+        combine(mode, selectedDate, sort.map { it.withoutFilters() }, refreshToken, ::QueryBase),
         source,
         lastFmModes,
     ) { base, source, lastFmModes ->
@@ -214,7 +222,25 @@ class ListeningHistoryViewModel @Inject constructor(
         HistoryQuery(base.mode, base.date, base.sort, base.token, if (lastFm) source else HistorySource.DEVICE, lastFm)
     }.distinctUntilChanged()
 
-    private val loadResult = query.flatMapLatest(::observeQuery)
+    private val filter = sort
+        .map { HistoryFilter(it.filters, it.filterMode) }
+        .distinctUntilChanged()
+        .flatMapLatest { chosen ->
+            if (LibraryFilterOption.LIKED in chosen.options) {
+                favoritesRepository.observeFavorites().map { chosen.copy(likedIds = it) }
+            } else {
+                flowOf(chosen)
+            }
+        }
+
+    private val loadResult = combine(query.flatMapLatest(::observeQuery), filter) { loaded, filter ->
+        loaded.copy(
+            query = loaded.query.copy(
+                sort = loaded.query.sort.copy(filters = filter.options, filterMode = filter.mode),
+            ),
+            items = filteredHistoryEntries(loaded.items, filter),
+        )
+    }
     private val playback = playerController.state
         .map { PlaybackMarker(it.currentSong?.id, it.isPlaying) }
         .distinctUntilChanged()
@@ -264,6 +290,11 @@ class ListeningHistoryViewModel @Inject constructor(
 
     fun applySort(newSort: LibrarySortFilterState) {
         sort.value = newSort
+        highlightedKey.value = null
+    }
+
+    fun clearFilters() {
+        sort.update { it.withoutFilters() }
         highlightedKey.value = null
     }
 
@@ -464,7 +495,7 @@ internal fun mergeMostPlayedHistory(device: List<HistoryEntryUi>, lastFm: List<H
     return merged + lastFm.filter { it.matchKey() !in deviceKeys }
 }
 
-private fun HistoryEntryUi.matchKey(): String =
+internal fun HistoryEntryUi.matchKey(): String =
     LastFmLibraryBridge.coverKey(TrackMatching.scrobbleArtist(artist), TrackMatching.scrobbleTitle(title))
 
 internal fun recentPlayToUi(play: RecentPlay): HistoryEntryUi = HistoryEntryUi(
