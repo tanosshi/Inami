@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -76,6 +79,8 @@ class HomeDashboardActions(
     val onDismissReleases: () -> Unit = {},
     val onOpenArtistByName: (String) -> Unit = {},
     val onOpenAmbience: () -> Unit = {},
+    /** Set until the page that lists every feature was opened once. */
+    val onExplore: (() -> Unit)? = null,
 )
 
 /** On this day; null while another device's library is shown, since the history is this phone's. */
@@ -219,8 +224,9 @@ fun HomeDashboardContent(
                         emptyLibrary(Modifier.homeSection(this).padding(horizontal = HomeEdgePadding))
                     }
                 }
-                else -> visibleSections.forEach { section ->
+                else -> visibleSections.forEachIndexed { index, section ->
                     homeSection(section, state, actions, lastFm, lastFmActions, localMemories, relaxingSounds)
+                    if (index == 0) actions.onExplore?.let { explore -> exploreChip(explore) }
                 }
             }
             if (state.isLoaded && lastFm != null && lastFm.enabled && lastFm.connected) {
@@ -237,6 +243,23 @@ fun HomeDashboardContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = contentPadding.calculateBottomPadding()),
+            )
+        }
+    }
+}
+
+private fun LazyListScope.exploreChip(onExplore: () -> Unit) {
+    item(key = "home-explore") {
+        val haptic = LocalHapticController.current
+        Box(Modifier.homeSection(this).fillMaxWidth().padding(horizontal = HomeEdgePadding)) {
+            AssistChip(
+                onClick = {
+                    haptic.quickClick()
+                    onExplore()
+                },
+                label = { Text("See what Inami can do") },
+                leadingIcon = { Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                shape = MaterialTheme.shapes.extraLargeIncreased,
             )
         }
     }

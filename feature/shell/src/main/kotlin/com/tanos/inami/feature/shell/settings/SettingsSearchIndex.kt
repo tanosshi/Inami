@@ -855,6 +855,7 @@ private val namedSettingsEntries = listOf(
 
 internal val settingsSearchEntries: List<SettingsSearchEntry> =
     (namedSettingsEntries + settingsRowEntries).let { rows -> settingsPageEntries(rows) + rows }
+        .let { known -> known + exploreEntries(known) }
 
 private val suggestedSettings = listOf(
     SettingsCategory.PERSONALIZATION to SettingsCategory.PERSONALIZATION.title,

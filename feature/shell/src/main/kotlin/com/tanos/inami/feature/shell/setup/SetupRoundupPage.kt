@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.material.icons.rounded.Explore
 import com.tanos.inami.designsystem.health.OpenNeeds
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,7 @@ internal fun SetupRoundupPage(
     viewModel: SetupViewModel,
     importState: ImportUiState,
     lastFmProfile: ProfileUiState,
+    onExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticController.current
@@ -177,6 +179,32 @@ internal fun SetupRoundupPage(
                         )
                     }
                 }
+            }
+            SetupGroupTitle("There's more")
+            SegmentedListItem(
+                index = 0,
+                count = 1,
+                onClick = {
+                    haptic.quickClick()
+                    onExplore()
+                },
+                onClickLabel = "Finish setup and open Explore Inami",
+                contentPadding = SetupRowPadding,
+            ) {
+                SetupIconBadge(Icons.Rounded.Explore)
+                Column(Modifier.weight(1f)) {
+                    Text("See everything Inami can do", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Always there as the first row in Settings",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

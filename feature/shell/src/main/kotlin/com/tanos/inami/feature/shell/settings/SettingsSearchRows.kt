@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell.settings
 import com.tanos.inami.feature.shell.settings.backup.CREATE_BACKUP_TITLE
 import com.tanos.inami.feature.shell.settings.backup.IMPORT_TITLE
 import com.tanos.inami.feature.shell.settings.backup.RESTORE_BACKUP_TITLE
+import com.tanos.inami.feature.shell.settings.explore.exploreFeatures
 import com.tanos.inami.feature.shell.settings.help.REPORT_TITLE
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderCapability
@@ -24,6 +25,7 @@ internal fun settingsPageEntries(rows: List<SettingsSearchEntry>): List<Settings
 }
 
 private val settingsPageAliases: Map<SettingsCategory, List<String>> = mapOf(
+    SettingsCategory.EXPLORE to listOf("features discover tips tricks hidden", "what can inami do"),
     SettingsCategory.PERSONALIZATION to listOf("theme appearance personalization design customize"),
     SettingsCategory.HOME to listOf(
         "start page front page sections suggestions new releases",
@@ -182,3 +184,18 @@ private val unavailableFeatures: Map<String, String> = buildMap {
 
 /** The feature someone looks for when Inami doesn't have it yet, so search doesn't answer with something unrelated. */
 internal fun settingsFeatureNotAvailableYet(query: String): String? = unavailableFeatures[normalizeSearchText(query)]
+
+/** What Explore lists and no page or row is named after. */
+internal fun exploreEntries(known: List<SettingsSearchEntry>): List<SettingsSearchEntry> {
+    val titles = known.mapTo(mutableSetOf()) { it.title.lowercase() }
+    return exploreFeatures.filter { it.title.lowercase() !in titles }.map { feature ->
+        SettingsSearchEntry(
+            id = null,
+            category = SettingsCategory.EXPLORE,
+            title = feature.title,
+            description = feature.sentence,
+            aliases = listOf(feature.keywords),
+            requires = feature.requires,
+        )
+    }
+}

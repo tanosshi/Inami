@@ -11,11 +11,16 @@ import com.tanos.inami.feature.shell.settings.accounts.SpotifySettings
 import com.tanos.inami.feature.shell.settings.accounts.YouTubeSettings
 import com.tanos.inami.feature.shell.settings.backup.BackupSettings
 import com.tanos.inami.feature.shell.settings.directory.SettingsDirectoryViewModel
+import com.tanos.inami.feature.shell.settings.explore.FeaturePlace
+import com.tanos.inami.feature.shell.settings.explore.exploreFeatures
+import com.tanos.inami.feature.shell.settings.explore.explorePage
+import com.tanos.inami.feature.shell.settings.explore.exploreSearchKey
 import com.tanos.inami.feature.shell.settings.help.DeveloperTools
 import com.tanos.inami.feature.shell.settings.help.HelpSettings
 import com.tanos.inami.feature.shell.settings.home.HomeTabsSettings
 import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
 import com.tanos.inami.feature.shell.settings.songinfo.SongInfoSettings
+import com.tanos.inami.provider.ui.LocalOpenProviderRoute
 import java.util.Calendar
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalContext
@@ -451,13 +456,18 @@ fun SettingsScreen(
                 contentPadding = contentPadding,
                 modifier = modifier,
             ) { entry ->
+                val openPage = LocalOpenProviderRoute.current
                 SettingsSearchActionRow(
                     title = entry.title,
                     description = entry.description,
                     actionLabel = "Open",
                     onClick = {
                         onSearchActiveChange(false)
-                        onOpenCategory(entry.category, entry.key)
+                        when (val place = exploreFeatures.firstOrNull { exploreSearchKey(it) == entry.key }?.place) {
+                            is FeaturePlace.Page -> openPage(place.route)
+                            is FeaturePlace.Setting -> onOpenCategory(place.page, place.key)
+                            FeaturePlace.SleepSheet, null -> onOpenCategory(entry.category, entry.key)
+                        }
                     },
                 )
             }
@@ -538,6 +548,8 @@ fun SettingsScreen(
                                 )
                             }
                         }
+    if (visibleCategory == SettingsCategory.EXPLORE) explorePage(providers, onOpenSetting = onOpenCategory)
+
     settingsSection(SettingsCategory.PERSONALIZATION, visibleCategory, providers) {
         SettingsSubheader("Colours")
         ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)

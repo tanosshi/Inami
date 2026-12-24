@@ -1,8 +1,11 @@
 package com.tanos.inami.feature.shell
 
 import android.widget.Toast
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.diagnostics.ProfiledDiagnosticsHost
+import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
+import com.tanos.inami.feature.shell.nav.keyId
 import com.tanos.inami.feature.shell.perflab.PerfHudOverlay
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +17,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.setup.SetupFlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,6 +41,7 @@ import com.tanos.inami.feature.shell.health.FeatureSheetHost
 import com.tanos.inami.feature.shell.remote.BackendViewModelScope
 import com.tanos.inami.feature.shell.remote.RemoteClientViewModel
 import com.tanos.inami.platform.InamiLayoutMode
+import com.tanos.inami.provider.ui.ACTION_OPEN_ROUTE_PREFIX
 
 @Composable
 fun InamiAppContent(
@@ -96,6 +101,7 @@ fun InamiAppContent(
                 ),
             ) {
                 val motion = InamiMotion.current
+                var openAfterSetup by rememberSaveable { mutableStateOf<String?>(null) }
                 AnimatedContent(
                     targetState = settings.setupCompleted,
                     transitionSpec = {
@@ -106,6 +112,7 @@ fun InamiAppContent(
                 ) { setupCompleted ->
                     if (!setupCompleted) {
                         SetupFlow(
+                            onExplore = { openAfterSetup = ACTION_OPEN_ROUTE_PREFIX + keyId(SettingsCategoryDetail(SettingsCategory.EXPLORE)) },
                             onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
                             modifier = modifier.fillMaxSize(),
                         )
@@ -121,8 +128,10 @@ fun InamiAppContent(
                             ) {
                                 InamiShell(
                                     settings = settings,
-                                    notificationAction = notificationAction,
-                                    onNotificationActionConsumed = onNotificationActionConsumed,
+                                    notificationAction = notificationAction ?: openAfterSetup,
+                                    onNotificationActionConsumed = {
+                                        if (notificationAction != null) onNotificationActionConsumed() else openAfterSetup = null
+                                    },
                                     onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
                                     modifier = Modifier.fillMaxSize(),
                                 )

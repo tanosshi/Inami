@@ -36,6 +36,7 @@ fun HomeDashboardScreen(
     onOpenAlbum: (Long) -> Unit = {},
     onOpenSongProperties: ((Long) -> Unit)? = null,
     onOpenAmbience: () -> Unit = {},
+    onExplore: (() -> Unit)? = null,
     emptyLibrary: @Composable (Modifier) -> Unit = {},
     relaxingSounds: @Composable (PaddingValues) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
@@ -115,6 +116,7 @@ fun HomeDashboardScreen(
         onDismissReleases = viewModel::dismissNewReleases,
         onOpenArtistByName = onOpenArtistByName,
         onOpenAmbience = onOpenAmbience,
+        onExplore = onExplore,
     )
     val releaseSheet by viewModel.newReleaseSheet.collectAsStateWithLifecycle()
     releaseSheet?.let { sheet ->

@@ -11,6 +11,10 @@ enum class SettingsCategory(
     val title: String,
     val description: String,
 ) {
+    EXPLORE(
+        title = "Explore Inami",
+        description = "Everything it can do",
+    ),
     LIBRARY(
         title = "Library",
         description = "Folders, duplicates, playlists and habits",

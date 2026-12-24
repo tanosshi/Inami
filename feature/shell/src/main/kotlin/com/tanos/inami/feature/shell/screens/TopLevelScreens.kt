@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.screens
 
 import com.tanos.inami.feature.player.ambience.RelaxingSoundsRow
+import com.tanos.inami.feature.shell.home.ExploreHintViewModel
 import com.tanos.inami.feature.shell.home.HomeStart
 import com.tanos.inami.feature.shell.nav.LikedSongs
 import com.tanos.inami.feature.shell.nav.Search
@@ -152,7 +153,7 @@ import kotlinx.coroutines.launch
 
 
 @Composable
-fun HomeScreen(
+internal fun HomeScreen(
     onSongClick: (Long) -> Unit = {},
     onOpenAlbum: (AlbumDetail) -> Unit = {},
     onOpenArtist: (ArtistDetail) -> Unit = {},
@@ -170,7 +171,9 @@ fun HomeScreen(
     onOpenOnThisDay: () -> Unit = {},
     onOpenSongProperties: ((Long) -> Unit)? = null,
     handoff: LibraryHandoffViewModel = hiltViewModel(),
+    exploreHint: ExploreHintViewModel = hiltViewModel(),
 ) {
+    val exploreIsNew by exploreHint.exploreIsNew.collectAsStateWithLifecycle()
     HomeDashboardScreen(
         onOpenSongProperties = onOpenSongProperties,
         onPlaySongs = { songs, songId -> handoff.playPlaylist(songs, songId) },
@@ -194,6 +197,7 @@ fun HomeScreen(
             if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
         },
         onOpenAmbience = { onOpenPage(SettingsCategoryDetail(SettingsCategory.AMBIENCE)) },
+        onExplore = { onOpenPage(SettingsCategoryDetail(SettingsCategory.EXPLORE)) }.takeIf { exploreIsNew },
         emptyLibrary = { startModifier ->
             HomeStart(
                 onSearchOnline = { onOpenPage(Search) },

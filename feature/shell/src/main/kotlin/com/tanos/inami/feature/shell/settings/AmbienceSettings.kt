@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.tanos.inami.designsystem.LocalHapticController
@@ -44,6 +46,7 @@ import com.tanos.inami.ambience.AmbienceTileService
 import com.tanos.inami.feature.player.ambience.AmbiencePanel
 import com.tanos.inami.feature.player.ambience.AmbienceViewModel
 import com.tanos.inami.ambience.R as AmbienceR
+import com.tanos.inami.feature.player.ambience.SleepSheet
 
 @Composable
 internal fun AmbienceCategoryContent(
@@ -60,6 +63,14 @@ internal fun AmbienceCategoryContent(
             .fillMaxWidth()
             .padding(bottom = 8.dp),
     )
+    var sleeping by rememberSaveable { mutableStateOf(false) }
+    SettingsNavigationRow(
+        icon = Icons.Rounded.Bedtime,
+        title = "Fall asleep",
+        subtitle = "Pick a sound and when it fades out",
+        onClick = { sleeping = true },
+    )
+    if (sleeping) SleepSheet(onDismiss = { sleeping = false })
     SettingsSubheader("Playback")
         SwitchRow(
             title = "Keep playing with media",

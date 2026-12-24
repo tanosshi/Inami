@@ -18,6 +18,7 @@ class SettingsCategoryTest {
     fun `directory keeps all audited categories in order`() {
         assertEquals(
             listOf(
+                "Explore Inami",
                 "Library",
                 "Song info",
                 "Downloads",

@@ -41,6 +41,7 @@ import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
 @Composable
 internal fun SetupFlow(
     onAudioPermissionGranted: () -> Unit,
+    onExplore: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SetupViewModel = hiltViewModel(),
     importViewModel: SetupImportViewModel = hiltViewModel(),
@@ -126,7 +127,16 @@ internal fun SetupFlow(
                             SetupPage.PERSONALIZE -> SetupPersonalizePage(settings, viewModel)
                             SetupPage.LAYOUT -> SetupLayoutPage(settings, viewModel)
                             SetupPage.ENRICHER -> SetupEnricherPage(settings, viewModel, lyricsHavePage = SetupPage.LYRICS in pages)
-                            SetupPage.ROUNDUP -> SetupRoundupPage(settings, viewModel, importState, profile)
+                            SetupPage.ROUNDUP -> SetupRoundupPage(
+                                settings = settings,
+                                viewModel = viewModel,
+                                importState = importState,
+                                lastFmProfile = profile,
+                                onExplore = {
+                                    onExplore()
+                                    complete()
+                                },
+                            )
                         }
                     }
                 }

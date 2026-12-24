@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.material.icons.automirrored.rounded.Help
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Healing
@@ -147,6 +148,21 @@ internal fun LazyListScope.settingsDirectory(
     selected: SettingsCategory?,
     onOpenCategory: (SettingsCategory) -> Unit,
 ) {
+    item(key = SettingsCategory.EXPLORE.title, contentType = "settings-directory-row") {
+        val onSectionOpened = LocalSettingsSectionTelemetry.current
+        InamiSettingsCategoryRow(
+            category = SettingsCategory.EXPLORE,
+            line = SettingsCategory.EXPLORE.description,
+            first = true,
+            last = true,
+            selected = selected == SettingsCategory.EXPLORE,
+            onClick = {
+                onSectionOpened(SettingsCategory.EXPLORE.title)
+                onOpenCategory(SettingsCategory.EXPLORE)
+            },
+            modifier = Modifier.padding(top = ExploreRowGap).animateItem(),
+        )
+    }
     rows.forEach { (group, members) ->
         if (members.isEmpty()) return@forEach
         item(key = "gap-${group.name}", contentType = "settings-directory-gap") {
@@ -206,6 +222,7 @@ private fun SettingsDirectoryHeader(group: SettingsCategoryGroup) {
 }
 
 private val GroupGap = 24.dp
+private val ExploreRowGap = 8.dp
 private val GroupOuterCorner = 28.dp
 private val GroupInnerCorner = 4.dp
 private val PressedInnerCorner = 20.dp
@@ -348,6 +365,7 @@ fun InamiSettingsIntroCard(
 }
 
 fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (category) {
+    SettingsCategory.EXPLORE -> Icons.Filled.Explore
     SettingsCategory.PERSONALIZATION -> Icons.Filled.Palette
     SettingsCategory.NOTIFICATIONS -> Icons.Filled.Notifications
     SettingsCategory.HOME -> Icons.Filled.Home
