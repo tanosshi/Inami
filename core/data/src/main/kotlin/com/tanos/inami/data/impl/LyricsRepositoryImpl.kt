@@ -42,7 +42,10 @@ import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -70,6 +73,10 @@ internal class LyricsRepositoryImpl @Inject constructor(
 
     /** Fire-and-forget scope for background auto-saved translations; survives caller cancellation. */
     private val autoSaveScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
+    private data class LoadKey(val songId: Long, val title: String, val artist: String, val album: String)
+
+    private val loadsInFlight = HashMap<LoadKey, Deferred<InamiResult<Lyrics>>>()
 
     private val matcherUpgrade = Mutex()
 
@@ -223,7 +230,25 @@ internal class LyricsRepositoryImpl @Inject constructor(
         )
     }
 
+    /** The lyrics page, the floating window, widgets and stream preloading all ask for the same song at once; one search answers all. */
     override suspend fun load(
+        songId: Long,
+        title: String,
+        artist: String,
+        album: String,
+    ): InamiResult<Lyrics> {
+        val key = LoadKey(songId, title, artist, album)
+        val shared = synchronized(loadsInFlight) {
+            loadsInFlight[key] ?: autoSaveScope.async(start = CoroutineStart.LAZY) { loadOnce(songId, title, artist, album) }
+                .also { started ->
+                    loadsInFlight[key] = started
+                    started.invokeOnCompletion { synchronized(loadsInFlight) { loadsInFlight.remove(key) } }
+                }
+        }
+        return shared.await()
+    }
+
+    private suspend fun loadOnce(
         songId: Long,
         title: String,
         artist: String,

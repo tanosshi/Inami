@@ -21,6 +21,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -105,6 +107,18 @@ class LyricsSyncedUpgradeTest {
 
         coVerify(exactly = 1) { fetcher.lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) }
         assertNotNull(stored.last().lyricsMissAtEpochMs)
+    }
+
+    @Test
+    fun `screens asking for the same song at once share one search`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fetcher = onlineFetcher()
+        val repository = repository(EnricherBehavior(), fetcher, dispatcher)
+
+        val results = List(3) { async { repository.load(1, "Song", "Artist", "Album") } }.awaitAll()
+
+        assertTrue(results.all { (it as InamiResult.Success).data is Lyrics.Synced })
+        coVerify(exactly = 1) { fetcher.lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
