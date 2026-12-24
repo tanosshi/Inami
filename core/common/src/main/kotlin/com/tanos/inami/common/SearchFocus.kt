@@ -92,7 +92,7 @@ private fun isNamesake(track: RemoteTrack, lead: RemoteTrack, leadCore: List<Str
     // Catalog naming alone is weak (covers get catalogued too); against a lead with a play count, a namesake must
     // be heard at least as much to count as its own original ("I Will Survive": Demi Lovato, then Gloria Gaynor).
     if (lead.viewCount > 0L) return track.viewCount >= lead.viewCount
-    return track.namedByCatalog || track.youtubeInfo?.resultType == "song"
+    return track.namedByCatalog || track.youtubeInfo?.resultType == "song" || track.viewCount >= WELL_KNOWN_VIEWS
 }
 
 /** Neither a store preview clip nor a long-form mix or stream. */
@@ -142,6 +142,8 @@ private fun matches(typed: String, word: String): Boolean =
 private val CORE_END = Regex("\\s[-|•~]\\s|[(\\[{【（「『]|\\b(feat|ft|featuring)\\b\\.?")
 private val STROKED = mapOf('ł' to 'l', 'đ' to 'd', 'ø' to 'o', 'ħ' to 'h')
 private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+// A lead from YouTube Music has no play count to compare with; this many plays speak for themselves.
+private const val WELL_KNOWN_VIEWS = 1_000_000L
 private const val MIN_SHOWN = 2
 private const val MAX_SHOWN = 4
 private const val MIN_TAIL = 2

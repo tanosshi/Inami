@@ -1439,8 +1439,24 @@ internal fun applyStrictYouTubeSearch(
     enabled: Boolean,
 ): List<RemoteTrack> {
     if (!enabled) return tracks
-    val required = SEARCH_TOKEN_REGEX.findAll(query.lowercase()).map { it.value }.groupingBy { it }.eachCount()
+    val required = searchTokens(query).groupingBy { it }.eachCount()
     if (required.isEmpty()) return tracks
+    val strict = strictRows(tracks, required)
+    // "Capcom Sound Team 追求 ～追いつめないと": uploads of a native title rarely name the act the same way. When no row
+    // holds the typed native words, the title alone decides.
+    val native = required.filterKeys { word -> word.any { it.code > 0x02FF } }
+    if (native.isEmpty() || native.size == required.size) return strict
+    fun holdsNative(track: RemoteTrack) = searchTokens("${track.title} ${track.artist.orEmpty()}").containsAll(native.keys)
+    if (strict.any(::holdsNative)) return strict
+    val kept = strict.toHashSet()
+    return tracks.filter { it in kept || holdsNative(it) }
+}
+
+private fun searchTokens(text: String): List<String> = SEARCH_TOKEN_REGEX
+    .findAll(com.tanos.inami.model.searchFold(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).lowercase()))
+    .map { it.value }.toList()
+
+private fun strictRows(tracks: List<RemoteTrack>, required: Map<String, Int>): List<RemoteTrack> {
     val seen = HashMap<StreamSource, Int>()
     return tracks.filter { track ->
         if (track.backend == StreamSource.SOULSEEK) return@filter true
@@ -1448,10 +1464,9 @@ internal fun applyStrictYouTubeSearch(
         if (index <= STRICT_SEARCH_FREE_RESULTS) return@filter true
         // YouTube Music's top song answers lyric and description queries ("and im going back to 505") by name.
         if (track.youtubeInfo?.catalogRank == 0) return@filter true
-        val text = java.text.Normalizer.normalize("${track.title} ${track.artist.orEmpty()}", java.text.Normalizer.Form.NFKC)
-        val found = SEARCH_TOKEN_REGEX.findAll(text.lowercase()).map { it.value }.toList()
-        val reading = com.tanos.inami.model.searchReading("${track.title} ${track.artist.orEmpty()}")
-        val read = SEARCH_TOKEN_REGEX.findAll(reading.lowercase()).map { it.value }.toList()
+        val text = "${track.title} ${track.artist.orEmpty()}"
+        val found = searchTokens(text)
+        val read = searchTokens(com.tanos.inami.model.searchReading(text))
         required.all { (token, count) ->
             val hits = listOf(found, read).maxOf { words -> words.count { it == token || com.tanos.inami.model.searchWordsMatch(token, it) } }
             hits >= count || (track.backend == StreamSource.SOUNDCLOUD && hits == 0)

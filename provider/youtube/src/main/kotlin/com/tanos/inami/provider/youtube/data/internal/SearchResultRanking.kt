@@ -18,19 +18,29 @@ import kotlin.math.log10
  */
 internal object SearchResultRanking {
 
-    fun rank(query: String, results: Map<StreamSource, List<RemoteTrack>>): List<RemoteTrack> {
+    /**
+     * [aliases] holds, by source id, the words a renamed row was uploaded under; they answer the query as well.
+     * [answers] are the rows of the song the catalog puts first for the typed words.
+     */
+    fun rank(
+        query: String,
+        results: Map<StreamSource, List<RemoteTrack>>,
+        aliases: Map<String, String> = emptyMap(),
+        answers: Set<String> = emptySet(),
+    ): List<RemoteTrack> {
         val normalizedQuery = normalize(query)
         val queryTokens = normalizedQuery.split(' ').filter(String::isNotEmpty).distinct()
         // Providers repeat a hit now and then (SoundCloud reuploads share one slug); a row must appear once.
         val streaming = STREAMING_SOURCES.flatMap { source ->
-            results[source].orEmpty().distinctBy { it.sourceUrl }.mapIndexed { position, track -> Entry(track, position) }
+            results[source].orEmpty().distinctBy { it.sourceUrl }.mapIndexed { position, track -> Entry(track, position, aliases[track.sourceId]) }
         }
         val soulseek = results[StreamSource.SOULSEEK].orEmpty().distinctBy { it.sourceUrl }.mapIndexed { position, track ->
             Entry(track, position)
         }
-        val intent = catalogIntent(streaming)?.takeUnless { yieldsToNamedRow(it, streaming, normalizedQuery, queryTokens) }
+        val intent = catalogIntent(streaming)?.takeUnless { shufflesTypedWords(it, streaming, normalizedQuery) || yieldsToNamedRow(it, streaming, normalizedQuery, queryTokens) }
         val scored = (mergeStreaming(streaming) + soulseek.map(::Merged)).map { merged ->
-            Scored(merged, score(merged, normalizedQuery, queryTokens, intent != null && intent in merged.members))
+            val answered = if (merged.members.any { it.track.sourceId in answers }) CATALOG_ANSWER_BONUS else 0.0
+            Scored(merged, answered + score(merged, normalizedQuery, queryTokens, intent != null && intent in merged.members))
         }
         val seen = HashMap<String, Int>()
         return scored
@@ -102,14 +112,25 @@ internal object SearchResultRanking {
             if (guessCovers && (entry.track.youtubeInfo?.videoRank ?: Int.MAX_VALUE) >= INTENT_HEAD_ROWS) return@any false
             val lead = entry.artistKeys.firstOrNull()
             val typed = query.split(' ')
-            val titleWords = entry.titleKey.split(' ').filter(String::isNotEmpty)
+            val titleWords = (entry.alias?.let(::titleKey) ?: entry.titleKey).split(' ').filter(String::isNotEmpty)
             entry !== intent && lead != null && titleWords.isNotEmpty() && containsPhrase(typed, lead.split(' ')) &&
                 containsPhrase(typed, titleWords) && covers(entry, queryTokens)
         }
     }
 
+    /** "Dark Circus Woods" does not answer "machigerita dark woods circus" while other rows are called "Dark Woods Circus". */
+    private fun shufflesTypedWords(intent: Entry, entries: List<Entry>, query: String): Boolean {
+        val typed = query.split(' ')
+        val title = intent.titleKey.split(' ').filter(String::isNotEmpty)
+        if (title.size < 2 || !typed.containsAll(title) || containsPhrase(typed, title)) return false
+        return entries.any { entry ->
+            val words = entry.titleKey.split(' ')
+            words != title && words.sorted() == title.sorted() && containsPhrase(typed, words)
+        }
+    }
+
     private fun covers(entry: Entry, queryTokens: List<String>): Boolean {
-        val words = "${normalize(entry.track.title)} ${entry.artistKeys.joinToString(" ")}".split(' ').filter(String::isNotEmpty).toSet()
+        val words = "${normalize(entry.track.title)} ${normalize(entry.alias.orEmpty())} ${entry.artistKeys.joinToString(" ")}".split(' ').filter(String::isNotEmpty).toSet()
         return queryTokens.all { token -> token in words || words.any { it.startsWith(token) || searchWordsMatch(token, it) } }
     }
 
@@ -128,7 +149,9 @@ internal object SearchResultRanking {
         val title = normalize(track.title)
         val artist = normalize(merged.artist)
         val primary = merged.lead.artistKeys.firstOrNull().orEmpty()
-        val words = "$title $artist".split(' ').filter(String::isNotEmpty).toSet()
+        val alias = merged.members.firstNotNullOfOrNull { it.alias }
+        val aliasKey = alias?.let(::titleKey).orEmpty()
+        val words = "$title $artist $aliasKey".split(' ').filter(String::isNotEmpty).toSet()
         // Kana has no word breaks: "ゆめうつつ" reads "yumeutsutsu" and answers "yume utsutsu".
         val unspaced = if (searchReading(track.title) == track.title) "" else title.replace(" ", "")
         var score = 0.0
@@ -151,18 +174,20 @@ internal object SearchResultRanking {
         }
         if (intended && queryTokens.isNotEmpty()) {
             score += CATALOG_INTENT_BONUS + YOUTUBE_HEAD_BONUS.first()
+            // "チルノのパーフェクトさんすう教室 - Cirno's Perfect Math Class" was typed by its other half.
+            if (merged.members.any { entry -> entry.track.youtubeInfo?.otherTitle?.let { searchPhrasesMatch(queryTokens, titleKey(it).split(' ')) } == true }) score += TITLE_EXACT_BONUS + TITLE_CONTAINS_BONUS
             if (matched < queryTokens.size) score += MATCH_WEIGHT * (queryTokens.size - matched) / queryTokens.size
         }
         score += popularityBonus(merged.viewCount)
         if (primary == query || artist == query) score += ARTIST_EXACT_BONUS
         val titleKeyWords = merged.lead.titleKey.split(' ')
         if (merged.lead.titleKey == query || searchPhrasesMatch(queryTokens, titleKeyWords) ||
-            isVersionOf(queryTokens, titleKeyWords) ||
+            isVersionOf(queryTokens, titleKeyWords) || (aliasKey.isNotEmpty() && aliasKey == query) ||
             (unspaced.isNotEmpty() && merged.lead.unspacedTitle == query.replace(" ", ""))
         ) {
             score += TITLE_EXACT_BONUS
         }
-        if ("$primary $title" == query || "$title $primary" == query) score += FULL_EXACT_BONUS
+        if ("$primary $title" == query || "$title $primary" == query || (aliasKey.isNotEmpty() && "$primary $aliasKey" == query)) score += FULL_EXACT_BONUS
         if (query.isNotEmpty() && (title.contains(query) || containsPhrase(title.split(' '), queryTokens))) {
             score += TITLE_CONTAINS_BONUS
         }
@@ -212,7 +237,7 @@ internal object SearchResultRanking {
     }
 
 
-    internal class Entry(val track: RemoteTrack, val position: Int) {
+    internal class Entry(val track: RemoteTrack, val position: Int, val alias: String? = null) {
         val titleKey = titleKey(track.title)
         val unspacedTitle = titleKey.replace(" ", "")
         val artistKeys = ArtistCredit.split(track.artist.orEmpty()).map(::normalize).filter(String::isNotEmpty)
@@ -291,6 +316,7 @@ internal object SearchResultRanking {
     private const val TITLE_EXACT_BONUS = 25.0
     private const val FULL_EXACT_BONUS = 25.0
     private const val TITLE_CONTAINS_BONUS = 8.0
+    private const val CATALOG_ANSWER_BONUS = 60.0
     private const val CATALOG_INTENT_BONUS = 30.0
     private const val INTENT_HEAD_ROWS = 3
     private const val INTENT_DURATION_TOLERANCE_MS = 3_000L

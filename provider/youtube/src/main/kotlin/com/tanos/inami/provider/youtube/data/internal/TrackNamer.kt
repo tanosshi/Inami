@@ -136,11 +136,17 @@ internal class TrackNamer @Inject constructor(
         private const val TITLE_COVER_RATIO = 0.6
         private val BRACKETED = Regex("[(\\[][^)\\]]*[)\\]]")
         private val EDIT_BRACKET = Regex("[(\\[][^)\\]]*\\b(edit|mix|refix|vip|cut)\\s*[)\\]]", RegexOption.IGNORE_CASE)
+        private val VERSION_BRACKET = Regex("[(\\[]([^)\\]]*?)\\s*\\b(?:ver\\.?|version)\\s*[)\\]]", RegexOption.IGNORE_CASE)
+        private val PLAIN_VERSION_WORDS = setOf(
+            "official", "full", "original", "album", "single", "mv", "m", "v", "music", "video", "audio", "lyrics", "lyric", "hd", "hq",
+            "4k", "the", "long", "studio", "main", "explicit", "clean",
+        )
+        private val NATIVE_VERSION = Regex("[^\\s()\\[\\]（）【】]{1,20}(?<!フル)(?:バージョン|ヴァージョン)")
         private val PACKAGING_WORDS = setOf(
             "official", "mv", "m", "v", "music", "video", "audio", "lyrics", "lyric", "visualizer", "hd", "hq", "4k",
             "dance", "practice", "performance", "mirrored", "teaser", "clip", "full", "ver", "version",
         )
-        private val FEATURE_CREDIT = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+        private val FEATURE_CREDIT = Regex("""[(\[]\s*(?:(?:feat|ft)\.|(?:feat|ft|featuring|with)\s)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
 
         private fun words(text: String): List<String> = text.lowercase().split(NON_WORD).filter(String::isNotEmpty)
@@ -162,6 +168,11 @@ internal class TrackNamer @Inject constructor(
             // "(Plexi. Edit)" or "(Club Mix)" is not the plain song.
             val editWords = EDIT_BRACKET.findAll(info.title).map { it.groupValues[1].lowercase() }.toSet()
             if (editWords.isNotEmpty() && !words(candidate.title).containsAll(editWords)) return false
+            // "(豚乙女 Ver.)" is another act's version; "(Full Ver.)" is only packaging.
+            val versionWords = VERSION_BRACKET.findAll(info.title).flatMap { words(it.groupValues[1]) }.filter { it !in PLAIN_VERSION_WORDS }.toSet()
+            if (versionWords.isNotEmpty() && !words(candidate.title).toSet().containsAll(versionWords)) return false
+            // "(⑨周年バージョン)" names its own recording as well.
+            if (NATIVE_VERSION.findAll(info.title).any { it.value !in candidate.title }) return false
             val uploadMs = durationSeconds?.takeIf { it > 0 }?.times(1000L)
             if (TypedCatalog.spells(info.artist.orEmpty(), info.title, candidate)) {
                 return uploadMs == null || lengthsAgree(uploadMs, candidate.durationMs)

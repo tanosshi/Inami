@@ -35,9 +35,16 @@ internal object SearchCreditConsensus {
                 if (raw.isNotEmpty()) titleArtists.getOrPut(title) { HashMap() }.merge(raw, 1, Int::plus)
             }
         }
+        val pairs = streamed.groupingBy { key(ArtistCredit.primary(it.artist.orEmpty())) to titleKey(it.title) }.eachCount()
+        // "3rd Coast - Jealousy" and "Jealousy - 3rd Coast" in one list: the side other rows only ever use as a title is the song.
+        fun wins(act: String, credited: Int) = credited * 4 >= (asTitle[act] ?: 0) * 3 && pairs.any { (pair, count) ->
+            val (credit, song) = pair
+            credit == act && song != act && (pairs[song to act] ?: 0) in 1..count &&
+                (spellings[song]?.values?.sum() ?: 0) - (asTitle[song] ?: 0) < credited - (asTitle[act] ?: 0)
+        }
         val artists = spellings.filter { (key, spelled) ->
             val credited = spelled.values.sum()
-            credited >= MIN_AGREEMENT && credited > (asTitle[key] ?: 0)
+            credited >= MIN_AGREEMENT && (credited > (asTitle[key] ?: 0) || wins(key, credited))
         }
         val tied = spellings.filter { (key, spelled) ->
             val credited = spelled.values.sum()
@@ -109,7 +116,7 @@ internal object SearchCreditConsensus {
                     return track.copy(artist = spelling, title = if (version.isEmpty()) song else "$song ($version)")
                 }
             }
-            val match = Regex("^${Regex.escape(spelling)}\\s*[-–—|]+\\s*(.+)$", RegexOption.IGNORE_CASE).find(track.title.trim())
+            val match = Regex("^${Regex.escape(spelling)}(?:\\s*[-–—|]+\\s*|\\u3000+)(.+)$", RegexOption.IGNORE_CASE).find(track.title.trim())
                 ?: continue
             val rest = match.groupValues[1].trim()
             if (rest.isNotEmpty()) return track.copy(artist = spelling, title = rest)
@@ -178,7 +185,7 @@ internal object SearchCreditConsensus {
         val tags = BRACKETED.findAll(title).joinToString(" ") { it.value.trim() }
         val bare = MULTISPACE.replace(title.replace(BRACKETED, " "), " ").trim()
         if (bare.isEmpty()) return null
-        if (key(bare) in artists || key(ArtistCredit.primary(bare)) in artists) return bare to tags
+        if (key(bare) in artists || (key(ArtistCredit.primary(bare)) in artists && '~' !in bare)) return bare to tags
         val versionTail = VERSION_TAIL.find(bare) ?: return null
         val credit = bare.substring(0, versionTail.range.first).trim()
         if (credit.isEmpty() || key(credit) !in artists) return null
@@ -221,7 +228,7 @@ internal object SearchCreditConsensus {
 
     private fun titleKey(title: String): String = key(title.replace(BRACKETED, " "))
 
-    private fun key(text: String): String = searchFold(text.lowercase()).replace(NON_WORD, " ").trim()
+    private fun key(text: String): String = searchFold(text.lowercase().replace('\'', ' ').replace('’', ' ')).replace(NON_WORD, " ").trim()
 
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
     private val WORD = Regex("[\\p{L}\\p{N}']+")

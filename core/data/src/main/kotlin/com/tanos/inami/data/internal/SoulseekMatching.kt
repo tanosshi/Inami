@@ -139,15 +139,24 @@ object SoulseekMatching {
     // "(English Cover MV)" is packaging around a version: "(English Cover)" stays, or a cover reads as the original.
     private fun versionInNoise(bracket: MatchResult): String {
         val inner = MULTISPACE.replace(TITLE_NOISE_WORD.replace(bracket.value.drop(1).dropLast(1), " "), " ").trim()
-        return if ((TrackMatching.variantsOf(inner) - "clean").isEmpty()) " " else " ($inner) "
+            .trim(' ', '-', '–', '—', '|', ',')
+        // "(2026 Edit - Official Audio)" is the 2026 edit; "(Official Version)" is nothing but packaging.
+        val named = ' ' in inner && TrackMatching.isVersionSuffix(inner)
+        return if (!named && (TrackMatching.variantsOf(inner) - "clean").isEmpty()) " " else " ($inner) "
     }
+
+    private val ANY_BRACKET = Regex("[(\\[（【][^()\\[\\]（）【】]*[)\\]）】]")
+    // "Song - (instrumental)": a bracket alone is no title.
+    private val ONLY_BRACKETS = Regex("(?:\\s*[(\\[][^)\\]]*[)\\]])+\\s*")
+    private val VERSION_END = Regex("\\b(?:ver\\.?|version|mix|edit)$", RegexOption.IGNORE_CASE)
 
     private fun cleanJapaneseUpload(title: String, artist: String): String {
         var value = JP_NOISE_BRACKET.replace(title, " ").trim()
         CORNER_QUOTE.findAll(value).lastOrNull()?.groupValues?.get(1)?.trim()?.takeIf(String::isNotBlank)?.let { return it }
         value = JP_NOISE_BARE.replace(value, "").trim()
         SLASH_CREDIT.find(value)?.let { slash ->
-            value.substring(0, slash.range.first).trim().takeIf(String::isNotBlank)?.let { value = it }
+            val versions = versionsBehind(value.substring(slash.range.last + 1))
+            value.substring(0, slash.range.first).trim().takeIf(String::isNotBlank)?.let { value = it + versions }
         }
         WHITE_CORNER_QUOTE.find(value)?.let { quote ->
             val outside = value.removeRange(quote.range).replace(artist, "", ignoreCase = true).trim()
@@ -155,6 +164,12 @@ object SoulseekMatching {
         }
         return value
     }
+
+    // "Bad Apple!! / Alstroemeria Records 【REMIX】": the credit behind the slash goes, what kind of version it is stays.
+    private fun versionsBehind(credit: String): String = ANY_BRACKET.findAll(credit)
+        .map { it.value.drop(1).dropLast(1).trim() }
+        .filter { TrackMatching.variantsOf("($it)").isNotEmpty() || VERSION_END.containsMatchIn(it) }
+        .joinToString("") { " ($it)" }
 
     fun normalizeArtistTitle(artist: String, title: String): Pair<String, String> {
         val plainArtist = Normalizer.normalize(artist, Normalizer.Form.NFC)
@@ -195,7 +210,8 @@ object SoulseekMatching {
                 if (lead.any(Char::isLetter) && lead.split(' ').size <= GLUED_LEAD_MAX_WORDS) resolvedTitle = "$lead - $rest"
             }
         }
-        QUOTED_SONG.matchEntire(resolvedTitle)?.let { quoted ->
+        // "Just Dance (EZEKIEL 'My Destiny' Edit)": a quote inside a bracket names no song.
+        QUOTED_SONG.matchEntire(resolvedTitle)?.takeUnless { it.groupValues[1].count { c -> c == '(' } > it.groupValues[1].count { c -> c == ')' } }?.let { quoted ->
             val (lead, song, tail) = quoted.destructured
             if (lead.any(Char::isLetter) && song.isNotBlank() && QUOTED_SONG_TAIL.matches(tail.trim())) {
                 return groupCredit(lead) to song.trim()
@@ -245,7 +261,7 @@ object SoulseekMatching {
                 resolvedTitle = before
             } else if (before.isNotBlank() && DESCRIPTOR_TAIL.containsMatchIn(after)) {
                 resolvedTitle = before
-            } else if (before.isNotBlank() && after.isNotBlank() && !TrackMatching.isVersionSuffix(after)) {
+            } else if (before.isNotBlank() && after.isNotBlank() && !TrackMatching.isVersionSuffix(after) && !ONLY_BRACKETS.matches(after)) {
                 if (ACT_WITH_HANGUL.matches(after) && !ACT_WITH_HANGUL.matches(before)) {
                     resolvedArtist = after
                     resolvedTitle = before

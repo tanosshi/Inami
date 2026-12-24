@@ -36,6 +36,8 @@ data class YouTubeMusicResultInfo(
     val catalogRank: Int? = null,
     /** Place in the regular YouTube search before any filtering; null for rows only the song search returned. */
     val videoRank: Int? = null,
+    /** The other half of a two-script catalog title ("Cirno's Perfect Math Class"), dropped from the shown name. */
+    val otherTitle: String? = null,
 )
 
 data class RemoteArtist(

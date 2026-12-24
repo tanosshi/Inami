@@ -179,13 +179,13 @@ object TrackMatching {
         "slowed" to Regex("\\bslowed\\b|\\bslow(ed)?\\s*\\+|\\bdaycore\\b"),
         "reverb" to Regex("\\breverb\\b"),
         "nightcore" to Regex("\\bnightcore\\b"),
-        "remix" to Regex("\\bremix(ed)?\\b|\\bbootleg\\b|\\brework\\b|\\bflip\\b|\\bvip\\s*mix\\b"),
+        "remix" to Regex("リミックス|\\bremix(ed)?\\b|\\bbootleg\\b|\\brework\\b|\\bflip\\b|\\bvip\\s*mix\\b"),
         "mashup" to Regex("\\bmash[\\s-]*up\\b"),
-        "live" to Regex("\\blive\\b(?!\\s*(?:wire|forever|it up))|\\bconcert\\b|\\bon\\s*stage\\b|\\bunplugged\\b"),
+        "live" to Regex("ライ[ブヴ](?!ラ)|\\blive\\b(?!\\s*(?:wire|forever|it up))|\\bconcert\\b|\\bon\\s*stage\\b|\\bunplugged\\b"),
         "acoustic" to Regex("\\bacoustic\\b"),
-        "cover" to Regex("\\bcover\\b|\\btribute\\b"),
-        "karaoke" to Regex("\\bkaraoke\\b|\\bbacking\\s*track\\b"),
-        "instrumental" to Regex("\\binstrumental\\b|\\boff\\s*vocal\\b"),
+        "cover" to Regex("\\bcover\\b|\\btribute\\b|歌ってみた|カバー(?!ガール)"),
+        "karaoke" to Regex("カラオケ|\\bkaraoke\\b|\\bbacking\\s*track\\b"),
+        "instrumental" to Regex("\\binstrumentale?\\b|\\boff\\s*vocal\\b|\\binst\\b\\.?(?=\\s*[)\\]])|インスト(?!ール)"),
         "acapella" to Regex("\\ba\\s*cappella\\b|\\bacapella\\b"),
         "8d" to Regex("\\b8d\\b|\\b16d\\b|\\b3d\\s*audio\\b"),
         "bass" to Regex("\\bbass\\s*boost(ed)?\\b"),
@@ -201,7 +201,7 @@ object TrackMatching {
     )
 
     private val VersionSuffix = Regex(
-        """(?i)(?:[\p{L}\p{N}'.&]+\s+){0,4}(?:edit|remix|mix|version|ver\.?|remaster(?:ed)?|vip|bootleg|flip|rework|cover|live|acoustic|instrumental|extended|demo|size|cut|take|session|dub|re-?recorded|redux)""",
+        """(?i)(?:[\p{L}\p{N}'.&]+\s+){0,4}(?:edit|remix|mix|version|ver\.?|remaster(?:ed)?|vip|bootleg|flip|rework|cover|live|acoustic|instrumental|extended|demo|size|cut|take|session|dub|re-?recorded|redux)|\S{1,20}[バヴ]ァ?ージョン""",
     )
 
     private val OtherVersionPatterns = listOf(
