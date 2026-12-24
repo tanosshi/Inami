@@ -76,15 +76,7 @@ internal fun SpotifySettingsContent(
     onOpenCrossSync: () -> Unit,
 ) {
     OnlineAccountCard(OnlineService.SPOTIFY, connection, actions)
-    SettingsSubheader("How it works")
-    SettingsNote(
-        "Your playlists come from Spotify. The songs play from YouTube Music or from files on this phone, because Spotify " +
-            "only plays in its own app.",
-    )
-    SettingsNote(
-        "Inami signs in the way Spotify's web player does. Spotify doesn't support this, so it can stop working, and Spotify " +
-            "could limit an account that uses it.",
-    )
+    SettingsSubheader("More")
     SettingsNavigationRow(
         icon = Icons.Rounded.Sync,
         title = "Playlist sync",
