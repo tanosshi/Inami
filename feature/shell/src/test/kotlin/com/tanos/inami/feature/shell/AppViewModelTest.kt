@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.NoFeatureHealth
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.UserMessages
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ScanSource
@@ -126,6 +128,8 @@ class AppViewModelTest {
                 crossSyncRepository = Lazy { crossSyncRepository },
                 youtubeMusicRepository = Lazy { youtubeMusicRepository },
                 offlineController = Lazy { mockk<PlaylistOfflineController>(relaxed = true) },
+                userMessages = UserMessages(),
+                featureHealth = NoFeatureHealth,
             ),
         )
     }

@@ -467,6 +467,10 @@ internal interface DataModule {
     @Binds
     fun bindDownloadFolderAccess(impl: com.tanos.inami.data.impl.DownloadFolderAccessImpl): com.tanos.inami.data.DownloadFolderAccess
 
+    @Binds
+    @Singleton
+    fun bindFeatureHealth(impl: com.tanos.inami.data.health.FeatureHealthImpl): com.tanos.inami.data.FeatureHealth
+
     @Multibinds
     fun folderGrantHolders(): Set<com.tanos.inami.data.FolderGrantHolder>
 

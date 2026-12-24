@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import com.tanos.inami.designsystem.health.FeatureLine
+import com.tanos.inami.model.FeatureId
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -232,6 +234,12 @@ fun EqualizerScreen(
                         onEnable = { onEnabledChange(true) },
                         onSave = onSave,
                         onRevert = onRevert,
+                    )
+                }
+                if (enabled) item(key = "paused") {
+                    FeatureLine(
+                        FeatureId.EQUALIZER,
+                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large),
                     )
                 }
                 item(key = "presets") {

@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.model.FeatureId
+import com.tanos.inami.data.toggle
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -19,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -34,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -48,7 +49,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
@@ -1044,6 +1044,7 @@ private fun ActionsBoard(editor: LookEditor) {
         )
     }
 
+    val health = LocalFeatureHealth.current
     menuFor?.let { action ->
         ActionPlacementMenu(
             action = action,
@@ -1052,7 +1053,9 @@ private fun ActionsBoard(editor: LookEditor) {
             onDismiss = { menuFor = null },
             onPosition = { position ->
                 menuFor = null
-                editor.commit { it.withPosition(action, position) }
+                health.toggle(action.feature, position != PlayerActionPosition.HIDDEN) {
+                    editor.commit { it.withPosition(action, position) }
+                }
             },
             onMove = { direction ->
                 menuFor = null
@@ -1060,7 +1063,7 @@ private fun ActionsBoard(editor: LookEditor) {
             },
             onEnabled = { on ->
                 menuFor = null
-                editor.commit { it.withActionEnabled(action, on) }
+                health.toggle(action.feature, on) { editor.commit { it.withActionEnabled(action, on) } }
             },
         )
     }
@@ -1114,6 +1117,9 @@ private fun ActionChip(
         }
     }
 }
+
+private val PlayerCustomAction.feature: FeatureId?
+    get() = FeatureId.COMMENTS.takeIf { this == PlayerCustomAction.COMMENTS }
 
 @Composable
 private fun ActionPlacementMenu(

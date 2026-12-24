@@ -141,6 +141,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         it.setInstalledSources(installed)
         it.enableSources(added)
     }
+    override suspend fun enableSources(sources: com.tanos.inami.model.InstalledSources) =
+        store.edit { it.enableSources(sources) }
     override suspend fun applyCustomFont(font: com.tanos.inami.model.CustomFont?) = store.edit {
         it.setCustomFont(font)
         it.setAppFont(if (font != null) AppFont.CUSTOM else AppFont.AUTO)

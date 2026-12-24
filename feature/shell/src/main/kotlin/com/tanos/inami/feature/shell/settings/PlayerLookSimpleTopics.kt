@@ -5,6 +5,12 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.health.FeatureLine
+import com.tanos.inami.designsystem.health.rememberFeatureStatus
+import com.tanos.inami.designsystem.health.thumbIcon
+import com.tanos.inami.model.FeatureId
+import com.tanos.inami.data.toggle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -74,7 +80,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -850,6 +855,7 @@ private data class ExtraRow(
     val on: Boolean,
     val target: PlayerPreviewTarget,
     val group: String,
+    val feature: FeatureId? = null,
     val flip: (PlayerLookSnapshot) -> PlayerLookSnapshot,
 )
 
@@ -862,6 +868,7 @@ internal fun ExtrasTopic(
     onOpenAdvanced: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
+    val health = LocalFeatureHealth.current
     val rows = remember(look) { extraRows(look) }
     val groups = remember(rows) { rows.groupBy { it.group }.toList() }
     val rowHeight = if (compact) 52.dp else 60.dp
@@ -885,8 +892,10 @@ internal fun ExtrasTopic(
                         checked = row.on,
                         onCheckedChange = {
                             haptic.toggleSwitch()
-                            onEdit(row.flip)
-                            onRing(row.target)
+                            health.toggle(row.feature, !row.on) {
+                                onEdit(row.flip)
+                                onRing(row.target)
+                            }
                         },
                         shapes = ListItemDefaults.segmentedShapes(index = index, count = options.size),
                         modifier = Modifier.fillMaxWidth().heightIn(min = rowHeight),
@@ -906,7 +915,7 @@ internal fun ExtrasTopic(
                                 thumbContent = if (row.on) {
                                     {
                                         Icon(
-                                            Icons.Rounded.Check,
+                                            row.feature?.let { rememberFeatureStatus(it).value }.thumbIcon,
                                             contentDescription = null,
                                             modifier = Modifier.size(SwitchDefaults.IconSize),
                                         )
@@ -919,6 +928,12 @@ internal fun ExtrasTopic(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     ) {
                         Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                    }
+                    if (row.feature != null && row.on) {
+                        FeatureLine(
+                            row.feature,
+                            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraSmall),
+                        )
                     }
                 }
             }
@@ -936,6 +951,7 @@ private fun extraRows(look: PlayerLookSnapshot): List<ExtraRow> {
         look.playerCommentButtonEnabled,
         PlayerPreviewTarget.COMMENT,
         inPlayer,
+        FeatureId.COMMENTS,
     ) { snapshot ->
         val turningOn = !snapshot.playerCommentButtonEnabled
         snapshot.copy(

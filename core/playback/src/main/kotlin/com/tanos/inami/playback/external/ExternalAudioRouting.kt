@@ -46,6 +46,17 @@ object ExternalAudioRouting {
             selected.id !in session.failedDevices
     }
 
+    /** Whether bit-perfect output takes the equalizer, volume levelling and skipped silence out of the path. */
+    fun bypassesProcessing(
+        settings: ExternalAudioSettings,
+        state: ExternalAudioState,
+        session: RoutingSession = RoutingSession(),
+    ): Boolean = settings.bitPerfectEnabled &&
+        // Software volume rules bit-perfect out anyway, so it must not cost ReplayGain, normalization and EQ.
+        effectiveVolumeMode(settings) != UsbVolumeMode.SOFTWARE &&
+        state.diagnostics.fallbackReason == null &&
+        directExpected(settings, state, session)
+
     /**
      * DoP plays at full scale with no volume control, so it is only chosen once the full-level warning was accepted;
      * otherwise DSD is converted to PCM, which keeps volume control.

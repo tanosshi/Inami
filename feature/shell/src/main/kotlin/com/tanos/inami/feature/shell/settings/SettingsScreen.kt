@@ -162,6 +162,11 @@ import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.data.toggle
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.health.rememberFeatureStatus
+import com.tanos.inami.designsystem.health.thumbIcon
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProfileUiState
@@ -469,7 +474,6 @@ fun SettingsScreen(
     onYouTubeMusicAutoDownloadPlaylistsChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadLikedChange: (Boolean) -> Unit = {},
     onYouTubeMusicStartDownloads: () -> Unit = {},
-    onNeedDownloadFolder: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
     onRunSetupAgain: () -> Unit = {},
@@ -477,6 +481,7 @@ fun SettingsScreen(
     val motion = InamiMotion.current
     var showManageTabs by rememberSaveable { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
+    val health = LocalFeatureHealth.current
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
     val directoryListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val haptic = LocalHapticController.current
@@ -516,7 +521,7 @@ fun SettingsScreen(
                     onClick = {
                         haptic.quickClick()
                         showStreamingDialog = false
-                        onStreamingEnabledChange(true)
+                        health.turnOn(FeatureId.YOUTUBE) { onStreamingEnabledChange(true) }
                     },
                     shapes = ButtonDefaults.shapes(),
                 ) {
@@ -587,7 +592,6 @@ fun SettingsScreen(
                     ) {
                         if (visibleCategory == null) {
                             item(key = "settings-intro") {
-        val warning = rootSettingsWarning(settings)
         val activeDownloads = downloadItems.activeDownloads()
         val downloadProgress = activeDownloads.map { item ->
             (item.state as? DownloadState.Running)?.progress?.coerceIn(0f, 1f) ?: 0f
@@ -600,20 +604,12 @@ fun SettingsScreen(
                 onClick = onOpenDownloads,
                 progress = downloadProgress,
             )
-        } else if (warning != null) {
-            InamiSettingsIntroCard(
-                modifier = Modifier.padding(top = 8.dp),
-                title = warning.first,
-                subtitle = warning.second,
-                onClick = onOpenEnricherSettings,
-            )
         }
                             }
                             item(key = "adaptive-directory") {
                                 val onSectionOpened = LocalSettingsSectionTelemetry.current
                                 AdaptiveDirectoryItems(
-                                    showPendingCard = downloadItems.activeDownloads().isEmpty() &&
-                                        rootSettingsWarning(settings) == null,
+                                    showPendingCard = downloadItems.activeDownloads().isEmpty(),
                                     onOpenAdaptive = {
                                         onOpenCategory(SettingsCategory.PERSONALIZATION, SettingsSearchId.ADAPTIVE.name)
                                     },
@@ -770,6 +766,7 @@ fun SettingsScreen(
             subtitle = if (settings.equalizer.enabled) "On" else "Off",
             onClick = onOpenEqualizer,
         )
+        SettingsFeatureLine(FeatureId.EQUALIZER)
         VolumeNormalizationSettings(
             enabled = settings.volumeNormalizationEnabled,
             onEnabledChange = onVolumeNormalizationEnabledChange,
@@ -816,29 +813,25 @@ fun SettingsScreen(
             val online = settings.streamingEnabled
             SwitchRow(
                 title = "Autoplay online recommendations",
-                subtitle = if (online) "Similar songs when the queue ends" else "Needs YouTube in Music sources",
+                subtitle = "Similar songs when the queue ends",
                 checked = settings.autoplaySimilarSongs && online,
-                enabled = online,
                 onCheckedChange = onAutoplaySimilarSongsChange,
+                feature = FeatureId.AUTOPLAY,
             )
             SwitchRow(
                 title = "Fresh mix suggestions",
-                subtitle = when {
-                    !online -> "Needs YouTube in Music sources"
-                    settings.autoplaySimilarSongs -> "Offer a new mix after a few skips or a long break"
-                    else -> "Needs online recommendations"
-                },
+                subtitle = "Offer a new mix after a few skips or a long break",
                 checked = settings.freshMixSuggestions && settings.autoplaySimilarSongs && online,
-                enabled = online && settings.autoplaySimilarSongs,
                 onCheckedChange = onFreshMixSuggestionsChange,
+                feature = FeatureId.FRESH_MIX,
             )
         }
         SwitchRow(
             title = "Improve Song Radio with Last.fm",
-            subtitle = if (profile.isLoggedIn) "Reorder radio picks with your profile" else "Needs Last.fm",
+            subtitle = "Reorder radio picks with your profile",
             checked = settings.lastFmRecommendationImprovementEnabled && profile.isLoggedIn,
-            enabled = profile.isLoggedIn,
             onCheckedChange = onLastFmRecommendationImprovementChange,
+            feature = FeatureId.LAST_FM_RADIO,
         )
         SettingsSubheader("Sleep timer")
         SettingsActionRow(
@@ -894,12 +887,14 @@ fun SettingsScreen(
             subtitle = "Save online songs you like to your library",
             checked = com.tanos.inami.model.LikeAction.DOWNLOAD in settings.likeActions,
             onCheckedChange = { onLikeActionChange(com.tanos.inami.model.LikeAction.DOWNLOAD, it) },
+            feature = FeatureId.LIKE_DOWNLOADS,
         )
         SwitchRow(
             title = "Love on Last.fm",
             subtitle = "Also add to Last.fm",
             checked = com.tanos.inami.model.LikeAction.LAST_FM_LOVE in settings.likeActions,
             onCheckedChange = { onLikeActionChange(com.tanos.inami.model.LikeAction.LAST_FM_LOVE, it) },
+            feature = FeatureId.LAST_FM_LOVE,
         )
         SettingsSubheader("Notification")
         SettingsNavigationRow(
@@ -1002,14 +997,10 @@ fun SettingsScreen(
             SettingsSubheader("Search")
             SwitchRow(
                 title = "Deezer artist search",
-                subtitle = if (settings.hasPlayableOnlineSource) {
-                    "Up to three online artist matches"
-                } else {
-                    "Turn on YouTube, SoundCloud or Soulseek first"
-                },
+                subtitle = "Up to three online artist matches",
                 checked = settings.deezerArtistSearchActive,
                 onCheckedChange = onDeezerArtistSearchEnabledChange,
-                enabled = settings.hasPlayableOnlineSource,
+                feature = FeatureId.DEEZER_ARTISTS,
             )
             SwitchRow(
                 title = "Show resolving status",
@@ -1078,6 +1069,7 @@ fun SettingsScreen(
             subtitle = "Fetch missing artwork, lyrics and tags after a scan",
             checked = settings.autoEnrichEnabled,
             onCheckedChange = onAutoEnrichChange,
+            feature = FeatureId.AUTO_SONG_INFO,
         )
         AnimatedVisibility(
             visible = settings.autoEnrichEnabled && providers.supports(ProviderCapability.STREAM),
@@ -1231,7 +1223,6 @@ fun SettingsScreen(
         onAutoDownloadPlaylistsChange = onYouTubeMusicAutoDownloadPlaylistsChange,
         onAutoDownloadLikedChange = onYouTubeMusicAutoDownloadLikedChange,
         onStartDownloads = onYouTubeMusicStartDownloads,
-        onNeedDownloadFolder = onNeedDownloadFolder,
         onOpenCrossSync = { onOpenCategory(SettingsCategory.CROSS_SYNCING, null) },
         onOpenDownloads = { onOpenCategory(SettingsCategory.DOWNLOADS, SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS.name) },
         onOpenPlayback = { onOpenCategory(SettingsCategory.PLAYBACK, SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS.name) },
@@ -1296,11 +1287,11 @@ fun SettingsScreen(
             subtitle = "Save resolved online songs to your library",
             checked = settings.resolveImportDownloadsEnabled,
             onCheckedChange = onResolveImportDownloadsChange,
+            feature = FeatureId.RESOLVED_DOWNLOADS,
         )
         if (providers.has(ProviderIds.YOUTUBE)) {
             YouTubeMusicAutoDownloadRows(
                 settings = settings,
-                hasFolder = !settings.downloadTreeUri.isNullOrBlank() && downloadFolderProblem == null,
                 connection = youtubeMusicConnection,
                 autoDownload = youtubeMusicAutoDownloadState,
                 actions = youTubeMusicActions,
@@ -1648,15 +1639,18 @@ private fun LazyListScope.settingsSection(
     if (visibleCategory != category || !category.isAvailable(providers)) return
     item(key = "content-${category.name}") {
         CompositionLocalProvider(LocalSettingsGroupTint provides category.groupTint()) {
-            SettingsGroupedColumn { content() }
+            SettingsGroupedColumn {
+                if (category in OnlinePages) OfflineNotice()
+                content()
+            }
         }
     }
 }
 
 private fun accountRowState(settings: AppSettings, connection: YouTubeMusicConnection): SettingsDirectoryRowState = when {
     !settings.streamingEnabled -> SettingsDirectoryRowState(
-        enabled = false,
-        description = "Turn on YouTube in Music sources first",
+        description = "Needs YouTube for the songs",
+        feature = FeatureId.ONLINE_ACCOUNTS,
     )
     connection is YouTubeMusicConnection.Connected -> {
         val playlists = connection.library.playlists.size
@@ -1708,23 +1702,6 @@ private fun directoryRowState(
         },
     )
     else -> SettingsDirectoryRowState()
-}
-
-private fun rootSettingsWarning(settings: AppSettings): Pair<String, String>? {
-    val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()
-    val hasCommentsSource = settings.metadataEnricherOptions.any { it.name.startsWith("COMMENTS_") }
-    return when {
-        (settings.streamingEnabled || settings.soulseekEnabled) && !enricherCustomized ->
-            "Online playing missing data" to
-                "The metadata enricher must be customized for a full online experience"
-        settings.autoEnrichEnabled && !enricherCustomized ->
-            "Metadata Enricher could not be started" to
-                "The metadata enricher must be customized for songs to be enriched"
-        settings.playerCommentButtonEnabled && !hasCommentsSource ->
-            "Comments will not load" to
-                "The metadata enricher must be customized for comments to be loaded"
-        else -> null
-    }
 }
 
 private fun List<DownloadItem>.activeDownloads(): List<DownloadItem> = filter {
@@ -1835,6 +1812,10 @@ private fun SettingsCategoryPlaceholder(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * With a [feature], turning the switch on first asks for whatever that feature still lacks, and a line under the row
+ * says what is missing if it breaks later.
+ */
 @Composable
 fun SwitchRow(
     title: String,
@@ -1844,8 +1825,11 @@ fun SwitchRow(
     enabled: Boolean = true,
     optimistic: Boolean = true,
     icon: ImageVector? = null,
+    feature: FeatureId? = null,
 ) {
     val haptic = LocalHapticController.current
+    val health = LocalFeatureHealth.current
+    val status = feature?.let { rememberFeatureStatus(it).value }
     var pending by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(checked) {
         if (pending == checked) pending = null
@@ -1871,8 +1855,8 @@ fun SwitchRow(
                 role = Role.Switch,
             ) { value ->
                 haptic.toggleSwitch()
-                if (optimistic) pending = value
-                onCheckedChange(value)
+                if (optimistic && (feature == null || !value)) pending = value
+                health.toggle(feature, value) { onCheckedChange(value) }
             }
             .settingsCardPadding(surface),
         verticalAlignment = Alignment.CenterVertically,
@@ -1884,8 +1868,10 @@ fun SwitchRow(
             checked = shown,
             onCheckedChange = null,
             enabled = enabled,
+            checkedIcon = status.thumbIcon,
         )
     }
+    if (feature != null) SettingsFeatureLine(feature)
 }
 
 private val SwitchRowStandaloneShape: Shape
@@ -2611,6 +2597,7 @@ private fun VolumeNormalizationSettings(
         subtitle = "Even out loudness between songs",
         checked = enabled,
         onCheckedChange = onEnabledChange,
+        feature = FeatureId.VOLUME_LEVELLING,
     )
 }
 

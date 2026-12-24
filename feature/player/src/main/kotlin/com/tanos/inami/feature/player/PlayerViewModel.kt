@@ -2,6 +2,8 @@ package com.tanos.inami.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.StreamDownloadResult
+import com.tanos.inami.data.UserMessages
 import com.tanos.inami.data.NoSponsorBlock
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlayerController
@@ -28,10 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -55,15 +54,13 @@ class PlayerViewModel @Inject constructor(
     private val waveformRepository: WaveformRepository,
     private val telemetryRepository: TelemetryRepository,
     private val playlistRepository: PlaylistRepository,
+    private val messages: UserMessages,
     sponsorBlock: SponsorBlockRepository = NoSponsorBlock,
 ) : ViewModel() {
 
     val findingDownloadSources: StateFlow<Boolean> = streamSongDownloader.findingSources
 
-    private val _downloadMessages = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private val likeDownloadJobs = ConcurrentHashMap<Long, Job>()
-
-    val downloadMessages: SharedFlow<String> = _downloadMessages.asSharedFlow()
 
     private val _queueSaveState = MutableStateFlow<QueueSaveState>(QueueSaveState.Idle)
     val queueSaveState: StateFlow<QueueSaveState> = _queueSaveState.asStateFlow()
@@ -323,8 +320,10 @@ class PlayerViewModel @Inject constructor(
         val job = viewModelScope.launch {
             val actions = settingsRepository.observeSettings().first().likeActions
             if (com.tanos.inami.model.LikeAction.DOWNLOAD !in actions) return@launch
-            delay(LIKE_DOWNLOAD_SETTLE_MS)
-            streamSongDownloader.downloadForLike(song).message(song.title)?.let(_downloadMessages::tryEmit)
+            if (streamSongDownloader.canSaveLikes()) delay(LIKE_DOWNLOAD_SETTLE_MS)
+            val result = streamSongDownloader.downloadForLike(song)
+            // Without a folder the like itself still worked, and the person already answered that question once.
+            if (result != StreamDownloadResult.NO_FOLDER) result.message(song.title)?.let(messages::show)
         }
         likeDownloadJobs[song.id] = job
         job.invokeOnCompletion { likeDownloadJobs.remove(song.id, job) }
@@ -360,7 +359,7 @@ class PlayerViewModel @Inject constructor(
         val song = playerController.state.value.currentSong ?: return
         if (!streamSongDownloader.canDownload(song)) return
         viewModelScope.launch {
-            streamSongDownloader.download(song).message(song.title)?.let(_downloadMessages::tryEmit)
+            streamSongDownloader.download(song).message(song.title)?.let(messages::show)
         }
     }
 

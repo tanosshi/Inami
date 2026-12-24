@@ -1,5 +1,6 @@
 package com.tanos.inami.playback
 
+import com.tanos.inami.data.ProcessingBypass
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import com.tanos.inami.data.AmbienceToggle
@@ -30,10 +31,7 @@ import com.tanos.inami.data.SmartShuffleRepository
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioState
 import com.tanos.inami.externalaudio.UsbAudioSupportLevel
-import com.tanos.inami.model.UsbVolumeMode
 import com.tanos.inami.playback.external.ExternalAudioOutputCoordinator
-import com.tanos.inami.playback.external.ExternalAudioRouting
-import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.DEFAULT_NOTIFICATION_PLAYER_ACTIONS
@@ -89,6 +87,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var smartShuffleReadiness: SmartShuffleReadiness
     @Inject lateinit var externalAudioManager: ExternalAudioManager
     @Inject lateinit var externalAudioOutputCoordinator: ExternalAudioOutputCoordinator
+    @Inject lateinit var processingBypass: ProcessingBypass
     @Inject lateinit var outputRouteMonitor: AndroidOutputRouteMonitor
     @Inject lateinit var equalizerRuntime: EqualizerRuntime
     @Inject lateinit var playStatsRepository: PlayStatsRepository
@@ -276,12 +275,14 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     private fun observeSystemAudioEffects() {
-        combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
+        combine(
+            settingsRepository.observeSettings(),
+            externalAudioManager.state,
+            processingBypass.active,
+        ) { settings, externalState, bypass ->
             // Dolby Atmos and peers re-open Android's USB route; never announce a session while the DAC is ours.
             val direct = externalState.diagnostics.directPcmActive || externalAudioOutputCoordinator.directOutputExpected()
-            settings.externalAudio.systemAudioEffects &&
-                !direct &&
-                !settings.shouldBypassProcessingForDirectBitPerfect(externalState)
+            settings.externalAudio.systemAudioEffects && !direct && !bypass
         }
             .distinctUntilChanged()
             .onEach { enabled ->
@@ -448,8 +449,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     private fun observeSettings(player: ExoPlayer) {
-        combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
-            val bypass = settings.shouldBypassProcessingForDirectBitPerfect(externalState)
+        combine(settingsRepository.observeSettings(), processingBypass.active) { settings, bypass ->
             AudioProcessingConfig(
                 skipSilence = settings.skipSilence && !bypass,
                 normalizationMode = if (bypass) NormalizationMode.OFF else settings.normalizationMode,
@@ -650,8 +650,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     )
 
     private fun observeVolumeNormalization() {
-        combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
-            val bypass = settings.shouldBypassProcessingForDirectBitPerfect(externalState)
+        combine(settingsRepository.observeSettings(), processingBypass.active) { settings, bypass ->
             !bypass && settings.volumeNormalizationEnabled
         }
             .distinctUntilChanged()
@@ -705,23 +704,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         val preAmpDb: Float,
         val bitPerfectBypass: Boolean,
     )
-
-    private fun AppSettings.shouldBypassProcessingForDirectBitPerfect(
-        externalState: ExternalAudioState,
-    ): Boolean {
-        // Software volume rules bit-perfect out anyway, so it must not cost ReplayGain, normalization and EQ.
-        if (!externalAudio.bitPerfectEnabled ||
-            ExternalAudioRouting.effectiveVolumeMode(externalAudio) == UsbVolumeMode.SOFTWARE ||
-            externalState.diagnostics.fallbackReason != null
-        ) {
-            return false
-        }
-        return ExternalAudioRouting.directExpected(
-            externalAudio,
-            externalState,
-            externalAudioOutputCoordinator.snapshot.value.session,
-        )
-    }
 
     private data class CrossfadeConfig(
         val enabled: Boolean,

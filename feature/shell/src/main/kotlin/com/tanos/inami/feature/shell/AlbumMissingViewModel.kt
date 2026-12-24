@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.data.FeatureHealth
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.common.userMessage
 
 import androidx.lifecycle.ViewModel
@@ -48,6 +50,7 @@ class AlbumMissingViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
     private val downloadRepository: DownloadRepository,
+    private val health: FeatureHealth,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AlbumMissingUiState())
@@ -148,7 +151,7 @@ class AlbumMissingViewModel @Inject constructor(
             val settings = settingsRepository.observeSettings().first()
             val treeUri = settings.downloadTreeUri?.takeIf(String::isNotBlank)
             if (treeUri == null) {
-                showMessage("Choose a download folder in Settings › Downloads first.")
+                if (!health.askFor(FeatureId.DOWNLOADS) { download(track) }) showMessage("Choose a download folder first")
                 return@launchTrackAction
             }
             downloadRepository.enqueue(

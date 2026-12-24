@@ -9,6 +9,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.CrossSyncRepository
+import com.tanos.inami.data.FeatureHealth
+import com.tanos.inami.data.UserMessages
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.AppSettings
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,6 +38,8 @@ class AppViewModel @Inject constructor(
     private val crossSyncRepository: Lazy<CrossSyncRepository>,
     private val youtubeMusicRepository: Lazy<YouTubeMusicRepository>,
     private val offlineController: Lazy<PlaylistOfflineController>,
+    userMessages: UserMessages,
+    val featureHealth: FeatureHealth,
 ) : ViewModel() {
 
     private val libraryInitializationStarted = AtomicBoolean(false)
@@ -48,8 +53,8 @@ class AppViewModel @Inject constructor(
                 initialValue = null,
             )
 
-    /** What became of playlist downloads the user started, on whatever screen they are by then. */
-    val downloadMessages: Flow<String> = flow { emitAll(offlineController.get().messages) }
+    /** What became of something the user started, on whatever screen they are by then. */
+    val messages: Flow<String> = merge(userMessages.flow, flow { emitAll(offlineController.get().messages) })
 
     fun onFirstFrameRendered() {
         if (!libraryInitializationStarted.compareAndSet(false, true)) return

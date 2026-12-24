@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.data.toggle
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.model.FeatureId
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -155,6 +158,8 @@ fun SettingsCategory.groupTint(): SettingsGroupTint = SettingsCategoryGroup.of(t
 data class SettingsDirectoryRowState(
     val enabled: Boolean = true,
     val description: String? = null,
+    /** Asked for before the page opens. */
+    val feature: FeatureId? = null,
 )
 
 internal fun LazyListScope.settingsDirectory(
@@ -176,14 +181,15 @@ internal fun LazyListScope.settingsDirectory(
             item(key = category.title, contentType = "settings-directory-row") {
                 val onSectionOpened = LocalSettingsSectionTelemetry.current
                 val state = rowState(category)
+                val health = LocalFeatureHealth.current
                 InamiSettingsCategoryRow(
                     category = category,
                     enabled = state.enabled,
-                    description = state.description,
+                    description = rememberCategoryProblem(category) ?: state.description,
                     selected = category == selected,
                     onClick = {
                         onSectionOpened(category.title)
-                        onOpenCategory(category)
+                        health.toggle(state.feature, true) { onOpenCategory(category) }
                     },
                 )
             }

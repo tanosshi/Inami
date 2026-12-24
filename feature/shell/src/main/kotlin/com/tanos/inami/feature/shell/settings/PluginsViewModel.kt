@@ -1,5 +1,13 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.FeatureId
+import com.tanos.inami.model.FeatureRules
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.AvailablePlugin
@@ -40,6 +48,7 @@ internal data class PluginsUiState(
 internal class PluginsViewModel @Inject constructor(
     private val repository: PluginRepository,
     private val inbox: PluginLinkInbox,
+    private val settings: SettingsRepository,
     metadataFetcher: MetadataFetcher,
 ) : ViewModel() {
     val catalog: StateFlow<PluginCatalog> = repository.catalog
@@ -102,6 +111,27 @@ internal class PluginsViewModel @Inject constructor(
 
     fun pendingIn(repository: RepositoryState): List<AvailablePlugin> =
         repository.plugins.filter { it.compatible && (it.installed == null || it.updatable) }
+
+    /** Features that work now and would go quiet without [installed]. */
+    fun stopsWithout(installed: InstalledPlugin): Flow<List<FeatureId>> = settings.observeSettings()
+        .map { before -> FeatureRules.losesItsSource(before, before.without(installed)) }
+        .distinctUntilChanged()
+
+    /** Removes [installed], or calls [onNeeded] when something would stop working. */
+    fun uninstallUnlessNeeded(installed: InstalledPlugin, onNeeded: () -> Unit) {
+        viewModelScope.launch { if (stopsWithout(installed).first().isEmpty()) uninstall(installed) else onNeeded() }
+    }
+
+    private fun AppSettings.without(plugin: InstalledPlugin): AppSettings {
+        val rest = catalog.value.installed.filterNot { it.repositoryUrl == plugin.repositoryUrl && it.id == plugin.id }
+        val source = plugin.source ?: return copy(customMetadataProviders = customMetadataProviders.filterNot { it.id == plugin.targetId })
+        return copy(
+            metadataEnricherOptions = metadataEnricherOptions -
+                (source.options.toSet() - rest.flatMapTo(hashSetOf()) { it.source?.options.orEmpty() }),
+            translationProvidersEnabled = translationProvidersEnabled -
+                (source.translations.toSet() - rest.flatMapTo(hashSetOf()) { it.source?.translations.orEmpty() }),
+        )
+    }
 
     fun uninstall(installed: InstalledPlugin) = runFor("${installed.repositoryUrl}/${installed.id}") {
         repository.uninstall(installed)

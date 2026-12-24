@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.data.NoFeatureHealth
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
@@ -182,6 +183,7 @@ class AlbumMissingViewModelTest {
                 playerController = player,
                 settingsRepository = settings,
                 downloadRepository = downloads,
+                health = NoFeatureHealth,
                 defaultDispatcher = Dispatchers.Main,
             ),
         )

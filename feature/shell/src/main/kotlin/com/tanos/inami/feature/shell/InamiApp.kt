@@ -15,9 +15,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import com.tanos.inami.feature.shell.setup.SetupFlow
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +32,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.app.RemoteChrome
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.health.FeatureSheetHost
 import com.tanos.inami.feature.shell.remote.BackendViewModelScope
 import com.tanos.inami.feature.shell.remote.RemoteClientViewModel
 import com.tanos.inami.platform.InamiLayoutMode
@@ -68,7 +69,7 @@ fun InamiAppContent(
     val messageContext = LocalContext.current
     LaunchedEffect(appViewModel) {
         withFrameNanos { }
-        appViewModel.downloadMessages.collect { Toast.makeText(messageContext, it, Toast.LENGTH_SHORT).show() }
+        appViewModel.messages.collect { Toast.makeText(messageContext, it, Toast.LENGTH_SHORT).show() }
     }
 
     // Detect audio-permission grants/revokes made in system settings while the app was backgrounded.
@@ -85,49 +86,52 @@ fun InamiAppContent(
     InamiTheme(settings = themedSettings, coverTintedSurfaces = applyAlbumColor && settings.coverTintedBackgrounds,
         coverTintPlayer = settings.coverTintedPlayer,
     ) {
-        SmoothThemeTransition(
-            transitionKey = listOf(
-                themedSettings.themeMode,
-                themedSettings.amoledDark,
-                themedSettings.themePresetId,
-                themedSettings.useDynamicColor,
-            ),
-        ) {
-            val motion = InamiMotion.current
-            AnimatedContent(
-                targetState = settings.setupCompleted,
-                transitionSpec = {
-                    (fadeIn(motion.slowEffects()) + scaleIn(motion.slowSpatial(), initialScale = 0.96f)) togetherWith
-                        fadeOut(motion.effects())
-                },
-                label = "setupHandoff",
-            ) { setupCompleted ->
-                if (!setupCompleted) {
-                    SetupFlow(
-                        onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
-                        modifier = modifier.fillMaxSize(),
-                    )
-                    return@AnimatedContent
-                }
-                val services by remoteClientViewModel.services.collectAsStateWithLifecycle()
-                val remoteClient by remoteClientViewModel.clientSettings.collectAsStateWithLifecycle()
-                RemoteChrome(remoteClient, services, InamiLayoutMode.Compact, modifier.fillMaxSize()) {
-                    // Each library gets fresh screens; the previous device's state never shows (D12).
-                    BackendViewModelScope(services.key) {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            com.tanos.inami.app.LocalRecycleBinEnabled provides settings.libraryDisplay.recycleBinEnabled,
-                        ) {
-                            InamiShell(
-                                settings = settings,
-                                notificationAction = notificationAction,
-                                onNotificationActionConsumed = onNotificationActionConsumed,
-                                onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+        CompositionLocalProvider(LocalFeatureHealth provides appViewModel.featureHealth) {
+            SmoothThemeTransition(
+                transitionKey = listOf(
+                    themedSettings.themeMode,
+                    themedSettings.amoledDark,
+                    themedSettings.themePresetId,
+                    themedSettings.useDynamicColor,
+                ),
+            ) {
+                val motion = InamiMotion.current
+                AnimatedContent(
+                    targetState = settings.setupCompleted,
+                    transitionSpec = {
+                        (fadeIn(motion.slowEffects()) + scaleIn(motion.slowSpatial(), initialScale = 0.96f)) togetherWith
+                            fadeOut(motion.effects())
+                    },
+                    label = "setupHandoff",
+                ) { setupCompleted ->
+                    if (!setupCompleted) {
+                        SetupFlow(
+                            onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
+                            modifier = modifier.fillMaxSize(),
+                        )
+                        return@AnimatedContent
+                    }
+                    val services by remoteClientViewModel.services.collectAsStateWithLifecycle()
+                    val remoteClient by remoteClientViewModel.clientSettings.collectAsStateWithLifecycle()
+                    RemoteChrome(remoteClient, services, InamiLayoutMode.Compact, modifier.fillMaxSize()) {
+                        // Each library gets fresh screens; the previous device's state never shows (D12).
+                        BackendViewModelScope(services.key) {
+                            CompositionLocalProvider(
+                                com.tanos.inami.app.LocalRecycleBinEnabled provides settings.libraryDisplay.recycleBinEnabled,
+                            ) {
+                                InamiShell(
+                                    settings = settings,
+                                    notificationAction = notificationAction,
+                                    onNotificationActionConsumed = onNotificationActionConsumed,
+                                    onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 }
             }
+            FeatureSheetHost()
         }
         ProfiledDiagnosticsHost()
         if (TestersBuild.enabled) PerfHudOverlay()

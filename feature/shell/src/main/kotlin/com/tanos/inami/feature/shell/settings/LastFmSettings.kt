@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
@@ -216,8 +217,9 @@ internal fun LastFmSettingsContent(
     SwitchRow(
         title = "Profile picture in top bar",
         subtitle = "Replaces the settings button while you're signed in",
-        checked = settings.replaceSettingsWithProfile,
+        checked = settings.replaceSettingsWithProfile && profile.isLoggedIn,
         onCheckedChange = actions.onReplaceSettingsWithProfileChange,
+        feature = FeatureId.PROFILE_BUTTON,
     )
 
     SettingsSubheader("Import history")

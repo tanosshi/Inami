@@ -1,8 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.health.OpenNeeds
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.tanos.inami.provider.ui.accountUi
 import com.tanos.inami.model.OnlineService
-import com.tanos.inami.data.DownloadFolderProblem
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.provider.ui.LocalProviders
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -79,9 +79,9 @@ import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupMetadataField
 import com.tanos.inami.data.BackupPreview
+import com.tanos.inami.data.BackupResult
 import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.designsystem.isDynamicColorSupported
-import com.tanos.inami.feature.lyrics.overlay.OverlayPermission
 import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
@@ -173,12 +173,10 @@ fun SettingsRoute(
     var showSleepSheet by remember { mutableStateOf(false) }
     var loginService by rememberSaveable(openLoginInitially) { mutableStateOf(openLoginInitially) }
     var cookieFileService by rememberSaveable { mutableStateOf(OnlineService.YOUTUBE_MUSIC) }
-    var showDownloadFolderPrompt by remember { mutableStateOf(false) }
     var showLastFmLogout by remember { mutableStateOf(false) }
 
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.sectionOpen() }
     LaunchedEffect(loginService) { if (loginService != null) haptic.sectionOpen() }
-    LaunchedEffect(showDownloadFolderPrompt) { if (showDownloadFolderPrompt) haptic.sectionOpen() }
     LaunchedEffect(showLastFmLogout) { if (showLastFmLogout) haptic.sectionOpen() }
     LaunchedEffect(showEnrichModal) { if (showEnrichModal) haptic.sectionOpen() }
     LaunchedEffect(showBackupSheet) { if (showBackupSheet) haptic.sectionOpen() }
@@ -249,37 +247,15 @@ fun SettingsRoute(
         }
     }
 
-    var showOverlayPermissionDialog by remember { mutableStateOf(false) }
     val settingsModalVisible = showSleepSheet ||
         loginService != null ||
-        showDownloadFolderPrompt ||
         showLastFmLogout ||
         showApplyFilesSheet ||
         showSpecificEnrichmentSheet ||
-        showOverlayPermissionDialog ||
         showEnrichModal ||
         showBackupSheet
     LaunchedEffect(settingsModalVisible) {
         if (settingsModalVisible) focusManager.clearFocus(force = true)
-    }
-
-    val overlayPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) {
-        if (OverlayPermission.canDrawOverlays(context)) {
-            viewModel.setFloatingLyricsEnabled(true)
-        }
-    }
-    val onFloatingLyricsToggle: (Boolean) -> Unit = { enabled ->
-        if (enabled) {
-            if (OverlayPermission.canDrawOverlays(context)) {
-                viewModel.setFloatingLyricsEnabled(true)
-            } else {
-                showOverlayPermissionDialog = true
-            }
-        } else {
-            viewModel.setFloatingLyricsEnabled(false)
-        }
     }
 
     LaunchedEffect(userMessage) {
@@ -442,7 +418,7 @@ fun SettingsRoute(
             onFindMissingAlbumSongsChange = viewModel::setFindMissingAlbumSongs,
             onConnectLastFm = onConnectLastFm,
             onSignOutLastFm = { showLastFmLogout = true },
-            onFloatingLyricsChange = onFloatingLyricsToggle,
+            onFloatingLyricsChange = viewModel::setFloatingLyricsEnabled,
             onOpenFloatingLyricsCustomizer = { haptic.quickClick(); onOpenFloatingLyricsCustomizer() },
             onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
@@ -504,7 +480,6 @@ fun SettingsRoute(
             onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
             onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
             onYouTubeMusicStartDownloads = { haptic.quickClick(); viewModel.startAllYouTubeMusicDownloads() },
-            onNeedDownloadFolder = { showDownloadFolderPrompt = true },
             onExportBackup = { haptic.quickClick(); viewModel.openBackupSheet() },
             onImportBackup = { haptic.quickClick(); backupImporter.launch(arrayOf("application/json")) },
             onRunSetupAgain = viewModel::runSetupAgain,
@@ -594,33 +569,6 @@ fun SettingsRoute(
         }
     }
 
-    if (showOverlayPermissionDialog) {
-        AlertDialog(
-            onDismissRequest = { showOverlayPermissionDialog = false },
-            title = { Text("Show lyrics over other apps") },
-            text = {
-                Text(
-                    "Floating lyrics need the \"Display over other apps\" permission. Tap Allow to grant it.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        showOverlayPermissionDialog = false
-                        overlayPermissionLauncher.launch(
-                            OverlayPermission.overlaySettingsIntent(context),
-                        )
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Allow") }
-            },
-            dismissButton = {
-                TextButton(onClick = { haptic.quickClick(); showOverlayPermissionDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
-        )
-    }
-
     if (showSleepSheet) {
         SleepTimerSheet(
             state = sleepTimerState,
@@ -666,36 +614,6 @@ fun SettingsRoute(
                 viewModel.connectAccount(service, session)
             },
         )
-    }
-
-    if (showDownloadFolderPrompt) {
-        ModalBottomSheet(onDismissRequest = { showDownloadFolderPrompt = false }) {
-            Column(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("Choose a downloads folder", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    downloadFolderProblem?.takeIf { it != DownloadFolderProblem.NOT_CHOSEN }
-                        ?.let { "${it.reason} Automatic YouTube Music downloads need it." }
-                        ?: "Automatic YouTube Music downloads remain off until a writable folder is selected.",
-                )
-                Button(
-                    onClick = {
-                        haptic.quickClick()
-                        showDownloadFolderPrompt = false
-                        downloadTreePicker.launch(downloadFolderPickerStart(settings.downloadTreeUri))
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Add downloads folder") }
-                TextButton(
-                    onClick = { haptic.quickClick(); showDownloadFolderPrompt = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Not now") }
-            }
-        }
     }
 
     if (showLastFmLogout) {
@@ -753,14 +671,54 @@ fun BackupSelectionSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         when (state) {
-            BackupUiState.Idle, BackupUiState.LoadingExport, BackupUiState.LoadingImport -> {
+            BackupUiState.Idle, BackupUiState.LoadingExport, BackupUiState.LoadingImport, BackupUiState.Restoring -> {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                     LoadingIndicator()
                 }
             }
             is BackupUiState.Export -> ExportBackupContent(state.catalog, onExport, onDismiss)
             is BackupUiState.Import -> ImportBackupContent(state.uri, state.preview, onImport, onDismiss)
+            is BackupUiState.Restored -> RestoredBackupContent(state.result, onDismiss)
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
+    val haptic = LocalHapticController.current
+    LaunchedEffect(result) { haptic.successPulse() }
+    val restored = remember(result) {
+        listOf(
+            result.settingsGroupsRestored to "settings groups",
+            result.playlistsRestored to "playlists",
+            result.statsRestored to "listening records",
+            result.metadataRestored to "song details",
+        ).filter { (count, _) -> count > 0 }.joinToString(" · ") { (count, what) -> "$count $what" }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Backup restored", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(
+                restored.ifEmpty { "Nothing new was in the parts you picked" },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OpenNeeds(Modifier.fillMaxWidth())
+        val height = ButtonDefaults.MediumContainerHeight
+        Button(
+            onClick = { haptic.quickClick(); onDone() },
+            modifier = Modifier.fillMaxWidth().heightIn(min = height),
+            shapes = ButtonDefaults.shapesFor(height),
+        ) { Text("Done", style = ButtonDefaults.textStyleFor(height)) }
     }
 }
 

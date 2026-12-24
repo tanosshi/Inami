@@ -132,14 +132,20 @@ fun EmbeddedLyricsContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
+                    val prompt = rememberLyricsSourcePrompt(onReady = onLoad)
                     Text(
-                        text = state.errorMessage ?: "No lyrics yet",
+                        text = state.errorMessage ?: prompt?.message ?: "No lyrics yet",
                         style = MaterialTheme.typography.bodyMedium,
                         color = presentation.textColor.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center,
                     )
                     TextButton(onClick = onLoad, enabled = state.canLoad, shapes = ButtonDefaults.shapes()) {
                         Text(if (state.isLoading) "Loading…" else "Load lyrics", color = accentColor)
+                    }
+                    if (prompt != null) {
+                        TextButton(onClick = prompt.onAction, shapes = ButtonDefaults.shapes()) {
+                            Text(prompt.action, color = accentColor)
+                        }
                     }
                 }
             }

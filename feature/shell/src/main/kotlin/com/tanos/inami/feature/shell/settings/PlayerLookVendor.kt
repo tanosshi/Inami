@@ -75,17 +75,6 @@ internal fun UiPreset.vendorToggles(): List<VendorPlayerToggle> = when (this) {
     UiPreset.DEFAULT -> emptyList()
 }
 
-internal fun AppSettings.isShown(toggle: VendorPlayerToggle): Boolean = when (toggle) {
-    VendorPlayerToggle.LIKE -> playerShowLike
-    VendorPlayerToggle.SHUFFLE -> playerShowShuffle
-    VendorPlayerToggle.REPEAT -> playerShowRepeat
-    VendorPlayerToggle.LYRICS -> playerShowLyrics
-    VendorPlayerToggle.QUEUE -> playerTopShowQueue
-    VendorPlayerToggle.SHARE -> playerShowShare
-    VendorPlayerToggle.DOWNLOAD -> playerShowDownload
-    VendorPlayerToggle.COMMENTS -> playerCommentButtonEnabled
-}
-
 private fun UiPreset.displayName(): String = when (this) {
     UiPreset.CLASSIC -> "Classic"
     UiPreset.DISCOD -> "Minimalist"

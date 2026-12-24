@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.data.UserMessages
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamSongDownloader
@@ -42,6 +43,7 @@ class PlayerViewModelContractTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
+            UserMessages(),
         )
 
         viewModel.playPause()
@@ -97,6 +99,7 @@ class PlayerViewModelContractTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
+            UserMessages(),
         )
 
         RepeatMode.entries.forEach { mode ->

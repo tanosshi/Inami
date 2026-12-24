@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.model.FeatureId
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -39,7 +40,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -120,6 +120,7 @@ private fun NotificationsSettingsContent(
     onIconChange: (NotificationSmallIcon) -> Unit,
     onActionsChange: (List<NotificationPlayerAction>) -> Unit,
 ) {
+    SettingsFeatureLine(FeatureId.NOTIFICATIONS)
     SettingsSubheader("Notification icon")
     NotificationIconPicker(selected = settings.notificationSmallIcon, onSelect = onIconChange)
     SettingsSubheader("Notification buttons")

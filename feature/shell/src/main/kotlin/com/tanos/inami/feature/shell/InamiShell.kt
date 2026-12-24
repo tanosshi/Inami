@@ -124,6 +124,8 @@ import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
 import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.MiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.reportMiniPlayerBounds
+import com.tanos.inami.data.FeatureDestination
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.nav.keyId
 import androidx.navigation3.runtime.NavKey
@@ -339,6 +341,33 @@ private fun InamiShellContent(
         if (returnToSettingsAfterDownloads) {
             returnToSettingsAfterDownloads = false
             showSettings = true
+        }
+    }
+    val featureHealth = LocalFeatureHealth.current
+    LaunchedEffect(featureHealth) {
+        featureHealth.destinations.collect { destination ->
+            haptic.screenTransition()
+            val category = when (destination) {
+                FeatureDestination.LAST_FM -> {
+                    showLastFmConnect = true
+                    return@collect
+                }
+                FeatureDestination.YOUTUBE_MUSIC -> SettingsCategory.YOUTUBE_MUSIC
+                FeatureDestination.AUDIO_OUTPUT -> SettingsCategory.EXTERNAL_AUDIO
+                FeatureDestination.DATA_AND_OFFLINE -> SettingsCategory.NETWORKING
+            }
+            showFullPlayer = false
+            showPlayerLook = false
+            showEqualizer = false
+            if (showSettings) {
+                selectedSettingsCategory?.let { current ->
+                    settingsCategoryTrail = settingsCategoryTrail + "${current.name}|${selectedSettingsTargetId.orEmpty()}"
+                }
+                selectedSettingsCategory = category
+                selectedSettingsTargetId = null
+            } else {
+                backStack.add(SettingsCategoryDetail(category))
+            }
         }
     }
     val settingsSubpageOpen = showMetadataEnricherSettings || showMetadataInspector || showEqualizer ||

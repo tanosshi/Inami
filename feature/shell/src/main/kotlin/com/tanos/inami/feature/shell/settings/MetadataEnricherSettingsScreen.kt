@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.health.FeatureLineContent
+import com.tanos.inami.designsystem.health.FeatureLineText
+import com.tanos.inami.model.LyricsSource
+import androidx.compose.animation.AnimatedVisibility
 import com.tanos.inami.designsystem.component.InamiTopBar
 import androidx.compose.material3.LinearProgressIndicator
 import com.tanos.inami.provider.DistributionChannel
@@ -355,6 +359,11 @@ fun MetadataEnricherSettingsRoute(
                 onCustomProvidersChange = { customProviders = it },
                 onAddCustomProvider = { page = EnricherPage.CUSTOM_PROVIDER },
                 onEnableYouTubeEngine = { settingsViewModel.setStreamingEnabled(true) },
+                onUseOnlineLyrics = if (settings.lyricsSource == LyricsSource.LOCAL_ONLY || settings.lyricsSource == LyricsSource.NONE) {
+                    { settingsViewModel.setLyricsSource(LyricsSource.PREFER_LOCAL) }
+                } else {
+                    null
+                },
                 onSave = {
                     settingsViewModel.setMetadataEnricherOptions(selected.orEmpty())
                     settingsViewModel.setCustomMetadataProviders(customProviders.orEmpty())
@@ -374,6 +383,8 @@ fun MetadataEnricherSettingsScreen(
     selected: Set<MetadataEnricherOption>,
     customProviders: List<CustomMetadataProvider>,
     youtubeEngineEnabled: Boolean,
+    /** Null while found lyrics are shown; otherwise picked lyrics sources would do nothing. */
+    onUseOnlineLyrics: (() -> Unit)?,
     onSelectedChange: (Set<MetadataEnricherOption>) -> Unit,
     onCustomProvidersChange: (List<CustomMetadataProvider>) -> Unit,
     onAddCustomProvider: () -> Unit,
@@ -644,6 +655,20 @@ fun MetadataEnricherSettingsScreen(
                                                 )
                                             },
                                         )
+                                    }
+                                }
+                                if (group.customProviderCategory == CustomProviderCategory.LYRICS) {
+                                    AnimatedVisibility(visible = enabledCount > 0 && onUseOnlineLyrics != null) {
+                                        FeatureLineContent(
+                                            text = FeatureLineText("Lyrics come from your own files only, so these aren't used yet", "Use them"),
+                                            modifier = Modifier.background(
+                                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                MaterialTheme.shapes.small,
+                                            ),
+                                        ) {
+                                            haptic.quickClick()
+                                            onUseOnlineLyrics?.invoke()
+                                        }
                                     }
                                 }
                                 if (group.customProviderCategory == CustomProviderCategory.ARTIST_COVERS &&

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.lyrics
 
+import androidx.compose.material3.TextButton
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import android.content.Context
@@ -661,6 +662,7 @@ fun LoadLyricsPrompt(
     onLoad: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val prompt = rememberLyricsSourcePrompt(onReady = onLoad)
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -668,7 +670,7 @@ fun LoadLyricsPrompt(
             modifier = Modifier.padding(24.dp),
         ) {
             Text(
-                text = "No lyrics yet",
+                text = prompt?.message ?: "No lyrics yet",
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White,
                 textAlign = TextAlign.Center,
@@ -694,6 +696,13 @@ fun LoadLyricsPrompt(
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Load lyrics")
+                }
+                if (prompt != null) {
+                    TextButton(
+                        onClick = prompt.onAction,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text(prompt.action) }
                 }
             }
         }

@@ -30,6 +30,7 @@ import com.tanos.inami.data.BackupCatalog
 import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupPreview
+import com.tanos.inami.data.BackupResult
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.PlaylistRepository
@@ -218,19 +219,6 @@ class SettingsViewModel @Inject constructor(
             if (color != null) delay(24)
             settingsRepository.setCustomSeedColor(color)
             if (color != null) settingsRepository.setUseDynamicColor(false)
-        }
-    }
-
-    internal fun setVendorPlayerToggle(toggle: VendorPlayerToggle, shown: Boolean) = launchUpdate {
-        when (toggle) {
-            VendorPlayerToggle.LIKE -> settingsRepository.setPlayerShowLike(shown)
-            VendorPlayerToggle.SHUFFLE -> settingsRepository.setPlayerShowShuffle(shown)
-            VendorPlayerToggle.REPEAT -> settingsRepository.setPlayerShowRepeat(shown)
-            VendorPlayerToggle.LYRICS -> settingsRepository.setPlayerShowLyrics(shown)
-            VendorPlayerToggle.QUEUE -> settingsRepository.setPlayerTopShowQueue(shown)
-            VendorPlayerToggle.SHARE -> settingsRepository.setPlayerShowShare(shown)
-            VendorPlayerToggle.DOWNLOAD -> settingsRepository.setPlayerShowDownload(shown)
-            VendorPlayerToggle.COMMENTS -> settingsRepository.setPlayerCommentButtonEnabled(shown)
         }
     }
 
@@ -1032,22 +1020,21 @@ class SettingsViewModel @Inject constructor(
     fun importBackup(srcDocumentUri: String, selection: BackupImportSelection) {
         if (backupJob?.isActive == true) return
         backupJob = viewModelScope.launch {
-            _showBackupSheet.value = false
-            _backupUiState.value = BackupUiState.Idle
+            _backupUiState.value = BackupUiState.Restoring
             val result = withContext(NonCancellable) { syncRepository.importBackup(srcDocumentUri, selection) }
-            _userMessage.value = when (result) {
-                is InamiResult.Success -> {
-                    val r = result.data
-                    buildString {
-                        append("Import successful. ")
-                        if (r.settingsGroupsRestored > 0) append("${r.settingsGroupsRestored} setting group(s) restored. ")
-                        if (r.playlistsRestored > 0) append("${r.playlistsRestored} playlist(s) restored. ")
-                        if (r.statsRestored > 0) append("${r.statsRestored} stats restored. ")
-                        if (r.metadataRestored > 0) append("${r.metadataRestored} metadata items restored. ")
-                    }.trim()
+            when (result) {
+                is InamiResult.Success ->
+                    // Closing the sheet early means the person is elsewhere by now.
+                    if (_backupUiState.value == BackupUiState.Restoring) {
+                        _backupUiState.value = BackupUiState.Restored(result.data)
+                    } else {
+                        _userMessage.value = "Backup restored"
+                    }
+                is InamiResult.Error -> {
+                    dismissBackupSheet()
+                    _userMessage.value = "Import failed: ${result.throwable.userMessage ?: "unknown error"}"
                 }
-                is InamiResult.Error -> "Import failed: ${result.throwable.userMessage ?: "unknown error"}"
-                InamiResult.Loading -> null
+                InamiResult.Loading -> Unit
             }
         }
     }
@@ -1088,4 +1075,6 @@ sealed interface BackupUiState {
     data object LoadingImport : BackupUiState
     data class Export(val catalog: BackupCatalog) : BackupUiState
     data class Import(val uri: String, val preview: BackupPreview) : BackupUiState
+    data object Restoring : BackupUiState
+    data class Restored(val result: BackupResult) : BackupUiState
 }

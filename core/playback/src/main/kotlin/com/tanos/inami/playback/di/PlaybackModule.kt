@@ -4,7 +4,9 @@ import com.tanos.inami.common.LocalBackend
 import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.ProcessingBypass
 import com.tanos.inami.data.StorageCleaner
+import com.tanos.inami.playback.external.BitPerfectBypass
 import com.tanos.inami.playback.storage.StreamCacheCleaner
 import com.tanos.inami.playback.storage.WaveformCacheCleaner
 import com.tanos.inami.network.http.OfflineModeInterceptor
@@ -49,6 +51,9 @@ abstract class PlaybackModule {
     @Binds
     @Singleton
     abstract fun bindBudsHeadTracker(impl: BudsHeadTrackerImpl): BudsHeadTracker
+
+    @Binds
+    abstract fun bindProcessingBypass(impl: BitPerfectBypass): ProcessingBypass
 
     @Binds
     @Singleton

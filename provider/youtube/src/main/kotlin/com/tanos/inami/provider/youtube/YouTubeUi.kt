@@ -1,5 +1,8 @@
 package com.tanos.inami.provider.youtube
 
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.model.FeatureId
+import com.tanos.inami.data.toggle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -70,13 +73,14 @@ internal class YouTubeUi @Inject constructor() : ProviderUi {
         val viewModel: YouTubeEngineViewModel = hiltViewModel()
         val enabled by viewModel.enabled.collectAsStateWithLifecycle()
         val motion = InamiMotion.current
+        val health = LocalFeatureHealth.current
         SetupChoiceCard(
             corners = OuterCorners.stacked(index, count),
             selected = enabled,
             icon = Icons.Rounded.SmartDisplay,
             title = "YouTube Music",
             description = "The biggest catalog, with music videos and live versions.",
-            onClick = { viewModel.setEnabled(!enabled) },
+            onClick = { health.toggle(FeatureId.YOUTUBE, !enabled) { viewModel.setEnabled(!enabled) } },
             extra = {
                 SetupFeatureLine(Icons.Rounded.Search, "Searching YouTube", "Songs, albums and artists in one search")
                 SetupFeatureLine(Icons.Rounded.PlayArrow, "Streaming", "Play anything without downloading it first")

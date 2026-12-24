@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.model.FeatureId
+import com.tanos.inami.data.toggle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -20,6 +23,7 @@ import com.tanos.inami.model.UiPreset
 internal fun VendorOptionsSection(editor: LookEditor, onOpenProgressStyles: () -> Unit) {
     val look = editor.look
     val vendor = look.uiPreset
+    val health = LocalFeatureHealth.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "${vendor.optionsName()} has its own layout: Material, Poster and Desktop above bring your own look back.",
@@ -37,7 +41,9 @@ internal fun VendorOptionsSection(editor: LookEditor, onOpenProgressStyles: () -
                     supporting = null,
                     checked = look.isToggleOn(toggle),
                     onCheckedChange = { on ->
-                        editor.commit { it.withToggle(toggle, on) }
+                        health.toggle(FeatureId.COMMENTS.takeIf { toggle == VendorPlayerToggle.COMMENTS }, on) {
+                            editor.commit { it.withToggle(toggle, on) }
+                        }
                     },
                 )
             }

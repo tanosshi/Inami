@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.designsystem.health.OpenNeeds
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,6 +137,7 @@ internal fun SetupRoundupPage(
                 }
             },
         ) {
+            if (currentPage == SetupPage.ROUNDUP) OpenNeeds(Modifier.fillMaxWidth().padding(bottom = 24.dp))
             SetupSegmentedColumn {
                 rows.forEachIndexed { index, page ->
                     SegmentedListItem(

@@ -69,6 +69,9 @@ interface SettingsRepository {
         installed: com.tanos.inami.model.InstalledSources,
         added: com.tanos.inami.model.InstalledSources,
     ) = Unit
+
+    /** Switches on sources that are installed already. */
+    suspend fun enableSources(sources: com.tanos.inami.model.InstalledSources) = Unit
     suspend fun setProgressBarStyle(style: ProgressBarStyle)
     suspend fun setProgressBarStateStyles(styles: ProgressBarStateStyles)
     suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout)

@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadRequest
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -20,8 +21,10 @@ import kotlinx.coroutines.flow.first
 
 enum class StreamDownloadResult {
     STARTED,
-    /** No download folder is set yet. */
+    /** No download folder is set yet, and nobody could be asked for one. */
     NO_FOLDER,
+    /** The person is choosing a folder; the download starts right after. */
+    WAITING_FOR_FOLDER,
     /** Not an online song, or nothing to download it from. */
     UNAVAILABLE,
     /** A Soulseek source search is already running. */
@@ -37,6 +40,8 @@ class StreamSongDownloader @Inject constructor(
     private val downloadFolder: DownloadFolderAccess,
     private val soulseekController: Optional<SoulseekDownloadController>,
     private val telemetryRepository: TelemetryRepository,
+    private val health: FeatureHealth,
+    private val messages: UserMessages,
 ) {
     private val _findingSources = MutableStateFlow(false)
 
@@ -44,13 +49,22 @@ class StreamSongDownloader @Inject constructor(
     val findingSources: StateFlow<Boolean> = _findingSources.asStateFlow()
 
     private val likeDownloads = ConcurrentHashMap<Long, String>()
+    private val likesWaitingForFolder = ConcurrentHashMap.newKeySet<Long>()
 
     fun canDownload(song: Song): Boolean = song.source == SongSource.STREAM && !song.streamSourceUrl.isNullOrBlank()
 
     /** The download a like starts; [cancelLikeDownload] stops it again when the like is taken back. */
     suspend fun downloadForLike(song: Song): StreamDownloadResult = download(song, forLike = true)
 
+    /** False while a like can only ask for a folder. */
+    suspend fun canSaveLikes(): Boolean {
+        val settings = settingsRepository.observeSettings().first()
+        return settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK ||
+            downloadFolder.usableFolder(settings.downloadTreeUri) != null
+    }
+
     suspend fun cancelLikeDownload(song: Song) {
+        likesWaitingForFolder -= song.id
         val downloadId = likeDownloads.remove(song.id) ?: return
         runCatching { downloadRepository.cancel(downloadId) }
     }
@@ -67,7 +81,7 @@ class StreamSongDownloader @Inject constructor(
                 StreamLikeDownloadSource.SOULSEEK -> downloadFromSoulseek(song, settings)
                 StreamLikeDownloadSource.YOUTUBE_MUSIC -> {
                     val request = song.toStreamDownloadRequest(settings)?.takeIf { downloadFolder.usableFolder(it.destTreeUri) != null }
-                        ?: return StreamDownloadResult.NO_FOLDER
+                        ?: return askForFolder(song, forLike)
                     val downloadId = downloadRepository.enqueueOnce(request)
                     if (forLike) likeDownloads[song.id] = downloadId else likeDownloads.remove(song.id)
                     StreamDownloadResult.STARTED
@@ -78,6 +92,16 @@ class StreamSongDownloader @Inject constructor(
         } catch (_: Exception) {
             StreamDownloadResult.FAILED
         }
+    }
+
+    private suspend fun askForFolder(song: Song, forLike: Boolean): StreamDownloadResult {
+        if (forLike) likesWaitingForFolder += song.id
+        val asked = health.askFor(if (forLike) FeatureId.LIKE_DOWNLOADS else FeatureId.DOWNLOADS, once = forLike) {
+            if (!forLike || likesWaitingForFolder.remove(song.id)) {
+                download(song, forLike).message(song.title)?.let(messages::show)
+            }
+        }
+        return if (asked) StreamDownloadResult.WAITING_FOR_FOLDER else StreamDownloadResult.NO_FOLDER
     }
 
     private suspend fun downloadFromSoulseek(song: Song, settings: AppSettings): StreamDownloadResult {
@@ -121,6 +145,6 @@ fun StreamDownloadResult.message(title: String): String? = when (this) {
     StreamDownloadResult.STARTED -> "Downloading “$title”"
     StreamDownloadResult.NO_FOLDER -> "Choose a download folder in Settings › Downloads first"
     StreamDownloadResult.UNAVAILABLE -> "This song can't be downloaded"
-    StreamDownloadResult.BUSY -> null
+    StreamDownloadResult.BUSY, StreamDownloadResult.WAITING_FOR_FOLDER -> null
     StreamDownloadResult.FAILED -> "Couldn't start the download"
 }

@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.health.rememberFeatureStatus
+import com.tanos.inami.model.FeatureId
+import com.tanos.inami.model.needs
 import com.tanos.inami.designsystem.util.keyedUniquely
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -120,6 +124,15 @@ internal fun DefaultCommentsOverlay(
         if (allowNetworkFetch) commentsViewModel.load(song?.id, song?.artist, song?.title, song?.streamSourceUrl)
     }
 
+    val health = LocalFeatureHealth.current
+    val featureStatus by rememberFeatureStatus(FeatureId.COMMENTS)
+    val noSource = featureStatus?.needs?.isNotEmpty() == true
+    var hadNoSource by remember { mutableStateOf(false) }
+    LaunchedEffect(noSource) {
+        if (hadNoSource && !noSource && allowNetworkFetch) commentsViewModel.retry()
+        hadNoSource = noSource
+    }
+
     var provider by rememberSaveable(song?.id) { mutableStateOf<String?>(null) }
     var momentsOnly by rememberSaveable(song?.id) { mutableStateOf(false) }
     var order by rememberSaveable { mutableStateOf(CommentOrder.NEWEST) }
@@ -223,6 +236,13 @@ internal fun DefaultCommentsOverlay(
                     message = "Offline mode is on",
                     hint = "Comments load again once you're back online.",
                     icon = Icons.Outlined.WifiOff,
+                )
+                comments.isEmpty() && noSource -> InamiEmptyState(
+                    message = "No comment source yet",
+                    hint = "Pick where comments should come from.",
+                    icon = Icons.Outlined.Forum,
+                    actionLabel = "Choose sources",
+                    onAction = { haptic.quickClick(); health.fix(FeatureId.COMMENTS) },
                 )
                 comments.isEmpty() && commentsState.loading -> LoadingComments()
                 comments.isEmpty() && commentsState.error != null -> InamiErrorState(

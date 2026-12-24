@@ -81,7 +81,6 @@ import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.RepositoryState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.PluginType
 import com.tanos.inami.provider.ui.LocalProviders
 
@@ -208,7 +207,9 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
                         InstalledActions(
                             busy = busy,
                             onApply = if (installed.type == PluginType.THEME) ({ viewModel.applyTheme(installed) }) else null,
-                            onRemove = { viewModel.uninstall(installed) },
+                            onRemove = {
+                                viewModel.uninstallUnlessNeeded(installed) { details = "${installed.repositoryUrl}/${installed.id}" }
+                            },
                         )
                     },
                 )
@@ -237,8 +238,10 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
             LaunchedEffect(key) { details = null }
         } else {
             val listing = plugins.firstOrNull { viewModel.key(it) == key }
+            val stops by remember(installed) { viewModel.stopsWithout(installed) }.collectAsStateWithLifecycle(emptyList())
             InstalledPluginDialog(
                 installed = installed,
+                stopsWithout = stops,
                 entry = listing?.entry,
                 repositoryName = listing?.repository?.name ?: installed.repositoryUrl.removePrefix("https://"),
                 optionLabels = viewModel.optionLabels,

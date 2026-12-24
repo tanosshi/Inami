@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.health.displayName
+import com.tanos.inami.model.FeatureId
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,6 +153,7 @@ internal fun InstalledPluginDialog(
     entry: PluginIndexEntry?,
     repositoryName: String,
     optionLabels: Map<MetadataEnricherOption, String>,
+    stopsWithout: List<FeatureId>,
     onApply: (() -> Unit)?,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
@@ -192,7 +196,17 @@ internal fun InstalledPluginDialog(
                     Text(credit.text, style = MaterialTheme.typography.bodyMedium)
                 }
                 Footnote(metaLine(installed.version, entry?.updated ?: installed.updated, entry?.author, entry?.license, repositoryName))
-                Footnote("Uninstall it any time to stop.")
+                if (stopsWithout.isEmpty()) {
+                    Footnote("Uninstall it any time to stop.")
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.PriorityHigh, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(
+                            "Without it, ${stopsWithout.joinToString(" and ") { it.displayName }} will stop working. It's your only source.",
+                            style = MaterialTheme.typography.bodyMediumEmphasized,
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

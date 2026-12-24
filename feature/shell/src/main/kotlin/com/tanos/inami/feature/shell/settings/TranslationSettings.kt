@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.model.FeatureId
 import androidx.compose.material3.LinearWavyProgressIndicator
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.designsystem.InamiMotion
@@ -229,21 +230,21 @@ internal fun TranslationSettingsSection(
         subtitle = "When lyrics load",
         checked = settings.autoTranslateLyrics,
         onCheckedChange = onAutoTranslateChange,
-        enabled = effective.isNotEmpty(),
+        feature = FeatureId.AUTO_TRANSLATE,
     )
     SwitchRow(
         title = "Automatically translate comments",
         subtitle = "When comments load",
         checked = settings.autoTranslateComments,
         onCheckedChange = onAutoTranslateCommentsChange,
-        enabled = effective.any { it != TranslationProvider.MUSIXMATCH },
+        feature = FeatureId.AUTO_TRANSLATE_COMMENTS,
     )
     SwitchRow(
         title = "Auto save translations",
         subtitle = "Translate every song in the background",
         checked = settings.autoSaveTranslations,
         onCheckedChange = onAutoSaveChange,
-        enabled = effective.isNotEmpty(),
+        feature = FeatureId.SAVE_TRANSLATIONS,
     )
     Row(
         modifier = Modifier.fillMaxWidth(),

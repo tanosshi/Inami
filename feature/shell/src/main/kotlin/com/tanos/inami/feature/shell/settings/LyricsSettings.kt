@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.model.FeatureId
+import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -139,11 +142,16 @@ internal fun LyricsSettingsContent(
         onCheckedChange = onWordSyncedLyricsChange,
     )
 
+    val health = LocalFeatureHealth.current
     SettingsSubheader("Sources")
     LyricsSourceSelector(
         selected = settings.lyricsSource,
-        onSelect = onLyricsSourceChange,
+        onSelect = { source ->
+            val online = source == LyricsSource.PREFER_LOCAL || source == LyricsSource.PREFER_ONLINE
+            health.toggle(FeatureId.ONLINE_LYRICS, online) { onLyricsSourceChange(source) }
+        },
     )
+    SettingsFeatureLine(FeatureId.ONLINE_LYRICS)
     AnimatedVisibility(
         visible = settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
             settings.lyricsSource == LyricsSource.PREFER_ONLINE,
@@ -154,7 +162,7 @@ internal fun LyricsSettingsContent(
         SettingsNavigationRow(
             icon = settingsIconFor("Lyrics providers"),
             title = "Lyrics providers",
-            subtitle = "Online lyrics sources · part of Metadata",
+            subtitle = "Which services Inami asks for lyrics",
             onClick = onOpenLyricsProviders,
         )
     }
@@ -166,20 +174,8 @@ internal fun LyricsSettingsContent(
         subtitle = "Lyrics over other apps",
         checked = settings.floatingLyricsEnabled,
         onCheckedChange = onFloatingLyricsChange,
+        feature = FeatureId.FLOATING_LYRICS,
     )
-    AnimatedVisibility(
-        visible = settings.floatingLyricsEnabled && !rememberOverlayPermitted(),
-        modifier = Modifier.settingsRole(SettingsItemRole.CARD_FILL),
-        enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
-        exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
-    ) {
-        SettingsNavigationRow(
-            icon = settingsIconFor("Floating lyrics"),
-            title = "Allow display over other apps",
-            subtitle = "Floating lyrics can't show without it",
-            onClick = { onFloatingLyricsChange(true) },
-        )
-    }
     AnimatedVisibility(
         visible = settings.floatingLyricsEnabled,
         modifier = Modifier.settingsRole(SettingsItemRole.CARD_FILL),
