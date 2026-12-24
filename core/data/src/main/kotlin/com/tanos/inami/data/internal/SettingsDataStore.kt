@@ -27,6 +27,8 @@ import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.FloatingLyricAnimation
+import com.tanos.inami.model.FloatingLyricsLayout
+import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsStyle
@@ -335,22 +337,8 @@ internal class SettingsDataStore(
             prefs[Keys.CUSTOM_METADATA_PROVIDERS] = settingsJson.encodeToString(providers)
         }
         fun setFloatingLyrics(enabled: Boolean) { prefs[Keys.FLOATING_LYRICS] = enabled }
-        fun setFloatingLyricsBgColor(argb: Long?) {
-            if (argb == null) prefs.remove(Keys.FL_BG_COLOR) else prefs[Keys.FL_BG_COLOR] = argb
-        }
-        fun setFloatingLyricsTextColor(argb: Long?) {
-            if (argb == null) prefs.remove(Keys.FL_TEXT_COLOR) else prefs[Keys.FL_TEXT_COLOR] = argb
-        }
-        fun setFloatingLyricsFont(font: AppFont) { prefs[Keys.FL_FONT] = font.name }
-        fun setFloatingLyricsFontSizeSp(sp: Int) { prefs[Keys.FL_FONT_SIZE] = sp }
-        fun setFloatingLyricsCornerRadiusDp(dp: Int) { prefs[Keys.FL_CORNER_RADIUS] = dp }
-        fun setFloatingLyricsPaddingDp(dp: Int) { prefs[Keys.FL_PADDING] = dp }
-        fun setFloatingLyricsLocked(locked: Boolean) { prefs[Keys.FL_LOCKED] = locked }
-        fun setFloatingLyricsLineCount(count: Int) { prefs[Keys.FL_LINE_COUNT] = count }
-        fun setFloatingLyricsAnimation(value: FloatingLyricAnimation) { prefs[Keys.FL_ANIMATION] = value.name }
-        fun setFloatingLyricsOpacity(value: Int) { prefs[Keys.FL_OPACITY] = value }
-        fun setFloatingLyricsNoBackground(value: Boolean) { prefs[Keys.FL_NO_BG] = value }
-        fun setFloatingLyricsAutoContrast(value: Boolean) { prefs[Keys.FL_AUTO_CONTRAST] = value }
+        fun updateFloatingLyrics(transform: (FloatingLyricsSettings) -> FloatingLyricsSettings) =
+            FloatingLyricsStore.write(prefs, transform(FloatingLyricsStore.read(prefs)).normalized())
         fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
         fun setTranslationProvidersEnabled(providers: Set<TranslationProvider>) {
             prefs[Keys.TRANSLATION_PROVIDERS_ENABLED] = providers.mapTo(mutableSetOf()) { it.name }
@@ -599,6 +587,48 @@ internal class SettingsDataStore(
         fun setDebugCorruptedSongIds(ids: Set<String>) { prefs[Keys.DEBUG_CORRUPTED_SONG_IDS] = ids }
     }
 
+    private object FloatingLyricsStore {
+        fun read(prefs: Preferences): FloatingLyricsSettings {
+            val defaults = FloatingLyricsSettings()
+            return FloatingLyricsSettings(
+                cardColor = prefs[Keys.FL_BG_COLOR],
+                textColor = prefs[Keys.FL_TEXT_COLOR],
+                font = AppFont.fromStored(prefs[Keys.FL_FONT]) ?: defaults.font,
+                fontSizeSp = prefs[Keys.FL_FONT_SIZE] ?: defaults.fontSizeSp,
+                cornerRadiusDp = prefs[Keys.FL_CORNER_RADIUS] ?: defaults.cornerRadiusDp,
+                paddingDp = prefs[Keys.FL_PADDING] ?: defaults.paddingDp,
+                locked = prefs[Keys.FL_LOCKED] ?: defaults.locked,
+                lineCount = prefs[Keys.FL_LINE_COUNT] ?: defaults.lineCount,
+                animation = FloatingLyricAnimation.entries.find { it.name == prefs[Keys.FL_ANIMATION] } ?: defaults.animation,
+                opacityPercent = prefs[Keys.FL_OPACITY] ?: defaults.opacityPercent,
+                noBackground = prefs[Keys.FL_NO_BG] ?: defaults.noBackground,
+                autoContrast = prefs[Keys.FL_AUTO_CONTRAST] ?: defaults.autoContrast,
+                layout = prefs[Keys.FL_LAYOUT]
+                    ?.let { encoded -> runCatching { settingsJson.decodeFromString<FloatingLyricsLayout>(encoded) }.getOrNull() }
+                    ?: defaults.layout,
+            ).normalized()
+        }
+
+        fun write(prefs: androidx.datastore.preferences.core.MutablePreferences, settings: FloatingLyricsSettings) {
+            fun put(key: Preferences.Key<Long>, color: Long?) {
+                if (color == null) prefs.remove(key) else prefs[key] = color
+            }
+            put(Keys.FL_BG_COLOR, settings.cardColor)
+            put(Keys.FL_TEXT_COLOR, settings.textColor)
+            prefs[Keys.FL_FONT] = settings.font.name
+            prefs[Keys.FL_FONT_SIZE] = settings.fontSizeSp
+            prefs[Keys.FL_CORNER_RADIUS] = settings.cornerRadiusDp
+            prefs[Keys.FL_PADDING] = settings.paddingDp
+            prefs[Keys.FL_LOCKED] = settings.locked
+            prefs[Keys.FL_LINE_COUNT] = settings.lineCount
+            prefs[Keys.FL_ANIMATION] = settings.animation.name
+            prefs[Keys.FL_OPACITY] = settings.opacityPercent
+            prefs[Keys.FL_NO_BG] = settings.noBackground
+            prefs[Keys.FL_AUTO_CONTRAST] = settings.autoContrast
+            prefs[Keys.FL_LAYOUT] = settingsJson.encodeToString(settings.layout)
+        }
+    }
+
     private object Keys {
         val NAV_MODE = stringPreferencesKey("nav_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -657,6 +687,7 @@ internal class SettingsDataStore(
         val FL_OPACITY = androidx.datastore.preferences.core.intPreferencesKey("floating_lyrics_opacity")
         val FL_NO_BG = booleanPreferencesKey("floating_lyrics_no_background")
         val FL_AUTO_CONTRAST = booleanPreferencesKey("floating_lyrics_auto_contrast")
+        val FL_LAYOUT = stringPreferencesKey("floating_lyrics_layout")
         val LYRICS_SOURCE = stringPreferencesKey("lyrics_source")
         val TRANSLATION_PROVIDERS_ENABLED = stringSetPreferencesKey("translation_providers_enabled")
         val TRANSLATION_PROVIDER_ORDER = stringPreferencesKey("translation_provider_order")
@@ -929,18 +960,7 @@ internal class SettingsDataStore(
                 }
                 ?: defaults.customMetadataProviders,
             floatingLyricsEnabled = this[Keys.FLOATING_LYRICS] ?: defaults.floatingLyricsEnabled,
-            floatingLyricsBgColor = this[Keys.FL_BG_COLOR],
-            floatingLyricsTextColor = this[Keys.FL_TEXT_COLOR],
-            floatingLyricsFont = AppFont.fromStored(this[Keys.FL_FONT]) ?: defaults.floatingLyricsFont,
-            floatingLyricsFontSizeSp = this[Keys.FL_FONT_SIZE] ?: defaults.floatingLyricsFontSizeSp,
-            floatingLyricsCornerRadiusDp = this[Keys.FL_CORNER_RADIUS] ?: defaults.floatingLyricsCornerRadiusDp,
-            floatingLyricsPaddingDp = this[Keys.FL_PADDING] ?: defaults.floatingLyricsPaddingDp,
-            floatingLyricsLocked = this[Keys.FL_LOCKED] ?: defaults.floatingLyricsLocked,
-            floatingLyricsLineCount = this[Keys.FL_LINE_COUNT] ?: defaults.floatingLyricsLineCount,
-            floatingLyricsAnimation = enumOrDefault(this[Keys.FL_ANIMATION], defaults.floatingLyricsAnimation),
-            floatingLyricsOpacity = this[Keys.FL_OPACITY] ?: defaults.floatingLyricsOpacity,
-            floatingLyricsNoBackground = this[Keys.FL_NO_BG] ?: defaults.floatingLyricsNoBackground,
-            floatingLyricsAutoContrast = this[Keys.FL_AUTO_CONTRAST] ?: defaults.floatingLyricsAutoContrast,
+            floatingLyrics = FloatingLyricsStore.read(this),
             lyricsSource = enumOrDefault(this[Keys.LYRICS_SOURCE], defaults.lyricsSource),
             translationProvidersEnabled = this[Keys.TRANSLATION_PROVIDERS_ENABLED]
                 ?.mapNotNullTo(mutableSetOf()) { runCatching { TranslationProvider.valueOf(it) }.getOrNull() }

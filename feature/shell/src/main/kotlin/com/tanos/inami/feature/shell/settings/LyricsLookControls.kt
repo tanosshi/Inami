@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -178,8 +180,6 @@ internal val LyricsSwatches: List<Long> = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LyricsSwatchPicker(selected: Long?, onSelect: (Long) -> Unit) {
-    val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
     Text("Custom colour", style = MaterialTheme.typography.titleSmall)
     FlowRow(
         modifier = Modifier.padding(top = 10.dp),
@@ -187,41 +187,66 @@ internal fun LyricsSwatchPicker(selected: Long?, onSelect: (Long) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LyricsSwatches.forEach { swatch ->
-            val color = Color(swatch)
-            val isSelected = swatch == selected
-            val ring by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                motion.fastEffects(),
-                label = "swatchRing",
+            ColorSwatch(
+                color = Color(swatch),
+                selected = swatch == selected,
+                label = "#%06X".format(swatch and 0xFFFFFFL),
+                onClick = { onSelect(swatch) },
             )
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .border(if (isSelected) 3.dp else 1.dp, ring, CircleShape)
-                    .padding(4.dp)
-                    .clip(CircleShape)
-                    .background(color)
-                    .selectable(selected = isSelected, role = Role.RadioButton) {
-                        if (!isSelected) {
+        }
+    }
+}
+
+/** With [selectable] false it stays pressable while selected, for a swatch that opens something. */
+@Composable
+internal fun ColorSwatch(
+    color: Color,
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    selectable: Boolean = true,
+) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val ring by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+        motion.fastEffects(),
+        label = "swatchRing",
+    )
+    val ink = if (color.luminance() > 0.179f) Color.Black else Color.White
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .border(if (selected) 3.dp else 1.dp, ring, CircleShape)
+            .padding(4.dp)
+            .clip(CircleShape)
+            .background(color)
+            .then(
+                if (selectable) {
+                    Modifier.selectable(selected = selected, role = Role.RadioButton) {
+                        if (!selected) {
                             haptic.quickClick()
-                            onSelect(swatch)
+                            onClick()
                         }
-                    },
-                contentAlignment = Alignment.Center,
+                    }
+                } else {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                },
+            )
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+        } else {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected,
+                enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
+                exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
             ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = isSelected,
-                    enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
-                    exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
-                ) {
-                    Icon(
-                        Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = if (color.luminance() > 0.5f) Color.Black else Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                Icon(Icons.Filled.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
             }
         }
     }

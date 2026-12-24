@@ -73,7 +73,7 @@ internal object SettingsBackupKeys {
         add(library, Kind.INT, "recycle_bin_retention_days")
 
         val metadata = BackupSettingsGroup.METADATA_AND_LYRICS
-        add(metadata, Kind.STRING, "floating_lyrics_font", "floating_lyrics_animation", "lyrics_source", "translation_provider_order",
+        add(metadata, Kind.STRING, "floating_lyrics_font", "floating_lyrics_animation", "floating_lyrics_layout", "lyrics_source", "translation_provider_order",
             "translation_target_language", "lyrics_look", "lyrics_style", "enricher_behavior")
         add(metadata, Kind.BOOLEAN, "improve_streamed_covers", "auto_enrich", "auto_enrich_online_only", "floating_lyrics",
             "floating_lyrics_locked", "floating_lyrics_no_background", "floating_lyrics_auto_contrast", "auto_translate_lyrics",

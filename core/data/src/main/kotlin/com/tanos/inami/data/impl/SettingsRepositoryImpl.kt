@@ -14,7 +14,7 @@ import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.CrossSyncTrigger
-import com.tanos.inami.model.FloatingLyricAnimation
+import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.StreamingFallbackSettings
@@ -253,18 +253,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setCustomMetadataProviders(persisted) }
     }
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
-    override suspend fun setFloatingLyricsBgColor(color: Long?) = store.edit { it.setFloatingLyricsBgColor(color) }
-    override suspend fun setFloatingLyricsTextColor(color: Long?) = store.edit { it.setFloatingLyricsTextColor(color) }
-    override suspend fun setFloatingLyricsFont(font: AppFont) = store.edit { it.setFloatingLyricsFont(font) }
-    override suspend fun setFloatingLyricsFontSizeSp(sp: Int) = store.edit { it.setFloatingLyricsFontSizeSp(sp) }
-    override suspend fun setFloatingLyricsCornerRadiusDp(dp: Int) = store.edit { it.setFloatingLyricsCornerRadiusDp(dp) }
-    override suspend fun setFloatingLyricsPaddingDp(dp: Int) = store.edit { it.setFloatingLyricsPaddingDp(dp) }
-    override suspend fun setFloatingLyricsLocked(locked: Boolean) = store.edit { it.setFloatingLyricsLocked(locked) }
-    override suspend fun setFloatingLyricsLineCount(count: Int) = store.edit { it.setFloatingLyricsLineCount(count) }
-    override suspend fun setFloatingLyricsAnimation(value: FloatingLyricAnimation) = store.edit { it.setFloatingLyricsAnimation(value) }
-    override suspend fun setFloatingLyricsOpacity(value: Int) = store.edit { it.setFloatingLyricsOpacity(value) }
-    override suspend fun setFloatingLyricsNoBackground(value: Boolean) = store.edit { it.setFloatingLyricsNoBackground(value) }
-    override suspend fun setFloatingLyricsAutoContrast(value: Boolean) = store.edit { it.setFloatingLyricsAutoContrast(value) }
+    override suspend fun updateFloatingLyrics(transform: (FloatingLyricsSettings) -> FloatingLyricsSettings) =
+        store.edit { it.updateFloatingLyrics(transform) }
     override suspend fun setLyricsSource(source: LyricsSource) = store.edit { it.setLyricsSource(source) }
 
     override suspend fun setTranslationProvidersEnabled(providers: Set<TranslationProvider>) =

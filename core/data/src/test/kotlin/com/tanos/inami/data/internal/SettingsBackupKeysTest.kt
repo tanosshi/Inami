@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.tanos.inami.data.BackupSettingsGroup
+import com.tanos.inami.model.FloatingLyricsSide
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.PlayerBackdrop
 import com.tanos.inami.model.PlayerControlStyle
@@ -42,7 +43,7 @@ class SettingsBackupKeysTest {
             prefs.setLyricsLook(LyricsLook.KARAOKE)
             prefs.setGaplessPlaybackEnabled(false)
             prefs.setCrossfadeDurationMs(4_200)
-            prefs.setFloatingLyricsBgColor(0xFF112233)
+            prefs.updateFloatingLyrics { it.copy(cardColor = 0xFF112233, layout = it.layout.copy(side = FloatingLyricsSide.RIGHT)) }
             prefs.updateLibraryDisplay { it.copy(recycleBinEnabled = false) }
         }
         source.updatePlayerLook { settings ->

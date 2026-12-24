@@ -129,18 +129,7 @@ data class AppSettings(
     val minimalQuickFilterEnabled: Boolean = true,
     val customMetadataProviders: List<CustomMetadataProvider> = emptyList(),
     val floatingLyricsEnabled: Boolean = false,
-    val floatingLyricsBgColor: Long? = null,
-    val floatingLyricsTextColor: Long? = null,
-    val floatingLyricsFont: AppFont = AppFont.AUTO,
-    val floatingLyricsFontSizeSp: Int = 14,
-    val floatingLyricsCornerRadiusDp: Int = 8,
-    val floatingLyricsPaddingDp: Int = 12,
-    val floatingLyricsLocked: Boolean = false,
-    val floatingLyricsLineCount: Int = 1,
-    val floatingLyricsAnimation: FloatingLyricAnimation = FloatingLyricAnimation.FADE,
-    val floatingLyricsOpacity: Int = 100,
-    val floatingLyricsNoBackground: Boolean = false,
-    val floatingLyricsAutoContrast: Boolean = false,
+    val floatingLyrics: FloatingLyricsSettings = FloatingLyricsSettings(),
     val lyricsSource: LyricsSource = LyricsSource.LOCAL_ONLY,
     val lyricsLooseFileMatching: Boolean = true,
     val lyricsTimingOffsetMs: Int = 0,
@@ -324,16 +313,6 @@ data class LyricsIndexSnapshot(
     val durationMs: Long = 0L,
     val error: String? = null,
 )
-
-@Serializable
-enum class FloatingLyricAnimation {
-    CAROUSEL,
-    MORPH,
-    APPEAR,
-    BLOCKY,
-    FADE,
-    NONE,
-}
 
 @Serializable
 enum class MetadataEnricherOption {

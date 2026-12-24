@@ -8,8 +8,6 @@ import androidx.compose.ui.graphics.Shape
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.PullSearchState
 import com.tanos.inami.designsystem.component.rememberPullSearchState
-import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -39,13 +37,9 @@ import androidx.compose.foundation.LocalIndication
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,14 +50,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -78,7 +69,6 @@ import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QueryStats
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.MonitorHeart
@@ -87,13 +77,8 @@ import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.diagnostics.ProfiledDiagnostics
 import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Recycling
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
@@ -105,7 +90,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -139,13 +123,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -153,10 +131,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicAutoDownloadState
-import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.rememberSliderDetentHaptics
-import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.StreamFallbackSource
@@ -1631,67 +1606,6 @@ private fun PullSearchHint(state: PullSearchState, modifier: Modifier = Modifier
     }
 }
 
-@Composable
-fun FontPicker(
-    selected: AppFont,
-    onSelect: (AppFont) -> Unit,
-    allowAutomatic: Boolean = true,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val haptic = LocalHapticController.current
-    val customAvailable = LocalCustomFont.current != null
-    val options = AppFont.entries.filterNot {
-        it == AppFont.DEFAULT_SANS || !allowAutomatic && it == AppFont.AUTO || it == AppFont.CUSTOM && !customAvailable
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        SettingsRowIcon(title = "Font Style")
-        Text(
-            text = "Font Style",
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        Box {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                onClick = { haptic.quickClick(); expanded = true },
-            ) {
-                Text(
-                    text = appFontDisplayName(selected),
-                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = appFontFamily(selected)),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                )
-            }
-            InamiDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                options.forEach { font ->
-                    val label = appFontDisplayName(font)
-                    InamiDropdownMenuItem(
-                        text = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = appFontFamily(font)),
-                            )
-                        },
-                        selected = font == selected,
-                        onClick = {
-                            haptic.quickClick()
-                            onSelect(font)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
 internal fun appFontLabel(font: AppFont): String = when (font) {
     AppFont.AUTO -> "Automatic (Google Sans Flex)"
     AppFont.SYSTEM, AppFont.DEFAULT_SANS -> "System"
@@ -2639,61 +2553,6 @@ private fun VolumeNormalizationSettings(
     )
 }
 
-@Composable
-fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val haptic = LocalHapticController.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RgbSliderBox(selected = selected, isDark = isDark, onSelect = onSelect)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(
-                        selected?.let { resolvedAccentColor(it, isDark) }
-                            ?: MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-            )
-            Text(
-                text = selected?.let { "Custom accent" } ?: "No custom accent",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-            if (selected != null) {
-                TextButton(onClick = { haptic.quickClick(); onSelect(null) }, shapes = ButtonDefaults.shapes()) { Text("Reset") }
-            }
-        }
-    }
-}
-
-private fun colorAtFraction(fraction: Float): Long {
-    val hue = (fraction.coerceIn(0f, 1f) * 359.9f)
-    val color = Color.hsv(hue, 1f, 1f)
-    return color.toArgb().toLong() and 0xFFFFFFFFL
-}
-
-private fun resolvedAccentColor(seed: Long, isDark: Boolean): Color =
-    ThemePresets.schemeFromSeed(seed, dark = isDark).primary
-
-private fun hueFraction(argb: Long): Float {
-    val color = Color(argb)
-    val max = maxOf(color.red, color.green, color.blue)
-    val min = minOf(color.red, color.green, color.blue)
-    val delta = max - min
-    if (delta == 0f) return 0f
-    val hue = when (max) {
-        color.red -> 60f * (((color.green - color.blue) / delta) % 6f)
-        color.green -> 60f * (((color.blue - color.red) / delta) + 2f)
-        else -> 60f * (((color.red - color.green) / delta) + 4f)
-    }
-    return ((hue + 360f) % 360f / 359.9f).coerceIn(0f, 1f)
-}
-
 internal fun ytDlpArgumentsError(value: String): String? = runCatching {
     val tokens = mutableListOf<String>()
     val current = StringBuilder()
@@ -2717,49 +2576,3 @@ internal fun ytDlpArgumentsError(value: String): String? = runCatching {
 }.exceptionOrNull()?.message
 
 private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
-
-@Composable
-private fun RgbSliderBox(selected: Long?, isDark: Boolean, onSelect: (Long?) -> Unit) {
-    val shape = MaterialTheme.shapes.largeIncreased
-    val haptic = LocalHapticController.current
-    var fraction by remember { mutableFloatStateOf(selected?.let(::hueFraction) ?: 0f) }
-    val accentGradient = remember(isDark) {
-        List(13) { index -> resolvedAccentColor(colorAtFraction(index / 12f), isDark) }
-    }
-    LaunchedEffect(selected) { selected?.let { fraction = hueFraction(it) } }
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .clip(shape)
-            .background(Brush.horizontalGradient(accentGradient))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    haptic.microDialPrecision()
-                    fraction = (offset.x / size.width).coerceIn(0f, 1f)
-                    onSelect(colorAtFraction(fraction))
-                }
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ ->
-                    change.consume()
-                    val newFraction = (change.position.x / size.width).coerceIn(0f, 1f)
-                    if ((newFraction * 100).toInt() != (fraction * 100).toInt()) haptic.infiniteScrollTick()
-                    fraction = newFraction
-                    onSelect(colorAtFraction(fraction))
-                }
-            },
-    ) {
-        val thumbOffset = 4.dp + (maxWidth - 18.dp) * fraction
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = thumbOffset)
-                .size(14.dp)
-                .clip(CircleShape)
-                .background(resolvedAccentColor(colorAtFraction(fraction), isDark))
-                .border(3.dp, Color.White, CircleShape),
-        )
-    }
-}

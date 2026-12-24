@@ -40,7 +40,7 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossSyncTrigger
-import com.tanos.inami.model.FloatingLyricAnimation
+import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ClassicPlayerStyle
 import com.tanos.inami.model.NetworkingSettings
@@ -718,41 +718,8 @@ class SettingsViewModel @Inject constructor(
     fun setFloatingLyricsEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFloatingLyricsEnabled(enabled) }
 
-    fun setFloatingLyricsBgColor(color: Long?) =
-        launchUpdate { settingsRepository.setFloatingLyricsBgColor(color) }
-
-    fun setFloatingLyricsTextColor(color: Long?) =
-        launchUpdate { settingsRepository.setFloatingLyricsTextColor(color) }
-
-    fun setFloatingLyricsFont(font: AppFont) =
-        launchUpdate { settingsRepository.setFloatingLyricsFont(font) }
-
-    fun setFloatingLyricsFontSizeSp(sp: Int) =
-        launchUpdate { settingsRepository.setFloatingLyricsFontSizeSp(sp) }
-
-    fun setFloatingLyricsCornerRadiusDp(dp: Int) =
-        launchUpdate { settingsRepository.setFloatingLyricsCornerRadiusDp(dp) }
-
-    fun setFloatingLyricsPaddingDp(dp: Int) =
-        launchUpdate { settingsRepository.setFloatingLyricsPaddingDp(dp) }
-
-    fun setFloatingLyricsLocked(locked: Boolean) =
-        launchUpdate { settingsRepository.setFloatingLyricsLocked(locked) }
-
-    fun setFloatingLyricsLineCount(count: Int) =
-        launchUpdate { settingsRepository.setFloatingLyricsLineCount(count) }
-
-    fun setFloatingLyricsAnimation(value: FloatingLyricAnimation) =
-        launchUpdate { settingsRepository.setFloatingLyricsAnimation(value) }
-
-    fun setFloatingLyricsOpacity(value: Int) =
-        launchUpdate { settingsRepository.setFloatingLyricsOpacity(value) }
-
-    fun setFloatingLyricsNoBackground(value: Boolean) =
-        launchUpdate { settingsRepository.setFloatingLyricsNoBackground(value) }
-
-    fun setFloatingLyricsAutoContrast(value: Boolean) =
-        launchUpdate { settingsRepository.setFloatingLyricsAutoContrast(value) }
+    fun updateFloatingLyrics(transform: (FloatingLyricsSettings) -> FloatingLyricsSettings) =
+        launchUpdate { settingsRepository.updateFloatingLyrics(transform) }
 
     fun setSyncThemeToAlbum(enabled: Boolean) =
         launchUpdate { settingsRepository.setSyncThemeToAlbum(enabled) }

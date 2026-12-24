@@ -168,6 +168,19 @@ internal fun LyricsSettingsContent(
         onCheckedChange = onFloatingLyricsChange,
     )
     AnimatedVisibility(
+        visible = settings.floatingLyricsEnabled && !rememberOverlayPermitted(),
+        modifier = Modifier.settingsRole(SettingsItemRole.CARD_FILL),
+        enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+        exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+    ) {
+        SettingsNavigationRow(
+            icon = settingsIconFor("Floating lyrics"),
+            title = "Allow display over other apps",
+            subtitle = "Floating lyrics can't show without it",
+            onClick = { onFloatingLyricsChange(true) },
+        )
+    }
+    AnimatedVisibility(
         visible = settings.floatingLyricsEnabled,
         modifier = Modifier.settingsRole(SettingsItemRole.CARD_FILL),
         enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
@@ -176,7 +189,7 @@ internal fun LyricsSettingsContent(
         SettingsNavigationRow(
             icon = settingsIconFor("Customize floating lyrics"),
             title = "Customize floating lyrics",
-            subtitle = "Look, size and behaviour",
+            subtitle = "Position, text, lines and motion",
             onClick = onOpenFloatingLyricsCustomizer,
         )
     }

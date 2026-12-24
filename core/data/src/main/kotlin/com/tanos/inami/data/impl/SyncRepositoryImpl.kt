@@ -478,6 +478,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setAutoEnrichOnlineOnly(s.autoEnrichOnlineOnly)
                 settingsRepository.setMetadataEnricherOptions(s.metadataEnricherOptions)
                 settingsRepository.setFloatingLyricsEnabled(s.floatingLyricsEnabled)
+                if ("floatingLyrics" in present) settingsRepository.updateFloatingLyrics { s.floatingLyrics }
                 settingsRepository.setLyricsSource(s.lyricsSource)
                 if ("lyricsLook" in present) settingsRepository.setLyricsLook(s.lyricsLook)
                 if ("lyricsStyle" in present) settingsRepository.updateLyricsStyle { s.lyricsStyle }

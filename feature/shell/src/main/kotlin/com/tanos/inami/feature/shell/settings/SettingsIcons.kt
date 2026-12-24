@@ -87,7 +87,6 @@ import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.Pending
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.Transform
@@ -283,5 +282,4 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Save all song translations now" to { Icons.Filled.Save },
     "Lyrics index" to { Icons.Filled.Inventory2 },
     "NewPipe resolve amount" to { Icons.Filled.Speed },
-    "Font Style" to { Icons.Filled.TextFields },
 )

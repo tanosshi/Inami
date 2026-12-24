@@ -441,6 +441,8 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "karaoke text overlay on screen",
         "always on top synced lyrics",
         "floating lyric bubble permission",
+        "snap lyrics overlay to the center left or right",
+        "translate floating lyrics",
     ),
     SettingsSearchId.AUTOMATIC_SLEEP_TIMER to listOf(
         "scheduled sleep timer bedtime midnight phone inactivity",

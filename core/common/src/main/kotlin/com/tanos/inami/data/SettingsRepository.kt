@@ -9,7 +9,7 @@ import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.CrossSyncTrigger
-import com.tanos.inami.model.FloatingLyricAnimation
+import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.StreamingFallbackSettings
@@ -141,18 +141,7 @@ interface SettingsRepository {
     suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) = Unit
     suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>)
     suspend fun setFloatingLyricsEnabled(enabled: Boolean)
-    suspend fun setFloatingLyricsBgColor(color: Long?)
-    suspend fun setFloatingLyricsTextColor(color: Long?)
-    suspend fun setFloatingLyricsFont(font: AppFont)
-    suspend fun setFloatingLyricsFontSizeSp(sp: Int)
-    suspend fun setFloatingLyricsCornerRadiusDp(dp: Int)
-    suspend fun setFloatingLyricsPaddingDp(dp: Int)
-    suspend fun setFloatingLyricsLocked(locked: Boolean)
-    suspend fun setFloatingLyricsLineCount(count: Int)
-    suspend fun setFloatingLyricsAnimation(value: FloatingLyricAnimation)
-    suspend fun setFloatingLyricsOpacity(value: Int)
-    suspend fun setFloatingLyricsNoBackground(value: Boolean)
-    suspend fun setFloatingLyricsAutoContrast(value: Boolean)
+    suspend fun updateFloatingLyrics(transform: (FloatingLyricsSettings) -> FloatingLyricsSettings) = Unit
     suspend fun setLyricsSource(source: LyricsSource)
 
     suspend fun setTranslationProvidersEnabled(providers: Set<TranslationProvider>)
