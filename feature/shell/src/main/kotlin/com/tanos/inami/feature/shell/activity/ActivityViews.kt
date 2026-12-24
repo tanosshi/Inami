@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.activity
 
+import androidx.compose.material.icons.rounded.SignalCellularAlt
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -242,7 +243,13 @@ internal fun ActivityTaskRow(
                 }
             }
         }
-        if (task.phase == ActivityPhase.PAUSED && task.canResume) {
+        if (task.phase == ActivityPhase.WAITING && task.canStartNow) {
+            InamiTooltip("Download now on mobile data") {
+                IconButton(onClick = { haptic.quickClick(); actions.onResume(task) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Rounded.SignalCellularAlt, contentDescription = "Download now on mobile data")
+                }
+            }
+        } else if (task.phase == ActivityPhase.PAUSED && task.canResume) {
             InamiTooltip("Resume ${task.title}") {
                 IconButton(onClick = { haptic.quickClick(); actions.onResume(task) }, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = "Resume ${task.title}")

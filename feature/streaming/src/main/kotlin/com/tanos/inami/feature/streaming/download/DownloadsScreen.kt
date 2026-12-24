@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.download
 
+import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.data.downloadFolderPickerStart
@@ -117,6 +118,7 @@ fun DownloadsScreen(
             onRetryFailed = viewModel::retryFailed,
             onClearCompleted = viewModel::clearCompleted,
             onWifiOnlyChange = viewModel::setWifiOnly,
+            onUseMobileData = viewModel::useMobileData,
             onMaxConcurrentChange = viewModel::setMaxConcurrentDownloads,
             onFormatChange = viewModel::setDefaultFormat,
             onChooseFolder = chooseFolder,
@@ -139,6 +141,7 @@ data class DownloadsActions(
     val onRetryFailed: () -> Unit = {},
     val onClearCompleted: () -> Unit = {},
     val onWifiOnlyChange: (Boolean) -> Unit = {},
+    val onUseMobileData: () -> Unit = {},
     val onMaxConcurrentChange: (Int) -> Unit = {},
     val onFormatChange: (DownloadFormat) -> Unit = {},
     val onChooseFolder: () -> Unit = {},
@@ -176,7 +179,7 @@ fun DownloadsScreen(
         failedCount = counts.issues,
         activityStatus = state.activityStatus,
         pausedCount = counts.paused,
-        waitingForWifi = state.waitingForWifi && counts.running == 0 && counts.queued > 0,
+        waitingForWifi = counts.active > 0 && counts.waitingForWifi == counts.active,
     )
 
     Scaffold(
@@ -229,6 +232,7 @@ fun DownloadsScreen(
                     onPauseAll = actions.onPauseAll,
                     onResumeAll = actions.onResumeAll,
                     onCancelAll = actions.onCancelAll,
+                    onUseMobileData = actions.onUseMobileData,
                 )
             }
             item(key = "options_header", contentType = "header") { SegmentedListHeader("Download options") }
@@ -295,7 +299,7 @@ fun DownloadsScreen(
                             item = item,
                             index = index,
                             count = visibleItems.size,
-                            waitingForWifi = state.waitingForWifi,
+                            waitingForWifi = item.waitsForWifi,
                             onCancel = { actions.onCancel(item.id) },
                             onRetry = { actions.onRetry(item.id) },
                             onPause = { actions.onPause(item.id) },
@@ -327,10 +331,12 @@ private fun DownloadsHero(
     onPauseAll: () -> Unit,
     onResumeAll: () -> Unit,
     onCancelAll: () -> Unit,
+    onUseMobileData: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val busy = counts.active > 0
+    val waitingForWifi = busy && counts.waitingForWifi == counts.active
     val container = if (busy) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
     val content = if (busy) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Surface(
@@ -369,7 +375,7 @@ private fun DownloadsHero(
                 }
             }
             AnimatedVisibility(
-                visible = busy,
+                visible = busy && !waitingForWifi,
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
                 exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
             ) {
@@ -391,30 +397,38 @@ private fun DownloadsHero(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val resumes = counts.paused > 0 && counts.active == 0
+                    val action = when {
+                        waitingForWifi -> HeroAction.USE_MOBILE_DATA
+                        counts.active == 0 -> HeroAction.RESUME
+                        else -> HeroAction.PAUSE
+                    }
                     Button(
                         onClick = {
                             haptic.quickClick()
-                            if (resumes) onResumeAll() else onPauseAll()
+                            when (action) {
+                                HeroAction.USE_MOBILE_DATA -> onUseMobileData()
+                                HeroAction.RESUME -> onResumeAll()
+                                HeroAction.PAUSE -> onPauseAll()
+                            }
                         },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1.4f).height(ButtonDefaults.MediumContainerHeight),
                         contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
                     ) {
                         AnimatedContent(
-                            targetState = resumes,
+                            targetState = action,
                             transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                            label = "pauseResumeAll",
-                        ) { resume ->
+                            label = "heroAction",
+                        ) { shown ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    if (resume) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                    shown.icon,
                                     contentDescription = null,
                                     modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
                                 )
                                 Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ButtonDefaults.MediumContainerHeight)))
                                 Text(
-                                    if (resume) "Resume all" else "Pause all",
+                                    shown.label,
                                     style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
                                 )
                             }
@@ -449,6 +463,12 @@ private fun DownloadsHero(
     }
 }
 
+private enum class HeroAction(val label: String, val icon: ImageVector) {
+    USE_MOBILE_DATA("Download now", Icons.Rounded.SignalCellularAlt),
+    RESUME("Resume all", Icons.Rounded.PlayArrow),
+    PAUSE("Pause all", Icons.Rounded.Pause),
+}
+
 internal data class DownloadsWorkflow(
     val key: String,
     val icon: ImageVector,
@@ -469,7 +489,7 @@ internal fun downloadsWorkflow(
         key = "wifi",
         icon = Icons.Rounded.WifiOff,
         title = "Waiting for Wi-Fi",
-        supportingText = "$activeCount ${if (activeCount == 1) "song starts" else "songs start"} once you're on Wi-Fi.",
+        supportingText = "$activeCount ${if (activeCount == 1) "song starts" else "songs start"} on Wi-Fi. Download now uses mobile data.",
     )
     activeCount > 0 -> DownloadsWorkflow(
         key = "running",

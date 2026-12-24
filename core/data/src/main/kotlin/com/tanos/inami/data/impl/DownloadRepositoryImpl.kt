@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import androidx.work.NetworkType
 import com.tanos.inami.data.DownloadFolderProblem
 import com.tanos.inami.data.DownloadFolderException
 import com.tanos.inami.data.DownloadFolderAccess
@@ -50,6 +51,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -76,6 +78,8 @@ internal data class StoredDownload(
     val album: String,
     val embedThumbnail: Boolean,
     val durationMs: Long = 0L,
+    /** The person asked for this one on mobile data too. */
+    val onMobileData: Boolean = false,
 ) {
     fun toInputData(): Data = workDataOf(
         DownloadWorker.KEY_SOURCE_URL to sourceUrl,
@@ -127,7 +131,9 @@ internal class DownloadRepositoryImpl @Inject constructor(
     init {
         appScope.launch(ioDispatcher) {
             settingsRepository.observeSettings().map { it.downloadOnWifiOnly }.distinctUntilChanged()
-                .collect { wifiOnly -> runCatching { applyNetworkRule(wifiOnly) }.onFailure(::logControlFailure) }
+                .collectIndexed { index, wifiOnly ->
+                    runCatching { applyNetworkRule(wifiOnly, changed = index > 0) }.onFailure(::logControlFailure)
+                }
         }
         appScope.launch(ioDispatcher) {
             downloadFolder.restored.collect {
@@ -197,18 +203,22 @@ internal class DownloadRepositoryImpl @Inject constructor(
             clearedIds,
             cancellations.cancelled,
             cancellations.paused,
-        ) { infos, hiddenIds, cancelled, paused ->
+            observeMeteredNetwork(),
+        ) { infos, hiddenIds, cancelled, paused, metered ->
             infos.groupBy { it.inamiDownloadId() }
                 .mapNotNull { (id, attempts) ->
                     if (id in hiddenIds) return@mapNotNull null
                     val info = attempts.latest() ?: return@mapNotNull null
+                    val state = info.toDownloadState(id, cancelled, paused)
                     info.generation() to DownloadRecord(
                         id = id,
                         title = info.tags.firstOrNull { it.startsWith(DOWNLOAD_TITLE_TAG_PREFIX) }
                             ?.removePrefix(DOWNLOAD_TITLE_TAG_PREFIX)
                             ?.takeIf(String::isNotBlank)
                             ?: "Previous download",
-                        state = info.toDownloadState(id, cancelled, paused),
+                        state = state,
+                        waitsForWifi = metered && state == DownloadState.Queued &&
+                            info.constraints.requiredNetworkType == NetworkType.UNMETERED,
                     )
                 }
                 .sortedBy { it.first }
@@ -312,6 +322,17 @@ internal class DownloadRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun useMobileData() = withContext(ioDispatcher) {
+        controlMutex.withLock {
+            val held = allInfos().filter { !it.state.isFinished && it.constraints.requiredNetworkType == NetworkType.UNMETERED }
+                .map { it.inamiDownloadId() }
+                .filterNot { it in cancellations.cancelled.value || cancellations.isPaused(it) }
+            if (held.isEmpty()) return@withLock
+            held.forEach { id -> storedRequest(id)?.let { store(id, it.copy(onMobileData = true)) } }
+            updateQueued(wifiOnly = settingsRepository.observeSettings().first().downloadOnWifiOnly)
+        }
+    }
+
     override suspend fun clearCompleted() = withContext(ioDispatcher) {
         val paused = cancellations.paused.value
         val finishedIds = allInfos().groupBy { it.inamiDownloadId() }
@@ -366,20 +387,29 @@ internal class DownloadRepositoryImpl @Inject constructor(
 
     /**
      * Queued requests take the new network rule in place. Running ones on mobile data restart behind the rule, since
-     * Wi-Fi only must mean nothing more is spent on mobile data.
+     * Wi-Fi only must mean nothing more is spent on mobile data. Switching it on also takes back "use mobile data".
      */
-    private suspend fun applyNetworkRule(wifiOnly: Boolean) = controlMutex.withLock {
-        val wantedNetwork = NetworkWorkPolicies.downloadNetworkType(wifiOnly)
+    private suspend fun applyNetworkRule(wifiOnly: Boolean, changed: Boolean) = controlMutex.withLock {
+        if (changed && wifiOnly) {
+            allInfos().filter { !it.state.isFinished }.map { it.inamiDownloadId() }.distinct().forEach { id ->
+                storedRequest(id)?.takeIf { it.onMobileData }?.let { store(id, it.copy(onMobileData = false)) }
+            }
+        }
+        updateQueued(wifiOnly)
+    }
+
+    private suspend fun updateQueued(wifiOnly: Boolean) {
         val pending = allInfos().filter { !it.state.isFinished }
-        if (pending.isEmpty()) return@withLock
+        if (pending.isEmpty()) return
         val restart = mutableListOf<String>()
         val metered = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
         pending.forEach { info ->
             val id = info.inamiDownloadId()
-            if (info.constraints.requiredNetworkType == wantedNetwork) return@forEach
             val stored = storedRequest(id) ?: return@forEach
+            val waitsForWifi = wifiOnly && !stored.onMobileData
+            if (info.constraints.requiredNetworkType == NetworkWorkPolicies.downloadNetworkType(waitsForWifi)) return@forEach
             if (info.state == WorkInfo.State.RUNNING) {
-                if (wifiOnly && metered && pauseLocked(id, listOf(info))) restart += id
+                if (waitsForWifi && metered && pauseLocked(id, listOf(info))) restart += id
             } else {
                 runCatching { workManager.updateWork(buildWork(id, stored, wifiOnly, info.id, info.generation())).get() }
                     .onFailure(::logControlFailure)
@@ -403,7 +433,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
         generation: Long = System.currentTimeMillis(),
     ): OneTimeWorkRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
         .apply { if (workId != null) setId(workId) }
-        .setConstraints(NetworkWorkPolicies.downloadConstraints(wifiOnly))
+        .setConstraints(NetworkWorkPolicies.downloadConstraints(wifiOnly && !stored.onMobileData))
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
         .setInputData(stored.toInputData())
         .apply { downloadListTags(downloadId, stored.title, generation).forEach { addTag(it) } }
@@ -540,7 +570,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
             ALL_DOWNLOADS_TAG,
         )
 
-        private fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
+        internal fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
 
         private const val TAG = "DownloadRepository"
         const val ALL_DOWNLOADS_TAG = "inami_download"

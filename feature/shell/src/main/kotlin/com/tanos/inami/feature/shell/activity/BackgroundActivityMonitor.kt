@@ -90,6 +90,8 @@ data class ActivityTask(
     val canRetry: Boolean = false,
     val canPause: Boolean = false,
     val canResume: Boolean = false,
+    /** It waits for Wi-Fi and may use mobile data instead. */
+    val canStartNow: Boolean = false,
     val key: String = "",
     val demo: Boolean = false,
 ) {
@@ -222,6 +224,7 @@ class BackgroundActivityMonitor @Inject constructor(
     fun resume(task: ActivityTask) {
         if (task.demo) return
         when (task.kind) {
+            ActivityKind.DOWNLOADS -> appScope.launch { downloadRepository.useMobileData() }
             ActivityKind.ENRICHMENT -> metadataService.retry()
             ActivityKind.LYRICS_INDEX -> {
                 lyricsIndex.resumeIndexing()
@@ -372,6 +375,7 @@ private data class DownloadSession(
             val waiting = active.firstOrNull { it.state is DownloadState.WaitingForPermission }
             val running = active.filter { it.state is DownloadState.Running }
             val blocked = waiting != null && running.isEmpty()
+            val waitsForWifi = !blocked && active.all { it.waitsForWifi }
             val fraction = if (running.isEmpty()) {
                 null
             } else {
@@ -383,9 +387,15 @@ private data class DownloadSession(
                 activeIds = active.map { it.id },
                 task = ActivityTask(
                     kind = ActivityKind.DOWNLOADS,
-                    phase = if (blocked) ActivityPhase.BLOCKED else ActivityPhase.RUNNING,
+                    phase = when {
+                        blocked -> ActivityPhase.BLOCKED
+                        waitsForWifi -> ActivityPhase.WAITING
+                        else -> ActivityPhase.RUNNING
+                    },
                     title = when {
                         blocked -> "Download needs a folder"
+                        waitsForWifi && active.size == 1 -> "Download waits for Wi-Fi"
+                        waitsForWifi -> "${active.size} downloads wait for Wi-Fi"
                         active.size == 1 -> "Downloading"
                         else -> "Downloading ${active.size} songs"
                     },
@@ -398,6 +408,7 @@ private data class DownloadSession(
                     total = inSession.size.takeIf { it > 1 } ?: 0,
                     fraction = fraction,
                     canCancel = !blocked,
+                    canStartNow = waitsForWifi,
                 ),
             )
         }

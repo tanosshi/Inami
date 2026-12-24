@@ -6,6 +6,7 @@ data class DownloadItem(
     val id: String,
     val title: String,
     val state: DownloadState,
+    val waitsForWifi: Boolean = false,
 )
 
 internal val DownloadState.isPausable: Boolean
@@ -33,6 +34,8 @@ internal enum class DownloadFilter(val label: String) {
 internal data class DownloadCounts(
     val running: Int = 0,
     val queued: Int = 0,
+    /** Part of [queued]. */
+    val waitingForWifi: Int = 0,
     val paused: Int = 0,
     val saved: Int = 0,
     val failed: Int = 0,
@@ -54,6 +57,7 @@ internal data class DownloadCounts(
         fun of(items: List<DownloadItem>): DownloadCounts {
             var running = 0
             var queued = 0
+            var waitingForWifi = 0
             var paused = 0
             var saved = 0
             var failed = 0
@@ -61,6 +65,7 @@ internal data class DownloadCounts(
             var progressSum = 0f
             var indeterminate = false
             items.forEach { item ->
+                if (item.waitsForWifi) waitingForWifi++
                 when (val state = item.state) {
                     is DownloadState.Running -> {
                         running++
@@ -81,6 +86,7 @@ internal data class DownloadCounts(
             return DownloadCounts(
                 running = running,
                 queued = queued,
+                waitingForWifi = waitingForWifi,
                 paused = paused,
                 saved = saved,
                 failed = failed,

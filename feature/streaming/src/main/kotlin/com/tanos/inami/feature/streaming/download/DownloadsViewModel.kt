@@ -213,6 +213,10 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
+    fun useMobileData() {
+        viewModelScope.launch { downloadRepository.useMobileData() }
+    }
+
     fun setWifiOnly(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setDownloadOnWifiOnly(enabled) }
     }
@@ -307,6 +311,7 @@ class DownloadsViewModel @Inject constructor(
                 id = record.id,
                 title = titleMap[record.id] ?: record.title,
                 state = record.state,
+                waitsForWifi = record.waitsForWifi,
             )
         }
             .sortedBy { it.state.sortKey() }

@@ -10,6 +10,8 @@ data class DownloadRecord(
     val id: String,
     val title: String,
     val state: DownloadState,
+    /** Queued, but held back by "Download on Wi-Fi only" while on mobile data. */
+    val waitsForWifi: Boolean = false,
 )
 
 interface DownloadRepository {
@@ -50,6 +52,9 @@ interface DownloadRepository {
     suspend fun retry(downloadId: String, destTreeUri: String? = null): Boolean = false
 
     suspend fun retryFailed(): Int = 0
+
+    /** Starts what waits for Wi-Fi now, on mobile data. Later downloads keep following the setting. */
+    suspend fun useMobileData() = Unit
 
     fun observeMeteredNetwork(): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
 }

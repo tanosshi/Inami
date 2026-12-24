@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.first
 
 enum class StreamDownloadResult {
     STARTED,
+    /** Queued; it starts on Wi-Fi, or once the person allows mobile data in Downloads. */
+    WAITING_FOR_WIFI,
     /** No download folder is set yet, and nobody could be asked for one. */
     NO_FOLDER,
     /** The person is choosing a folder; the download starts right after. */
@@ -84,7 +86,11 @@ class StreamSongDownloader @Inject constructor(
                         ?: return askForFolder(song, forLike)
                     val downloadId = downloadRepository.enqueueOnce(request)
                     if (forLike) likeDownloads[song.id] = downloadId else likeDownloads.remove(song.id)
-                    StreamDownloadResult.STARTED
+                    if (settings.downloadOnWifiOnly && downloadRepository.observeMeteredNetwork().first()) {
+                        StreamDownloadResult.WAITING_FOR_WIFI
+                    } else {
+                        StreamDownloadResult.STARTED
+                    }
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -143,6 +149,7 @@ private fun Song.toDownloadTrack() = RemoteTrack(
 /** What to tell the user about [result], or null when nothing needs saying. */
 fun StreamDownloadResult.message(title: String): String? = when (this) {
     StreamDownloadResult.STARTED -> "Downloading “$title”"
+    StreamDownloadResult.WAITING_FOR_WIFI -> "“$title” waits for Wi-Fi. Downloads can start it right away."
     StreamDownloadResult.NO_FOLDER -> "Choose a download folder in Settings › Downloads first"
     StreamDownloadResult.UNAVAILABLE -> "This song can't be downloaded"
     StreamDownloadResult.BUSY, StreamDownloadResult.WAITING_FOR_FOLDER -> null

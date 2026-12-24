@@ -135,6 +135,23 @@ class BackgroundActivityMonitorTest {
     }
 
     @Test
+    fun `downloads that wait for Wi-Fi say so and can start anyway`() = runTest {
+        val fixture = Fixture(this)
+        val collector = launch { fixture.monitor.tasks.collect {} }
+        fixture.downloads.value = listOf("1", "2").map { DownloadRecord(it, "Song", DownloadState.Queued, waitsForWifi = true) }
+        runCurrent()
+        val waiting = fixture.monitor.tasks.value.single()
+        assertEquals(ActivityPhase.WAITING, waiting.phase)
+        assertEquals("2 downloads wait for Wi-Fi", waiting.title)
+        assertTrue(waiting.canStartNow)
+
+        fixture.downloads.value = fixture.downloads.value.map { it.copy(waitsForWifi = false) }
+        runCurrent()
+        assertEquals(ActivityPhase.RUNNING, fixture.monitor.tasks.value.single().phase)
+        collector.cancel()
+    }
+
+    @Test
     fun `old results are hidden but restored problems stay visible`() = runTest {
         val fixture = Fixture(this)
         fixture.downloads.value = listOf(DownloadRecord("1", "Song", DownloadState.Completed("content://song")))

@@ -3,6 +3,7 @@ package com.tanos.inami.data.impl
 import android.app.Application
 import android.content.Context
 import androidx.work.ListenableWorker
+import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
@@ -30,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -144,6 +146,31 @@ class DownloadFolderTest {
         withTimeout(TIMEOUT) { repository.observeDownload(id).first { it == DownloadState.Queued } }
         assertEquals(NEW, settings.value.downloadTreeUri)
     }
+
+    @Test
+    fun `downloads wait for Wi-Fi until mobile data is allowed for them`() = runBlocking {
+        val repository = repository()
+        val first = repository.enqueue(request("a"))
+        assertEquals(NetworkType.UNMETERED, networkOf(first))
+        repository.useMobileData()
+        assertEquals(NetworkType.CONNECTED, networkOf(first))
+        assertEquals(NetworkType.UNMETERED, networkOf(repository.enqueue(request("b"))))
+    }
+
+    @Test
+    fun `switching Wi-Fi only on takes mobile data back`() = runBlocking {
+        val repository = repository()
+        val id = repository.enqueue(request("a"))
+        repository.useMobileData()
+        settings.value = settings.value.copy(downloadOnWifiOnly = false)
+        delay(200)
+        settings.value = settings.value.copy(downloadOnWifiOnly = true)
+        withTimeout(TIMEOUT) { while (networkOf(id) != NetworkType.UNMETERED) delay(20) }
+    }
+
+    private fun networkOf(id: String): NetworkType =
+        WorkManager.getInstance(context).getWorkInfosByTag(DownloadRepositoryImpl.downloadTag(id)).get()
+            .single().constraints.requiredNetworkType
 
     @Test
     fun `stopping several marks all of them`() = runBlocking {

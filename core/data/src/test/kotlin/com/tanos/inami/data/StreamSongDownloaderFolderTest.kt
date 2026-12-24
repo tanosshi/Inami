@@ -18,7 +18,8 @@ import java.util.Optional
 
 class StreamSongDownloaderFolderTest {
     private val settings = MutableStateFlow(AppSettings(streamingEnabled = true))
-    private val downloads = mockk<DownloadRepository>(relaxed = true)
+    private val metered = MutableStateFlow(false)
+    private val downloads = mockk<DownloadRepository>(relaxed = true) { every { observeMeteredNetwork() } returns metered }
     private val messages = UserMessages()
     private val retry = slot<suspend () -> Unit>()
     private val health = mockk<FeatureHealth> { coEvery { askFor(any(), any(), capture(retry)) } returns true }
@@ -49,6 +50,15 @@ class StreamSongDownloaderFolderTest {
         retry.captured()
         coVerify(exactly = 1) { downloads.enqueueOnce(any()) }
         assertEquals("Downloading “Song”", messages.flow.first())
+    }
+
+    @Test
+    fun `on mobile data a download says that it waits`() = runTest {
+        chooseFolder()
+        metered.value = true
+        assertEquals(StreamDownloadResult.WAITING_FOR_WIFI, downloader.download(song))
+        settings.value = settings.value.copy(downloadOnWifiOnly = false)
+        assertEquals(StreamDownloadResult.STARTED, downloader.download(song))
     }
 
     @Test
