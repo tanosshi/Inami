@@ -2,16 +2,10 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,23 +24,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.designsystem.LyricWordMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.LyricsAnimation
 import com.tanos.inami.model.LyricsBackground
@@ -174,73 +162,6 @@ internal fun LineMotionPreview(animation: LyricsAnimation, modifier: Modifier) {
     )
 }
 
-/** Three little words lit in turn with the option's word effect. */
-@Composable
-internal fun WordStylePreview(style: LyricsWordStyle, modifier: Modifier) {
-    val motion = InamiMotion.current
-    val beat = if (!motion.decorative) {
-        WORDS.toFloat()
-    } else {
-        rememberInfiniteTransition(label = "wordStylePreview").animateFloat(
-            initialValue = 0f,
-            targetValue = WORDS.toFloat(),
-            animationSpec = infiniteRepeatable(tween(WORD_LOOP_MS, easing = LinearEasing), RepeatMode.Restart),
-            label = "wordStyleBeat",
-        ).value
-    }
-    val sung = MaterialTheme.colorScheme.primary
-    val unsung = MaterialTheme.colorScheme.outlineVariant
-    Box(modifier, contentAlignment = Alignment.CenterStart) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            repeat(WORDS) { index ->
-                val fraction = if (motion.decorative) (beat - index).coerceIn(0f, 1f) else 1f
-                val isCurrent = motion.decorative && beat >= index && beat < index + 1
-                val lift = if (motion.decorative) {
-                    LyricWordMotion.lift(((beat - index) * WORD_MS).toLong(), PREVIEW_WORD_DURATION_MS)
-                } else {
-                    0f
-                }
-                val width = WORD_WIDTHS[index]
-                Box(
-                    Modifier
-                        .width(width)
-                        .height(12.dp)
-                        .graphicsLayer {
-                            when (style) {
-                                LyricsWordStyle.BOUNCE -> translationY = -5.dp.toPx() * lift
-                                LyricsWordStyle.POP -> {
-                                    transformOrigin = TransformOrigin(0.5f, 1f)
-                                    scaleX = 1f + 0.14f * lift
-                                    scaleY = 1f + 0.14f * lift
-                                }
-                                else -> Unit
-                            }
-                        }
-                        .drawBehind {
-                            val radius = CornerRadius(size.height / 2f)
-                            when {
-                                style != LyricsWordStyle.FADE && isCurrent -> {
-                                    drawRoundRect(unsung, cornerRadius = radius)
-                                    drawRoundRect(
-                                        Brush.horizontalGradient(
-                                            listOf(sung, sung, Color.Transparent),
-                                            endX = size.width * fraction + 1f,
-                                        ),
-                                        cornerRadius = radius,
-                                    )
-                                }
-                                style == LyricsWordStyle.FADE && isCurrent ->
-                                    drawRoundRect(androidx.compose.ui.graphics.lerp(unsung, sung, fraction), cornerRadius = radius)
-                                beat >= index + 1 || isCurrent || !motion.decorative -> drawRoundRect(sung, cornerRadius = radius)
-                                else -> drawRoundRect(unsung, cornerRadius = radius)
-                            }
-                        },
-                )
-            }
-        }
-    }
-}
-
 internal fun LyricsAnimation.description(): String = when (this) {
     LyricsAnimation.PRESET -> "Whatever suits the look"
     LyricsAnimation.SMOOTH -> "A calm glide"
@@ -257,15 +178,10 @@ internal fun LyricsWordStyle.label(): String = when (this) {
 }
 
 internal fun LyricsWordStyle.description(): String = when (this) {
-    LyricsWordStyle.SWEEP -> "A soft edge fills each word"
-    LyricsWordStyle.BOUNCE -> "Words spring up and land softly"
-    LyricsWordStyle.POP -> "Words swell as they're sung"
-    LyricsWordStyle.FADE -> "Words fade in whole"
+    LyricsWordStyle.SWEEP -> "A soft edge glides through the words"
+    LyricsWordStyle.BOUNCE -> "Letters hop up in a wave"
+    LyricsWordStyle.POP -> "Held notes swell letter by letter"
+    LyricsWordStyle.FADE -> "Letters light up one after another"
 }
 
 private const val PREVIEW_HOLD_MS = 900L
-private const val WORDS = 3
-private const val WORD_LOOP_MS = 2_400
-private const val WORD_MS = WORD_LOOP_MS / WORDS
-private const val PREVIEW_WORD_DURATION_MS = WORD_MS * 3L / 4L
-private val WORD_WIDTHS = listOf(22.dp, 34.dp, 18.dp)

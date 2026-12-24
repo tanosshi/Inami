@@ -47,11 +47,12 @@ internal fun StaticLyricsPanel(
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val nextBlurPx = with(LocalDensity.current) { presentation.blurFor(1).toPx() }
-    val transition = remember(presentation.animation, motion) { staticLineTransition(presentation.animation, motion) }
+    val forward = remember(presentation.animation, motion) { staticLineTransition(presentation.animation, motion, direction = 1) }
+    val back = remember(presentation.animation, motion) { staticLineTransition(presentation.animation, motion, direction = -1) }
     Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         AnimatedContent(
             targetState = activeIndex,
-            transitionSpec = { transition },
+            transitionSpec = { if (targetState < initialState) back else forward },
             contentAlignment = BiasAlignment(0f, -1f),
             modifier = Modifier
                 .fillMaxWidth()
@@ -117,7 +118,7 @@ internal fun StaticLyricsPanel(
     }
 }
 
-private fun staticLineTransition(animation: LyricsAnimation, motion: InamiMotion): ContentTransform {
+private fun staticLineTransition(animation: LyricsAnimation, motion: InamiMotion, direction: Int): ContentTransform {
     val (enter, exit) = when {
         !motion.enabled || animation == LyricsAnimation.NONE -> EnterTransition.None to ExitTransition.None
         animation == LyricsAnimation.SNAPPY -> fadeIn(motion.fastEffects()) to fadeOut(motion.fastEffects())
@@ -127,11 +128,11 @@ private fun staticLineTransition(animation: LyricsAnimation, motion: InamiMotion
             } else {
                 motion.spatial()
             }
-            (slideInVertically(bounce) { it / 2 } + scaleIn(motion.spatial(), initialScale = 0.9f) + fadeIn(motion.effects())) to
-                (slideOutVertically(motion.spatial()) { -it / 3 } + fadeOut(motion.fastEffects()))
+            (slideInVertically(bounce) { direction * it / 2 } + scaleIn(motion.spatial(), initialScale = 0.9f) + fadeIn(motion.effects())) to
+                (slideOutVertically(motion.spatial()) { -direction * it / 3 } + fadeOut(motion.fastEffects()))
         }
-        else -> (slideInVertically(motion.spatial()) { it / 3 } + fadeIn(motion.effects())) to
-            (slideOutVertically(motion.spatial()) { -it / 3 } + fadeOut(motion.fastEffects()))
+        else -> (slideInVertically(motion.spatial()) { direction * it / 3 } + fadeIn(motion.effects())) to
+            (slideOutVertically(motion.spatial()) { -direction * it / 3 } + fadeOut(motion.fastEffects()))
     }
     return ContentTransform(enter, exit, sizeTransform = SizeTransform(clip = false))
 }

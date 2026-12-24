@@ -2,6 +2,7 @@ package com.tanos.inami.feature.player.style
 
 // Poster-style glass player controls adapted from LastWave (GPL-3.0).
 
+import com.tanos.inami.designsystem.component.ReportScrub
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -152,6 +153,7 @@ internal fun StyledSeekBar(
     centerLabel: @Composable () -> Unit = {},
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
+    ReportScrub(scrub)
     val livePositionMs = livePlaybackPositionMs(positionMs)
     val progress = playbackFraction(livePositionMs, durationMs)
     val fraction = (scrub ?: progress).coerceIn(0f, 1f)

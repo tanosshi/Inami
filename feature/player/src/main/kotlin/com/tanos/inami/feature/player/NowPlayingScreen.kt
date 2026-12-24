@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.designsystem.component.ReportScrub
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
@@ -1325,6 +1326,7 @@ private fun SeekBar(
     centerContent: @Composable () -> Unit = {},
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
+    ReportScrub(scrubFraction)
     val livePositionMs = livePlaybackPositionMs(positionMs)
     val sliderValue = scrubFraction ?: playbackFraction(livePositionMs, durationMs)
     val shownPositionMs = if (scrubFraction != null && durationMs > 0L) {

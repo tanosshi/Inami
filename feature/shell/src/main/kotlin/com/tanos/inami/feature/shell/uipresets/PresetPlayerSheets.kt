@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.uipresets
 
+import com.tanos.inami.designsystem.component.ReportScrub
 import com.tanos.inami.feature.player.style.playerArtistLink
 import android.content.Intent
 import androidx.compose.animation.Crossfade
@@ -700,6 +701,7 @@ private fun PresetSeekBar(
     modifier: Modifier = Modifier,
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
+    ReportScrub(scrubFraction)
     val sliderValue = scrubFraction ?: state.progressFraction
     Column(modifier = modifier.fillMaxWidth().blocksPlayerDrag()) {
         PlaybackProgressBar(

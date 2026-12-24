@@ -5,8 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,11 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -60,9 +57,7 @@ import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsStyle
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlin.math.abs
+import kotlinx.coroutines.flow.first
 
 /** Widens the content by [shift] to the left while keeping its own slot, so it can run past the edge it sits in. */
 private fun Modifier.reachLeft(shift: androidx.compose.ui.unit.Dp): Modifier =
@@ -246,25 +241,21 @@ private fun SyncedPanel(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewport = maxHeight
         val anchor = viewport * presentation.anchorFraction
+        val density = LocalDensity.current
+        val rowWidthPx = with(density) { constraints.maxWidth - RowInset.roundToPx() * 2 }
+        val wraps = rememberLyricWraps(lines, presentation.activeStyle, presentation.inactiveStyle, rowWidthPx)
         // A new song starts at its own current line instead of scrolling over from the last song's position.
         val listState = remember(lines) { LazyListState(firstVisibleItemIndex = activeIndex) }
-        val dragged by listState.interactionSource.collectIsDraggedAsState()
-        var followPaused by remember { mutableStateOf(false) }
-        val gapPx = with(LocalDensity.current) { presentation.lineGap.toPx() }
+        val scroller = remember(listState) { LyricsScroller(listState) }
+        val follow = rememberLyricsFollow(listState)
+        val scrubbing by remember(clock) { derivedStateOf { clock?.scrub?.value != null } }
 
-        LaunchedEffect(dragged) {
-            if (dragged) {
-                followPaused = true
-            } else if (followPaused) {
-                delay(ResumeFollowDelayMs)
-                followPaused = false
-            }
-        }
         if (presentation.continuousScroll) {
-            ContinuousFollow(listState, lines, livePosition, clock, positionMs, gapPx, followPaused)
+            ContinuousFollow(listState, scroller, lines, livePosition, clock, with(density) { presentation.lineGap.toPx() }, viewport, follow.paused)
         } else {
-            LaunchedEffect(activeIndex, followPaused, presentation.scrollSpec) {
-                if (!followPaused) listState.bringToAnchor(activeIndex, presentation)
+            val scrollSpec = if (scrubbing) presentation.scrubSpec else presentation.scrollSpec
+            LaunchedEffect(scroller, activeIndex, follow.paused, scrollSpec, viewport) {
+                if (follow.paused) scroller.rest() else scroller.animateTo(activeIndex, scrollSpec)
             }
         }
 
@@ -279,78 +270,61 @@ private fun SyncedPanel(
                         Modifier
                     },
                 )
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = RowInset),
             contentPadding = PaddingValues(top = anchor, bottom = (viewport - anchor).coerceAtLeast(0.dp)),
             verticalArrangement = Arrangement.spacedBy(presentation.lineGap),
         ) {
-            itemsIndexed(lines, key = { index, line -> "$index:${line.startMs}" }) { index, line ->
+            itemsIndexed(lines, key = { index, line -> "$index:${line.startMs}" }) { index, _ ->
                 LyricRow(
                     lines = lines,
                     index = index,
+                    wrapped = wraps[index],
                     distance = index - activeIndex,
                     livePosition = livePosition,
                     presentation = presentation,
-                    onSeek = onSeek,
+                    onSeek = { lineMs ->
+                        follow.paused = false
+                        onSeek(lineMs)
+                    },
                 )
             }
         }
     }
 }
 
-private suspend fun LazyListState.bringToAnchor(index: Int, presentation: LyricsPresentation) {
-    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-    if (item == null) {
-        animateScrollToItem(index)
-        return
-    }
-    val delta = item.offset.toFloat()
-    if (abs(delta) >= 1f) animateScrollBy(delta, presentation.scrollSpec)
-}
-
+/** Keeps the exact point being sung at the anchor, gliding there after a seek instead of cutting to it. */
 @Composable
 private fun ContinuousFollow(
     listState: LazyListState,
+    scroller: LyricsScroller,
     lines: List<LyricLine>,
     livePosition: () -> Long,
     clock: LyricsPlaybackClock?,
-    positionMs: Long,
     gapPx: Float,
+    viewport: Dp,
     paused: Boolean,
 ) {
     val currentPosition by rememberUpdatedState(livePosition)
-    fun align() {
-        val position = currentPosition()
-        val index = activeLineIndex(lines, position)
-        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
-        val start = lines[index].startMs
-        val fraction = ((position - start).toFloat() / (lineEndMs(lines, index) - start)).coerceIn(0f, 1f)
-        val target = item.offset + fraction * (item.size + gapPx)
-        if (abs(target) > 0.5f) listState.dispatchRawDelta(target)
-    }
-    LaunchedEffect(listState, lines, paused, clock) {
-        if (paused) return@LaunchedEffect
-        snapshotFlow { clock?.advancing?.value == true }.collectLatest { advancing ->
-            val index = activeLineIndex(lines, currentPosition())
-            if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
-            if (!advancing) {
-                withFrameNanos { }
-                align()
-                return@collectLatest
+    val glides = InamiMotion.current.enabled
+    LaunchedEffect(listState, lines, paused, clock, gapPx, viewport, glides) {
+        if (paused || lines.isEmpty()) return@LaunchedEffect
+        scroller.rest()
+        var lastFrame = withFrameNanos { it }
+        while (true) {
+            val frame = withFrameNanos { it }
+            val seconds = ((frame - lastFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastFrame = frame
+            val position = currentPosition()
+            val index = activeLineIndex(lines, position)
+            scroller.shortenJump(index)
+            val start = lines[index].startMs
+            val fraction = ((position - start).toFloat() / (lineEndMs(lines, index) - start)).coerceIn(0f, 1f)
+            val distance = scroller.distanceTo(index) + fraction * ((scroller.rowSize(index) ?: 0) + gapPx)
+            if (glides) scroller.chase(distance, seconds) else scroller.jump(distance)
+            if (clock?.advancing?.value != true && scroller.isSettled(distance)) {
+                snapshotFlow { currentPosition() }.first { it != position }
+                lastFrame = withFrameNanos { it }
             }
-            while (true) {
-                withFrameNanos { }
-                val active = activeLineIndex(lines, currentPosition())
-                if (listState.layoutInfo.visibleItemsInfo.none { it.index == active }) listState.scrollToItem(active)
-                align()
-            }
-        }
-    }
-    LaunchedEffect(positionMs, paused) {
-        if (!paused && clock?.advancing?.value != true) {
-            val index = activeLineIndex(lines, currentPosition())
-            if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
-            withFrameNanos { }
-            align()
         }
     }
 }
@@ -359,6 +333,7 @@ private fun ContinuousFollow(
 private fun LyricRow(
     lines: List<LyricLine>,
     index: Int,
+    wrapped: WrappedLyric,
     distance: Int,
     livePosition: () -> Long,
     presentation: LyricsPresentation,
@@ -376,6 +351,11 @@ private fun LyricRow(
     val alpha by animateFloatAsState(restingAlpha, presentation.emphasisSpec, label = "lyricAlpha")
     val blurPx = with(LocalDensity.current) { presentation.blurFor(distance).toPx() }
     val blur by animateFloatAsState(blurPx, presentation.emphasisSpec, label = "lyricBlur")
+    val tilt by animateFloatAsState(
+        targetValue = if (presentation.wheel) (distance * WheelStepDegrees).coerceIn(-WheelMaxDegrees, WheelMaxDegrees) else 0f,
+        animationSpec = presentation.scrollSpec,
+        label = "lyricTilt",
+    )
     val rowModifier = Modifier
         .fillMaxWidth()
         .graphicsLayer {
@@ -387,7 +367,7 @@ private fun LyricRow(
                 transformOrigin = presentation.transformOrigin
             }
             if (presentation.wheel) {
-                rotationX = (distance * 9f).coerceIn(-40f, 40f)
+                rotationX = tilt
                 cameraDistance = 14f * density
             }
             renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
@@ -414,10 +394,11 @@ private fun LyricRow(
             unsungColor = presentation.unsungColor,
             modifier = rowModifier,
             wordStyle = presentation.wordStyle,
+            wrapped = wrapped,
         )
     } else {
         Text(
-            text = line.text.ifBlank { "♪" },
+            text = wrapped.text,
             style = if (isActive) presentation.activeStyle else presentation.inactiveStyle,
             color = presentation.textColor,
             modifier = rowModifier,
@@ -456,7 +437,9 @@ private fun CenteredHint(text: String, textColor: Color) {
 
 private val TopEdgeFade = 96.dp
 private val BottomEdgeFade = 72.dp
-private const val ResumeFollowDelayMs = 2_500L
+private val RowInset = 20.dp
+private const val WheelStepDegrees = 9f
+private const val WheelMaxDegrees = 40f
 private const val InactiveLineScale = 0.92f
 private const val PlainLyricsScale = 0.8f
 

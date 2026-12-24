@@ -249,8 +249,10 @@ fun PlaybackProgressBar(
                         haptics.quickClick()
                         onProgressChangeFinished(lastDragFraction)
                     },
+                    // Seeks like a lifted finger; without an end the bar would stay held at this spot.
                     onDragCancel = {
                         dragHeld = false
+                        onProgressChangeFinished(lastDragFraction)
                     },
                 )
             },

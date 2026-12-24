@@ -44,6 +44,8 @@ internal class LyricsPresentation(
     val unsungColor: Color,
     val surfaceColor: Color,
     val scrollSpec: AnimationSpec<Float>,
+    /** Quicker than [scrollSpec], so the list keeps up with a finger on the seek bar. */
+    val scrubSpec: AnimationSpec<Float>,
     val emphasisSpec: AnimationSpec<Float>,
     val animation: LyricsAnimation,
     val growActiveLine: Boolean,
@@ -174,6 +176,7 @@ internal fun rememberLyricsPresentation(
             unsungColor = unsung,
             surfaceColor = surface,
             scrollSpec = scrollSpec,
+            scrubSpec = if (motion.enabled) motion.spatial() else snap(),
             emphasisSpec = emphasisSpec,
             animation = animation,
             growActiveLine = style.growActiveLine,

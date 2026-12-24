@@ -5,7 +5,9 @@ import com.tanos.inami.designsystem.LocalHapticController
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +52,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +72,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -522,13 +526,25 @@ fun SyncedLyricsView(
     val wordPositionMs = rememberWordPosition(clock, hasWordTiming, positionMs)
     val activeIndex = rememberActiveLineIndex(visibleLines, wordPositionMs)
     val lineStyle = androidx.compose.material3.LocalTextStyle.current.merge(SyncedLineStyle)
-    val listState = rememberLazyListState()
+    val listState = remember(visibleLines) { LazyListState(firstVisibleItemIndex = activeIndex) }
+    val scroller = remember(listState) { LyricsScroller(listState) }
+    val follow = rememberLyricsFollow(listState)
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val anchorPx = with(LocalDensity.current) { LineAnchor.toPx() }
+    val scrubbing by remember(clock) { derivedStateOf { clock?.scrub?.value != null } }
 
-    LaunchedEffect(activeIndex, visibleLines.size) {
-        if (visibleLines.isNotEmpty()) {
-            listState.animateScrollToItem(activeIndex, scrollOffset = -160)
+    LaunchedEffect(scroller, activeIndex, follow.paused, scrubbing, motion) {
+        if (follow.paused || visibleLines.isEmpty()) {
+            scroller.rest()
+            return@LaunchedEffect
         }
+        val spec: AnimationSpec<Float> = when {
+            !motion.enabled -> snap()
+            scrubbing -> motion.spatial()
+            else -> motion.slowSpatial()
+        }
+        scroller.animateTo(activeIndex, spec, anchorPx)
     }
 
     LazyColumn(
@@ -541,6 +557,7 @@ fun SyncedLyricsView(
             val isActive = index == activeIndex
             val lineAlpha by animateFloatAsState(
                 targetValue = if (isActive) 1f else 0.32f,
+                animationSpec = motion.effects(),
                 label = "lyricAlpha",
             )
             val baseColor = if (isActive) Color.White else Color.White.copy(alpha = 0.82f)
@@ -549,6 +566,7 @@ fun SyncedLyricsView(
                 .alpha(lineAlpha)
                 .clickable {
                     haptic.microDialPrecision()
+                    follow.paused = false
                     onSeek(line.startMs)
                 }
                 .padding(horizontal = 22.dp)
@@ -574,6 +592,7 @@ fun SyncedLyricsView(
     }
 }
 
+private val LineAnchor = 56.dp
 private val SyncedLineStyle = androidx.compose.ui.text.TextStyle(
     fontSize = 20.sp,
     lineHeight = 25.sp,

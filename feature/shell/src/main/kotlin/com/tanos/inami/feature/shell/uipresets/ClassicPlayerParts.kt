@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.uipresets
 
+import com.tanos.inami.designsystem.component.ReportScrub
 import com.tanos.inami.feature.player.style.playerArtistLink
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -464,6 +465,7 @@ internal fun ClassicSeekBar(
     modifier: Modifier = Modifier,
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
+    ReportScrub(scrubFraction)
     val fraction = scrubFraction ?: state.progressFraction
     Box(modifier.fillMaxWidth().height(62.dp).blocksPlayerDrag()) {
         PlaybackProgressBar(

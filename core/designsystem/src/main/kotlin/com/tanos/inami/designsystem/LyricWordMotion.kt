@@ -6,41 +6,47 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Lift envelope for a sung word, 0 at rest and about 1 while held. The word springs up with a small overshoot when
- * its note starts, holds while it is sung, and is released on a second spring that dips a little below rest before
- * settling. Driven by elapsed time rather than the word's own progress, so short words don't jitter and a word still
- * settles while the next one rises.
+ * Envelopes for the letters of a sung word, all pure functions of time since the letter's own moment. A seek or a
+ * dropped frame therefore never leaves a letter in a wrong state.
  */
 object LyricWordMotion {
-    /** Shortest hold, so a very short word still rises far enough to read. */
-    const val MIN_HOLD_MS = 120L
+    const val HOP_MS = 700L
+    const val RELEASE_MS = 520L
+    const val FADE_MS = 280L
 
-    /** How long a released word takes to come back to rest. */
-    const val SETTLE_MS = 600L
+    private const val HOP_PEAK_MS = 110f
+    private const val MIN_HOLD_MS = 140L
+    private const val RISE_DAMPING = 0.72f
+    private const val RISE_FREQUENCY = 17f
+    private const val RELEASE_FREQUENCY = 13f
 
-    private const val RISE_DAMPING = 0.6f
-    private const val RISE_FREQUENCY = 22f
-    private const val SETTLE_DAMPING = 0.5f
-    private const val SETTLE_FREQUENCY = 16f
-
-    fun holdMs(durationMs: Long): Long = maxOf(durationMs, MIN_HOLD_MS)
-
-    fun isSettling(elapsedMs: Long, durationMs: Long): Boolean = elapsedMs < holdMs(durationMs) + SETTLE_MS
-
-    fun lift(elapsedMs: Long, durationMs: Long): Float {
-        if (elapsedMs <= 0L) return 0f
-        val hold = holdMs(durationMs)
-        if (elapsedMs < hold) return 1f - spring(elapsedMs, RISE_DAMPING, RISE_FREQUENCY)
-        val released = elapsedMs - hold
-        if (released >= SETTLE_MS) return 0f
-        return (1f - spring(hold, RISE_DAMPING, RISE_FREQUENCY)) * spring(released, SETTLE_DAMPING, SETTLE_FREQUENCY)
+    /** A flick upwards that peaks at 1 and lands without dipping below the line. */
+    fun hop(elapsedMs: Long): Float {
+        if (elapsedMs <= 0L || elapsedMs >= HOP_MS) return 0f
+        val phase = elapsedMs / HOP_PEAK_MS
+        return phase * exp(1f - phase)
     }
 
-    /** Underdamped spring released from rest at 1, so it leaves its start without a jolt. */
-    private fun spring(elapsedMs: Long, damping: Float, frequency: Float): Float {
+    /** Springs to about 1, stays there for [heldMs] and eases back without a bounce. */
+    fun swell(elapsedMs: Long, heldMs: Long): Float {
+        if (elapsedMs <= 0L) return 0f
+        val hold = maxOf(heldMs, MIN_HOLD_MS)
+        if (elapsedMs <= hold) return rise(elapsedMs)
+        val released = elapsedMs - hold
+        if (released >= RELEASE_MS) return 0f
+        val phase = RELEASE_FREQUENCY * released / 1000f
+        return rise(hold) * (1f + phase) * exp(-phase)
+    }
+
+    fun fade(elapsedMs: Long): Float {
+        val phase = (elapsedMs.toFloat() / FADE_MS).coerceIn(0f, 1f)
+        return phase * phase * (3f - 2f * phase)
+    }
+
+    private fun rise(elapsedMs: Long): Float {
         val seconds = elapsedMs / 1000f
-        val decay = damping * frequency
-        val damped = frequency * sqrt(1f - damping * damping)
-        return exp(-decay * seconds) * (cos(damped * seconds) + decay / damped * sin(damped * seconds))
+        val decay = RISE_DAMPING * RISE_FREQUENCY
+        val damped = RISE_FREQUENCY * sqrt(1f - RISE_DAMPING * RISE_DAMPING)
+        return 1f - exp(-decay * seconds) * (cos(damped * seconds) + decay / damped * sin(damped * seconds))
     }
 }

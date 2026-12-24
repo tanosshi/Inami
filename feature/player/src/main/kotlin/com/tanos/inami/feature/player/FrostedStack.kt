@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.designsystem.component.ReportScrub
 import com.tanos.inami.feature.player.style.playerArtistLink
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -494,6 +495,7 @@ private fun FrostedScrubber(
     centerLabel: @Composable () -> Unit,
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
+    ReportScrub(scrub)
     val livePositionMs = livePlaybackPositionMs(positionMs)
     val shown = scrub ?: playbackFraction(livePositionMs, durationMs)
     val shownMs = if (scrub != null && durationMs > 0L) (durationMs * shown).toLong() else livePositionMs

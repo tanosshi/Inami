@@ -2,6 +2,7 @@ package com.tanos.inami.feature.player.style
 
 // Desktop-class player controls adapted from BitChord (GPL-3.0).
 
+import com.tanos.inami.designsystem.component.ReportScrub
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
@@ -203,6 +204,7 @@ internal fun AppleScrubber(
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
+    ReportScrub(scrub)
     val livePositionMs = livePlaybackPositionMs(positionMs)
     val shown = scrub ?: playbackFraction(livePositionMs, durationMs)
     val shownMs = if (scrub != null && durationMs > 0L) (durationMs * shown).toLong() else livePositionMs

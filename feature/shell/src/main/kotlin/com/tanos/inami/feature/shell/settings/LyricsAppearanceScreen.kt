@@ -63,6 +63,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsContent
 import com.tanos.inami.feature.lyrics.LyricsPlaybackClock
+import com.tanos.inami.feature.lyrics.LyricWordStylePreview
 import com.tanos.inami.feature.lyrics.LyricsUiState
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
@@ -481,7 +482,7 @@ private fun ColumnScope.LyricsSectionControls(
                     selected = style.wordStyle,
                     label = { it.label() },
                     description = { it.description() },
-                    preview = { option, modifier -> WordStylePreview(option, modifier) },
+                    preview = { option, modifier -> LyricWordStylePreview(option, modifier) },
                     onSelect = { word -> onStyleChange { it.copy(wordStyle = word) } },
                     modifier = Modifier.padding(top = 12.dp),
                 )
