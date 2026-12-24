@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.feature.streaming.search.RemoteTrackOptions
-import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -19,16 +18,14 @@ internal fun SearchTrackOptionsSheet(
 ) {
     val track = options.track
     val song = remember(track) { track.toSearchSong() }
-    // "A, B, C" credits resolve to the billed act, as the result row shows it.
-    val artist = remember(track.artist) { track.artist?.let(ArtistCredit::billedAct)?.takeIf(String::isNotBlank) }
     SongActionsSheet(
         song = song,
         onDismiss = options.onDismiss,
-        onOpenArtist = artist?.let { name -> { _: Long -> onOpenArtistByName(name) } },
+        onOpenArtist = {},
         onOpenAlbum = null,
         onOpenProperties = null,
         onPlay = options.onPlay,
-        onOpenArtistByName = artist?.let { name -> { _: String -> onOpenArtistByName(name) } },
+        onOpenArtistByName = onOpenArtistByName,
         onAddToQueue = options.onEnqueue,
         onDownload = options.onDownload,
     )

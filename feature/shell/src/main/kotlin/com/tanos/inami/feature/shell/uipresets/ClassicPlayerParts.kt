@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.uipresets
 
+import com.tanos.inami.feature.player.style.playerArtistLink
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -265,6 +266,7 @@ internal fun ClassicTrackInfo(
             )
             Text(
                 text = artist,
+                modifier = Modifier.playerArtistLink(artist),
                 color = palette.contentVariant,
                 fontSize = 16.sp,
                 lineHeight = 22.sp,

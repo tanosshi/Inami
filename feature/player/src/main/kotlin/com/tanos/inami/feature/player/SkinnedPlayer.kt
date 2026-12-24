@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.feature.player.style.playerArtistLink
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.RowScope
 
@@ -343,6 +344,7 @@ private fun GlassPortrait(
                                 Spacer(Modifier.height(4.dp))
                                 MarqueeText(
                                     text = song.artist,
+                                    modifier = Modifier.playerArtistLink(song.artist),
                                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium),
                                     color = playerInk.copy(alpha = 0.72f),
                                     enabled = style.marqueeTitle,
@@ -578,6 +580,7 @@ private fun PlainPortrait(
                         )
                         MarqueeText(
                             text = song.artist,
+                            modifier = Modifier.playerArtistLink(song.artist),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.W500, fontSize = plainTitleSize(style.titleSize)),
                             color = playerInk.copy(alpha = 0.55f),
                             enabled = style.marqueeTitle,
@@ -728,7 +731,7 @@ internal fun PlainCompactHeader(model: SkinModel, callbacks: SkinCallbacks) {
         ArtworkImage(model = song.artworkUri, contentDescription = null, modifier = Modifier.size(54.dp), shape = MaterialTheme.shapes.small, crossfade = false)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(song.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), fontWeight = FontWeight.SemiBold, color = playerInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = playerInk.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist, modifier = Modifier.playerArtistLink(song.artist), style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = playerInk.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         CircleGlyph(Icons.Rounded.MoreHoriz, "Song options", callbacks.onOpenSongOptions)
     }

@@ -131,12 +131,14 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.feature.library.browse.ArtistPickerHost
 import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LoadingState
 import com.tanos.inami.feature.library.browse.InamiFastScrollbar
 import com.tanos.inami.feature.library.browse.SelectionRun
 import com.tanos.inami.feature.library.browse.animateSelectionRunCorners
+import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.library.browse.selectionRun
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Playlist
@@ -204,6 +206,10 @@ fun PlaylistBuilderScreen(
     val hiddenBars by viewModel.hiddenDownloadBars.collectAsStateWithLifecycle()
     val barKey = PlaylistOfflineController.barKey(playlistId, detail.crossSyncLink?.remotePlaylistId)
     val mixed = remember(detail.rows) { detail.rows.any { it !is PlaylistDisplayRow.Local } }
+    val artistOpener = rememberArtistCreditOpener { name ->
+        viewModel.openArtist(name, onFound = onOpenArtist, onMissing = { onOpenOnlineArtist(name) })
+    }
+    ArtistPickerHost(artistOpener)
 
     CompositionLocalProvider(
         LocalAutoPlaylistPlays provides playCounts,
@@ -272,9 +278,8 @@ fun PlaylistBuilderScreen(
             onPlayOnlineNext = viewModel::playOnlineTrackNext,
             onRecycleSong = viewModel::recycleSong,
             onDownload = { tracks: List<RemoteTrack> -> viewModel.downloadTracks(playlistId, tracks) }.takeIf { downloadsAvailable },
-            onGoToArtist = { song -> viewModel.openArtistFor(song, onOpenArtist) },
+            onGoToArtist = artistOpener::open,
             onGoToAlbum = { song -> viewModel.openAlbumFor(song, onOpenAlbum) },
-            onGoToOnlineArtist = onOpenOnlineArtist,
             onSongProperties = onOpenSongProperties,
             onOnlineProperties = onOpenOnlineSongProperties,
         ),
@@ -349,6 +354,8 @@ fun OnlinePlaylistScreen(
     val connection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val library = (connection as? YouTubeMusicConnection.Connected)?.library
     LaunchedEffect(playlistId) { viewModel.resetOnlineChoice() }
+    val artistOpener = rememberArtistCreditOpener(onOpenOnlineArtist)
+    ArtistPickerHost(artistOpener)
     val undecided = ytm.isAccountLibraryPlaylist && copy.link?.synced != true &&
         onlineCopies.values.none { it.removePrefix("VL") == playlistId.removePrefix("VL") }
     val detail = remember(ytm, copy, playlistId, title, thumbnailUrl) {
@@ -431,9 +438,8 @@ fun OnlinePlaylistScreen(
             onPlayOnlineNext = viewModel::playOnlineTrackNext,
             onRecycleSong = {},
             onDownload = viewModel::downloadOnlinePlaylistTracks.takeIf { downloadsAvailable },
-            onGoToArtist = {},
+            onGoToArtist = artistOpener::open,
             onGoToAlbum = {},
-            onGoToOnlineArtist = onOpenOnlineArtist,
             onSongProperties = {},
             onOnlineProperties = onOpenOnlineSongProperties,
         ),
@@ -487,9 +493,8 @@ internal data class SongSheetActions(
     val onRecycleSong: (Long) -> Unit,
     /** Saves online songs in the preferred format; null when this version can't download. */
     val onDownload: ((List<RemoteTrack>) -> Unit)?,
-    val onGoToArtist: (Song) -> Unit,
+    val onGoToArtist: (credit: String) -> Unit,
     val onGoToAlbum: (Song) -> Unit,
-    val onGoToOnlineArtist: (String) -> Unit,
     val onSongProperties: (Long) -> Unit,
     val onOnlineProperties: (RemoteTrack) -> Unit,
 )
@@ -910,7 +915,7 @@ private fun PlaylistBuilderContent(
                 SheetOption("Play", Icons.Filled.PlayArrow) { onSongClick(song.id) },
                 SheetOption("Play next", Icons.AutoMirrored.Filled.QueueMusic) { songActions.onPlaySongNext(song) },
                 SheetOption("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { playlistPickerSong = song },
-                SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song) },
+                SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song.artist) },
                 SheetOption("Go to album", Icons.Filled.Album) { songActions.onGoToAlbum(song) },
                 SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) { onRemoveFromPlaylist(song.id) },
                 SheetOption("Show properties", Icons.Filled.Info) { songActions.onSongProperties(song.id) }.takeIf { backendPolicy.localFiles },
@@ -943,7 +948,7 @@ private fun PlaylistBuilderContent(
                     add(SheetOption("Add as online entry", Icons.Filled.Cloud) { onAddMissingAsOnline(song) })
                 }
                 if (song.artist.isNotBlank()) {
-                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song) })
+                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song.artist) })
                 }
                 add(SheetOption("Select", Icons.Filled.CheckCircle) { selectedSongIds = selectedSongIds + song.id })
                 add(
@@ -968,7 +973,7 @@ private fun PlaylistBuilderContent(
                 if (item.isStopped) add(SheetOption("Retry download", Icons.Filled.Refresh) { retryItems = listOf(item) })
                 if (streamingEnabled) add(SheetOption("Play online", Icons.Filled.PlayArrow) { onOnlineTrackClick(track) })
                 track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
-                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToOnlineArtist(artist) })
+                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(artist) })
                 }
                 add(SheetOption("Select", Icons.Filled.CheckCircle) {
                     selectedPendingIds = selectedPendingIds + item.pending.downloadId
@@ -1015,7 +1020,7 @@ private fun PlaylistBuilderContent(
                 add(SheetOption("Play next", Icons.AutoMirrored.Filled.QueueMusic) { songActions.onPlayOnlineNext(track) })
                 add(SheetOption("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { playlistPickerOnlineTrack = track })
                 track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
-                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToOnlineArtist(artist) })
+                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(artist) })
                 }
                 add(SheetOption("Show properties", Icons.Filled.Info) { songActions.onOnlineProperties(track) })
                 if (canRemoveSongs) {
@@ -2133,7 +2138,6 @@ private fun PlaylistBuilderContentPreview() {
                 onDownload = {},
                 onGoToArtist = {},
                 onGoToAlbum = {},
-                onGoToOnlineArtist = {},
                 onSongProperties = {},
                 onOnlineProperties = {},
             ),

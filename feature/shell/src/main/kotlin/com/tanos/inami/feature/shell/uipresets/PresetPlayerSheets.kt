@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.uipresets
 
+import com.tanos.inami.feature.player.style.playerArtistLink
 import android.content.Intent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
@@ -308,6 +309,7 @@ fun DiscodPlayerSheetContent(
                     )
                     Text(
                         text = song?.artist.orEmpty(),
+                        modifier = Modifier.playerArtistLink(song?.artist.orEmpty()),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center,
@@ -445,7 +447,7 @@ fun DiscodPlayerSheetContent(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 4.dp).playerArtistLink(song?.artist.orEmpty()),
             )
         }
 

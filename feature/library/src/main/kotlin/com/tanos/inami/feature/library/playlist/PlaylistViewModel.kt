@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.feature.library.browse.namedLike
 import com.tanos.inami.model.service
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.OnlineAccounts
@@ -754,11 +755,10 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { runCatching { musicRepository.recycleSongs(listOf(songId)) } }
     }
 
-    fun openArtistFor(song: Song, onFound: (Long) -> Unit) {
+    fun openArtist(name: String, onFound: (Long) -> Unit, onMissing: () -> Unit) {
         viewModelScope.launch {
-            musicRepository.observeArtists().first()
-                .firstOrNull { it.name.equals(song.artist, ignoreCase = true) }
-                ?.let { onFound(it.id) }
+            val artist = musicRepository.observeArtists().first().namedLike(name)
+            if (artist != null) onFound(artist.id) else onMissing()
         }
     }
 

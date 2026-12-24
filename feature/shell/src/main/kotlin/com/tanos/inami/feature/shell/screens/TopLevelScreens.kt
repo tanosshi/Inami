@@ -747,7 +747,7 @@ fun ArtistDetailScreen(
             }
     }
 
-    val pageTitle = (onlineState.displayName ?: onlineName)?.let(com.tanos.inami.model.ArtistCredit::primary) ?: "Artist"
+    val pageTitle = (onlineState.displayName ?: onlineName)?.let(com.tanos.inami.model.ArtistCredit::billedAct) ?: "Artist"
     val pageSubtitle = artistDetailSubtitle(
         albumCount = artist?.albumCount ?: 0,
         localSongCount = songs.size,

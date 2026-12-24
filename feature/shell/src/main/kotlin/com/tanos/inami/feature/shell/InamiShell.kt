@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
+import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
+import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
+import com.tanos.inami.feature.library.browse.ArtistPickerHost
 import com.tanos.inami.feature.shell.settings.settingsCategory
 import android.util.Log
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
@@ -714,8 +718,19 @@ private fun InamiShellContent(
         }
     }
 
+    // The player can sit above search or settings, which would hide a page opened behind them.
+    fun openFromPlayer(route: NavKey) {
+        when {
+            showSettings -> openFromSettings(route)
+            showSearch -> openFromSearch(route)
+            else -> {
+                haptic.screenTransition()
+                backStack.add(route)
+            }
+        }
+    }
     val defaultPlayerContent: @Composable (onBack: () -> Unit) -> Unit = { onBack ->
-        Box(Modifier.fillMaxSize()) {
+        PlayerArtistLinks(onOpenArtist = { name -> onBack(); openFromPlayer(artistByName(name)) }) {
             PlayerScreen(
                 onNavigateUp = onBack,
                 progressBarStyle = settings.progressBarStyle,
@@ -771,10 +786,10 @@ private fun InamiShellContent(
                 com.tanos.inami.feature.library.browse.SongActionsSheet(
                     song = song,
                     onDismiss = { showPlayerSongOptions = false },
-                    onOpenArtist = { id -> onBack(); haptic.screenTransition(); backStack.add(ArtistDetail(id.toString())) },
-                    onOpenAlbum = { id -> onBack(); haptic.screenTransition(); backStack.add(AlbumDetail(id.toString())) },
-                    onOpenProperties = { id -> onBack(); haptic.screenTransition(); backStack.add(SongProperties(id)) },
-                    onOpenArtistByName = { name -> onBack(); backStack.add(ArtistDetail(artistId = "lastfm:$name", artistName = name)) },
+                    onOpenArtist = { id -> onBack(); openFromPlayer(ArtistDetail(id.toString())) },
+                    onOpenAlbum = { id -> onBack(); openFromPlayer(AlbumDetail(id.toString())) },
+                    onOpenProperties = { id -> onBack(); openFromPlayer(SongProperties(id)) },
+                    onOpenArtistByName = { name -> onBack(); openFromPlayer(artistByName(name)) },
                     fromPlayer = true,
                 )
             }
@@ -1070,9 +1085,11 @@ private fun InamiShellContent(
         }
     }
 
+    val openArtistByName: (String) -> Unit = remember(backStack) { { name -> backStack.add(artistByName(name)) } }
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalOpenProviderRoute provides openProviderRoute,
+            LocalOpenArtistByName provides openArtistByName,
             LocalPlayerSharedTransition provides if (inWindowPlayer) {
                 PlayerSharedTransition(scope = this, expanded = showFullPlayer)
             } else {
@@ -1206,7 +1223,7 @@ private fun InamiShellContent(
                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
             },
         ) {
-            Box(Modifier.fillMaxSize()) {
+            PlayerArtistLinks(onOpenArtist = { name -> closePlayer(); openFromPlayer(artistByName(name)) }) {
             when (settings.uiPreset) {
                 UiPreset.DEFAULT -> Box(Modifier.fillMaxSize()) {
                     defaultPlayerContent(closePlayer)
@@ -1365,6 +1382,20 @@ private fun InamiShellContent(
     )
 
     ResolvePickerHost()
+}
+
+/** The artist page finds the library's artist by this name itself and shows online songs when there is none. */
+private fun artistByName(name: String) = ArtistDetail(artistId = "lastfm:$name", artistName = name)
+
+/** Lets the artist line of the player inside open its artist, asking which one when the credit names several. */
+@Composable
+private fun PlayerArtistLinks(onOpenArtist: (String) -> Unit, content: @Composable BoxScope.() -> Unit) {
+    val opener = rememberArtistCreditOpener(onOpenArtist)
+    val openCredit: (String) -> Unit = remember(opener) { opener::open }
+    CompositionLocalProvider(LocalPlayerArtistOpener provides openCredit) {
+        Box(Modifier.fillMaxSize(), content = content)
+    }
+    ArtistPickerHost(opener)
 }
 
 @Composable

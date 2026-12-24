@@ -44,6 +44,7 @@ internal fun StyledTrackInfo(
         )
         Text(
             text = song.artist,
+            modifier = Modifier.playerArtistLink(song.artist),
             style = artistStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

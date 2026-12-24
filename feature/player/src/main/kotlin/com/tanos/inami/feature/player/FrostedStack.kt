@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.feature.player.style.playerArtistLink
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -252,6 +253,7 @@ private fun FrostedDetails(model: SkinModel, callbacks: SkinCallbacks) {
             Spacer(Modifier.height(2.dp))
             MarqueeText(
                 text = song.artist,
+                modifier = Modifier.playerArtistLink(song.artist),
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium),
                 color = playerInk.copy(alpha = 0.55f),
                 enabled = style.marqueeTitle,

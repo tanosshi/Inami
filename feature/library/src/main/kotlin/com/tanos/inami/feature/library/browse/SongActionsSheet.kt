@@ -8,6 +8,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -144,11 +146,10 @@ class SongActionsViewModel @Inject constructor(
         }
     }
 
-    fun goToArtist(song: Song, onFound: (Long) -> Unit) {
+    fun goToArtist(name: String, onFound: (Long) -> Unit, onMissing: () -> Unit) {
         viewModelScope.launch {
-            musicRepository.observeArtists().first()
-                .firstOrNull { it.name.equals(song.artist, ignoreCase = true) }
-                ?.let { onFound(it.id) }
+            val artist = musicRepository.observeArtists().first().namedLike(name)
+            if (artist != null) onFound(artist.id) else onMissing()
         }
     }
 
@@ -185,7 +186,7 @@ fun SongActionsSheet(
     onOpenProperties: ((Long) -> Unit)?,
     onSelect: (() -> Unit)? = null,
     onPlay: (() -> Unit)? = null,
-    onOpenArtistByName: ((String) -> Unit)? = null,
+    onOpenArtistByName: ((String) -> Unit)? = LocalOpenArtistByName.current,
     fromPlayer: Boolean = false,
     onAddToQueue: (() -> Unit)? = null,
     /** Downloads the song the caller's way; null uses the sheet's own download. */
@@ -199,10 +200,37 @@ fun SongActionsSheet(
     }
     val context = LocalContext.current
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val acts = remember(song.artist) { creditedActs(song.artist) }
+    var pickingArtist by remember(song.id) { mutableStateOf(false) }
+    val openArtist: (String) -> Unit = { name ->
+        when {
+            onOpenArtist == null -> Unit
+            online && onOpenArtistByName != null -> onOpenArtistByName(name)
+            else -> {
+                val appContext = context.applicationContext
+                viewModel.goToArtist(name, onFound = onOpenArtist) {
+                    onOpenArtistByName?.invoke(name)
+                        ?: Toast.makeText(appContext, "$name isn't in your library.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    if (pickingArtist) {
+        ArtistPickerSheet(
+            credit = song.artist,
+            onPick = { name ->
+                openArtist(name)
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
+        return
+    }
     SongActionsPresentation(
         song = song,
         playlists = playlists,
-        onDismiss = onDismiss,
+        // Picking between several artists takes this sheet's place instead of closing it.
+        onDismiss = { if (!pickingArtist) onDismiss() },
         onPlay = {
             haptic.microDialPrecision()
             if (onPlay != null) onPlay() else viewModel.play(song)
@@ -221,10 +249,14 @@ fun SongActionsSheet(
             haptic.screenTransition()
             viewModel.addToPlaylist(song, playlistId)
         },
-        onOpenArtist = onOpenArtist?.let { open ->
+        onOpenArtist = onOpenArtist?.takeIf { acts.isNotEmpty() }?.let {
             {
-                haptic.screenTransition()
-                if (online && onOpenArtistByName != null) onOpenArtistByName(song.artist) else viewModel.goToArtist(song, open)
+                if (acts.size > 1) {
+                    pickingArtist = true
+                } else {
+                    haptic.screenTransition()
+                    openArtist(acts.first().name)
+                }
             }
         },
         onOpenAlbum = onOpenAlbum?.let { open ->
