@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.browse
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -12,10 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -32,6 +28,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +47,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -82,24 +81,43 @@ import kotlinx.coroutines.flow.collectLatest
 private const val HapticMinIntervalMillis = 40L
 
 /** The trailing strip where holding still and then dragging starts a fast scroll. */
-private val FastScrollLaneWidth = 40.dp
+private val FastScrollLaneWidth = 56.dp
 
 /** The visible pill can be grabbed directly, within this distance of the edge. */
-private val FastScrollThumbTouchWidth = 24.dp
-private val FastScrollThumbTouchMargin = 8.dp
-private val FastScrollThumbHeight = 56.dp
-private const val ThumbDwellMillis = 80L
-private const val LaneDwellMillis = 200L
+private val FastScrollThumbTouchWidth = 48.dp
+private val FastScrollThumbTouchMargin = 20.dp
 
-/** Crossing the slop faster than this is a flick meant for the list, even after a rest. */
-private val FastScrollMaxGrabSpeed = 900.dp
-private const val ThumbLingerMillis = 1200L
+/** Closer to the edge than this the pill takes the whole touch; further in, taps still reach the row's buttons. */
+private val FastScrollThumbOwnedWidth = 24.dp
+
+/** The area kept free of the system back swipe moves in these steps, so scrolling does not update it every frame. */
+private val GestureExclusionStep = 24.dp
+private val FastScrollThumbHeight = 56.dp
+/** How long a touch is watched before it is judged; until then the list scrolls as usual. */
+private const val ThumbDecisionMillis = 40L
+private const val LaneDecisionMillis = 120L
+
+/**
+ * Speed limits for a grab. Recorded swipes along the edge ran at 570 dp/s and up over the lane's decision time,
+ * drags meant for the bar mostly below 470 dp/s. A finger that rested first, or that is on the pill, may go faster.
+ */
+private val FastScrollMaxLaneSpeed = 500.dp
+private val FastScrollMaxAimedSpeed = 900.dp
+
+/** The finger's current speed is measured over a span between these two. */
+private const val SpeedMinSpanMillis = 12L
+private const val SpeedWindowMillis = 32L
+private const val ThumbLingerMillis = 2000L
 
 /** The bar only arms once the content spans this many screens; below that plain scrolling is quicker. */
-private const val FastScrollMinScreens = 3
+private const val FastScrollMinScreens = 3f
 
-private fun spansScreens(totalItems: Int, visibleItems: Int, canScroll: Boolean): Boolean =
-    canScroll && visibleItems > 0 && totalItems >= visibleItems * FastScrollMinScreens
+/** An armed bar stays until here, as the visible count changes by a row while scrolling. */
+private const val FastScrollKeepScreens = 2.4f
+
+internal fun spansScreens(totalItems: Int, visibleItems: Int, canScroll: Boolean, armed: Boolean): Boolean =
+    canScroll && visibleItems > 0 && totalItems >= visibleItems * if (armed) FastScrollKeepScreens else FastScrollMinScreens
+
 private val FastScrollThumbInset = 2.dp
 private val FastScrollThumbDragWidth = 8.dp
 private val FastScrollPreviewFingerGap = 40.dp
@@ -115,32 +133,34 @@ private data class FastScrollPreview(
 internal enum class FastScrollIntent { WAIT, GRAB, PASS }
 
 /**
- * Decides whether a touch in the trailing lane means the scrollbar or the list. A swipe leaves the slop almost
- * at once, so the finger must first rest: briefly on the visible pill, longer and nearly still anywhere else.
+ * Decides whether a touch in the trailing lane means the scrollbar or the list, by its speed once it has been
+ * watched for long enough. [recentSpeed] is the finger's speed now and [rested] whether it stayed within the
+ * slop until the decision; speeds are in px per second.
  */
 internal fun fastScrollIntent(
     deltaX: Float,
     deltaY: Float,
     elapsedMillis: Long,
-    speed: Float,
+    recentSpeed: Float,
+    rested: Boolean,
     onThumb: Boolean,
     touchSlop: Float,
-    maxGrabSpeed: Float,
+    maxLaneSpeed: Float,
+    maxAimedSpeed: Float,
     longPressMillis: Long,
 ): FastScrollIntent {
-    val distance = maxOf(abs(deltaX), abs(deltaY))
-    val dwell = if (onThumb) ThumbDwellMillis else LaneDwellMillis
-    if (elapsedMillis < dwell) {
-        val leeway = if (onThumb) touchSlop else touchSlop / 3f
-        return if (distance > leeway) FastScrollIntent.PASS else FastScrollIntent.WAIT
-    }
-    return when {
+    if (maxOf(abs(deltaX), abs(deltaY)) <= touchSlop) {
         // Past the long press the row underneath has already reacted.
-        distance <= touchSlop -> if (!onThumb && elapsedMillis >= longPressMillis) FastScrollIntent.PASS else FastScrollIntent.WAIT
-        abs(deltaY) <= abs(deltaX) || speed > maxGrabSpeed -> FastScrollIntent.PASS
-        else -> FastScrollIntent.GRAB
+        return if (elapsedMillis >= longPressMillis) FastScrollIntent.PASS else FastScrollIntent.WAIT
     }
+    if (abs(deltaY) <= abs(deltaX)) return FastScrollIntent.PASS
+    if (elapsedMillis < fastScrollDecisionMillis(onThumb)) return FastScrollIntent.WAIT
+    val speed = if (rested) recentSpeed else maxOf(recentSpeed, abs(deltaY) * 1000f / elapsedMillis)
+    val limit = if (onThumb || rested) maxAimedSpeed else maxLaneSpeed
+    return if (speed > limit) FastScrollIntent.PASS else FastScrollIntent.GRAB
 }
+
+internal fun fastScrollDecisionMillis(onThumb: Boolean): Long = if (onThumb) ThumbDecisionMillis else LaneDecisionMillis
 
 /** Items scrolled past the top and still below the bottom, partial ones counted by their hidden share. */
 private fun LazyListState.itemsAbove(): Float {
@@ -200,13 +220,16 @@ fun <T> InamiFastScrollbar(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val worthFastScrolling by remember(listState) {
+        var armed = false
         derivedStateOf {
             val info = listState.layoutInfo
-            spansScreens(
+            armed = spansScreens(
                 totalItems = info.totalItemsCount,
                 visibleItems = info.visibleItemsInfo.size,
                 canScroll = listState.canScrollBackward || listState.canScrollForward,
+                armed = armed,
             )
+            armed
         }
     }
     FastScrollbarEngine(
@@ -241,13 +264,16 @@ fun <T> InamiFastGridScrollbar(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val worthFastScrolling by remember(gridState) {
+        var armed = false
         derivedStateOf {
             val info = gridState.layoutInfo
-            spansScreens(
+            armed = spansScreens(
                 totalItems = info.totalItemsCount,
                 visibleItems = info.visibleItemsInfo.size,
                 canScroll = gridState.canScrollBackward || gridState.canScrollForward,
+                armed = armed,
             )
+            armed
         }
     }
     FastScrollbarEngine(
@@ -327,6 +353,7 @@ private fun <T> FastScrollbarEngine(
 
     // A drag in progress keeps the bar alive even if the visible count dips below the threshold on the way.
     val isActive = isEnabled && items.size >= 2 && (canScroll || isDragging)
+    val currentIsActive by rememberUpdatedState(isActive)
     fun isThumbShown() = scrolledRecently || isThumbHeld || isDragging
 
     DisposableEffect(Unit) {
@@ -350,8 +377,9 @@ private fun <T> FastScrollbarEngine(
             try {
                 currentScrollToItem(latestIndex)
             } catch (_: CancellationException) {
-                // A second finger scrolling the list outranks this request; only leaving the screen ends the loop.
+                // The list still letting go of the finger, or a second finger, outranks this request: ask again next frame.
                 currentCoroutineContext().ensureActive()
+                if (isDragging) scrollRequests.trySend(scrollRequests.tryReceive().getOrNull() ?: latestIndex)
             }
         }
     }
@@ -430,101 +458,141 @@ private fun <T> FastScrollbarEngine(
         label = "fast scroll preview side",
     )
 
-    // Keyed on the layout alone: a restart ends the drag, and items change under the finger as pages load.
-    val gestureModifier = if (isActive) {
-        Modifier.pointerInput(layoutDirection, density) {
-            val touchSlop = viewConfiguration.touchSlop
-            val longPressMillis = viewConfiguration.longPressTimeoutMillis
-            val laneWidthPx = FastScrollLaneWidth.toPx()
-            val thumbTouchWidthPx = FastScrollThumbTouchWidth.toPx()
-            val thumbTouchMarginPx = FastScrollThumbTouchMargin.toPx()
-            val maxGrabSpeedPx = FastScrollMaxGrabSpeed.toPx()
-            fun fromEdge(x: Float) = if (layoutDirection == LayoutDirection.Ltr) size.width - x else x
+    // Always attached and keyed on the layout alone. Compose drops everything below a removed pointer node from
+    // the running gesture, so switching this on and off took the drag away from the list and gave it to the tabs.
+    val gestureModifier = Modifier.pointerInput(layoutDirection, density) {
+        val touchSlop = viewConfiguration.touchSlop
+        val longPressMillis = viewConfiguration.longPressTimeoutMillis
+        val laneWidthPx = FastScrollLaneWidth.toPx()
+        val thumbTouchWidthPx = FastScrollThumbTouchWidth.toPx()
+        val thumbTouchMarginPx = FastScrollThumbTouchMargin.toPx()
+        val thumbOwnedWidthPx = FastScrollThumbOwnedWidth.toPx()
+        val maxLaneSpeedPx = FastScrollMaxLaneSpeed.toPx()
+        val maxAimedSpeedPx = FastScrollMaxAimedSpeed.toPx()
+        fun fromEdge(x: Float) = if (layoutDirection == LayoutDirection.Ltr) size.width - x else x
 
-            awaitEachGesture {
-                val down = awaitFirstDown(
-                    requireUnconsumed = false,
-                    pass = PointerEventPass.Initial,
-                )
-                val downFromEdge = fromEdge(down.position.x)
-                if (downFromEdge > laneWidthPx) return@awaitEachGesture
+        awaitEachGesture {
+            val down = awaitFirstDown(
+                requireUnconsumed = false,
+                pass = PointerEventPass.Initial,
+            )
+            if (!currentIsActive) return@awaitEachGesture
+            val downFromEdge = fromEdge(down.position.x)
+            if (downFromEdge > laneWidthPx) return@awaitEachGesture
 
-                val thumbTopAtDown = thumbTop()
-                val onThumb = isThumbShown() &&
-                    downFromEdge <= thumbTouchWidthPx &&
-                    down.position.y - topPaddingPx in
-                    (thumbTopAtDown - thumbTouchMarginPx)..(thumbTopAtDown + thumbHeightPx + thumbTouchMarginPx)
-                if (onThumb) {
-                    // Keeps the row underneath from being tapped or long-pressed; the list can still scroll.
-                    down.consume()
-                    isThumbHeld = true
-                }
+            val thumbTopAtDown = thumbTop()
+            val onThumb = isThumbShown() &&
+                downFromEdge <= thumbTouchWidthPx &&
+                down.position.y - topPaddingPx in
+                (thumbTopAtDown - thumbTouchMarginPx)..(thumbTopAtDown + thumbHeightPx + thumbTouchMarginPx)
+            val ownsTouch = onThumb && downFromEdge <= thumbOwnedWidthPx
+            isThumbHeld = onThumb
+            if (ownsTouch) {
+                // Keeps the row underneath from being tapped or long-pressed; the list can still scroll.
+                down.consume()
+            }
 
-                var dragStarted = false
-                var grabOffsetY = 0f
-                var visibleAtGrab = 0
-                try {
-                    while (true) {
-                        val change = awaitPointerEvent(PointerEventPass.Initial)
-                            .changes
-                            .firstOrNull { it.id == down.id }
-                            ?: break
-                        if (!change.pressed || change.isConsumed) break
+            var dragStarted = false
+            var grabOffsetY = 0f
+            var visibleAtGrab = 0
+            var rested = true
+            var recentSpeed = 0f
+            var speedFromY = down.position.y
+            var speedFromMillis = down.uptimeMillis
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial)
+                        .changes
+                        .firstOrNull { it.id == down.id }
+                        ?: break
+                    if (!change.pressed || change.isConsumed || !currentIsActive) break
 
-                        val y = change.position.y - topPaddingPx
-                        if (!dragStarted) {
-                            val stepMillis = (change.uptimeMillis - change.previousUptimeMillis).coerceAtLeast(1L)
-                            val intent = fastScrollIntent(
-                                deltaX = change.position.x - down.position.x,
-                                deltaY = change.position.y - down.position.y,
-                                elapsedMillis = change.uptimeMillis - down.uptimeMillis,
-                                speed = abs(change.position.y - change.previousPosition.y) * 1000f / stepMillis,
-                                onThumb = onThumb,
-                                touchSlop = touchSlop,
-                                maxGrabSpeed = maxGrabSpeedPx,
-                                longPressMillis = longPressMillis,
-                            )
-                            if (intent == FastScrollIntent.WAIT) continue
-                            if (intent == FastScrollIntent.PASS) break
-                            dragStarted = true
-                            // The pill stays where it was grabbed; from the lane it comes to the finger.
-                            grabOffsetY = if (onThumb) y - (thumbTop() + thumbHeightPx / 2f) else 0f
-                            visibleAtGrab = visibleCount()
-                            dragFraction = scrollFraction()
-                            preview = null
-                            lastRequestedIndex[0] = -1
-                            isDragging = true
-                            tick()
-                            currentDraggingCallback(true)
+                    val y = change.position.y - topPaddingPx
+                    if (!dragStarted) {
+                        val deltaX = change.position.x - down.position.x
+                        val deltaY = change.position.y - down.position.y
+                        val elapsedMillis = change.uptimeMillis - down.uptimeMillis
+                        val spanMillis = change.uptimeMillis - speedFromMillis
+                        if (spanMillis >= SpeedMinSpanMillis) {
+                            recentSpeed = abs(change.position.y - speedFromY) * 1000f / spanMillis
                         }
-                        change.consume()
-                        val trackWidthPx = size.width.toFloat()
-                        dragX = fastScrollThumbX(
-                            fingerXFromEdge = fromEdge(change.position.x),
-                            trackWidthPx = trackWidthPx,
-                            thumbWidthPx = thumbDragWidthPx,
-                            insetPx = thumbInsetPx,
+                        if (spanMillis >= SpeedWindowMillis) {
+                            speedFromY = change.position.y
+                            speedFromMillis = change.uptimeMillis
+                        }
+                        if (elapsedMillis < fastScrollDecisionMillis(onThumb) && abs(deltaY) > touchSlop) rested = false
+                        val intent = fastScrollIntent(
+                            deltaX = deltaX,
+                            deltaY = deltaY,
+                            elapsedMillis = elapsedMillis,
+                            recentSpeed = recentSpeed,
+                            rested = rested,
+                            onThumb = onThumb,
+                            touchSlop = touchSlop,
+                            maxLaneSpeed = maxLaneSpeedPx,
+                            maxAimedSpeed = maxAimedSpeedPx,
+                            longPressMillis = if (ownsTouch) Long.MAX_VALUE else longPressMillis,
                         )
-                        previewFlipped = fastScrollPreviewFlipped(
-                            thumbCenterFromEdge = thumbRestCenterPx - dragX,
-                            previewWidthPx = previewWidthPx,
-                            gapPx = previewGapPx,
-                            trackWidthPx = trackWidthPx,
-                            marginPx = previewMarginPx,
-                            hysteresisPx = previewHysteresisPx,
-                            flipped = previewFlipped,
-                        )
-                        val range = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
-                        dragFraction = ((y - grabOffsetY - thumbHeightPx / 2f) / range).coerceIn(0f, 1f)
-                        scrollToFraction(dragFraction, visibleAtGrab)
+                        if (intent == FastScrollIntent.WAIT) continue
+                        if (intent == FastScrollIntent.PASS) break
+                        dragStarted = true
+                        // The pill stays where it was grabbed; from the lane it comes to the finger.
+                        grabOffsetY = if (onThumb) y - (thumbTop() + thumbHeightPx / 2f) else 0f
+                        visibleAtGrab = visibleCount()
+                        dragFraction = scrollFraction()
+                        preview = null
+                        lastRequestedIndex[0] = -1
+                        isDragging = true
+                        tick()
+                        currentDraggingCallback(true)
                     }
-                } finally {
-                    isThumbHeld = false
-                    if (dragStarted) {
-                        isDragging = false
-                        currentDraggingCallback(false)
-                    }
+                    change.consume()
+                    val trackWidthPx = size.width.toFloat()
+                    dragX = fastScrollThumbX(
+                        fingerXFromEdge = fromEdge(change.position.x),
+                        trackWidthPx = trackWidthPx,
+                        thumbWidthPx = thumbDragWidthPx,
+                        insetPx = thumbInsetPx,
+                    )
+                    previewFlipped = fastScrollPreviewFlipped(
+                        thumbCenterFromEdge = thumbRestCenterPx - dragX,
+                        previewWidthPx = previewWidthPx,
+                        gapPx = previewGapPx,
+                        trackWidthPx = trackWidthPx,
+                        marginPx = previewMarginPx,
+                        hysteresisPx = previewHysteresisPx,
+                        flipped = previewFlipped,
+                    )
+                    val range = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
+                    dragFraction = ((y - grabOffsetY - thumbHeightPx / 2f) / range).coerceIn(0f, 1f)
+                    scrollToFraction(dragFraction, visibleAtGrab)
                 }
+            } finally {
+                isThumbHeld = false
+                if (dragStarted) {
+                    isDragging = false
+                    currentDraggingCallback(false)
+                }
+            }
+        }
+    }
+
+    // With gesture navigation the back swipe starts on the same edge and would cancel a slightly slanted grab.
+    val thumbExclusion = if (isActive && isThumbShown()) {
+        Modifier.systemGestureExclusion { coordinates ->
+            with(density) {
+                val step = GestureExclusionStep.toPx()
+                val margin = FastScrollThumbTouchMargin.toPx()
+                val reach = FastScrollThumbTouchWidth.toPx() - thumbInsetPx
+                val top = thumbTop()
+                val steppedTop = floor((top - margin) / step) * step - top
+                val width = coordinates.size.width.toFloat()
+                Rect(
+                    left = if (layoutDirection == LayoutDirection.Ltr) width - reach else -thumbInsetPx,
+                    top = steppedTop,
+                    right = if (layoutDirection == LayoutDirection.Ltr) width + thumbInsetPx else reach,
+                    bottom = steppedTop + thumbHeightPx + margin * 2 + step,
+                )
             }
         }
     } else {
@@ -558,6 +626,7 @@ private fun <T> FastScrollbarEngine(
                     .align(Alignment.TopEnd)
                     .padding(end = FastScrollThumbInset)
                     .offset { IntOffset(thumbOffsetX(), thumbTop().roundToInt()) }
+                    .then(thumbExclusion)
                     .size(width = thumbWidth, height = FastScrollThumbHeight)
                     .graphicsLayer {
                         alpha = thumbAlpha.value
@@ -610,26 +679,14 @@ private fun <T> FastScrollbarEngine(
                         .widthIn(max = FastScrollPreviewMaxWidth)
                         .animateContentSize(animationSpec = motion.fastSpatial()),
                 ) {
-                    AnimatedContent(
-                        targetState = visiblePreview ?: FastScrollPreview(0, ""),
-                        transitionSpec = {
-                            val direction = if (targetState.index >= initialState.index) 1 else -1
-                            (slideInVertically(motion.fastSpatial()) { it * direction / 2 } + fadeIn(motion.fastEffects()))
-                                .togetherWith(
-                                    slideOutVertically(motion.fastSpatial()) { -it * direction / 2 } + fadeOut(motion.fastEffects()),
-                                )
-                        },
-                        contentKey = FastScrollPreview::label,
-                        label = "fast scroll preview label",
-                    ) { target ->
-                        Text(
-                            text = target.label,
-                            style = MaterialTheme.typography.labelLargeEmphasized,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                        )
-                    }
+                    // Swapped at once: letters pass faster than a transition, which would leave the bubble blank.
+                    Text(
+                        text = visiblePreview?.label.orEmpty(),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    )
                 }
             }
         }

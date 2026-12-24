@@ -71,33 +71,60 @@ class FastScrollLabelFormatterTest {
         assertEquals(29, fastScrollTopIndex(1f, itemCount = 30, visibleCount = 10))
     }
 
+    /** Distances in dp from a screen recording of real swipes and grabs on the trailing edge. */
     @Test
-    fun `only a deliberate drag in the lane grabs the scrollbar`() {
-        // A quick swipe leaves the slop before any rest, on the pill or beside it.
-        assertEquals(FastScrollIntent.PASS, intent(dy = 30f, elapsed = 24, onThumb = false))
-        assertEquals(FastScrollIntent.PASS, intent(dy = 30f, elapsed = 24, onThumb = true))
-        // A slow scroll never rests, and a flick after a rest is still a flick.
-        assertEquals(FastScrollIntent.PASS, intent(dy = 5f, elapsed = 120, onThumb = false))
-        assertEquals(FastScrollIntent.PASS, intent(dy = 12f, elapsed = 260, onThumb = false, speed = 2000f))
+    fun `recorded swipes scroll the list and recorded drags grab the bar`() {
+        val swipes = listOf(63f to 82f, 69f to 89f, 53f to 71f, 64f to 78f, 17f to 41f, 61f to 92f, 88f to 112f)
+        val drags = listOf(9f to 19f, 10f to 21f, 23f to 37f, 38f to 46f, 42f to 54f, 22f to 27f, 36f to 41f)
 
-        assertEquals(FastScrollIntent.WAIT, intent(dy = 1f, elapsed = 120, onThumb = false))
-        assertEquals(FastScrollIntent.GRAB, intent(dy = 12f, elapsed = 260, onThumb = false))
-        assertEquals(FastScrollIntent.GRAB, intent(dy = 12f, elapsed = 100, onThumb = true))
-        assertEquals(FastScrollIntent.PASS, intent(dx = 12f, dy = 4f, elapsed = 260, onThumb = false))
-        // A long press belongs to the row, unless the pill itself is held.
-        assertEquals(FastScrollIntent.PASS, intent(dy = 0f, elapsed = 450, onThumb = false))
-        assertEquals(FastScrollIntent.WAIT, intent(dy = 0f, elapsed = 450, onThumb = true))
+        swipes.forEach { (at90, at120) -> assertEquals("$at120", FastScrollIntent.PASS, laneIntentAt120(at90, at120)) }
+        drags.forEach { (at90, at120) -> assertEquals("$at120", FastScrollIntent.GRAB, laneIntentAt120(at90, at120)) }
     }
 
-    private fun intent(dy: Float, elapsed: Long, onThumb: Boolean, dx: Float = 0f, speed: Float = 200f) = fastScrollIntent(
+    @Test
+    fun `the bar waits before judging and leaves sideways and long presses alone`() {
+        assertEquals(FastScrollIntent.WAIT, intent(dy = 30f, elapsed = 60, onThumb = false))
+        assertEquals(FastScrollIntent.GRAB, intent(dy = 18f, elapsed = 40, onThumb = true, speed = 500f))
+        assertEquals(FastScrollIntent.PASS, intent(dy = 45f, elapsed = 40, onThumb = true, speed = 1200f))
+        // Rested first, then moved: aimed at the bar unless it is a flick.
+        assertEquals(FastScrollIntent.GRAB, intent(dy = 14f, elapsed = 300, onThumb = false, speed = 640f, rested = true))
+        assertEquals(FastScrollIntent.PASS, intent(dy = 14f, elapsed = 300, onThumb = false, speed = 1500f, rested = true))
+
+        assertEquals(FastScrollIntent.PASS, intent(dx = 12f, dy = 4f, elapsed = 60, onThumb = false))
+        assertEquals(FastScrollIntent.PASS, intent(dy = 0f, elapsed = 450, onThumb = false))
+        assertEquals(FastScrollIntent.WAIT, intent(dy = 0f, elapsed = 450, onThumb = true, longPress = Long.MAX_VALUE))
+    }
+
+    @Test
+    fun `a list near the length limit does not switch the bar on and off`() {
+        assertFalse(spansScreens(totalItems = 23, visibleItems = 8, canScroll = true, armed = false))
+        assertTrue(spansScreens(totalItems = 23, visibleItems = 7, canScroll = true, armed = false))
+        assertTrue(spansScreens(totalItems = 23, visibleItems = 8, canScroll = true, armed = true))
+        assertFalse(spansScreens(totalItems = 10, visibleItems = 8, canScroll = true, armed = true))
+    }
+
+    private fun laneIntentAt120(at90: Float, at120: Float) =
+        intent(dy = at120, elapsed = 120, onThumb = false, speed = (at120 - at90) * 1000f / 30f)
+
+    private fun intent(
+        dy: Float,
+        elapsed: Long,
+        onThumb: Boolean,
+        dx: Float = 0f,
+        speed: Float = 200f,
+        rested: Boolean = false,
+        longPress: Long = 400,
+    ) = fastScrollIntent(
         deltaX = dx,
         deltaY = dy,
         elapsedMillis = elapsed,
-        speed = speed,
+        recentSpeed = speed,
+        rested = rested,
         onThumb = onThumb,
         touchSlop = 8f,
-        maxGrabSpeed = 900f,
-        longPressMillis = 400,
+        maxLaneSpeed = 500f,
+        maxAimedSpeed = 900f,
+        longPressMillis = longPress,
     )
 
     private fun label(

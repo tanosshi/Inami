@@ -16,8 +16,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,29 +38,29 @@ internal fun PlaylistRefreshBox(
     indicatorPadding: PaddingValues = PaddingValues(),
     content: @Composable () -> Unit,
 ) {
-    if (onRefresh == null) {
-        Box(modifier) { content() }
-        return
-    }
     val haptic = LocalHapticController.current
     val pullState = rememberPullToRefreshState()
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = {
-            haptic.pullRefreshRelease()
-            onRefresh()
-        },
-        modifier = modifier,
-        state = pullState,
-        indicator = {
+    // One tree whether or not refreshing is possible: reordering turns it off, and a second tree would rebuild
+    // the list under the finger and end the drag.
+    Box(
+        modifier.pullToRefresh(
+            isRefreshing = isRefreshing,
+            state = pullState,
+            enabled = onRefresh != null,
+            onRefresh = {
+                haptic.pullRefreshRelease()
+                onRefresh?.invoke()
+            },
+        ),
+    ) {
+        content()
+        if (onRefresh != null) {
             PullToRefreshDefaults.LoadingIndicator(
                 state = pullState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter).padding(indicatorPadding),
             )
-        },
-    ) {
-        content()
+        }
     }
 }
 

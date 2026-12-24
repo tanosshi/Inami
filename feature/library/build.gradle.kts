@@ -4,6 +4,7 @@ plugins {
 
 android {
     namespace = "com.tanos.inami.feature.library"
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
@@ -12,6 +13,9 @@ dependencies {
     implementation(libs.documentfile)
     implementation(libs.work.runtime)
     implementation(libs.paging.compose)
+
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test.junit4)
 
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.junit)
