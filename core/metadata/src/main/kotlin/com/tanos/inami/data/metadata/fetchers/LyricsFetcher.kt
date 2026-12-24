@@ -91,8 +91,7 @@ class LyricsFetcher(
     ): FetchedLyrics = coroutineScope {
         if (artist.isBlank() && track.isBlank()) return@coroutineScope FetchedLyrics(null, emptyList())
         val ua = InamiConstants.USER_AGENT
-        val shortenedArtist = artist.substringBefore(',').trim()
-            .takeIf { it.isNotBlank() && it != artist.trim() }
+        val readings = LyricsReadings.of(artist, track)
         val enabled = allProviders.filter { enabledOptions == null || it.option in enabledOptions }
         val providers = enabled.filter { health.status(HEALTH_AREA, it.label) != SourceHealthStatus.OFF }.ifEmpty { enabled }
         val outcomes = LinkedHashMap<String, SourceOutcome>()
@@ -117,11 +116,21 @@ class LyricsFetcher(
         }
         val unidentified: suspend () -> Recording? = { null }
 
+        fun namesAgree(candidate: LyricsCandidate): Boolean {
+            val reading = candidate.reading ?: readings.first()
+            val similarity = metaSimilarity(reading.track, candidate.title.orEmpty())
+            if (reading.guessed) {
+                return similarity >= MIN_GUESSED_SIMILARITY && !candidate.artist.isNullOrBlank() &&
+                    LyricsMatchGate.artistAgrees(reading.artist, candidate.artist)
+            }
+            return (requestIsVariant || similarity >= MIN_LYRICS_SIMILARITY) &&
+                LyricsMatchGate.artistAgrees(artist, candidate.artist)
+        }
+
         fun accept(candidate: LyricsCandidate): Boolean =
             !com.tanos.inami.model.isRawLyricsPayload(candidate.lyrics) &&
-                (requestIsVariant || metaSimilarity(track, candidate.title.orEmpty()) >= MIN_LYRICS_SIMILARITY) &&
-                LyricsMatchGate.numbersAgree(track, candidate.title) &&
-                LyricsMatchGate.artistAgrees(artist, candidate.artist) &&
+                namesAgree(candidate) &&
+                LyricsMatchGate.numbersAgree(candidate.reading?.track ?: track, candidate.title) &&
                 (requestIsVariant || LyricsMatchGate.durationAgrees(playbackDurationMs, candidate.durationMs, null))
 
         // Synced lyrics that fit the song come first, then unsynced ones, and lines timed past the end of the song
@@ -138,7 +147,8 @@ class LyricsFetcher(
         fun consensusLyricEndMs(): Long? = completedCandidates.mapNotNull { lastLyricsTimestampMs(it.lyrics) }
             .sorted().takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
 
-        fun launch(provider: Provider, searchArtist: String, shortened: Boolean, headStartMs: Long = 0L) {
+        fun launch(provider: Provider, readingIndex: Int, headStartMs: Long = 0L) {
+            val reading = readings[readingIndex]
             val requested = AtomicBoolean(headStartMs == 0L)
             // Split work/waiter: search() is blocking OkHttp I/O, so the waiter enforces a hard
             // per-provider deadline the select loop can observe even if the call hangs (the
@@ -152,7 +162,7 @@ class LyricsFetcher(
                 http.abortOnCancel {
                     val checkpoint = http.checkpoint()
                     runCatching {
-                        search(provider, searchArtist, track, ua, playbackDurationMs, if (shortened) unidentified else recording)
+                        search(provider, reading, ua, playbackDurationMs, if (readingIndex == 0) recording else unidentified)
                     }.fold(
                         onSuccess = { found ->
                             // A request the local rate limiter or the host itself refused never answered, so it is no
@@ -168,7 +178,7 @@ class LyricsFetcher(
             }
             searches += ProviderSearch(
                 provider = provider,
-                shortened = shortened,
+                readingIndex = readingIndex,
                 requested = requested,
                 work = work,
                 result = async {
@@ -185,7 +195,7 @@ class LyricsFetcher(
         // Sources that keep coming back empty for this user start late and are skipped once others answered.
         providers.forEach { provider ->
             val slowed = health.status(HEALTH_AREA, provider.label) == SourceHealthStatus.SLOWED
-            launch(provider, artist, shortened = false, headStartMs = if (slowed) SLOWED_HEAD_START_MS else 0L)
+            launch(provider, readingIndex = 0, headStartMs = if (slowed) SLOWED_HEAD_START_MS else 0L)
         }
 
         // With [settleAfterMs], the first fitting synced lyrics give the others that long to beat them instead of
@@ -195,24 +205,25 @@ class LyricsFetcher(
             while (searches.isNotEmpty()) {
                 val remaining = settleDeadline?.let { it - System.nanoTime() / 1_000_000L }
                 if (remaining != null && remaining <= 0L) break
-                val next = withTimeoutOrNull(remaining ?: Long.MAX_VALUE) {
+                val settled = withTimeoutOrNull(remaining ?: Long.MAX_VALUE) {
                     select<Pair<ProviderSearch, SearchAttempt>> {
                         searches.forEach { search ->
                             search.result.onAwait { search to it }
                         }
                     }
                 } ?: break
-                val (completed, attempt) = next
+                val (completed, attempt) = settled
                 val candidate = attempt.candidate
+                val accepted = candidate != null && accept(candidate)
                 searches.remove(completed)
                 if (!attempt.skipped) {
                     val outcome = when {
-                        candidate != null && accept(candidate) -> SourceOutcome.USEFUL
+                        accepted -> SourceOutcome.USEFUL
                         attempt.failed -> SourceOutcome.FAILED
                         else -> SourceOutcome.EMPTY
                     }
                     val label = completed.provider.label
-                    if (!completed.shortened || outcome == SourceOutcome.USEFUL) {
+                    if (completed.readingIndex == 0 || outcome == SourceOutcome.USEFUL) {
                         if (outcomes[label] != SourceOutcome.USEFUL) outcomes[label] = outcome
                     }
                 }
@@ -222,9 +233,9 @@ class LyricsFetcher(
                     // delivered so far, overwrite the lyrics immediately — a slower provider
                     // with a better match wins mid-race instead of only at the end. Unsynced and
                     // overrunning lyrics are held back: a synced match may still arrive.
-                    if (accept(candidate) && tier(candidate) == TIER_SYNCED) {
+                    if (accepted && tier(candidate) == TIER_SYNCED) {
                         val score = candidate.score(
-                            requestedTitle = track,
+                            requestedTitle = candidate.reading?.track ?: track,
                             playbackDurationMs = playbackDurationMs,
                             normalDurationMs = normalTrackDurationMs,
                             consensusDurationMs = consensusDurationMs(),
@@ -241,13 +252,15 @@ class LyricsFetcher(
                     }
                 }
 
-                // Eager shortened-artist retry: each provider retries with the truncated artist
-                // as soon as ITS OWN full-name attempt settles (LRCLIB always retries — its
-                // shortened result can outscore the full one; others only when they found nothing).
-                if (shortenedArtist != null && !completed.shortened && !attempt.skipped &&
-                    (completed.provider === lrclib || candidate == null)
+                // Each provider moves on to its next reading as soon as ITS OWN last one settles. LRCLIB also
+                // retries the shortened artist after a hit, which can outscore the full one. A source that did
+                // not answer at all is left alone, and guesses stop once anything fitting was delivered.
+                val next = readings.getOrNull(completed.readingIndex + 1)
+                if (next != null && !attempt.skipped && !attempt.failed &&
+                    (!accepted || (completed.provider === lrclib && next.track == track)) &&
+                    !(next.guessed && answered.get())
                 ) {
-                    launch(completed.provider, shortenedArtist, shortened = true)
+                    launch(completed.provider, completed.readingIndex + 1)
                 }
                 if (answered.get()) {
                     searches.removeAll { waiting ->
@@ -265,11 +278,10 @@ class LyricsFetcher(
             val consensusLyricEnd = consensusLyricEndMs()
             // Gate BEFORE the synced-preference fallback, otherwise ifEmpty would re-admit
             // the rejected low-similarity candidates.
-            val accepted = completedCandidates.filter(::accept)
-            val selectableCandidates = accepted.groupBy(::tier).minByOrNull { it.key }?.value.orEmpty()
+            val selectableCandidates = completedCandidates.filter(::accept).groupBy(::tier).minByOrNull { it.key }?.value.orEmpty()
             val best = selectableCandidates.maxByOrNull { candidate ->
                 candidate.score(
-                    requestedTitle = track,
+                    requestedTitle = candidate.reading?.track ?: track,
                     playbackDurationMs = playbackDurationMs,
                     normalDurationMs = normalTrackDurationMs,
                     consensusDurationMs = consensusDuration,
@@ -279,13 +291,12 @@ class LyricsFetcher(
             // One entry per provider we tried: its best title-match accuracy, and whether
             // it produced usable lyrics.
             val attempts = providers.map { provider ->
-                val candidate = completedCandidates.filter { it.provider == provider }
-                    .maxByOrNull { metaSimilarity(track, it.title.orEmpty()) }
-                val accuracy = candidate?.let { (metaSimilarity(track, it.title.orEmpty()) * 100).toInt() } ?: 0
+                val accuracy = completedCandidates.filter { it.provider == provider }
+                    .maxOfOrNull { (metaSimilarity(it.reading?.track ?: track, it.title.orEmpty()) * 100).toInt() }
                 com.tanos.inami.model.LyricsSourceAttempt(
                     source = provider.label,
-                    matched = candidate != null && provider == best?.provider,
-                    accuracyPercent = accuracy,
+                    matched = accuracy != null && provider == best?.provider,
+                    accuracyPercent = accuracy ?: 0,
                 )
             }
             best?.let {
@@ -313,15 +324,15 @@ class LyricsFetcher(
 
     private suspend fun search(
         provider: Provider,
-        artist: String,
-        track: String,
+        reading: LyricsReading,
         ua: String,
         playbackDurationMs: Long?,
         recording: suspend () -> Recording?,
     ): LyricsCandidate? =
-        provider.find(provider, artist, track, ua, playbackDurationMs, recording)?.let { candidate ->
+        provider.find(provider, reading.artist, reading.track, ua, playbackDurationMs, recording)?.let { candidate ->
             // Any provider (or one relaying another) can answer an instrumental with a stand-in line.
-            if (isInstrumentalPlaceholderLyrics(candidate.lyrics)) candidate.copy(lyrics = "instrumental") else candidate
+            val lyrics = if (isInstrumentalPlaceholderLyrics(candidate.lyrics)) "instrumental" else candidate.lyrics
+            candidate.copy(lyrics = lyrics, reading = reading)
         }
 
     private fun getLrcLib(artist: String, track: String, ua: String): LyricsCandidate? {
@@ -474,7 +485,7 @@ class LyricsFetcher(
 
     private class ProviderSearch(
         val provider: Provider,
-        val shortened: Boolean,
+        val readingIndex: Int,
         val requested: AtomicBoolean,
         val work: Deferred<SearchAttempt>,
         val result: Deferred<SearchAttempt>,
@@ -492,6 +503,7 @@ class LyricsFetcher(
         val durationMs: Long?,
         val provider: Provider,
         val artist: String? = null,
+        val reading: LyricsReading? = null,
     ) {
         fun adjusted(
             playbackDurationMs: Long?,
@@ -549,6 +561,9 @@ data class FetchedLyrics(
 
 /** Candidates below this title similarity are rejected unless the request is a speed variant. */
 private const val MIN_LYRICS_SIMILARITY = 0.5
+
+/** An artist and title guessed from an upload's name must match almost exactly. */
+private const val MIN_GUESSED_SIMILARITY = 0.8
 
 private const val WORD_SYNC_BONUS = 6.0
 

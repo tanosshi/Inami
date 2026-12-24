@@ -399,6 +399,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
             settings.customMetadataProviders.filter { it.enabled && it.category == CustomProviderCategory.LYRICS }
                 .map { "custom:${it.id}" }
         return listOf(
+            MISS_LOOKUP_VERSION,
             artist.trim().lowercase(),
             title.trim().lowercase(),
             ((durationMs ?: 0L) / 1_000L).toString(),
@@ -514,6 +515,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
         const val SOURCE_CACHE = "Cached lyrics"
         const val SOURCE_RECENT_MISS = "Online sources (nothing found recently, asked again later)"
         const val LYRICS_MISS_TTL_MS = 3L * 24 * 60 * 60_000L
+
+        /** Raise when a lookup learns to find more, so songs it missed before are asked again at once. */
+        const val MISS_LOOKUP_VERSION = "2"
         const val MATCHER_PREFS = "lyrics_matcher"
         const val KEY_MATCHER_VERSION = "online_lyrics_matcher_version"
 
