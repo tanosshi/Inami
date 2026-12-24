@@ -9,10 +9,21 @@ import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import java.util.Locale
 
-internal sealed interface PlaylistListItem {
+/** An entry of the playlists tab. */
+internal sealed interface PlaylistTabItem {
     val key: String
     val title: String
     val createdAtSec: Long?
+}
+
+/** The liked songs of more than one account. */
+internal data class LikedSongsItem(val sides: List<LikedSongsSide>, val artwork: String?) : PlaylistTabItem {
+    override val key: String = "liked_songs"
+    override val title: String = "Liked songs"
+    override val createdAtSec: Long? = sides.firstNotNullOfOrNull { it.item.createdAtSec }
+}
+
+internal sealed interface PlaylistListItem : PlaylistTabItem {
 
     data class Local(
         val playlist: Playlist,
@@ -87,23 +98,15 @@ internal fun combinedPlaylistItems(
     } else {
         sorted
     }
-    val withLiked = ordered.withLikedSongsFirst()
+    val withLiked = ordered.withLikedSongsFirst(links)
     if (!state.pinAutoPlaylists || autoPlaylistIds.isEmpty()) return withLiked
     val (auto, rest) = withLiked.partition { it is PlaylistListItem.Local && it.playlist.id in autoPlaylistIds }
     return auto + rest
 }
 
-private fun List<PlaylistListItem>.withLikedSongsFirst(): List<PlaylistListItem> {
-    val likedSongsIndex = indexOfFirst { item ->
-        item is PlaylistListItem.Online && item.playlist.isLikedSongs
-    }
-    if (likedSongsIndex <= 0) return this
-    return buildList(size) {
-        add(this@withLikedSongsFirst[likedSongsIndex])
-        this@withLikedSongsFirst.forEachIndexed { index, item ->
-            if (index != likedSongsIndex) add(item)
-        }
-    }
+private fun List<PlaylistListItem>.withLikedSongsFirst(links: List<CrossSyncPlaylistLink>): List<PlaylistListItem> {
+    val liked = likedSongsSides(links).map { it.item }
+    return if (liked.isEmpty()) this else liked + (this - liked.toSet())
 }
 
 private fun String.normalizedRemoteId(): String = removePrefix("VL")

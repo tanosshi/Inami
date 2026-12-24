@@ -177,6 +177,7 @@ fun PlaylistBuilderScreen(
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     onOpenCrossSync: (Long) -> Unit = {},
     onOpenSongPicker: () -> Unit = {},
+    headerContent: (@Composable (enabled: Boolean) -> Unit)? = null,
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(playlistId) { viewModel.observeDetail(playlistId) }
@@ -209,6 +210,7 @@ fun PlaylistBuilderScreen(
         LocalPlaylistScreenStyle provides screenStyle,
     ) {
     PlaylistBuilderContent(
+        choice = headerContent,
         detail = detail,
         contentPadding = contentPadding,
         showCovers = appSettings.playlistShowCovers,
@@ -317,10 +319,13 @@ fun OnlinePlaylistScreen(
     onOpenPlaylist: (Long) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    /** The playlist is kept in sync from now on and lives on this phone under the given id. */
+    onKeptInSync: (Long) -> Unit = onOpenPlaylist,
     onOpenOnlineArtist: (String) -> Unit = {},
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     onOpenCrossSync: (Long) -> Unit = {},
     onOpenSongPicker: () -> Unit = {},
+    headerContent: (@Composable (enabled: Boolean) -> Unit)? = null,
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(playlistId) {
@@ -439,15 +444,20 @@ fun OnlinePlaylistScreen(
         onlineService = OnlineService.ofPlaylist(playlistId),
         onPlayAllOverride = viewModel::playYouTubeMusicAll,
         onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
-        choice = if (undecided) {
+        choice = if (undecided || headerContent != null) {
             { enabled ->
-                OnlinePlaylistChoice(
+                headerContent?.invoke(enabled && choice.running == null)
+                if (undecided) OnlinePlaylistChoice(
                     service = OnlineService.ofPlaylist(playlistId),
                     ui = choice,
                     followOnly = library?.canOnlyFollow(playlistId) == true,
                     syncOn = appSettings.crossSyncEnabled,
                     onDecide = { decision ->
-                        ytm.playlist?.let { viewModel.decideOnlinePlaylist(it, decision, onOpenPlaylist) }
+                        val open = when (decision) {
+                            OnlinePlaylistDecision.SYNC -> onKeptInSync
+                            OnlinePlaylistDecision.COPY -> onOpenPlaylist
+                        }
+                        ytm.playlist?.let { viewModel.decideOnlinePlaylist(it, decision, open) }
                     },
                     enabled = enabled,
                     modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),

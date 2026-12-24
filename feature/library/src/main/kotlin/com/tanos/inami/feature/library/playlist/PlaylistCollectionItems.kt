@@ -39,6 +39,7 @@ internal fun PlaylistCollectionTile(
     playlist: Playlist,
     auto: Boolean,
     syncedWith: OnlineService?,
+    source: OnlineService?,
     layout: CollectionLayout,
     index: Int,
     count: Int,
@@ -71,7 +72,7 @@ internal fun PlaylistCollectionTile(
         count = count,
         artwork = artwork,
         title = playlist.name,
-        subtitle = playlist.songCountLabel(),
+        subtitle = source?.let { "${it.label} · ${playlist.songCountLabel()}" } ?: playlist.songCountLabel(),
         badge = badge,
         badgeDescription = badgeDescription,
         fallback = fallback,
@@ -102,10 +103,40 @@ internal fun OnlinePlaylistCollectionTile(
         count = count,
         artwork = playlist.thumbnailUrl,
         title = playlist.title,
-        subtitle = playlist.trackCount?.let { "$it songs" } ?: "${playlist.service.label} playlist",
+        subtitle = playlist.service.label + playlist.trackCount?.let { if (it == 1) " · 1 song" else " · $it songs" }.orEmpty(),
         badge = Icons.Filled.Cloud,
         badgeDescription = "${playlist.service.label} playlist",
         fallback = fallback,
+        onClick = onClick,
+        onOptions = onOptions,
+    )
+}
+
+@Composable
+internal fun LikedSongsCollectionTile(
+    item: LikedSongsItem,
+    layout: CollectionLayout,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+    onOptions: () -> Unit,
+) {
+    CollectionTile(
+        layout = layout,
+        index = index,
+        count = count,
+        artwork = item.artwork,
+        title = item.title,
+        subtitle = item.serviceNames,
+        badge = Icons.Filled.Cloud,
+        badgeDescription = "Online playlists",
+        fallback = {
+            CollectionFallback(
+                icon = Icons.Filled.Favorite,
+                container = MaterialTheme.colorScheme.tertiaryContainer,
+                content = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        },
         onClick = onClick,
         onOptions = onOptions,
     )

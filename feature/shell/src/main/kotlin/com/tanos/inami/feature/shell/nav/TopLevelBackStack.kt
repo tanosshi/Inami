@@ -169,6 +169,7 @@ fun keyId(key: NavKey): String = when (key) {
         .let { "ytmPlaylistPicker:$it" }
     is PlaylistCrossSync -> "playlistCrossSync:${key.id}"
     BulkPlaylistImport -> "bulkPlaylistImport"
+    LikedSongs -> "likedSongs"
     is AccountLogin -> "accountLogin:${key.service.name}"
     is OnlinePlaylistDetail -> listOf(
         key.playlistId,
@@ -273,6 +274,7 @@ fun resolveKey(id: String): NavKey? = when {
     id.startsWith("playlistCrossSync:") ->
         id.removePrefix("playlistCrossSync:").toLongOrNull()?.let(::PlaylistCrossSync)
     id == "bulkPlaylistImport" -> BulkPlaylistImport
+    id == "likedSongs" -> LikedSongs
     id == "youtubeLogin" -> AccountLogin(OnlineService.YOUTUBE_MUSIC)
     id.startsWith("accountLogin:") ->
         OnlineService.entries.firstOrNull { it.name == id.removePrefix("accountLogin:") }?.let(::AccountLogin)

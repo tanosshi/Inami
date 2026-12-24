@@ -412,34 +412,26 @@ class PlaylistViewModel @Inject constructor(
     fun openYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
         cancelPrefetches()
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(playlist = playlist, loading = true)
+        // Another playlist can open before this one has loaded; its page must not get these songs.
+        fun updateIfOpen(change: (YouTubeMusicPlaylistDetailState) -> YouTubeMusicPlaylistDetailState) =
+            _youtubeMusicDetail.update { if (it.playlist?.id == playlist.id) change(it) else it }
         viewModelScope.launch {
             val isAccountLibraryPlaylist =
                 accounts.current.playlists.any { it.id.removePrefix("VL") == playlist.id.removePrefix("VL") }
             val existingLink = playlistRepository.crossSyncLinks()
                 .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL") }
             val localPlaylistId = existingLink?.takeUnless { it.autoLinked }?.localPlaylistId
-            _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                isAccountLibraryPlaylist = isAccountLibraryPlaylist,
-                libraryPlaylistId = localPlaylistId,
-            )
+            updateIfOpen { it.copy(isAccountLibraryPlaylist = isAccountLibraryPlaylist, libraryPlaylistId = localPlaylistId) }
             accounts.ofPlaylist(playlist.id).playlistMetadata(playlist.id)
                 .onSuccess { resolvedPlaylist ->
-                    if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {
-                        _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                            playlist = playlist.withDetailsOf(resolvedPlaylist),
-                        )
-                    }
+                    updateIfOpen { it.copy(playlist = playlist.withDetailsOf(resolvedPlaylist)) }
                 }
             accounts.ofPlaylist(playlist.id).playlistTracks(playlist.id)
                 .onSuccess { tracks ->
                     // Sync bookkeeping keeps the provider's own rows; only what the screen shows is cleaned.
                     val shown = displayRows(tracks)
-                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                        tracks = shown,
-                        loading = false,
-                        error = null,
-                    )
-                    prefetchStreamingTracks(shown)
+                    updateIfOpen { it.copy(tracks = shown, loading = false, error = null) }
+                    if (_youtubeMusicDetail.value.playlist?.id == playlist.id) prefetchStreamingTracks(shown)
                     if (existingLink != null) {
                         runCatching {
                             val syncedAtSec = Instant.now().epochSecond
@@ -457,10 +449,7 @@ class PlaylistViewModel @Inject constructor(
                     }
                 }
                 .onFailure { error ->
-                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                        loading = false,
-                        error = error.userMessage ?: "Could not load this playlist.",
-                    )
+                    updateIfOpen { it.copy(loading = false, error = error.userMessage ?: "Could not load this playlist.") }
                 }
         }
     }

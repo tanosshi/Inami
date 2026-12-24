@@ -91,6 +91,10 @@ data class PlaylistDetail(val id: Long) : NavKey
 @Serializable
 data class PlaylistCrossSync(val id: Long) : NavKey
 
+/** The liked songs of all connected accounts. */
+@Serializable
+data object LikedSongs : NavKey
+
 @Serializable
 data object BulkPlaylistImport : NavKey
 

@@ -202,6 +202,23 @@ internal fun LocalPlaylistListRow(
     )
 }
 
+internal val LikedSongsItem.serviceNames: String get() = sides.joinToString(" · ") { it.service.label }
+
+@Composable
+internal fun LikedSongsListRow(item: LikedSongsItem, onClick: () -> Unit, onOptions: () -> Unit) {
+    PlaylistListRow(
+        title = item.title,
+        subtitle = item.serviceNames,
+        badge = null,
+        badgeDescription = null,
+        artwork = item.artwork,
+        fallbackIcon = Icons.Rounded.Favorite,
+        smartFallback = true,
+        onClick = onClick,
+        onOptions = onOptions,
+    )
+}
+
 @Composable
 internal fun OnlinePlaylistListRow(
     playlist: YouTubeMusicPlaylist,

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.feature.shell.nav.LikedSongs
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
@@ -345,6 +346,7 @@ fun TabPageContent(
             },
             onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
             onOpenBulkImport = { backStack.add(BulkPlaylistImport) },
+            onOpenLikedSongs = { backStack.add(LikedSongs) },
             contentPadding = contentPadding,
         )
         Folders -> FoldersScreen(
@@ -375,6 +377,7 @@ fun PlaylistsScreen(
     onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit,
     onOpenCrossSync: (Long) -> Unit,
     onOpenBulkImport: () -> Unit,
+    onOpenLikedSongs: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -386,6 +389,7 @@ fun PlaylistsScreen(
         onOpenOnlinePlaylist = onOpenOnlinePlaylist,
         onOpenCrossSync = onOpenCrossSync,
         onOpenBulkImport = onOpenBulkImport,
+        onOpenLikedSongs = onOpenLikedSongs,
     )
 }
 
@@ -428,6 +432,7 @@ fun PlaylistDetailScreen(
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     onOpenCrossSync: (Long) -> Unit = {},
     onOpenSongPicker: () -> Unit = {},
+    headerContent: (@Composable (enabled: Boolean) -> Unit)? = null,
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     var openCounted by rememberSaveable(key.id) { mutableStateOf(false) }
@@ -451,6 +456,7 @@ fun PlaylistDetailScreen(
             onOpenOnlineSongProperties = onOpenOnlineSongProperties,
             onOpenCrossSync = onOpenCrossSync,
             onOpenSongPicker = onOpenSongPicker,
+            headerContent = headerContent,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         )

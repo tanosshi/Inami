@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.feature.library.playlist.LikedSongsScreen
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.feature.shell.settings.settingsCategory
 import androidx.compose.material.icons.outlined.Lock
@@ -191,6 +192,7 @@ fun InamiNavDisplay(
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
                     onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
                     onOpenBulkImport = { backStack.add(BulkPlaylistImport) },
+                    onOpenLikedSongs = { backStack.add(LikedSongs) },
                     onOpenOnlinePlaylist = { pl ->
                         backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
                     },
@@ -243,28 +245,35 @@ fun InamiNavDisplay(
             }
 
             entry<OnlinePlaylistDetail> { key ->
-                com.tanos.inami.feature.library.playlist.OnlinePlaylistScreen(
-                    playlistId = key.playlistId,
-                    title = key.title,
-                    thumbnailUrl = key.thumbnailUrl,
+                OnlinePlaylistPage(
+                    key = key,
+                    backStack = backStack,
+                    contentPadding = contentPadding,
                     onNavigateUp = { onNavigateBack() },
                     onOpenPlaylist = { id ->
                         backStack.remove(key)
                         backStack.add(PlaylistDetail(id))
                     },
-                    contentPadding = contentPadding,
-                    onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
-                    onOpenSongPicker = { backStack.add(OnlinePlaylistSongPicker(key.playlistId, key.title)) },
-                    onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
-                    onOpenOnlineSongProperties = { track ->
-                        backStack.add(
-                            OnlineSongProperties(
-                                title = track.title,
-                                artist = track.artist,
-                                artworkUrl = track.thumbnailUrl,
-                                sourceUrl = track.sourceUrl,
-                                durationMs = track.durationMs,
-                            ),
+                )
+            }
+            entry<LikedSongs> { key ->
+                LikedSongsScreen(
+                    localPage = { id, header ->
+                        PlaylistPage(PlaylistDetail(id), backStack, contentPadding, onNavigateUp = { onNavigateBack() }, headerContent = header)
+                    },
+                    onlinePage = { playlist, header ->
+                        OnlinePlaylistPage(
+                            key = OnlinePlaylistDetail(playlist.id, playlist.title, playlist.thumbnailUrl, playlist.trackCount),
+                            backStack = backStack,
+                            contentPadding = contentPadding,
+                            onNavigateUp = { onNavigateBack() },
+                            onOpenPlaylist = { id ->
+                                backStack.remove(key)
+                                backStack.add(PlaylistDetail(id))
+                            },
+                            // The page itself moves on to the playlist on this phone.
+                            onKeptInSync = {},
+                            headerContent = header,
                         )
                     },
                 )
@@ -408,28 +417,7 @@ fun InamiNavDisplay(
             }
 
             entry<PlaylistDetail> { key ->
-                PlaylistDetailScreen(
-                    key = key,
-                    contentPadding = contentPadding,
-                    onNavigateUp = { onNavigateBack() },
-                    onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
-                    onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
-                    onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
-                    onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
-                    onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
-                    onOpenSongPicker = { backStack.add(PlaylistSongPicker(key.id)) },
-                    onOpenOnlineSongProperties = { track ->
-                        backStack.add(
-                            OnlineSongProperties(
-                                title = track.title,
-                                artist = track.artist,
-                                artworkUrl = track.thumbnailUrl,
-                                sourceUrl = track.sourceUrl,
-                                durationMs = track.durationMs,
-                            ),
-                        )
-                    },
-                )
+                PlaylistPage(key, backStack, contentPadding, onNavigateUp = { onNavigateBack() })
             }
             entry<PlaylistCrossSync> { key ->
                 PlaylistCrossSyncScreen(
@@ -733,11 +721,80 @@ private fun ((NavKey) -> NavEntry<NavKey>).clearOfBottomChrome(bottom: Dp): (Nav
         }
     }
 
+@Composable
+private fun PlaylistPage(
+    key: PlaylistDetail,
+    backStack: TopLevelBackStack,
+    contentPadding: PaddingValues,
+    onNavigateUp: () -> Unit,
+    headerContent: (@Composable (enabled: Boolean) -> Unit)? = null,
+) {
+    PlaylistDetailScreen(
+        key = key,
+        contentPadding = contentPadding,
+        onNavigateUp = onNavigateUp,
+        headerContent = headerContent,
+        onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+        onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+        onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
+        onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
+        onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
+        onOpenSongPicker = { backStack.add(PlaylistSongPicker(key.id)) },
+        onOpenOnlineSongProperties = { track ->
+            backStack.add(
+                OnlineSongProperties(
+                    title = track.title,
+                    artist = track.artist,
+                    artworkUrl = track.thumbnailUrl,
+                    sourceUrl = track.sourceUrl,
+                    durationMs = track.durationMs,
+                ),
+            )
+        },
+    )
+}
+
+@Composable
+private fun OnlinePlaylistPage(
+    key: OnlinePlaylistDetail,
+    backStack: TopLevelBackStack,
+    contentPadding: PaddingValues,
+    onNavigateUp: () -> Unit,
+    onOpenPlaylist: (Long) -> Unit,
+    onKeptInSync: (Long) -> Unit = onOpenPlaylist,
+    headerContent: (@Composable (enabled: Boolean) -> Unit)? = null,
+) {
+    com.tanos.inami.feature.library.playlist.OnlinePlaylistScreen(
+        playlistId = key.playlistId,
+        title = key.title,
+        thumbnailUrl = key.thumbnailUrl,
+        onNavigateUp = onNavigateUp,
+        onOpenPlaylist = onOpenPlaylist,
+        onKeptInSync = onKeptInSync,
+        headerContent = headerContent,
+        contentPadding = contentPadding,
+        onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
+        onOpenSongPicker = { backStack.add(OnlinePlaylistSongPicker(key.playlistId, key.title)) },
+        onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
+        onOpenOnlineSongProperties = { track ->
+            backStack.add(
+                OnlineSongProperties(
+                    title = track.title,
+                    artist = track.artist,
+                    artworkUrl = track.thumbnailUrl,
+                    sourceUrl = track.sourceUrl,
+                    durationMs = track.durationMs,
+                ),
+            )
+        },
+    )
+}
+
 private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
     Home, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle, Help,
     is AccountLogin, MostPlayed, MusicInsight, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
     is SettingsCategoryDetail, is AlbumDetail, is ArtistDetail, is ArtistOnlineSongs, is ArtistLocalSongs,
-    is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, is SpotifyPlaylistOpen, is GenreDetail, is SongProperties,
+    is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, LikedSongs, is SpotifyPlaylistOpen, is GenreDetail, is SongProperties,
     is OnlineSongProperties,
     -> true
     else -> false

@@ -77,6 +77,8 @@ import kotlinx.coroutines.launch
 fun PlaylistsScreen(
     onOpenPlaylist: (Long) -> Unit,
     onOpenSmartPlaylist: (Long) -> Unit,
+    /** Opens the liked songs of all accounts together; null lists each account's own. */
+    onOpenLikedSongs: (() -> Unit)?,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit = {},
@@ -113,6 +115,7 @@ fun PlaylistsScreen(
     val context = LocalContext.current
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var selectedOnlinePlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
+    var likedOptions by remember { mutableStateOf<List<LikedSongsSide>>(emptyList()) }
     var shareTarget by remember { mutableStateOf<Playlist?>(null) }
     var onlineShareTarget by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
@@ -133,12 +136,11 @@ fun PlaylistsScreen(
         coverTargetId = null
     }
 
+    val accountPlaylists = (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
     val entries = playlistListEntries(
         playlists = (rawState as? UiState.Content)?.data.orEmpty(),
         links = crossSyncLinks,
-        accountPlaylists = (youtubeMusicConnection as? YouTubeMusicConnection.Connected)
-            ?.library?.playlists.orEmpty()
-            .filterNot { it.title.contains("Episodes for later", ignoreCase = true) },
+        accountPlaylists = accountPlaylists.filterNot { it.title.contains("Episodes for later", ignoreCase = true) },
         copies = onlineCopies,
     )
     val playlistItems = if (sortFilter.field == LibrarySortField.SHUFFLED) {
@@ -171,8 +173,12 @@ fun PlaylistsScreen(
         playlistItems.mapTo(HashSet()) { it.kind(autoPlaylistIds, onlineSources) }.sortedBy(PlaylistKind::ordinal)
     }
     val activeKind = kindFilter?.takeIf { it in availableKinds }
-    val visibleItems = remember(playlistItems, activeKind, autoPlaylistIds, onlineSources) {
-        if (activeKind == null) playlistItems else playlistItems.filter { it.kind(autoPlaylistIds, onlineSources) == activeKind }
+    val visibleItems: List<PlaylistTabItem> = remember(playlistItems, activeKind, autoPlaylistIds, onlineSources, crossSyncLinks, accountPlaylists) {
+        when {
+            activeKind != null -> playlistItems.filter { it.kind(autoPlaylistIds, onlineSources) == activeKind }
+            onOpenLikedSongs != null -> playlistItems.withOneLikedSongs(crossSyncLinks, accountPlaylists)
+            else -> playlistItems
+        }
     }
 
     Box(modifier) {
@@ -211,7 +217,7 @@ fun PlaylistsScreen(
                             LibraryCollection(
                                 layout = layout,
                                 items = visibleItems,
-                                itemKey = PlaylistListItem::key,
+                                itemKey = PlaylistTabItem::key,
                                 labelForItem = { item, index, totalCount ->
                                     playlistListFastScrollLabel(
                                         title = item.title,
@@ -229,6 +235,31 @@ fun PlaylistsScreen(
                             ) { item, index ->
                                 val haptic = LocalHapticController.current
                                 when (item) {
+                                    is LikedSongsItem -> {
+                                        val open: () -> Unit = { onOpenLikedSongs?.invoke() }
+                                        if (layout == CollectionLayout.LIST) {
+                                            LikedSongsListRow(
+                                                item = item,
+                                                onClick = {
+                                                    haptic.microDialPrecision()
+                                                    open()
+                                                },
+                                                onOptions = {
+                                                    haptic.sectionOpen()
+                                                    likedOptions = item.sides
+                                                },
+                                            )
+                                        } else {
+                                            LikedSongsCollectionTile(
+                                                item = item,
+                                                layout = layout,
+                                                index = index,
+                                                count = visibleItems.size,
+                                                onClick = open,
+                                                onOptions = { likedOptions = item.sides },
+                                            )
+                                        }
+                                    }
                                     is PlaylistListItem.Local -> {
                                         val playlist = item.playlist
                                         val open: () -> Unit = {
@@ -257,6 +288,7 @@ fun PlaylistsScreen(
                                                 playlist = playlist,
                                                 auto = playlist.id in autoPlaylistIds,
                                                 syncedWith = syncedWith[playlist.id],
+                                                source = onlineSources[playlist.id],
                                                 layout = layout,
                                                 index = index,
                                                 count = visibleItems.size,
@@ -340,6 +372,20 @@ fun PlaylistsScreen(
     }
 
     val downloadsAvailable = LocalProviders.current.supports(ProviderCapability.DOWNLOAD)
+    if (likedOptions.isNotEmpty()) {
+        LikedSongsOptionsSheet(
+            sides = likedOptions,
+            onPick = { side ->
+                likedOptions = emptyList()
+                when (val item = side.item) {
+                    is PlaylistListItem.Local -> selectedPlaylist = item.playlist
+                    is PlaylistListItem.Online -> selectedOnlinePlaylist = item.playlist
+                }
+            },
+            onDismiss = { likedOptions = emptyList() },
+        )
+    }
+
     selectedPlaylist?.let { playlist ->
         val link = crossSyncLinks.firstOrNull { it.localPlaylistId == playlist.id }
         PlaylistActionsSheet(

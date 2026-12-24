@@ -163,6 +163,7 @@ private fun LibraryContent(
                         LibraryTab.GENRES -> genresTab()
                         LibraryTab.FOLDERS -> foldersTab()
                         LibraryTab.PLAYLISTS -> PlaylistsScreen(
+                            onOpenLikedSongs = null,
                             onOpenPlaylist = onOpenPlaylist,
                             onOpenSmartPlaylist = onOpenSmartPlaylist,
                             contentPadding = PaddingValues(),

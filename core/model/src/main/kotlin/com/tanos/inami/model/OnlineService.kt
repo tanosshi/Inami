@@ -14,6 +14,13 @@ enum class OnlineService(val label: String) {
 
 val YouTubeMusicPlaylist.service: OnlineService get() = OnlineService.ofPlaylist(id)
 
+/** The id of the account's liked songs, the same for every account. */
+val OnlineService.likedSongsId: String
+    get() = when (this) {
+        OnlineService.YOUTUBE_MUSIC -> "LM"
+        OnlineService.SPOTIFY -> SpotifyIds.LIKED_SONGS
+    }
+
 object SpotifyIds {
     const val LIKED_SONGS = "spotify:collection:tracks"
     private const val TRACK_URI = "spotify:track:"

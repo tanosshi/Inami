@@ -42,6 +42,7 @@ class NavigationLogicTest {
             PlaylistCrossSync(42),
             BulkPlaylistImport,
             AccountLogin(OnlineService.SPOTIFY),
+            LikedSongs,
             OnlinePlaylistDetail("list|id", "Long | playlist", "https://example.com/art.jpg", 18),
             GenreDetail(7, "Alt | Rock"),
             TagEditor(7),
