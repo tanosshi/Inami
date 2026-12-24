@@ -7,6 +7,7 @@ import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.MusicRepository
 import com.google.common.util.concurrent.ListenableFuture
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.util.Log
@@ -51,6 +52,7 @@ import com.tanos.inami.playback.queue.PlaybackQueuePersistence
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
 import com.tanos.inami.playback.session.NotificationMediaButtons
 import com.tanos.inami.playback.session.smallIconRes
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -92,6 +94,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var playStatsRepository: PlayStatsRepository
     @Inject lateinit var musicRepository: MusicRepository
     @Inject lateinit var sessionListeners: Set<@JvmSuppressWildcards PlaybackSessionListener>
+    @Inject lateinit var localController: Lazy<PlayerControllerImpl>
     @Inject lateinit var queuePersistence: PlaybackQueuePersistence
     @Inject lateinit var ambienceToggle: AmbienceToggle
     @Inject lateinit var telemetryRepository: TelemetryRepository
@@ -296,6 +299,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         val p = player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
             stopSelf()
+            if (getSystemService(ActivityManager::class.java).appTasks.isEmpty()) localController.get().disconnectWhileIdle()
         }
         super.onTaskRemoved(rootIntent)
     }

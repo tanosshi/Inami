@@ -450,6 +450,32 @@ class PlayerControllerImpl @Inject constructor(
             crossfadeTarget = extras.crossfadeTarget()
             pushState(controller)
         }
+
+        override fun onDisconnected(controller: MediaController) {
+            if (this@PlayerControllerImpl.controller === controller) forgetController()
+        }
+    }
+
+    /**
+     * Lets go of the playback service while nothing plays. The connection alone keeps a stopped service alive, so
+     * without this a paused app swiped out of recents would hold its player forever. The next command reconnects.
+     */
+    fun disconnectWhileIdle() {
+        val current = controller ?: return
+        if (current.playWhenReady && current.playbackState != Player.STATE_ENDED) return
+        forgetController()
+        current.removeListener(listener)
+        current.release()
+    }
+
+    private fun forgetController() {
+        controller = null
+        connectJob = null
+        tickerJob?.cancel()
+        tickerJob = null
+        activeSongObserverJob?.cancel()
+        observedSongId = null
+        _state.value = _state.value.copy(isPlaying = false, isBuffering = false)
     }
 
     private fun shouldReResolveStream(error: PlaybackException): Boolean {
