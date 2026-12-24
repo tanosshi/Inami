@@ -26,4 +26,11 @@ class SponsorTimelineTest {
     fun `positions inside a skipped part map to where the music resumes`() {
         assertEquals(0L, timeline.songTimeAt(5_000))
     }
+
+    @Test
+    fun `song time maps back to where the music plays, not to the skipped part before it`() {
+        assertEquals(20_000L, timeline.videoTimeAt(0))
+        assertEquals(110_000L, timeline.videoTimeAt(80_000))
+        listOf(0L, 79_999L, 80_000L, 95_000L).forEach { assertEquals(it, timeline.songTimeAt(timeline.videoTimeAt(it))) }
+    }
 }

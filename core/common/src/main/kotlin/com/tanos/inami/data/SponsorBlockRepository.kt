@@ -10,6 +10,9 @@ interface SponsorBlockRepository {
 
     fun lyricsPosition(positionMs: Long): Long =
         if (alignsLyrics.value) timeline.value.songTimeAt(positionMs) else positionMs
+
+    fun playbackPosition(lyricsMs: Long): Long =
+        if (alignsLyrics.value) timeline.value.videoTimeAt(lyricsMs) else lyricsMs
 }
 
 object NoSponsorBlock : SponsorBlockRepository {

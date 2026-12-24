@@ -120,6 +120,7 @@ class PlayerControllerImpl @Inject constructor(
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
     private var pendingSeekMs: Long? = null
     private var pendingSeekAtMs = 0L
+    private var seekCount = 0
 
     private val _positionState = MutableStateFlow(PlaybackPositionState())
     override val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
@@ -1096,6 +1097,7 @@ class PlayerControllerImpl @Inject constructor(
         if (fadeTargetIndex != null) it.seekTo(fadeTargetIndex, positionMs) else it.seekTo(positionMs)
         pendingSeekMs = positionMs.coerceAtLeast(0L)
         pendingSeekAtMs = SystemClock.elapsedRealtime()
+        seekCount++
         publishPosition(it, positionMs)
     }
 
@@ -1817,6 +1819,7 @@ class PlayerControllerImpl @Inject constructor(
             positionMs = positionMs,
             bufferedPositionMs = if (fadeTarget != null) positionMs else player.bufferedPosition.coerceAtLeast(0L),
             sampledAtElapsedRealtimeMs = nowMs,
+            seekCount = seekCount,
         )
     }
 

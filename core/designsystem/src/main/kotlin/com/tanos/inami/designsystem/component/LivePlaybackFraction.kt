@@ -69,7 +69,7 @@ fun rememberLivePlaybackPositionMs(
 
 /**
  * Never steps backwards: new samples only nudge the pace until drift is absorbed, since snapping to every
- * poll made word fills stutter. Jumps past [SNAP_THRESHOLD_MS] (seek, track change) snap directly.
+ * poll made word fills stutter. Seeks and jumps past [SNAP_THRESHOLD_MS] (track change) snap directly.
  */
 private suspend fun extrapolate(livePosition: State<PlaybackPositionState>, onPosition: (Long) -> Unit): Nothing {
     var anchor = livePosition.value
@@ -81,6 +81,8 @@ private suspend fun extrapolate(livePosition: State<PlaybackPositionState>, onPo
     while (true) {
         withFrameMillis { frameMs ->
             val sample = livePosition.value
+            // Without this a seek shorter than the snap threshold is taken for drift and approached at a crawl.
+            if (sample.seekCount != anchor.seekCount) shown = Double.NaN
             if (sample.sampledAtElapsedRealtimeMs != anchor.sampledAtElapsedRealtimeMs) {
                 anchor = sample
                 anchorAt = sample.sampledAtElapsedRealtimeMs

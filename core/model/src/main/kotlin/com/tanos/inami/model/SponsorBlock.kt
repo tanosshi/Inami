@@ -41,6 +41,16 @@ data class SponsorTimeline(val videoId: String? = null, val segments: List<Spons
         return (videoPositionMs - removed).coerceAtLeast(0L)
     }
 
+    /** The video position where [songTimeMs] is heard: the inverse of [songTimeAt], past any part removed right there. */
+    fun videoTimeAt(songTimeMs: Long): Long {
+        var removed = 0L
+        for (segment in segments) {
+            if (segment.startMs - removed > songTimeMs) break
+            removed += segment.endMs - segment.startMs
+        }
+        return songTimeMs + removed
+    }
+
     fun skippedFractions(durationMs: Long): List<ClosedFloatingPointRange<Float>> {
         if (durationMs <= 0L || segments.isEmpty()) return emptyList()
         val duration = durationMs.toFloat()

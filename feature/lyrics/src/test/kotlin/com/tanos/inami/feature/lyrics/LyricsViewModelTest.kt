@@ -5,12 +5,16 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SponsorBlockRepository
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SponsorCategory
+import com.tanos.inami.model.SponsorSegment
+import com.tanos.inami.model.SponsorTimeline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -80,6 +84,26 @@ class LyricsViewModelTest {
             assertFalse(errored.isLoading)
             assertEquals("Couldn't load lyrics", errored.errorMessage)
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a tapped line stays the active one with a timing offset and skipped parts`() = runTest(dispatcher) {
+        val controller = FakePlayerController(PlaybackState(currentSong = song))
+        val sponsorBlock = object : SponsorBlockRepository {
+            override val timeline = MutableStateFlow(
+                SponsorTimeline("video", listOf(SponsorSegment(0L, 5_000L, SponsorCategory.INTRO), SponsorSegment(25_000L, 28_000L, SponsorCategory.SPONSOR))),
+            )
+            override val alignsLyrics = MutableStateFlow(true)
+        }
+        val settings = object : SettingsRepository by FakeSettingsRepository() {
+            override fun observeSettings() = MutableStateFlow(AppSettings(lyricsTimingOffsetMs = -800))
+        }
+        val vm = LyricsViewModel(FakeLyricsRepository(MutableStateFlow(Lyrics.None)), controller, settings, sponsorBlock)
+
+        for (line in listOf(0L, 10_000L, 19_200L, 40_000L)) {
+            vm.onSeek(line)
+            assertEquals(line, sponsorBlock.lyricsPosition(controller.lastSeekMs!!) - 800)
         }
     }
 

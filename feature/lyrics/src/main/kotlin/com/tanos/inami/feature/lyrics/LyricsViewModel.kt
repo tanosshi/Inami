@@ -55,25 +55,20 @@ class LyricsViewModel @Inject constructor(
 
     private val timingOffsetMs = settingsRepository.observeSettings()
         .map { it.lyricsTimingOffsetMs.toLong() }
-        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
 
     private val skipTimeline = combine(sponsorBlock.timeline, sponsorBlock.alignsLyrics) { _, _ -> Unit }
 
     val positionMs: StateFlow<Long> =
         combine(playerController.positionState, timingOffsetMs, skipTimeline) { position, offset, _ ->
-            (sponsorBlock.lyricsPosition(position.positionMs) + offset).coerceAtLeast(0L)
+            lyricsTimeAt(position.positionMs, offset)
         }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     val livePosition: StateFlow<com.tanos.inami.model.PlaybackPositionState> =
         combine(playerController.positionState, timingOffsetMs, skipTimeline) { position, offset, _ ->
-            val songTime = sponsorBlock.lyricsPosition(position.positionMs)
-            if (offset == 0L && songTime == position.positionMs) {
-                position
-            } else {
-                position.copy(positionMs = (songTime + offset).coerceAtLeast(0L))
-            }
+            position.copy(positionMs = lyricsTimeAt(position.positionMs, offset))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), playerController.positionState.value)
 
     val lyricsStyle: StateFlow<LyricsStyle> = settingsRepository.observeSettings()
@@ -308,10 +303,18 @@ class LyricsViewModel @Inject constructor(
 
     private fun isCurrentSong(songId: Long): Boolean = playerController.state.value.currentSong?.id == songId
 
-    fun onSeek(positionMs: Long) {
+    /** [lineMs] is in lyrics time. Keyframe seeks can land seconds early, on the line before, so this one is exact. */
+    fun onSeek(lineMs: Long) {
         telemetry.record("lyricsScreen", "lineSeek")
-        playerController.seekTo(positionMs)
+        playerController.seekToExact(sponsorBlock.playbackPosition((lineMs - timingOffsetMs.value).coerceAtLeast(0L)))
     }
+
+    /** Lyrics time a seek bar points at, or null while the song's length is unknown. */
+    internal fun lyricsTimeAtFraction(fraction: Float): Long? =
+        playerController.state.value.durationMs.takeIf { it > 0L }?.let { lyricsTimeAt((it * fraction).toLong(), timingOffsetMs.value) }
+
+    private fun lyricsTimeAt(positionMs: Long, offsetMs: Long): Long =
+        (sponsorBlock.lyricsPosition(positionMs) + offsetMs).coerceAtLeast(0L)
 
     fun onTogglePlayPause() {
         if (playerController.state.value.isPlaying) {

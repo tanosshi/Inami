@@ -40,6 +40,8 @@ data class PlaybackPositionState(
     val positionMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,
     val sampledAtElapsedRealtimeMs: Long = 0L,
+    /** Goes up with every seek, so a view that smooths over samples knows a jump from drift. */
+    val seekCount: Int = 0,
 )
 
 enum class RepeatMode {
