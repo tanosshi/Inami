@@ -271,19 +271,22 @@ object ProviderFailureMapper {
 }
 
 object ProviderDiagnostics {
+    /** The key may be part of a longer name such as access_token, and both sides may be quoted as in JSON. */
     private val sensitiveAssignment = Regex(
-        """(?i)\b(authorization|cookie|set-cookie|token|api[_-]?key|secret|password|session(?:[_-]?key)?)\b(\s*[:=]\s*)([^,\s;]+)""",
+        """(?i)((?<![\w-])[\w-]*?(?:token|api[_-]?key|secret|password|passphrase|session(?:[_-]?(?:key|id))?)\b["']?\s*[:=]\s*["']?)([^,\s;"'&]+)""",
     )
+
+    /** These hold several values with spaces and semicolons in between, so everything up to the end of the line goes. */
+    private val sensitiveHeader = Regex("""(?i)\b((?:proxy-)?authorization|(?:set-)?cookies?)\b(["']?\s*[:=]\s*)[^\r\n]+""")
     private val bearer = Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+""")
     private val queryValue = Regex("""([?&][^=\s&]+)=([^&\s]+)""")
     private val url = Regex("""https?://[^\s,;]+""", RegexOption.IGNORE_CASE)
 
     fun redact(value: String): String = value
+        .replace(sensitiveHeader, "$1$2<redacted>")
         .replace(bearer, "Bearer <redacted>")
         .replace(url) { match -> redactUrl(match.value) }
-        .replace(sensitiveAssignment) { match ->
-            "${match.groupValues[1]}${match.groupValues[2]}<redacted>"
-        }
+        .replace(sensitiveAssignment, "$1<redacted>")
         .replace(queryValue, "$1=<redacted>")
 
     fun redactUrl(value: String): String = runCatching {

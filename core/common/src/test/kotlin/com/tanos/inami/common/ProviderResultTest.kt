@@ -46,7 +46,7 @@ class ProviderResultTest {
     @Test
     fun `diagnostics redact secrets and private url details`() {
         val redacted = ProviderDiagnostics.redact(
-            "Authorization: Bearer abc.def Cookie=session=secret " +
+            "Authorization: Bearer abc.def Cookie=session=secret\n" +
                 "password=hunter2 https://media.example/private/song?id=42&token=abc",
         )
 
@@ -55,5 +55,21 @@ class ProviderResultTest {
         assertFalse(redacted.contains("/private/song"))
         assertFalse(redacted.contains("id=42"))
         assertTrue(redacted, redacted.contains("https://media.example/…"))
+    }
+
+    @Test
+    fun `secrets go in every form a log line writes them`() {
+        listOf(
+            "refresh failed, access_token=leaked1 expires in 5",
+            """{"refresh_token":"leaked1","ok":true}""",
+            """{"api_key": "leaked1"}""",
+            "Cookie: SID=other; HSID=leaked1; path=/",
+            "Authorization: Basic leaked1",
+            "header client-secret : leaked1",
+        ).forEach { line ->
+            val redacted = ProviderDiagnostics.redact(line)
+            assertFalse(redacted, "leaked1" in redacted)
+        }
+        assertEquals("5 tokens left, 3 songs", ProviderDiagnostics.redact("5 tokens left, 3 songs"))
     }
 }
