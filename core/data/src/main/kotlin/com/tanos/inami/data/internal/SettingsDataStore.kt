@@ -511,9 +511,6 @@ internal class SettingsDataStore(
         }
         fun setStrictYouTubeSearchEnabled(enabled: Boolean) { prefs[Keys.STRICT_YOUTUBE_SEARCH] = enabled }
         fun setEnsureYouTubeMusicResults(enabled: Boolean) { prefs[Keys.ENSURE_YOUTUBE_MUSIC_RESULTS] = enabled }
-        fun setYouTubeMusicLightMetadata(enabled: Boolean) {
-            prefs[Keys.YOUTUBE_MUSIC_LIGHT_METADATA] = enabled
-        }
         fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) {
             prefs[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS] = enabled
         }
@@ -763,7 +760,6 @@ internal class SettingsDataStore(
         val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val ENSURE_YOUTUBE_MUSIC_RESULTS = booleanPreferencesKey("ensure_youtube_music_results")
-        val YOUTUBE_MUSIC_LIGHT_METADATA = booleanPreferencesKey("youtube_music_light_metadata")
         val YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS =
             booleanPreferencesKey("youtube_music_auto_download_playlists")
         val YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED =
@@ -1114,8 +1110,6 @@ internal class SettingsDataStore(
                 ?: defaults.strictYouTubeSearchEnabled,
             ensureYouTubeMusicResults = this[Keys.ENSURE_YOUTUBE_MUSIC_RESULTS]
                 ?: defaults.ensureYouTubeMusicResults,
-            youtubeMusicLightMetadata = this[Keys.YOUTUBE_MUSIC_LIGHT_METADATA]
-                ?: defaults.youtubeMusicLightMetadata,
             youtubeMusicAutoDownloadPlaylists = this[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS]
                 ?: defaults.youtubeMusicAutoDownloadPlaylists,
             youtubeMusicAutoDownloadLiked = this[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED]

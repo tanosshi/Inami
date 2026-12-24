@@ -148,7 +148,7 @@ class AlbumMissingViewModel @Inject constructor(
             val settings = settingsRepository.observeSettings().first()
             val treeUri = settings.downloadTreeUri?.takeIf(String::isNotBlank)
             if (treeUri == null) {
-                showMessage("Pick a downloads folder in Settings > Downloads first.")
+                showMessage("Choose a download folder in Settings › Downloads first.")
                 return@launchTrackAction
             }
             downloadRepository.enqueue(

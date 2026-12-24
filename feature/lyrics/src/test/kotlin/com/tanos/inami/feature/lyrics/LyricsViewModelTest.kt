@@ -344,7 +344,6 @@ class LyricsViewModelTest {
         override suspend fun setAutoplaySimilarSongs(enabled: Boolean) = Unit
         override suspend fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) = Unit
         override suspend fun setEnsureYouTubeMusicResults(enabled: Boolean) = Unit
-        override suspend fun setYouTubeMusicLightMetadata(enabled: Boolean) = Unit
         override suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = Unit
         override suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = Unit
         override suspend fun setNewPipeResolveAmount(amount: Int) = Unit

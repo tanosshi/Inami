@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.shell.BuildConfig
+import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -159,11 +161,13 @@ internal fun LastFmHistorySettings(
             }
         }
 
-        TextButton(
-            onClick = { showMercyDebug = true },
-            shapes = ButtonDefaults.shapes(),
-            modifier = Modifier.align(Alignment.End),
-        ) { Text("Music Mercy debug") }
+        if (BuildConfig.DEBUG || TestersBuild.enabled) {
+            TextButton(
+                onClick = { showMercyDebug = true },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.align(Alignment.End),
+            ) { Text("Music Mercy debug") }
+        }
     }
 
     if (state.confirmationVisible && username != null) {

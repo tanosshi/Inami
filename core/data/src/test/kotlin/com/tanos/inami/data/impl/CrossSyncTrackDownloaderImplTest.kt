@@ -175,7 +175,7 @@ class CrossSyncTrackDownloaderImplTest {
                 stopped.complete(Unit)
             }
         }
-        val downloader = downloader(AppSettings(streamLikeDownloadSource = StreamLikeDownloadSource.SOULSEEK))
+        val downloader = downloader(AppSettings(streamLikeDownloadSource = StreamLikeDownloadSource.SOULSEEK, soulseekSearchEnabled = true))
         downloader.enqueue(7, listOf(request("a")))
         runCurrent()
 

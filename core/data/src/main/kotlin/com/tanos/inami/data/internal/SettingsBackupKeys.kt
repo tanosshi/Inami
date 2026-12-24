@@ -96,7 +96,7 @@ internal object SettingsBackupKeys {
         add(services, Kind.BOOLEAN, "soulseek_search_enabled", "soulseek_streaming_enabled", "soundcloud_search_enabled",
             "streaming_enabled",
             "lastfm_recommendation_improvement", "strict_youtube_search_enabled", "ensure_youtube_music_results",
-            "youtube_music_light_metadata", "show_extra_search_information", "deezer_artist_search_enabled",
+            "show_extra_search_information", "deezer_artist_search_enabled",
             "find_missing_album_songs", "scrobbling_enabled", "replace_settings_with_profile", "telemetry_enabled")
         add(services, Kind.INT, "newpipe_resolve_amount")
 

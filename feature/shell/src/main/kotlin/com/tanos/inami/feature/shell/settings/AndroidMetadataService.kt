@@ -92,6 +92,8 @@ class AndroidMetadataService @Inject constructor(
         fileApplyController.resumeAfterPermissionGrant()
     }
 
+    override fun stopFileApply() = fileApplyController.stop()
+
     override fun dismissCompletedFileApply() {
         fileApplyController.dismissCompleted()
     }

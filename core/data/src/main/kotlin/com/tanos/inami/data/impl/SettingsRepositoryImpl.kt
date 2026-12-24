@@ -411,8 +411,6 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setStrictYouTubeSearchEnabled(enabled) }
     override suspend fun setEnsureYouTubeMusicResults(enabled: Boolean) =
         store.edit { it.setEnsureYouTubeMusicResults(enabled) }
-    override suspend fun setYouTubeMusicLightMetadata(enabled: Boolean) =
-        store.edit { it.setYouTubeMusicLightMetadata(enabled) }
     override suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) =
         store.edit { it.setYouTubeMusicAutoDownloadPlaylists(enabled) }
     override suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) =

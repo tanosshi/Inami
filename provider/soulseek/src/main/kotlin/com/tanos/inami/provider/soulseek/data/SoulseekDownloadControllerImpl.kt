@@ -27,6 +27,7 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SoulseekRanked
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.effectiveDownloadSource
 import com.tanos.inami.model.StreamSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -368,7 +369,7 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
                 status,
             )
         }
-        if (current.streamLikeDownloadSource != StreamLikeDownloadSource.SOULSEEK) {
+        if (current.effectiveDownloadSource != StreamLikeDownloadSource.SOULSEEK) {
             return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri, status)
         }
         status("Searching Soulseek for \"${track.title}\"...")
@@ -483,7 +484,7 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
     ): TrackDownloadStart {
         val tree = downloadTreeUri?.takeIf { it.isNotBlank() }
         if (tree == null) {
-            status("Choose a download folder in Settings to use yt-dlp")
+            status("Choose a download folder in Settings › Downloads to use yt-dlp")
             return TrackDownloadStart.Failed("Choose a download folder first.")
         }
         val downloadId = try {

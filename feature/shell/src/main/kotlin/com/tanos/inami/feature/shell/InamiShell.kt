@@ -27,6 +27,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.testTag
 import com.tanos.inami.designsystem.component.LocalNowPlaying
 import com.tanos.inami.feature.shell.nav.DetachBackHandlersWhile
+import com.tanos.inami.remote.android.RemoteHostService
 import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.CompositionLocalProvider
@@ -489,6 +490,11 @@ private fun InamiShellContent(
                 showFullPlayer = false
                 backStack.add(SettingsCategoryDetail(SettingsCategory.PLUGINS))
             }
+            RemoteHostService.ACTION_OPEN_REMOTE -> {
+                showSettings = false
+                showFullPlayer = false
+                backStack.add(SettingsCategoryDetail(SettingsCategory.REMOTE))
+            }
             AmbienceIntents.ACTION_OPEN_AMBIENCE -> {
                 showSettings = false
                 showFullPlayer = false
@@ -515,7 +521,7 @@ private fun InamiShellContent(
         onNotificationActionConsumed()
     }
 
-    val showProfileAction = settings.replaceSettingsWithProfile
+    val showProfileAction = settings.replaceSettingsWithProfile && profileState.isLoggedIn
 
     if (postFrameWorkReady) {
         val telemetryViewModel: TelemetryViewModel = hiltViewModel()

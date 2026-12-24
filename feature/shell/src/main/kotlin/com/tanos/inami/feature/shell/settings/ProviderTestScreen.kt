@@ -539,7 +539,7 @@ private fun OfflineBanner() {
     ) {
         Icon(Icons.Filled.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
         Text(
-            "You're offline. Providers fail until you reconnect or turn off offline mode in Networking settings.",
+            "You're offline. Providers fail until you reconnect or turn off offline mode in Settings › Data & offline.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onErrorContainer,
         )
@@ -571,7 +571,7 @@ private fun NothingToTest(onNavigateUp: () -> Unit) {
         StatusBadge(ProviderTestStatus.NEEDS_SETUP, 88.dp)
         Text("Nothing to test", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
-            "Turn on at least one provider in Customize enricher, then test again.",
+            "Turn on at least one source in Settings › Metadata › Info sources, then test again.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

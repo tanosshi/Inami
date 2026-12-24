@@ -2,6 +2,22 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import android.content.Context
+import android.text.format.DateFormat
+import java.util.Calendar
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.runtime.key
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import com.tanos.inami.designsystem.component.ReorderHandle
+import com.tanos.inami.designsystem.component.rememberReorderState
+import com.tanos.inami.designsystem.component.reorderableRow
+import com.tanos.inami.feature.shell.nav.routeMeta
+import com.tanos.inami.feature.shell.nav.toNavKey
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.DownloadFolderProblem
 import androidx.compose.ui.graphics.Shape
@@ -79,7 +95,6 @@ import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.NetworkCheck
@@ -451,7 +466,6 @@ fun SettingsScreen(
     onResolveImportDownloadsChange: (Boolean) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
     accountActions: (OnlineService) -> OnlineAccountActions,
-    onYouTubeMusicLightMetadataChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadPlaylistsChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadLikedChange: (Boolean) -> Unit = {},
     onYouTubeMusicStartDownloads: () -> Unit = {},
@@ -536,13 +550,13 @@ fun SettingsScreen(
                     actionLabel = "Open",
                     onClick = {
                         onSearchActiveChange(false)
-                        onOpenCategory(entry.category, entry.id.name)
+                        onOpenCategory(entry.category, entry.key)
                     },
                 )
             }
         } else {
             val selectedSettingTitle = remember(selectedSettingId) {
-                settingsSearchEntries.firstOrNull { it.id.name == selectedSettingId }?.title
+                settingsSearchEntries.firstOrNull { it.key == selectedSettingId }?.title
             }
             val settingsPane: @Composable (SettingsCategory?, Modifier, Boolean) -> Unit =
                 { visibleCategory, paneModifier, showBack ->
@@ -1273,6 +1287,7 @@ fun SettingsScreen(
             selected = settings.streamLikeDownloadSource,
             soulseekEnabled = settings.soulseekEnabled,
             streamingEnabled = settings.streamingEnabled,
+            onOpenSources = { onOpenCategory(SettingsCategory.PROVIDERS, null) },
             onSelect = onStreamLikeDownloadSourceChange,
         )
         SettingsSubheader("Automatic downloads")
@@ -1923,7 +1938,7 @@ private fun AutomaticSleepTimerSettings(
             shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Activate from", style = MaterialTheme.typography.titleSmall)
+            Text("Start it", style = MaterialTheme.typography.titleSmall)
             Column(modifier = Modifier.fillMaxWidth()) {
                 schedules.forEachIndexed { index, schedule ->
                     SegmentRow(
@@ -1931,7 +1946,7 @@ private fun AutomaticSleepTimerSettings(
                         isSelected = selectedSchedule == schedule,
                         onClick = { haptic.quickClick(); onScheduleChange(schedule) },
                         label = when (schedule) {
-                            AutomaticSleepTimerSchedule.MIDNIGHT -> "Midnight"
+                            AutomaticSleepTimerSchedule.MIDNIGHT -> "Every night"
                             AutomaticSleepTimerSchedule.PHONE_INACTIVITY -> "Phone inactivity"
                         },
                     )
@@ -1943,20 +1958,15 @@ private fun AutomaticSleepTimerSettings(
             ) { schedule ->
                 when (schedule) {
                     AutomaticSleepTimerSchedule.MIDNIGHT -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val bedtime = settings.automaticSleepTimerBedtimeMinutes.coerceIn(0, 23 * 60 + 59)
-                        Text(
-                            text = "Everyday bedtime: ${formatSleepTimerClockTime(bedtime)}",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Slider(
-                            value = bedtime.toFloat(),
-                            onValueChange = { raw ->
-                                val rounded = ((raw / 15f).roundToInt() * 15).coerceIn(0, 23 * 60 + 59)
-                                if (rounded != bedtime) haptic.infiniteScrollTick()
-                                onBedtimeMinutesChange(rounded)
-                            },
-                            valueRange = 0f..(23 * 60 + 59).toFloat(),
-                            steps = 95,
+                        val context = LocalContext.current
+                        SettingsSliderRow(
+                            title = "Bedtime",
+                            value = settings.automaticSleepTimerBedtimeMinutes.toFloat(),
+                            valueRange = 0f..LastBedtimeMinutes.toFloat(),
+                            steps = LastBedtimeMinutes / BedtimeStepMinutes - 1,
+                            valueLabel = { formatClockTime(context, it.roundToInt()) },
+                            onValueCommit = { onBedtimeMinutesChange(it.roundToInt()) },
+                            icon = settingsIconFor("Automatic sleep timer"),
                         )
                     }
                     AutomaticSleepTimerSchedule.PHONE_INACTIVITY -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2019,13 +2029,16 @@ private fun automaticSleepTimerCheckLabel(check: AutomaticSleepTimerInactivityCh
     AutomaticSleepTimerInactivityCheck.HEADPHONES_DISCONNECTED -> "Headphones disconnected"
 }
 
-private fun formatSleepTimerClockTime(minutesOfDay: Int): String {
-    val minutes = minutesOfDay.coerceIn(0, 23 * 60 + 59)
-    val hour = minutes / 60
-    val minute = minutes % 60
-    val displayHour = (hour % 12).takeIf { it != 0 } ?: 12
-    val period = if (hour < 12) "AM" else "PM"
-    return "$displayHour:${minute.toString().padStart(2, '0')} $period"
+private const val BedtimeStepMinutes = 15
+private const val LastBedtimeMinutes = 23 * 60 + 45
+
+/** Follows the phone's 12 or 24 hour clock. */
+private fun formatClockTime(context: Context, minutesOfDay: Int): String {
+    val time = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, minutesOfDay / 60)
+        set(Calendar.MINUTE, minutesOfDay % 60)
+    }
+    return DateFormat.getTimeFormat(context).format(time.time)
 }
 
 @Composable
@@ -2033,6 +2046,7 @@ private fun StreamLikeDownloadSourceSelector(
     selected: StreamLikeDownloadSource,
     soulseekEnabled: Boolean,
     streamingEnabled: Boolean,
+    onOpenSources: () -> Unit,
     onSelect: (StreamLikeDownloadSource) -> Unit,
 ) {
     val entries = buildList {
@@ -2040,17 +2054,16 @@ private fun StreamLikeDownloadSourceSelector(
         if (streamingEnabled) add(StreamLikeDownloadSource.YOUTUBE_MUSIC to "YouTube Music (yt-dlp)")
     }
     if (entries.isEmpty()) {
-        Text(
-            text = "Enable a provider above",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SettingsActionRow(
+            title = "Nothing to download from yet",
+            subtitle = "Turn on a music source first",
+            actionLabel = "Choose",
+            onClick = onOpenSources,
+            icon = settingsIconFor("Download source"),
         )
         return
     }
     val effectiveSelected = entries.firstOrNull { it.first == selected }?.first ?: entries.first().first
-    LaunchedEffect(effectiveSelected) {
-        if (effectiveSelected != selected) onSelect(effectiveSelected)
-    }
     val haptic = LocalHapticController.current
     Column(modifier = Modifier.fillMaxWidth()) {
         entries.forEachIndexed { index, (source, label) ->
@@ -2190,6 +2203,7 @@ private fun LyricsSourceOptionRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ManageTabs(
     enabled: List<LibraryTab>,
@@ -2197,46 +2211,93 @@ private fun ManageTabs(
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val colors = MaterialTheme.colorScheme
+    val reorder = rememberReorderState()
+    var rowHeightPx by remember { mutableFloatStateOf(1f) }
+    // Hidden tabs keep their place while the sheet is open, so switching one back on doesn't send it to the end.
+    var order by rememberSaveable { mutableStateOf(enabled + LibraryTab.entries.filterNot { it in enabled }) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = "Manage tabs",
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Text(
-            text = "Choose which tabs appear in your library.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Column(modifier = Modifier.fillMaxWidth()) {
-            LibraryTab.entries.forEach { tab ->
-                val isOn = tab in enabled
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = isOn,
-                        enabled = !isOn || enabled.size > 1,
-                        onCheckedChange = { on ->
-                            haptic.microDialPrecision()
-                            val next = if (on) enabled + tab else enabled - tab
-                            if (next.isNotEmpty()) onChange(next)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Manage tabs", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(
+                text = "Tap to show or hide a tab. Drag the handle to move it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            order.forEachIndexed { index, tab ->
+                key(tab) {
+                    val shown = tab in enabled
+                    val lastShown = shown && enabled.size == 1
+                    val dragging = reorder.draggingIndex == index
+                    val meta = remember(tab) { routeMeta(tab.toNavKey()) }
+                    val container by animateColorAsState(
+                        when {
+                            dragging -> colors.secondaryContainer
+                            shown -> colors.surfaceContainerHighest
+                            else -> colors.surfaceContainer
                         },
+                        motion.effects(),
+                        label = "manageTabsRow",
                     )
-                    Text(
-                        text = tab.name.lowercase().replaceFirstChar(Char::uppercase),
-                        style = MaterialTheme.typography.bodyLarge,
+                    SegmentedListItem(
+                        checked = shown,
+                        onCheckedChange = { show ->
+                            haptic.toggleSwitch()
+                            onChange(order.filter { if (it == tab) show else it in enabled })
+                        },
+                        enabled = !lastShown,
+                        shapes = ListItemDefaults.segmentedShapes(index = index, count = order.size),
+                        colors = ListItemDefaults.segmentedColors(
+                            containerColor = container,
+                            selectedContainerColor = container,
+                            disabledContainerColor = container,
+                        ),
+                        modifier = Modifier
+                            .reorderableRow(reorder, index)
+                            .onSizeChanged { rowHeightPx = it.height.toFloat() },
+                        leadingContent = {
+                            Icon(if (shown) meta.icon else meta.outlinedIcon, contentDescription = null)
+                        },
+                        supportingContent = if (lastShown) {
+                            { Text("One tab always stays") }
+                        } else {
+                            null
+                        },
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Checkbox(checked = shown, onCheckedChange = null, enabled = !lastShown)
+                                ReorderHandle(
+                                    state = reorder,
+                                    index = index,
+                                    count = order.size,
+                                    rowHeightPx = rowHeightPx,
+                                    onMove = { from, to ->
+                                        val moved = order.toMutableList().apply { add(to, removeAt(from)) }
+                                        order = moved
+                                        onChange(moved.filter { it in enabled })
+                                    },
+                                )
+                            }
+                        },
+                        content = { Text(meta.label) },
                     )
                 }
             }
         }
-        OutlinedButton(
+        Button(
             onClick = {
                 haptic.quickClick()
                 onDismiss()

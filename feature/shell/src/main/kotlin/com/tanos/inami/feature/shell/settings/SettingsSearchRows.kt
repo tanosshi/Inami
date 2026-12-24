@@ -1,0 +1,140 @@
+package com.tanos.inami.feature.shell.settings
+
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.ProviderEnvironment
+import com.tanos.inami.provider.ProviderIds
+
+/** Every page is a result, so a new page can't be missing from search. Pages with a row of the same name keep that row. */
+internal fun settingsPageEntries(rows: List<SettingsSearchEntry>): List<SettingsSearchEntry> {
+    val named = rows.mapTo(mutableSetOf()) { it.section to it.title }
+    return SettingsCategory.entries.filter { (it.title to it.title) !in named }.map { category ->
+        SettingsSearchEntry(
+            id = null,
+            section = category.title,
+            title = category.title,
+            description = category.description,
+            aliases = settingsPageAliases[category].orEmpty(),
+        )
+    }
+}
+
+private val settingsPageAliases: Map<SettingsCategory, List<String>> = mapOf(
+    SettingsCategory.PERSONALIZATION to listOf("theme appearance personalization design customize"),
+    SettingsCategory.NAVIGATION to listOf("tabs bottom bar menu mini player"),
+    SettingsCategory.HOME to listOf("start page front page sections suggestions new releases"),
+    SettingsCategory.PLAYBACK to listOf("sound transitions queue radio"),
+    SettingsCategory.PLAYER to listOf("now playing screen"),
+    SettingsCategory.TRANSLATION to listOf("translate lyrics language"),
+    SettingsCategory.EXTERNAL_AUDIO to listOf(
+        "airpods earbuds headphones bluetooth speaker",
+        "hi-res lossless output dac dolby atmos",
+    ),
+    SettingsCategory.LIBRARY to listOf("scan folders playlists duplicates cleanup"),
+    SettingsCategory.DOWNLOADS to listOf("offline music save songs"),
+    SettingsCategory.METADATA to listOf("covers artwork tags lyrics song info enricher"),
+    SettingsCategory.PROVIDERS to listOf("streaming engines providers online search"),
+    SettingsCategory.YOUTUBE_MUSIC to listOf("youtube account sign in login playlists likes"),
+    SettingsCategory.SPOTIFY to listOf("spotify account sign in login import playlists"),
+    SettingsCategory.NOTIFICATIONS to listOf("status bar lock screen media controls"),
+    SettingsCategory.NETWORKING to listOf("networking internet mobile data comments"),
+    SettingsCategory.BACKUP_SYNC to listOf(
+        "back up save settings export restore import",
+        "new phone move transfer logins",
+    ),
+    SettingsCategory.REMOTE to listOf("desktop pc computer laptop control tablet"),
+    SettingsCategory.DIAGNOSTICS to listOf("crash report bug problem support"),
+    SettingsCategory.ABOUT to listOf("version credits licences help"),
+    SettingsCategory.CROSS_SYNCING to listOf("cross syncing sync playlists youtube spotify accounts"),
+    SettingsCategory.PLUGINS to listOf("extensions add-ons repository install sources deezer"),
+    SettingsCategory.METADATA_PROGRESS to listOf(
+        "redo metadata refresh song info",
+        "missing covers lyrics artwork look up again",
+        "enrichment queue status retry",
+    ),
+)
+
+private fun row(
+    page: SettingsCategory,
+    title: String,
+    description: String,
+    vararg aliases: String,
+    requires: ((ProviderEnvironment) -> Boolean)? = null,
+) = SettingsSearchEntry(null, page.title, title, description, aliases.toList(), requires)
+
+private fun needs(capability: ProviderCapability): (ProviderEnvironment) -> Boolean = { it.supports(capability) }
+
+private val youTube: (ProviderEnvironment) -> Boolean = { it.has(ProviderIds.YOUTUBE) }
+
+internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
+    row(SettingsCategory.PERSONALIZATION, "Font", "Built-in typefaces, your own fonts, or the phone's", "typeface text style letters custom font"),
+    row(SettingsCategory.PERSONALIZATION, "Corner radius", "How round cards and buttons are", "rounded square corners shape"),
+    row(SettingsCategory.PERSONALIZATION, "App icon & name", "How Inami shows on your home screen", "launcher icon change logo rename app"),
+    row(SettingsCategory.PERSONALIZATION, "Reduce motion", "Calmer transitions", "disable animations motion sickness accessibility less movement"),
+    row(SettingsCategory.PERSONALIZATION, "Match album cover", "Mini player takes the cover's colours", "mini player colour artwork"),
+    row(SettingsCategory.NAVIGATION, "Manage tabs", "Show, hide and reorder library tabs", "library tabs order hide tab"),
+    row(SettingsCategory.NAVIGATION, "Show tab labels", "Names under the icons", "bottom bar text icons only"),
+    row(SettingsCategory.NAVIGATION, "Tab indicator", "How the open tab is marked", "selected tab pill highlight"),
+    row(SettingsCategory.NAVIGATION, "Skip button", "On the mini player, next to the play button", "mini player next button"),
+    row(SettingsCategory.NAVIGATION, "Play circle", "Round circle behind the mini player's play button", "mini player play button"),
+    row(SettingsCategory.NAVIGATION, "Activity indicator", "How running tasks show", "background tasks progress pill"),
+    row(SettingsCategory.HOME, "New releases", "New music from artists you play", "new albums singles releases followed artists"),
+    row(SettingsCategory.PLAYER, "Progress bar style", "The shape of the seek bar", "wavy seek bar slider squiggly"),
+    row(SettingsCategory.PLAYER, "Swipe to change song", "Swipe the album art or the whole page", "gesture swipe next previous skip"),
+    row(SettingsCategory.PLAYBACK, "Sleep timer", "Stop the music after a while", "fall asleep stop music bedtime"),
+    row(SettingsCategory.PLAYBACK, "Crossfade duration", "How long songs overlap", "fade length seconds"),
+    row(SettingsCategory.PLAYBACK, "Audio analysis", "Tempo, energy and mood of your songs", "bpm analyse songs index"),
+    row(SettingsCategory.EXTERNAL_AUDIO, "Bit-perfect playback", "Send the file to the DAC unchanged", "hires hi-res lossless exclusive"),
+    row(SettingsCategory.EXTERNAL_AUDIO, "Dolby Atmos & sound effects", "Your phone's own sound effects", "system equalizer surround spatial"),
+    row(SettingsCategory.EXTERNAL_AUDIO, "Native DSD (DoP)", "Send DSD files to the DAC as they are", "dsf dff sacd"),
+    row(SettingsCategory.LIBRARY, "Music folders", "Folders Inami scans", "add folder scan sd card exclude directory", "where is my music"),
+    row(SettingsCategory.LIBRARY, "Auto playlists", "On repeat, forgotten favourites and more", "automatic smart playlists on repeat disliked"),
+    row(SettingsCategory.LIBRARY, "Skip-aware ranking", "Songs you skip count less", "listening habits skipped songs suggestions"),
+    row(SettingsCategory.LIBRARY, "Mix in online songs", "Online songs between your own", "radio shuffle discover online"),
+    row(SettingsCategory.LIBRARY, "Match similar titles", "Treat small title differences as one song", "duplicates remaster live versions"),
+    row(SettingsCategory.LIBRARY, "Merge artist spellings", "Group one artist's different spellings", "duplicate artists names"),
+    row(
+        SettingsCategory.LIBRARY, "Upgrade to lossless", "Replace lossy files with Soulseek copies", "flac better quality mp3",
+        requires = needs(ProviderCapability.LIBRARY_UPGRADE),
+    ),
+    row(SettingsCategory.LIBRARY, "Predict song BPM", "Estimate the tempo of your songs", "tempo beats per minute"),
+    row(SettingsCategory.METADATA, "When to look up info", "Which moments may start a lookup", "enrich after scan while playing"),
+    row(SettingsCategory.METADATA, "Test sources", "Check that each source responds", "provider health broken source not working"),
+    row(SettingsCategory.METADATA, "Enrich specific category", "Look up only covers, lyrics or tags", "redo metadata covers only lyrics only genres"),
+    row(SettingsCategory.METADATA, "Apply metadata", "Write found tags, artwork and lyrics to your files", "save tags embed cover write files"),
+    row(
+        SettingsCategory.METADATA, "Improve streamed album covers", "Better artwork for streams", "sharp covers online songs",
+        requires = needs(ProviderCapability.STREAM),
+    ),
+    row(SettingsCategory.LYRICS, "Customize lyrics", "Fonts, colours, spacing and motion", "lyrics text size blur alignment"),
+    row(SettingsCategory.LYRICS, "Lyrics providers", "Where online lyrics come from", "lyrics sources musixmatch lrclib"),
+    row(SettingsCategory.LYRICS, "Export synced lyrics", "Save .lrc files next to your songs", "lrc files save lyrics"),
+    row(SettingsCategory.TRANSLATION, "Language to translate to", "The language you read", "target language english"),
+    row(SettingsCategory.TRANSLATION, "Automatically translate comments", "Comments in your language", "translate comments"),
+    row(SettingsCategory.TRANSLATION, "Auto save translations", "Keep translations for offline use", "store translated lyrics"),
+    row(SettingsCategory.TRANSLATION, "Show translate icon on lyrics", "A button on the lyrics page", "translate button hide"),
+    row(SettingsCategory.DOWNLOADS, "Concurrent downloads", "How many songs download at once", "parallel downloads speed limit"),
+    row(SettingsCategory.PROVIDERS, "Skip non-music parts", "SponsorBlock for music videos", "sponsorblock intro outro talking", requires = youTube),
+    row(SettingsCategory.PROVIDERS, "Open YouTube links in Inami", "Links from other apps play here", "default app links youtube", requires = youTube),
+    row(SettingsCategory.PROVIDERS, "yt-dlp flags", "Extra options for downloads", "custom arguments command line", requires = youTube),
+    row(SettingsCategory.LAST_FM, "Bring Last.fm favourites into your library", "Loved and most played songs", "import loved tracks top songs"),
+    row(SettingsCategory.LAST_FM, "Import history", "Your old plays from Last.fm", "download scrobbles listening history"),
+    row(SettingsCategory.LAST_FM, "API key", "Use your own Last.fm key", "last.fm key secret"),
+    row(SettingsCategory.STORAGE, "Recycling bin", "Deleted songs stay restorable for a while", "trash restore deleted songs undelete"),
+    row(SettingsCategory.BACKUP_SYNC, "Create a backup", "Settings, playlists and stats in one file", "export save back up settings"),
+    row(SettingsCategory.BACKUP_SYNC, "Restore a backup", "Bring settings and playlists back", "import load backup recover"),
+    row(SettingsCategory.BACKUP_SYNC, "Account logins", "Move your sign-ins to another device", "transfer login encrypted passphrase"),
+    row(SettingsCategory.DIAGNOSTICS, "View logs", "App logs and crash reports", "error log crash report bug"),
+    row(SettingsCategory.DIAGNOSTICS, "Metadata inspector", "Song info per song, with refresh", "fields sources per song"),
+    row(SettingsCategory.DIAGNOSTICS, "Profiled diagnostics", "Record a session and export it", "performance recording zip export"),
+    row(SettingsCategory.ABOUT, "Open-source licences", "Libraries Inami is built with", "licenses third party"),
+    row(SettingsCategory.ABOUT, "Privacy policy", "What Inami stores and sends", "privacy data tracking"),
+)
+
+private val unavailableFeatures: Map<String, String> = buildMap {
+    listOf("playback speed", "speed", "song speed", "play faster", "tempo control").forEach { put(it, "Playback speed") }
+    listOf("android auto", "car", "car mode", "auto car").forEach { put(it, "Android Auto") }
+    listOf("chromecast", "cast", "google cast", "cast to tv").forEach { put(it, "Chromecast") }
+}
+
+/** The feature someone looks for when Inami doesn't have it yet, so search doesn't answer with something unrelated. */
+internal fun settingsFeatureNotAvailableYet(query: String): String? = unavailableFeatures[normalizeSearchText(query)]

@@ -11,7 +11,6 @@
 # --- youtubedl-android: JNI / asset-driven Python runtime ---
 -keep class com.yausername.youtubedl_android.** { *; }
 -keep class com.yausername.ffmpeg.** { *; }
--keep class com.yausername.aria2c.** { *; }
 # commons-compress ExtraFieldUtils instantiates ZipExtraField impls reflectively while unzipping the Python runtime.
 -keep,allowobfuscation class * implements org.apache.commons.compress.archivers.zip.ZipExtraField { <init>(); }
 

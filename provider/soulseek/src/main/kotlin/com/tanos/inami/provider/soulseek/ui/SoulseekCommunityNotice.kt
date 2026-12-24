@@ -67,7 +67,7 @@ internal fun SoulseekEnableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
 }
 
 internal val SOULSEEK_RULES = listOf(
-    "Share back. Pick a music folder in Profile, Sharing: Soulseek unlocks once at least 5 songs are shared, and " +
+    "Share back. Pick a music folder in Settings › Soulseek: Soulseek unlocks once at least 5 songs are shared, and " +
         "others can download from you while Inami is open.",
     "Only share and download music you are legally allowed to.",
     "Access is a privilege the Soulseek team can revoke at any time. Respect uploaders' queues and limits.",

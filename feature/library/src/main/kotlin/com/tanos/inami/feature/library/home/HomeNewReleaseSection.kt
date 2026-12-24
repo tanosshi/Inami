@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -392,7 +390,7 @@ internal fun NewReleaseDismissButton(onDismiss: () -> Unit, modifier: Modifier =
 }
 
 internal fun newReleaseHint(state: NewReleaseState, windowDays: Int): String = when {
-    state.needsSource -> "Install the Deezer source in Settings › Plugins to look for new music from your top artists."
+    state.needsSource -> "Install the Deezer source in Settings › Metadata › Plugins to look for new music from your top artists."
     state.caughtUp -> "You're all caught up. New music from your top artists shows up here."
     state.loading || !state.checked -> "Checking your top artists for new music…"
     else -> "None of your top artists released anything in the last $windowDays days."

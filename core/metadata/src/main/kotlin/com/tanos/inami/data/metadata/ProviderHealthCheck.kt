@@ -169,7 +169,7 @@ internal class ProviderHealthCheck(
         MetadataEnricherOption.TAGS_LAST_FM -> {
             val key = lastFmApiKey().trim()
             if (key.isBlank()) {
-                ProbeOutcome.NeedsSetup("Add a Last.fm API key in Settings to use Last.fm tags")
+                ProbeOutcome.NeedsSetup("Add an API key in Settings › Last.fm to use Last.fm tags")
             } else {
                 GenresFetcher(http) { key }
                     .fetch(ARTIST, TITLE, itunesGenre = null, useLastFm = true, useItunes = false)

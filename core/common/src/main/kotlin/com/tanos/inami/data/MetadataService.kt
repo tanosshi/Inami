@@ -60,6 +60,9 @@ interface MetadataService : AutoCloseable {
     
     fun grantWriteAccess(treeUri: String) {}
     fun dismissCompletedFileApply() {}
+
+    /** Ends the file queue. Files that are written stay written, the rest are left alone. */
+    fun stopFileApply() {}
 }
 
 data class MetadataInspectorItem(

@@ -44,7 +44,6 @@ import com.tanos.inami.provider.youtube.data.internal.standInQuery
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.model.MetadataEnricherOption
-import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
@@ -86,10 +85,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
@@ -677,7 +674,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             if (!providerEnabled) {
                 val provider = if (track.backend == StreamSource.SOUNDCLOUD) "SoundCloud" else "YouTube"
                 return@withContext InamiResult.Error(
-                    UserFacingException("Enable $provider in Settings > Providers to stream."),
+                    UserFacingException("Turn on $provider in Settings › Music sources to stream."),
                 )
             }
             val refused = if (forceRefresh) urlCache.invalidateWithAge(track.sourceUrl) else null
@@ -993,7 +990,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             ?: "Stream"
 
     private fun noEngineError(): InamiResult.Error =
-        InamiResult.Error(UserFacingException("No streaming engine is available. Choose one in Settings > Providers."))
+        InamiResult.Error(UserFacingException("No online source is on. Choose one in Settings › Music sources."))
 
     private fun fallbackStages(
         track: RemoteTrack,

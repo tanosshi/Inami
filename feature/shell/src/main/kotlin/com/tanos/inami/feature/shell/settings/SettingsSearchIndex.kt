@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ui.ProviderEnvironment
+
 internal enum class SettingsSearchId {
     CUSTOMIZE_ENRICHER,
     LIKE_DOWNLOADS,
@@ -123,13 +125,18 @@ internal enum class SettingsSearchId {
 }
 
 internal data class SettingsSearchEntry(
-    val id: SettingsSearchId,
+    val id: SettingsSearchId?,
     val section: String,
     val title: String,
     val description: String,
-)
+    val aliases: List<String> = emptyList(),
+    val requires: ((ProviderEnvironment) -> Boolean)? = null,
+) {
+    /** Names the entry in navigation keys, so it has to stay the same between app versions. */
+    val key: String get() = id?.name ?: "$section/$title"
+}
 
-internal val settingsSearchEntries = listOf(
+private val namedSettingsEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.CUSTOMIZE_ENRICHER,
         "Metadata",
@@ -846,68 +853,94 @@ internal val settingsSearchEntries = listOf(
     ),
 )
 
-private val defaultSettingsSearchIds = listOf(
-    SettingsSearchId.CUSTOMIZE_ENRICHER,
-    SettingsSearchId.YOUTUBE_ENGINE,
-    SettingsSearchId.STREAMING_ENGINE,
-    SettingsSearchId.DOWNLOAD_SOURCE,
+internal val settingsSearchEntries: List<SettingsSearchEntry> =
+    (namedSettingsEntries + settingsRowEntries).let { rows -> settingsPageEntries(rows) + rows }
+
+private val suggestedSettings = listOf(
+    SettingsCategory.PERSONALIZATION.title to SettingsCategory.PERSONALIZATION.title,
+    SettingsCategory.PLAYBACK.title to "Sleep timer",
+    SettingsCategory.LIBRARY.title to "Music folders",
+    SettingsCategory.LYRICS.title to SettingsCategory.LYRICS.title,
 )
 
+private class SearchableSetting(val entry: SettingsSearchEntry, val order: Int) {
+    val title = normalizeSearchText(entry.title)
+    val description = normalizeSearchText(entry.description)
+    val section = normalizeSearchText(entry.section)
+    private val namedAliases = (settingsSearchAliases[entry.id].orEmpty() + entry.aliases).map(::normalizeSearchText)
+    val aliases = namedAliases.joinToString(" ")
+    val titleTokens = title.split(' ')
+    val tokens = "$title $description $section $aliases".split(' ').filter { it.isNotBlank() }.distinct()
+
+    fun isCalled(query: String) = query in namedAliases
+}
+
+private val searchableSettings by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    settingsSearchEntries.mapIndexed { index, entry -> SearchableSetting(entry, index) }
+}
+
+private class SettingsMatch(val setting: SearchableSetting, val titleRank: Int, val score: Int)
+
+/** [isAvailable] runs before the list is cut to [maxResults], so hidden settings never push visible ones out. */
 internal fun searchSettings(
     query: String,
     maxResults: Int = 10,
+    isAvailable: (SettingsSearchEntry) -> Boolean = { true },
 ): List<SettingsSearchEntry> {
     if (query.isBlank()) {
-        return defaultSettingsSearchIds.mapNotNull { id ->
-            settingsSearchEntries.firstOrNull { it.id == id }
-        }
+        return suggestedSettings.mapNotNull { (section, title) ->
+            settingsSearchEntries.firstOrNull { it.section == section && it.title == title }
+        }.filter(isAvailable)
     }
 
     val normalizedQuery = normalizeSearchText(query)
     val queryTokens = normalizedQuery.split(' ').filter { it.isNotBlank() }
-    val directMatches = settingsSearchEntries.mapNotNull { entry ->
-        val aliases = settingsSearchAliases[entry.id].orEmpty()
-        val normalizedTitle = normalizeSearchText(entry.title)
-        val normalizedDescription = normalizeSearchText(entry.description)
-        val normalizedSection = normalizeSearchText(entry.section)
-        val normalizedAliases = aliases.joinToString(" ") { normalizeSearchText(it) }
-        val candidateTokens = "$normalizedTitle $normalizedDescription $normalizedSection $normalizedAliases"
-            .split(' ')
-            .filter { it.isNotBlank() }
-            .distinct()
-        val tokenScores = queryTokens.map { queryToken ->
-            candidateTokens.maxOfOrNull { candidateToken ->
-                fuzzyTokenScore(queryToken, candidateToken)
-            } ?: 0
-        }
-        if (tokenScores.any { it < MINIMUM_TOKEN_SCORE }) {
-            null
-        } else {
-            val phraseBoost = when {
-                normalizedTitle.contains(normalizedQuery) -> 80
-                normalizedDescription.contains(normalizedQuery) -> 40
-                normalizedAliases.contains(normalizedQuery) -> 30
-                normalizedSection.contains(normalizedQuery) -> 20
-                else -> 0
-            }
-            entry to tokenScores.sum() + phraseBoost
-        }
-    }.sortedWith(
-        compareByDescending<Pair<SettingsSearchEntry, Int>> { it.second }
-            .thenBy { settingsSearchEntries.indexOf(it.first) },
-    ).map { it.first }
+    if (queryTokens.isEmpty()) return emptyList()
+    val candidates = searchableSettings.filter { isAvailable(it.entry) }
+    // Typos are only guessed when nothing contains the words as they were typed.
+    val direct = candidates.matching(normalizedQuery, queryTokens, ::literalTokenScore)
+        .ifEmpty { candidates.matching(normalizedQuery, queryTokens, ::fuzzyTokenScore) }
+    if (direct.isEmpty()) return emptyList()
 
-    if (directMatches.isEmpty()) return emptyList()
-
-    val directIds = directMatches.mapTo(mutableSetOf()) { it.id }
-    val relatedSections = directMatches.take(MAX_RELATED_SECTIONS).mapTo(linkedSetOf()) { it.section }
-    val related = settingsSearchEntries.filter {
-        it.id !in directIds && it.section in relatedSections
-    }
-    return (directMatches + related).distinctBy { it.id }.take(maxResults)
+    val relatedSections = direct.take(MAX_RELATED_SECTIONS).mapTo(mutableSetOf()) { it.section }
+    val related = candidates.map { it.entry }.filter { it.section in relatedSections }
+    return (direct + related).distinctBy { it.key }.take(maxResults)
 }
 
-private fun normalizeSearchText(value: String): String = buildString(value.length) {
+private fun List<SearchableSetting>.matching(
+    query: String,
+    queryTokens: List<String>,
+    tokenScore: (String, String) -> Int,
+): List<SettingsSearchEntry> = mapNotNull { setting ->
+    val scores = queryTokens.map { token -> setting.tokens.maxOf { tokenScore(token, it) } }
+    if (scores.any { it < MINIMUM_TOKEN_SCORE }) return@mapNotNull null
+    val phraseBoost = when {
+        setting.title.contains(query) -> 80
+        setting.description.contains(query) -> 40
+        setting.aliases.contains(query) -> 30
+        setting.section.contains(query) -> 20
+        else -> 0
+    }
+    SettingsMatch(setting, setting.titleRank(query, queryTokens, tokenScore), scores.sum() + phraseBoost)
+}.sortedWith(
+    compareByDescending<SettingsMatch> { it.titleRank }.thenByDescending { it.score }.thenBy { it.setting.order },
+).map { it.setting.entry }
+
+private fun SearchableSetting.titleRank(
+    query: String,
+    queryTokens: List<String>,
+    tokenScore: (String, String) -> Int,
+): Int = when {
+    title == query -> 4
+    title.startsWith(query) || isCalled(query) -> 3
+    " $title".contains(" $query") -> 2
+    queryTokens.any { token -> titleTokens.none { tokenScore(token, it) >= MINIMUM_TOKEN_SCORE } } -> 0
+    // The whole title is one typo away.
+    titleTokens.size == queryTokens.size -> 2
+    else -> 1
+}
+
+internal fun normalizeSearchText(value: String): String = buildString(value.length) {
     var previousWasSpace = true
     value.lowercase().forEach { character ->
         when {
@@ -923,11 +956,17 @@ private fun normalizeSearchText(value: String): String = buildString(value.lengt
     }
 }.trim()
 
+private fun literalTokenScore(query: String, candidate: String): Int = when {
+    query == candidate -> 100
+    candidate.startsWith(query) -> 90
+    candidate.length >= 4 && query.startsWith(candidate) && query.length - candidate.length <= 2 -> 85
+    query.length >= 3 && candidate.contains(query) -> 80
+    else -> 0
+}
+
 private fun fuzzyTokenScore(query: String, candidate: String): Int {
-    if (query == candidate) return 100
-    if (candidate.startsWith(query)) return 90
-    if (candidate.length >= 4 && query.startsWith(candidate) && query.length - candidate.length <= 2) return 85
-    if (query.length >= 3 && candidate.contains(query)) return 80
+    val literal = literalTokenScore(query, candidate)
+    if (literal > 0) return literal
     val distance = levenshteinDistance(query, candidate)
     val allowedDistance = when {
         query.length <= 4 -> 1

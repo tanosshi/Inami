@@ -222,7 +222,7 @@ internal class SoulseekUi @Inject constructor() : ProviderUi {
                 SetupFeatureLine(
                     Icons.Rounded.CloudUpload,
                     "Share back",
-                    "Unlocks once you share ${ShareState.MIN_SHARED_FILES} songs from Profile, Sharing",
+                    "Unlocks once you share ${ShareState.MIN_SHARED_FILES} songs in Settings › Soulseek",
                 )
                 AnimatedVisibility(
                     visible = signedInAs == null && (formOpen || account.isLoggingIn || account.status != null),

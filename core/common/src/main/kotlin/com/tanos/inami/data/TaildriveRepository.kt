@@ -56,7 +56,7 @@ class TaildriveException(
 
 val TaildriveFailure.message: String
     get() = when (this) {
-        TaildriveFailure.OFFLINE_MODE -> "Offline mode is on. Turn it off in Settings › Networking to reach Taildrive."
+        TaildriveFailure.OFFLINE_MODE -> "Offline mode is on. Turn it off in Settings › Data & offline to reach Taildrive."
         TaildriveFailure.UNREACHABLE ->
             "Can't reach Taildrive. Check that Tailscale is connected and Inami isn't excluded from the VPN."
         TaildriveFailure.TIMEOUT -> "Taildrive took too long to answer. Check your connection and try again."

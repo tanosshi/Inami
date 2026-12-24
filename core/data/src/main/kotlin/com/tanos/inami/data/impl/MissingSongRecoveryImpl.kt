@@ -24,6 +24,7 @@ import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.effectiveDownloadSource
 import com.tanos.inami.model.StreamSource
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -106,7 +107,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
         val downloadController = downloadControllerSlot.getOrNull()
             ?: return "This song isn't on the phone any more. Copy it back, then rescan the library."
         if (settings.networking.isOffline) return OFFLINE_FAILURE
-        val preferSoulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK &&
+        val preferSoulseek = settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK &&
             settings.soulseekEnabled
         downloadFolder.check()?.takeUnless { preferSoulseek && it == DownloadFolderProblem.NOT_CHOSEN }?.let { return it.message }
         val online = findOnlineTrack(song)

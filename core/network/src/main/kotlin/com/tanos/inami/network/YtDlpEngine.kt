@@ -3,7 +3,7 @@ package com.tanos.inami.network
 interface YtDlpEngine {
     val isInitialized: Boolean
 
-    /** Idempotent, off-main-thread init of the yt-dlp/FFmpeg/aria2c native runtime. */
+    /** Idempotent, off-main-thread init of the yt-dlp/FFmpeg native runtime. */
     suspend fun init(): YtDlpResult<Unit>
 
     suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo>

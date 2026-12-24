@@ -6,6 +6,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.effectiveDownloadSource
 import com.tanos.inami.model.StreamSource
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
@@ -60,9 +61,9 @@ class StreamSongDownloader @Inject constructor(
         if (!canDownload(song)) return StreamDownloadResult.UNAVAILABLE
         if (_findingSources.value) return StreamDownloadResult.BUSY
         val settings = settingsRepository.observeSettings().first()
-        telemetryRepository.record("download", "request:${settings.streamLikeDownloadSource.name}")
+        telemetryRepository.record("download", "request:${settings.effectiveDownloadSource.name}")
         return try {
-            when (settings.streamLikeDownloadSource) {
+            when (settings.effectiveDownloadSource) {
                 StreamLikeDownloadSource.SOULSEEK -> downloadFromSoulseek(song, settings)
                 StreamLikeDownloadSource.YOUTUBE_MUSIC -> {
                     val request = song.toStreamDownloadRequest(settings)?.takeIf { downloadFolder.usableFolder(it.destTreeUri) != null }
@@ -118,7 +119,7 @@ private fun Song.toDownloadTrack() = RemoteTrack(
 /** What to tell the user about [result], or null when nothing needs saying. */
 fun StreamDownloadResult.message(title: String): String? = when (this) {
     StreamDownloadResult.STARTED -> "Downloading “$title”"
-    StreamDownloadResult.NO_FOLDER -> "Choose a download folder in Settings first"
+    StreamDownloadResult.NO_FOLDER -> "Choose a download folder in Settings › Downloads first"
     StreamDownloadResult.UNAVAILABLE -> "This song can't be downloaded"
     StreamDownloadResult.BUSY -> null
     StreamDownloadResult.FAILED -> "Couldn't start the download"

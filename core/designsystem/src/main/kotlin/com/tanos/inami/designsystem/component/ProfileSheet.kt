@@ -148,7 +148,7 @@ fun ProfileSheetContent(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Configure")
+                Text("Settings")
             }
             FilledTonalButton(
                 onClick = { haptic.quickClick(); onOpenInsights() },

@@ -257,7 +257,7 @@ class ExternalPlayback @Inject constructor(
 
     private suspend fun playVideo(videoId: String) {
         if (!settingsRepository.observeSettings().first().streamingEnabled) {
-            notify("Turn on online playback in Settings to play YouTube links")
+            notify("Turn on YouTube in Settings › Music sources to play YouTube links")
             return
         }
         val track = withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { youtube.trackInfo(videoId) }

@@ -529,7 +529,7 @@ internal fun ForgottenActionDialog(
                     if (permanent) {
                         "$size of music will be deleted for good. Android asks you to confirm before anything goes."
                     } else {
-                        "They leave your library now and stay restorable from Settings > Recycling bin until it empties. " +
+                        "They leave your library now and stay restorable from Settings › Storage › Recycling bin until it empties. " +
                             "Their $size is freed when the bin empties."
                     },
                     style = MaterialTheme.typography.bodyMedium,

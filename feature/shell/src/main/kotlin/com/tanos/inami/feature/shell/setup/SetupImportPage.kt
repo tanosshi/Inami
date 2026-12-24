@@ -178,7 +178,7 @@ internal fun SetupImportPage(
                     radio = true,
                     icon = Icons.Rounded.NewReleases,
                     title = "No, I'm starting fresh",
-                    description = "Skip this step. Settings › Backup & sync › Setup guide brings it back.",
+                    description = "Skip this step. Settings › About › Setup guide brings it back.",
                     onClick = onNext,
                 )
             }

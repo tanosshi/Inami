@@ -71,7 +71,7 @@ class LastFmLoveSyncTest {
         val player = mockk<PlayerController> { every { state } returns MutableStateFlow(PlaybackState()) }
         val settings = mockk<SettingsRepository> {
             every { observeSettings() } returns flowOf(
-                AppSettings(scrobblingEnabled = true, likeActions = setOf(LikeAction.LAST_FM_LOVE)),
+                AppSettings(scrobblingEnabled = false, likeActions = setOf(LikeAction.LAST_FM_LOVE)),
             )
         }
         LastFmLoveSync(

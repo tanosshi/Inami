@@ -1,7 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
 import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.material3.LinearProgressIndicator
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ui.LocalProviders
@@ -42,17 +41,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
@@ -151,7 +144,7 @@ internal fun SpecificEnrichmentSheet(
                         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Filled.Warning, contentDescription = null)
                             Text(
-                                "No categories have a source yet. Pick sources in Customize enricher first.",
+                                "No categories have a source yet. Pick sources in Info sources first.",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -432,7 +425,7 @@ fun MetadataEnricherSettingsScreen(
         modifier = modifier,
         topBar = {
             InamiTopBar(
-                title = "Customize enricher",
+                title = "Info sources",
                 onNavigateUp = onNavigateUp,
                 navigationLabel = "Back",
             )
@@ -548,7 +541,7 @@ fun MetadataEnricherSettingsScreen(
                 }
                 if (allOptions.isEmpty()) {
                     item(key = "no-sources") {
-                        SettingsNote("No sources installed yet. Pick the lyrics, artwork and tag sources you want in Settings › Plugins; they show up here.")
+                        SettingsNote("No sources installed yet. Pick the lyrics, artwork and tag sources you want in Settings › Metadata › Plugins; they show up here.")
                     }
                 }
                 groups.forEach { group ->

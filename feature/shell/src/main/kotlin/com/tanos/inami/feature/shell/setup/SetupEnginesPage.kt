@@ -25,7 +25,7 @@ internal fun SetupEnginesPage(
     SetupPageLayout(
         page = SetupPage.ENGINES,
         title = "Find music beyond your library",
-        subtitle = "Turn on the engines you want. Pick one, several or none, and change it later in Settings › Providers.",
+        subtitle = "Turn on the engines you want. Pick one, several or none, and change it later in Settings › Music sources.",
         modifier = modifier,
     ) {
         SetupSegmentedColumn {

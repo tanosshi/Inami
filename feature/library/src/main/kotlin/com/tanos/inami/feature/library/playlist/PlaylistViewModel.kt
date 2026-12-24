@@ -738,7 +738,7 @@ class PlaylistViewModel @Inject constructor(
             } else {
                 track
             }
-            val cleanedTrack = if (enricherWantsStreamData || settings.value.youtubeMusicLightMetadata) {
+            val cleanedTrack = if (enricherWantsStreamData) {
                 runCatching { streamingRepository.cleanTrackMetadata(creditedTrack) }
                     .getOrDefault(creditedTrack)
                     .let { cleaned ->
@@ -966,7 +966,7 @@ class PlaylistViewModel @Inject constructor(
                 items.map { item ->
                     if (item.request.playlistId == null) item else item.copy(
                         status = BulkPlaylistImportStatus.FAILED,
-                        error = "Streaming is off. Enable it in settings to import playlists.",
+                        error = "Online music is off. Turn on YouTube in Settings › Music sources to import playlists.",
                     )
                 }
             }
@@ -1094,7 +1094,7 @@ class PlaylistViewModel @Inject constructor(
         if (spotifyOpenJob?.isActive == true) return
         if (!settings.value.streamingEnabled) {
             _spotifyOpen.value = SpotifyPlaylistOpenState(
-                error = "Streaming is off. Enable it in settings to open playlists.",
+                error = "Online music is off. Turn on YouTube in Settings › Music sources to open playlists.",
             )
             return
         }

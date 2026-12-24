@@ -39,7 +39,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -93,7 +92,7 @@ internal fun PlaybackErrorDialogHost(
         onBlockUploader = { name ->
             dismissedKey = key
             uploadersViewModel.block(name)
-            Toast.makeText(context, "$name is blocked. Unblock in Settings, Soulseek.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "$name is blocked. Unblock in Settings › Soulseek.", Toast.LENGTH_SHORT).show()
         },
         onDismiss = { dismissedKey = key },
         onRetry = {

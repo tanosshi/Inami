@@ -214,7 +214,6 @@ data class AppSettings(
     val lastFmRecommendationImprovementEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
     val ensureYouTubeMusicResults: Boolean = true,
-    val youtubeMusicLightMetadata: Boolean = false,
     val youtubeMusicAutoDownloadPlaylists: Boolean = false,
     val youtubeMusicAutoDownloadLiked: Boolean = false,
     val newPipeResolveAmount: Int = 4,
@@ -551,3 +550,12 @@ enum class LyricsSource {
     PREFER_LOCAL,
     NONE,
 }
+
+/** The saved choice stays as it is while its service is off; downloads use the other service until then. */
+val AppSettings.effectiveDownloadSource: StreamLikeDownloadSource
+    get() = when (streamLikeDownloadSource) {
+        StreamLikeDownloadSource.SOULSEEK ->
+            if (soulseekEnabled) StreamLikeDownloadSource.SOULSEEK else StreamLikeDownloadSource.YOUTUBE_MUSIC
+        StreamLikeDownloadSource.YOUTUBE_MUSIC ->
+            if (!streamingEnabled && soulseekEnabled) StreamLikeDownloadSource.SOULSEEK else StreamLikeDownloadSource.YOUTUBE_MUSIC
+    }

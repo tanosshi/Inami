@@ -88,7 +88,7 @@ fun FoldersScreen(
             contentPadding = contentPadding,
             emptyMessage = "No folders yet",
             emptyHint = if (remote) "Folders appear here once the other device's library syncs."
-                else "Add music folders to browse them here. You can manage them in Settings → Library.",
+                else "Add music folders to browse them here. You can manage them in Settings › Library.",
             emptyActionLabel = if (remote) null else "Add folder",
             onEmptyAction = onOpenFolderPicker,
             rootAction = if (!remote && onOpenTaildrive != null) {

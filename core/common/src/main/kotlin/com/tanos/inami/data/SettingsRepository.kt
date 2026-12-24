@@ -240,7 +240,6 @@ interface SettingsRepository {
     suspend fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) = Unit
     suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean)
     suspend fun setEnsureYouTubeMusicResults(enabled: Boolean) = Unit
-    suspend fun setYouTubeMusicLightMetadata(enabled: Boolean) = Unit
     suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = Unit
     suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = Unit
     suspend fun setNewPipeResolveAmount(amount: Int) = Unit

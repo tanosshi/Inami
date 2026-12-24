@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -229,7 +228,7 @@ private fun OfflineBanner(phase: PresencePhase, onOpenSharing: () -> Unit) {
                     when (phase) {
                         PresencePhase.CONNECTING -> "Connecting to Soulseek"
                         PresencePhase.LOCKED -> "Share at least 5 files to go online"
-                        PresencePhase.SIGNED_OUT -> "Sign in to Soulseek in Settings"
+                        PresencePhase.SIGNED_OUT -> "Sign in under Settings › Soulseek"
                         PresencePhase.ELSEWHERE -> "Signed in on another device"
                         else -> "Offline. Messages arrive once you're back online"
                     },

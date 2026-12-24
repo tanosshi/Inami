@@ -1,9 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SearchOff
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiSearchField
-import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.tanos.inami.designsystem.InamiMotion
@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -75,18 +74,15 @@ internal fun SettingsSearchContent(
     onQueryChange: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    excludedTitles: Set<String> = emptySet(),
-    excludedSections: Set<String> = emptySet(),
     itemContent: @Composable (SettingsSearchEntry) -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val focusRequester = remember { FocusRequester() }
     val providers = LocalProviders.current
-    val results = remember(query, excludedTitles, excludedSections, providers) {
-        searchSettings(query).filterNot {
-            it.title in excludedTitles || it.section in excludedSections || !it.category.isAvailable(providers)
-        }
+    val notAvailableYet = remember(query) { settingsFeatureNotAvailableYet(query) }
+    val results = remember(query, notAvailableYet, providers) {
+        if (notAvailableYet != null) emptyList() else searchSettings(query) { it.isAvailable(providers) }
     }
     val groupedResults = remember(results) { results.groupBy { it.section } }
 
@@ -124,15 +120,15 @@ internal fun SettingsSearchContent(
                         )
                 },
                 contentKey = { groups ->
-                    groups.values.flatten().joinToString(separator = ":") { it.id.name }
+                    groups.values.flatten().joinToString(separator = ":") { it.key }
                 },
                 label = "Settings search results",
             ) { groups ->
                 if (groups.isEmpty()) {
                     InamiEmptyState(
-                        message = "No settings found",
-                        icon = Icons.Outlined.SearchOff,
-                        hint = "Try a different word or phrase.",
+                        message = notAvailableYet?.let { "$it isn't in Inami yet" } ?: "No settings found",
+                        icon = if (notAvailableYet != null) Icons.Outlined.Schedule else Icons.Outlined.SearchOff,
+                        hint = if (notAvailableYet != null) "It may come in a later version." else "Try a different word or phrase.",
                         compact = true,
                         modifier = Modifier.padding(vertical = 24.dp),
                     )

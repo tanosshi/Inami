@@ -620,9 +620,6 @@ class SettingsViewModel @Inject constructor(
     fun setEnsureYouTubeMusicResults(enabled: Boolean) =
         launchUpdate { settingsRepository.setEnsureYouTubeMusicResults(enabled) }
 
-    fun setYouTubeMusicLightMetadata(enabled: Boolean) =
-        launchUpdate { settingsRepository.setYouTubeMusicLightMetadata(enabled) }
-
     fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) =
         youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.PLAYLISTS, enabled)
 

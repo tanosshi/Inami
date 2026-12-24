@@ -16,18 +16,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.tanos.inami.model.NavRailSide
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,10 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -52,7 +44,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
@@ -78,8 +69,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -114,15 +103,12 @@ import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.PagerSwipeHaptics
 import androidx.compose.runtime.remember
-import kotlin.math.abs
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Animatable
@@ -440,41 +426,13 @@ fun TopNavShell(
                                                 }
                                             }
                                         }
-                                        if (showProfileAction) {
-                                            val profileLabel = if (profileBadgeCount > 0) "Profile, $profileBadgeCount unread" else "Profile"
-                                            InamiTooltip(profileLabel) {
-                                                IconButton(onClick = onOpenProfile, shapes = IconButtonDefaults.shapes()) {
-                                                    BadgedBox(
-                                                        badge = {
-                                                            if (profileBadgeCount > 0) {
-                                                                Badge { Text(if (profileBadgeCount > 99) "99+" else profileBadgeCount.toString()) }
-                                                            }
-                                                        },
-                                                    ) {
-                                                        if (avatarUrl.isNullOrEmpty()) {
-                                                            Icon(
-                                                                Icons.Filled.AccountCircle,
-                                                                contentDescription = profileLabel,
-                                                                modifier = Modifier.size(32.dp),
-                                                            )
-                                                        } else {
-                                                            ArtworkImage(
-                                                                model = avatarUrl,
-                                                                contentDescription = profileLabel,
-                                                                modifier = Modifier.size(32.dp),
-                                                                shape = CircleShape,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            InamiTooltip("Settings") {
-                                                IconButton(onClick = onOpenSettings, shapes = IconButtonDefaults.shapes()) {
-                                                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                                                }
-                                            }
-                                        }
+                                        SettingsOrProfileAction(
+                                            showProfile = showProfileAction,
+                                            avatarUrl = avatarUrl,
+                                            badgeCount = profileBadgeCount,
+                                            onOpenProfile = onOpenProfile,
+                                            onOpenSettings = onOpenSettings,
+                                        )
                                     },
                                 )
                                 if (!useNavigationRail && !bottomNav) {
@@ -627,3 +585,43 @@ fun TopNavShell(
  * Keeping the indicator on the same position signal as the pages makes it follow a drag instead
  * of waiting for the destination page to become selected.
  */
+
+/** The profile picture stands in for the gear, so whatever waits behind either button is counted on the one that shows. */
+@Composable
+private fun SettingsOrProfileAction(
+    showProfile: Boolean,
+    avatarUrl: String?,
+    badgeCount: Int,
+    onOpenProfile: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val motion = InamiMotion.current
+    AnimatedContent(
+        targetState = showProfile,
+        transitionSpec = {
+            (fadeIn(motion.effects()) + scaleIn(motion.fastSpatial(), initialScale = 0.8f))
+                .togetherWith(fadeOut(motion.fastEffects()))
+        },
+        label = "settingsOrProfile",
+    ) { profile ->
+        val name = if (profile) "Profile" else "Settings"
+        val label = if (badgeCount > 0) "$name, $badgeCount unread" else name
+        InamiTooltip(label) {
+            IconButton(onClick = if (profile) onOpenProfile else onOpenSettings, shapes = IconButtonDefaults.shapes()) {
+                BadgedBox(badge = { if (badgeCount > 0) Badge { Text(if (badgeCount > 99) "99+" else badgeCount.toString()) } }) {
+                    when {
+                        !profile -> Icon(Icons.Filled.Settings, contentDescription = label)
+                        avatarUrl.isNullOrEmpty() ->
+                            Icon(Icons.Filled.AccountCircle, contentDescription = label, modifier = Modifier.size(32.dp))
+                        else -> ArtworkImage(
+                            model = avatarUrl,
+                            contentDescription = label,
+                            modifier = Modifier.size(32.dp),
+                            shape = CircleShape,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

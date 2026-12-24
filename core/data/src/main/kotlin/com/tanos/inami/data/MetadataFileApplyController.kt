@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @Singleton
@@ -56,73 +57,98 @@ class MetadataFileApplyController @Inject constructor(
     }
 
     fun start() {
-        if (applyJob?.isActive == true) return
+        val previous = applyJob
+        if (previous?.isActive == true) return
         applyJob = applicationScope.launch {
-            val songs = metadataRepository.observeEnrichedSongs().first()
-                .filter { it.source == SongSource.LOCAL || it.sourceUri.isOnlineMediaUri() }
-            if (songs.isEmpty()) {
-                currentPhase = MetadataFileApplyPhase.Idle
-                return@launch
+            // A stopped queue still finishes the file it is writing.
+            previous?.join()
+            try {
+                writeAll()
+            } catch (cancelled: CancellationException) {
+                mutableState.update { it.copy(phase = it.phase.ended()) }
+                throw cancelled
+            } finally {
+                permissionSignal = null
+                cancelPermissionDeniedNotification()
             }
+        }
+    }
 
-            var applied = 0
-            var failed = 0
-            songs.forEachIndexed { index, song ->
-                var written = false
-                while (!written) {
-                    currentPhase = MetadataFileApplyPhase.Applying(
-                        currentSong = song,
-                        completed = index,
-                        total = songs.size,
-                        applied = applied,
-                        failed = failed,
-                    )
-                    val result = runCatching {
-                        tagEditRepository.write(buildRequest(song))
-                    }.getOrElse { error ->
-                        if (error is CancellationException) throw error
-                        TagWriteResult.Failed(error.toUserMessage("Metadata write failed"))
+    private suspend fun writeAll() {
+        val songs = metadataRepository.observeEnrichedSongs().first()
+            .filter { it.source == SongSource.LOCAL || it.sourceUri.isOnlineMediaUri() }
+        if (songs.isEmpty()) {
+            currentPhase = MetadataFileApplyPhase.Idle
+            return
+        }
+
+        var applied = 0
+        var failed = 0
+        songs.forEachIndexed { index, song ->
+            var written = false
+            while (!written) {
+                currentPhase = MetadataFileApplyPhase.Applying(
+                    currentSong = song,
+                    completed = index,
+                    total = songs.size,
+                    applied = applied,
+                    failed = failed,
+                )
+                val result = runCatching {
+                    tagEditRepository.write(buildRequest(song))
+                }.getOrElse { error ->
+                    if (error is CancellationException) throw error
+                    TagWriteResult.Failed(error.toUserMessage("Metadata write failed"))
+                }
+                when (result) {
+                    TagWriteResult.Success -> {
+                        applied += 1
+                        written = true
                     }
-                    when (result) {
-                        TagWriteResult.Success -> {
-                            applied += 1
-                            written = true
-                        }
 
-                        is TagWriteResult.Failed -> {
-                            failed += 1
-                            written = true
-                        }
+                    is TagWriteResult.Failed -> {
+                        failed += 1
+                        written = true
+                    }
 
-                        is TagWriteResult.NeedsSafGrant -> {
-                            val signal = CompletableDeferred<Unit>()
-                            permissionSignal = signal
-                            currentPhase = MetadataFileApplyPhase.PermissionDenied(
-                                currentSong = song,
-                                completed = index,
-                                total = songs.size,
-                                applied = applied,
-                                failed = failed,
-                                suggestedTreeHint = result.suggestedTreeHint,
-                            )
-                            showPermissionDeniedNotification()
-                            signal.await()
-                            permissionSignal = null
-                        }
+                    is TagWriteResult.NeedsSafGrant -> {
+                        val signal = CompletableDeferred<Unit>()
+                        permissionSignal = signal
+                        currentPhase = MetadataFileApplyPhase.PermissionDenied(
+                            currentSong = song,
+                            completed = index,
+                            total = songs.size,
+                            applied = applied,
+                            failed = failed,
+                            suggestedTreeHint = result.suggestedTreeHint,
+                        )
+                        showPermissionDeniedNotification()
+                        signal.await()
+                        permissionSignal = null
                     }
                 }
             }
-            currentPhase = MetadataFileApplyPhase.Completed(
-                applied = applied,
-                failed = failed,
-                total = songs.size,
-            )
         }
+        currentPhase = MetadataFileApplyPhase.Completed(
+            applied = applied,
+            failed = failed,
+            total = songs.size,
+        )
     }
 
     fun resumeAfterPermissionGrant() {
         cancelPermissionDeniedNotification()
         permissionSignal?.complete(Unit)
+    }
+
+    fun stop() {
+        applyJob?.cancel()
+    }
+
+    private fun MetadataFileApplyPhase.ended(): MetadataFileApplyPhase = when (this) {
+        is MetadataFileApplyPhase.Applying -> MetadataFileApplyPhase.Completed(applied, failed, total)
+        is MetadataFileApplyPhase.PermissionDenied -> MetadataFileApplyPhase.Completed(applied, failed, total)
+        else -> this
     }
 
     fun dismissCompleted() {

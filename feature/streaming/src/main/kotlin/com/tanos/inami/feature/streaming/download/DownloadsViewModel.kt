@@ -19,6 +19,7 @@ import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.effectiveDownloadSource
 import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,7 +118,7 @@ class DownloadsViewModel @Inject constructor(
         val format = requested ?: settings.defaultDownloadFormat
         val formatName = format.name
         val soulseek = soulseekController.getOrNull()
-        if (soulseek != null && (track.backend == StreamSource.SOULSEEK || settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK)) {
+        if (soulseek != null && (track.backend == StreamSource.SOULSEEK || settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK)) {
             soulseek.startDownload(track, format, embedThumbnail)
             return
         }

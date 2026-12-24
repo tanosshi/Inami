@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -95,7 +94,7 @@ internal fun SetupEnricherPage(
                     SetupNoteDivider()
                     SetupNoteRow(
                         Icons.Rounded.Info,
-                        "Sources couldn't load. Connect to the internet, or add them later in Settings › Plugins.",
+                        "Sources couldn't load. Connect to the internet, or add them later in Settings › Metadata › Plugins.",
                     )
                 }
             }

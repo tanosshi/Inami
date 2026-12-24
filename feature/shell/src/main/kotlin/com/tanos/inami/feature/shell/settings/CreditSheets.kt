@@ -152,7 +152,7 @@ internal fun DataSourcesSheet(onDismiss: () -> Unit, viewModel: DataSourcesViewM
             Text("Data sources", style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
                 if (credits.isEmpty()) {
-                    "No data sources are installed. Covers, tags, lyrics and translations only come from sources you install in Settings › Plugins."
+                    "No data sources are installed. Covers, tags, lyrics and translations only come from sources you install in Settings › Metadata › Plugins."
                 } else {
                     "Covers, tags, lyrics and translations come from the sources you installed. Tap one to visit it."
                 },

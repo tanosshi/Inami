@@ -107,6 +107,7 @@ fun EnrichmentProgressScreen(
                 onNavigateUp()
             },
             onGrantPermission = onGrantWriteAccess,
+            onStop = viewModel::stopFileApply,
         )
         return
     }
@@ -365,6 +366,7 @@ private fun FileApplyProgressScreen(
     state: MetadataFileApplyState,
     onNavigateUp: () -> Unit,
     onGrantPermission: (() -> Unit)?,
+    onStop: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val phase = state.phase
@@ -455,12 +457,12 @@ private fun FileApplyProgressScreen(
 
     if (phase is MetadataFileApplyPhase.PermissionDenied && onGrantPermission != null) {
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Permission denied") },
+            onDismissRequest = onStop,
+            title = { Text("Inami can't write here yet") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(
-                        "Inami cannot overwrite this music file. Grant access to its folder and the apply queue will continue automatically.",
+                        "Allow access to the folder of this song and writing goes on by itself. Not now stops here; files that are done stay done.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -477,9 +479,12 @@ private fun FileApplyProgressScreen(
             },
             confirmButton = {
                 Button(onClick = { haptic.quickClick(); onGrantPermission() }, shapes = ButtonDefaults.shapes()) {
-                    Text("Grant permission")
+                    Text("Choose folder")
                 }
-            }
+            },
+            dismissButton = {
+                TextButton(onClick = { haptic.quickClick(); onStop() }, shapes = ButtonDefaults.shapes()) { Text("Not now") }
+            },
         )
     }
 }
@@ -514,7 +519,11 @@ private fun MetadataFileApplyHero(
         is MetadataFileApplyPhase.PermissionDenied ->
             "Write access needed" to "The current song is paused until folder access is granted."
         is MetadataFileApplyPhase.Completed ->
-            "Files updated" to "${phase.applied} written successfully${if (phase.failed > 0) ", ${phase.failed} failed" else ""}."
+            if (phase.applied + phase.failed < phase.total) {
+                "Stopped" to "${phase.applied} of ${phase.total} files written. The rest are unchanged."
+            } else {
+                "Files updated" to "${phase.applied} written${if (phase.failed > 0) ", ${phase.failed} failed" else ""}."
+            }
         MetadataFileApplyPhase.Idle ->
             "Ready" to "Enriched metadata is ready to write."
     }

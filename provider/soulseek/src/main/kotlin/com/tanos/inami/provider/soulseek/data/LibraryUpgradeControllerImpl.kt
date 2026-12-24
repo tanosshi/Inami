@@ -168,7 +168,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
                 val tree = requireNotNull(appSettings.downloadTreeUri)
                 queue.forEachIndexed { index, songId ->
                     _state.update { it.copy(currentId = songId, runDone = index) }
-                    upgrade(songId, tree, appSettings, index, queue.size)
+                    upgrade(songId, tree, appSettings)
                 }
             } catch (cancel: CancellationException) {
                 cancelled = true
@@ -211,7 +211,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
         }
     }
 
-    private suspend fun upgrade(songId: Long, tree: String, appSettings: AppSettings, index: Int, total: Int) {
+    private suspend fun upgrade(songId: Long, tree: String, appSettings: AppSettings) {
         try {
             val original = music.getSong(songId)
             if (original == null) {
@@ -263,7 +263,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
                 return
             }
 
-            enrich(replacement, original, appSettings, index, total)
+            enrich(replacement, original, appSettings)
             val upgraded = music.getSong(replacement.id) ?: replacement
             val recycled = runCatching { recyclingBin.recycle(listOf(original.id)) }
                 .onFailure { if (it is CancellationException) throw it }
@@ -301,7 +301,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
         return withTimeoutOrNull(QUICK_INDEX_TIMEOUT_MS) { music.observeSongs().mapNotNull(::pick).first() }
     }
 
-    private suspend fun enrich(replacement: Song, original: Song, appSettings: AppSettings, index: Int, total: Int) {
+    private suspend fun enrich(replacement: Song, original: Song, appSettings: AppSettings) {
         val customCategories = appSettings.customMetadataProviders
             .filter { it.enabled }
             .mapTo(HashSet()) { it.category }
@@ -316,8 +316,6 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
                     album = original.album,
                     durationMs = replacement.durationMs.takeIf { it > 0L } ?: original.durationMs,
                 ),
-                batchCompleted = index,
-                batchTotal = total,
                 options = appSettings.metadataEnricherOptions,
                 customProviderCategories = customCategories.takeIf { it.isNotEmpty() },
             )

@@ -4,6 +4,7 @@ import android.content.Context
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.model.Song
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
@@ -69,6 +70,28 @@ class MetadataFileApplyControllerTest {
             tagEditRepository.write(match { it.songId == 1L })
             tagEditRepository.write(match { it.songId == 2L })
         }
+    }
+
+    @Test
+    fun `not now ends the queue and leaves the rest alone`() = runTest {
+        val songs = listOf(song(1), song(2), song(3))
+        val metadataRepository = mockk<MetadataRepository>()
+        val tagEditRepository = mockk<TagEditRepository>()
+        every { metadataRepository.observeEnrichedSongs() } returns MutableStateFlow(songs)
+        songs.forEach { item -> every { metadataRepository.observe(item.id) } returns flowOf(metadata()) }
+        coEvery { metadataRepository.cachedArtworkUri(any()) } returns null
+        coEvery { tagEditRepository.write(match { it.songId == 1L }) } returns TagWriteResult.Success
+        coEvery { tagEditRepository.write(match { it.songId == 2L }) } returns TagWriteResult.NeedsSafGrant("Music")
+        val controller = controller(metadataRepository, tagEditRepository)
+
+        controller.start()
+        advanceUntilIdle()
+        assertTrue(controller.state.value.phase is MetadataFileApplyPhase.PermissionDenied)
+        controller.stop()
+        advanceUntilIdle()
+
+        assertEquals(MetadataFileApplyPhase.Completed(applied = 1, failed = 0, total = 3), controller.state.value.phase)
+        coVerify(exactly = 0) { tagEditRepository.write(match { it.songId == 3L }) }
     }
 
     @Test

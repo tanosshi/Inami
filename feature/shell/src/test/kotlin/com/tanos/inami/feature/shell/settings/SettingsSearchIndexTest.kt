@@ -7,24 +7,65 @@ import org.junit.Test
 class SettingsSearchIndexTest {
 
     @Test
-    fun `blank query returns requested defaults in order`() {
-        assertEquals(
-            listOf(
-                SettingsSearchId.CUSTOMIZE_ENRICHER,
-                SettingsSearchId.YOUTUBE_ENGINE,
-                SettingsSearchId.STREAMING_ENGINE,
-                SettingsSearchId.DOWNLOAD_SOURCE,
-            ),
-            searchSettings("").map { it.id },
-        )
+    fun `an empty search suggests what most people look for`() {
+        assertEquals(listOf("Look & feel", "Sleep timer", "Music folders", "Lyrics"), searchSettings("").map { it.title })
+    }
+
+    @Test
+    fun `plain words find the page or row with that name first`() {
+        mapOf(
+            "enrichment progress" to "Enrichment progress",
+            "redo metadata" to "Enrichment progress",
+            "restore backup" to "Restore a backup",
+            "reduce motion" to "Reduce motion",
+            "airpods" to "Audio output",
+            "desktop" to "Remote",
+            "plugins" to "Plugins",
+            "Spotify" to "Spotify",
+            "backup" to "Backup & sync",
+            "font" to "Font",
+            "music folders" to "Music folders",
+            "sleep timer" to "Sleep timer",
+            "sponsorblock" to "Skip non-music parts",
+            "recycling bin" to "Recycling bin",
+            "app icon" to "App icon & name",
+            "logs" to "View logs",
+        ).assertFinds { query, title -> searchSettings(query).firstOrNull().let { (it?.title == title) to it?.key } }
+        assertTrue(searchSettings("export").take(3).any { it.category == SettingsCategory.BACKUP_SYNC })
+    }
+
+    @Test
+    fun `features Inami doesn't have are named instead of guessed`() {
+        assertEquals("Playback speed", settingsFeatureNotAvailableYet("Playback speed"))
+        assertEquals("Android Auto", settingsFeatureNotAvailableYet(" android  auto "))
+        assertEquals("Chromecast", settingsFeatureNotAvailableYet("chromecast"))
+        assertEquals(null, settingsFeatureNotAvailableYet("sleep timer"))
+    }
+
+    @Test
+    fun `every page can be found by its title`() {
+        SettingsCategory.entries.forEach { page ->
+            assertEquals(page.title, page, searchSettings(page.title).first().category)
+        }
+    }
+
+    @Test
+    fun `hidden results never take the place of visible ones`() {
+        val all = searchSettings("soulseek", maxResults = 5)
+        val visible = searchSettings("soulseek", maxResults = 5) { it.category != SettingsCategory.SOULSEEK }
+        assertTrue(all.any { it.category == SettingsCategory.SOULSEEK })
+        assertTrue(visible.none { it.category == SettingsCategory.SOULSEEK })
+        assertEquals(5, visible.size)
+    }
+
+    @Test
+    fun `entry keys are unique`() {
+        assertEquals(settingsSearchEntries.size, settingsSearchEntries.map { it.key }.toSet().size)
     }
 
     @Test
     fun `typo finds youtube engine`() {
-        assertEquals(
-            SettingsSearchId.YOUTUBE_ENGINE,
-            searchSettings("youtbe").first().id,
-        )
+        assertTrue(searchSettings("youtbe").take(2).any { it.id == SettingsSearchId.YOUTUBE_ENGINE })
     }
 
     @Test
@@ -101,9 +142,7 @@ class SettingsSearchIndexTest {
             "onboarding" to SettingsSearchId.SETUP_GUIDE,
         )
 
-        queries.forEach { (query, expected) ->
-            assertEquals(query, expected, searchSettings(query).first().id)
-        }
+        queries.assertFinds { query, id -> searchSettings(query).first().let { (it.id == id) to it.key } }
     }
 
     @Test
@@ -118,7 +157,7 @@ class SettingsSearchIndexTest {
     fun `every searchable setting has aliases`() {
         assertEquals(
             SettingsSearchId.entries.toSet(),
-            settingsSearchEntries.map { it.id }.toSet(),
+            settingsSearchEntries.mapNotNull { it.id }.toSet(),
         )
         assertEquals(
             emptyMap<SettingsSearchId, Int>(),
@@ -129,6 +168,14 @@ class SettingsSearchIndexTest {
     @Test
     fun `unrelated query returns empty results`() {
         assertTrue(searchSettings("quantum refrigerator").isEmpty())
+    }
+
+    private fun <T> Map<String, T>.assertFinds(find: (String, T) -> Pair<Boolean, String?>) {
+        val wrong = mapNotNull { (query, expected) ->
+            val (found, first) = find(query, expected)
+            if (found) null else "$query: expected $expected, found $first"
+        }
+        assertEquals(emptyList<String>(), wrong)
     }
 
     private companion object {

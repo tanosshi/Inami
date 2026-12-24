@@ -142,6 +142,8 @@ open class EnrichmentProgressViewModel @Inject constructor(
 
     fun dismissCompletedFileApply() = metadataService.dismissCompletedFileApply()
 
+    fun stopFileApply() = metadataService.stopFileApply()
+
     fun skipSong(songId: Long) = metadataService.skipSong(songId)
 
     fun pauseEnrichment() {

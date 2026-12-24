@@ -1362,6 +1362,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "control lastfm background workers and startup sync",
     ),
     SettingsSearchId.AUTOMATIC_COMMENT_FETCH to listOf(
+        "comments",
         "stop delayed comment preload background comments",
         "automatically load song comments after playback starts",
         "fetch online comments without opening the comments screen",

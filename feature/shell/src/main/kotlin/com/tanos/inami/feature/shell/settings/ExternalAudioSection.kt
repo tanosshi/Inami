@@ -5,14 +5,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
@@ -67,7 +65,6 @@ import com.tanos.inami.model.UsbOutputMethod
 import com.tanos.inami.model.UsbResamplerQuality
 import com.tanos.inami.model.UsbSampleRateMode
 import com.tanos.inami.model.UsbVolumeMode
-import com.tanos.inami.playback.audio.AndroidAudioPath
 import com.tanos.inami.playback.audio.AndroidOutputKind
 import com.tanos.inami.playback.audio.AudioLevels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -337,8 +334,8 @@ private fun UsbDacSettings(
             UsbVolumeMode.SOFTWARE -> "Always software, with dither. No bit-perfect."
             else -> "Always full level. Use the DAC or amplifier knob."
         },
-        options = listOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE, UsbVolumeMode.FIXED, UsbVolumeMode.HARDWARE),
-        selected = settings.volumeMode,
+        options = listOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE, UsbVolumeMode.FIXED),
+        selected = volumeMode,
         label = UsbVolumeMode::label,
         onSelect = { mode ->
             if (mode == UsbVolumeMode.FIXED && !settings.fixedOutputWarningAccepted) {
@@ -347,13 +344,7 @@ private fun UsbDacSettings(
                 actions.setVolumeMode(mode)
             }
         },
-        disabledReason = { mode ->
-            "$name has no volume control Inami can use yet".takeIf { mode == UsbVolumeMode.HARDWARE }
-        },
     )
-    if (settings.volumeMode == UsbVolumeMode.HARDWARE) {
-        SettingsNote("DAC volume isn't available, so Software volume is used instead.", MaterialTheme.colorScheme.error)
-    }
     SettingsSubheader("DSD")
     val dopRates = DacSupportProfile.DOP_DSD_RATES.filter(profile::dopAvailable)
     SwitchRow(

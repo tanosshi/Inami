@@ -19,6 +19,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.effectiveDownloadSource
 import com.tanos.inami.model.StreamSource
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -163,12 +164,11 @@ class PlaylistResolveController @Inject constructor(
                 // Mirror BatchMetadataWorker's silent no-op gates so the user learns why
                 // nothing was enriched instead of wondering.
                 val current = settings.observeSettings().first()
-                val enrichmentActive = current.autoEnrichEnabled &&
-                    (current.metadataEnricherOptions.isNotEmpty() || current.customMetadataProviders.any { it.enabled })
-                if (enrichmentActive) {
-                    runCatching { metadata.get().enrichNewSongs() }
-                } else {
-                    log("Enrichment skipped — enable Automatic enrichment in Settings")
+                val hasSources = current.metadataEnricherOptions.isNotEmpty() || current.customMetadataProviders.any { it.enabled }
+                when {
+                    !hasSources -> log("Song info not looked up. Choose sources in Settings › Metadata › Info sources")
+                    !current.autoEnrichEnabled -> log("Song info not looked up. Turn on Auto-enrich metadata in Settings › Metadata")
+                    else -> runCatching { metadata.get().enrichNewSongs() }
                 }
             }
             finishRun()
@@ -231,7 +231,7 @@ class PlaylistResolveController @Inject constructor(
         val current = settings.observeSettings().first()
         val canYtm = current.streamingEnabled
         val canSoulseek = soulseekSlot.isPresent && current.soulseekEnabled && current.resolveImportDownloadsEnabled
-        val preferSoulseek = current.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK
+        val preferSoulseek = current.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK
 
         when {
             preferSoulseek && canSoulseek -> resolveViaSoulseek(playlistId, item, current.defaultDownloadFormat, current.downloadTreeUri)
@@ -387,7 +387,7 @@ class PlaylistResolveController @Inject constructor(
     ) {
         val tree = downloadTreeUri?.takeIf { it.isNotBlank() }
         if (tree == null) {
-            updateItem(item.id) { ResolveItemState.Failed("Choose a download folder in Settings > Downloads") }
+            updateItem(item.id) { ResolveItemState.Failed("Choose a download folder in Settings › Downloads") }
             log("Failed: ${item.displayTitle} — no download folder set", isError = true)
             return
         }

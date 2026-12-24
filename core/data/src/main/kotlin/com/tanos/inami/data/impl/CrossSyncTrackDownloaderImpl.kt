@@ -26,6 +26,7 @@ import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.effectiveDownloadSource
 import com.tanos.inami.model.StreamSource
 import java.time.Instant
 import java.util.Optional
@@ -94,7 +95,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         val settings = settingsRepository.observeSettings().first()
         val controller = downloadControllerSlot.getOrNull() ?: return "Downloads aren't part of this version of Inami."
         if (settings.networking.offlineMode) return "Turn offline mode off to download songs."
-        val soulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK
+        val soulseek = settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK
         if (soulseek && controller.soulseekAccount.first() == null) return "Sign in to Soulseek to download songs."
         // Soulseek has a place of its own while no folder is chosen.
         return downloadFolder.check()?.takeUnless { soulseek && it == DownloadFolderProblem.NOT_CHOSEN }?.message
@@ -111,12 +112,12 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
             val fresh = requests.distinctBy { it.track.sourceId }.filterNot { it.track.sourceId in running }
             CrossSyncLog.step(
                 "downloads playlist=$playlistId: asked=${requests.size} new=${fresh.size} running=${running.size} " +
-                    "source=${settings.streamLikeDownloadSource}",
+                    "source=${settings.effectiveDownloadSource}",
             )
             fresh.forEach { request ->
                 currentCoroutineContext().ensureActive()
                 val download = request.replacement ?: request.track
-                val soulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK ||
+                val soulseek = settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK ||
                     download.backend == StreamSource.SOULSEEK
                 if (soulseek) {
                     val pending = record(playlistId, request, SOULSEEK_ID + UUID.randomUUID())

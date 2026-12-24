@@ -21,9 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -186,7 +184,7 @@ private fun EnricherBehaviorScreen(
                     BehaviorHeader(
                         "Cover order",
                         "Drag to choose which source wins. A slow source lets the next one start early, but a cover " +
-                            "from higher up always wins. Greyed sources are off in Customize enricher.",
+                            "from higher up always wins. Greyed sources are off in Info sources.",
                     )
                 }
                 item(key = "cover-list") {
@@ -413,7 +411,7 @@ private fun PriorityList(entries: List<PriorityEntry>, onMove: (Int, Int) -> Uni
                     Column(Modifier.weight(1f)) {
                         Text(entry.label, style = MaterialTheme.typography.bodyLarge)
                         if (!entry.enabled) {
-                            Text("Off in Customize enricher", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Off in Info sources", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     ReorderHandle(

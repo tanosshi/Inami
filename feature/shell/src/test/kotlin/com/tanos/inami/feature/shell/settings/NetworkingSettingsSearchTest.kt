@@ -17,9 +17,9 @@ class NetworkingSettingsSearchTest {
         )
         val entries = settingsSearchEntries.filter { it.section == SettingsCategory.NETWORKING.title }
 
-        assertEquals(expectedIds, entries.map { it.id }.toSet())
+        assertEquals(expectedIds, entries.mapNotNull { it.id }.toSet())
         assertTrue(entries.all { it.category == SettingsCategory.NETWORKING })
-        assertTrue(entries.all { settingsSearchAliases.getValue(it.id).isNotEmpty() })
+        assertTrue(entries.all { it.aliases.isNotEmpty() || settingsSearchAliases[it.id].orEmpty().isNotEmpty() })
     }
 
     @Test

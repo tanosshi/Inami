@@ -73,7 +73,7 @@ class LastFmLoveSync @Inject constructor(
     private suspend fun send(song: Song?, loved: Boolean) {
         song ?: return
         val settings = settingsRepository.observeSettings().first()
-        if (!settings.scrobblingEnabled || !settings.networking.lastFmTrackingEnabled || settings.networking.isOffline) return
+        if (!settings.networking.lastFmTrackingEnabled || settings.networking.isOffline) return
         if (LikeAction.LAST_FM_LOVE !in settings.likeActions) return
         lastFmRepository.get().setLoved(song.artist, song.title, loved)
     }

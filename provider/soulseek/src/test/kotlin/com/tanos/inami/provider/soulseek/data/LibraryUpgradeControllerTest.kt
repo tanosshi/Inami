@@ -98,7 +98,7 @@ class LibraryUpgradeControllerTest {
         assertTrue(state.selectedIds.isEmpty())
         assertEquals(LibraryUpgradeSummary(upgraded = 1, notFound = 0, failed = 0, cancelled = false), state.lastRun)
         coVerifyOrder {
-            fixture.metadata.enrich(fixture.replacement.id, any(), any(), any(), any(), any(), any())
+            fixture.metadata.enrich(fixture.replacement.id, any(), any(), any(), any(), any())
             fixture.recycling.recycle(listOf(fixture.original.id))
         }
     }
@@ -175,7 +175,7 @@ class LibraryUpgradeControllerTest {
             coEvery { rankMatches(any(), any(), true) } answers { ranked }
         }
         val metadata = mockk<MetadataRepository> {
-            coEvery { enrich(any(), any(), any(), any(), any(), any(), any()) } returns
+            coEvery { enrich(any(), any(), any(), any(), any(), any()) } returns
                 (mockk<MetadataResult>(relaxed = true) to emptyList<MetadataDiff>())
         }
         val recycling = mockk<RecyclingBinRepository> {
