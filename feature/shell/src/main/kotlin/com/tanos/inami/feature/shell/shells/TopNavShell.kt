@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.shells
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -232,6 +233,9 @@ fun TopNavShell(
             throw cancelled
         }
     }
+
+    // NavDisplay does not handle back with a single screen on it, so without this the app itself would close.
+    BackHandler(enabled = backStack.currentTabDepth == 2 && backStack.interceptsBack()) { navigateBack() }
 
     // Tab tapped in the bottom bar, shown as selected on the same frame instead of after the pager settles.
     var pendingBottomTab by remember { mutableIntStateOf(-1) }
