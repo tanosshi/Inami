@@ -128,19 +128,23 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
         }
     }
 
+    /** A playlist the user deleted stays away until sound playlists are switched off and on again. */
+    private suspend fun rememberDeleted() = SoundPlaylistKind.entries.forEach { kind ->
+        val id = prefs.getLong(keyId(kind), 0L).takeIf { it > 0L } ?: return@forEach
+        if (playlistDao.observePlaylist(id).firstOrNull() == null) {
+            remove(kind)
+            prefs.edit { putBoolean(keyDeleted(kind), true) }
+        }
+    }
+
     private suspend fun write(picks: List<Pick>) {
+        rememberDeleted()
         val chosen = picks.associateBy { it.kind }
         SoundPlaylistKind.entries.filter { it !in chosen }.forEach { remove(it) }
         picks.forEach { pick ->
             if (prefs.getBoolean(keyDeleted(pick.kind), false)) return@forEach
-            val storedId = prefs.getLong(keyId(pick.kind), 0L).takeIf { it > 0L }
-            val existing = storedId?.let { playlistDao.observePlaylist(it).firstOrNull() }
-            if (storedId != null && existing == null) {
-                // The user deleted it: it stays away until sound playlists are switched off and on again.
-                remove(pick.kind)
-                prefs.edit { putBoolean(keyDeleted(pick.kind), true) }
-                return@forEach
-            }
+            val existing = prefs.getLong(keyId(pick.kind), 0L).takeIf { it > 0L }
+                ?.let { playlistDao.observePlaylist(it).firstOrNull() }
             val signature = pick.songIds.hashCode()
             if (existing != null && prefs.getInt(keySignature(pick.kind), 0) == signature) return@forEach
             val playlistId = existing?.id ?: playlistDao.insertPlaylist(
