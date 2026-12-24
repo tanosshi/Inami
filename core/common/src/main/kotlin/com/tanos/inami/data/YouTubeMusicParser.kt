@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.YouTubeMusicResultInfo
 import com.tanos.inami.model.RadioPage
 import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.model.RecommendationCandidate
@@ -97,6 +98,11 @@ object YouTubeMusicParser {
                 durationMs = durationText.toDurationMs(),
                 thumbnailUrl = renderer.findThumbnail(),
                 backend = StreamSource.NEWPIPE,
+                youtubeInfo = YouTubeMusicResultInfo(
+                    // Official catalog audio; anything else is a video whose title may name the act.
+                    resultType = "song".takeIf { renderer.findFirstString("musicVideoType") == "MUSIC_VIDEO_TYPE_ATV" },
+                    videoId = videoId,
+                ),
             )
         }
         return tracks.distinctBy { it.sourceId }
@@ -154,7 +160,11 @@ object YouTubeMusicParser {
                 providerRank = index,
                 providerPlaylistId = playlistId,
                 continuationContext = continuation,
-                contentType = RecommendationContentType.UNKNOWN,
+                contentType = if (track.youtubeInfo?.resultType == "song") {
+                    RecommendationContentType.SONG
+                } else {
+                    RecommendationContentType.UNKNOWN
+                },
                 explicit = null,
                 playability = RecommendationPlayability.UNKNOWN,
             )

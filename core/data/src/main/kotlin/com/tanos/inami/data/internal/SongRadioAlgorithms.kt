@@ -1,6 +1,10 @@
 package com.tanos.inami.data.internal
 
 import com.tanos.inami.model.RecommendationCandidate
+import com.tanos.inami.model.RecommendationContentType
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicResultInfo
 import com.tanos.inami.model.LastFmSignalBundle
 import com.tanos.inami.model.RecommendationPlayability
 import com.tanos.inami.model.RecommendationRejectedItem
@@ -29,6 +33,40 @@ fun youtubeVideoId(value: String?): String? {
     }
     return candidate?.takeIf(VIDEO_ID::matches)
 }
+
+/**
+ * Passes provider rows through [clean], the search clean-up, and takes over its titles, credits and dropped rows.
+ * Catalog songs are marked as such: their titles are already clean and a dash in them is part of the name.
+ */
+internal fun List<RecommendationCandidate>.cleanedBy(
+    clean: (List<RemoteTrack>) -> List<RemoteTrack>,
+): List<RecommendationCandidate> {
+    val byId = associateBy(RecommendationCandidate::remoteId)
+    return clean(byId.values.map { it.toDisplayRow() }).mapNotNull { row ->
+        val candidate = byId[row.sourceId] ?: return@mapNotNull null
+        val sameCredit = row.artist.orEmpty() == candidate.credit()
+        candidate.copy(
+            title = row.title,
+            artists = if (sameCredit) candidate.artists else listOfNotNull(row.artist?.takeIf(String::isNotBlank)),
+        )
+    }
+}
+
+private fun RecommendationCandidate.credit(): String = artists.filter(String::isNotBlank).joinToString(", ")
+
+private fun RecommendationCandidate.toDisplayRow() = RemoteTrack(
+    sourceId = remoteId,
+    sourceUrl = sourceUrl.orEmpty(),
+    title = title,
+    artist = credit().ifEmpty { null },
+    album = album,
+    durationMs = durationMs ?: 0L,
+    backend = StreamSource.NEWPIPE,
+    youtubeInfo = YouTubeMusicResultInfo(
+        resultType = "song".takeIf { contentType == RecommendationContentType.SONG },
+        videoId = remoteId,
+    ),
+)
 
 internal fun prepareRadioCandidates(
     seed: RecommendationSeed,

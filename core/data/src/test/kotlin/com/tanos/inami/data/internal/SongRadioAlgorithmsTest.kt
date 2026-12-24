@@ -4,6 +4,7 @@ import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.LastFmRecommendationMode
 import com.tanos.inami.model.LastFmSignalBundle
 import com.tanos.inami.model.LastFmTrackIdentity
+import com.tanos.inami.model.RecommendationContentType
 import com.tanos.inami.model.RecommendationSource
 import com.tanos.inami.model.RecommendationSeed
 import com.tanos.inami.model.RecommendationRejectionReason
@@ -134,6 +135,21 @@ class SongRadioAlgorithmsTest {
         )
 
         assertEquals(0.08f, adjustment, 0.0001f)
+    }
+
+    @Test
+    fun `cleaned rows take new names, keep split credits and lose dropped rows`() {
+        val catalogSong = candidate("catalog0001", "Not Just a Machine - Kara")
+            .copy(artists = listOf("One", "Two"), contentType = RecommendationContentType.SONG)
+        val rows = listOf(candidate("upload00001", "TOKYOPILL - text me...", "Shinescythe"), candidate("talk0000001", "Talk"), catalogSong)
+
+        val cleaned = rows.cleanedBy { tracks ->
+            assertEquals(listOf(null, null, "song"), tracks.map { it.youtubeInfo?.resultType })
+            tracks.filterNot { it.sourceId == "talk0000001" }
+                .map { if (it.sourceId == "upload00001") it.copy(artist = "TOKYOPILL", title = "text me...") else it }
+        }
+
+        assertEquals(listOf(rows[0].copy(title = "text me...", artists = listOf("TOKYOPILL")), catalogSong), cleaned)
     }
 
     private fun candidate(

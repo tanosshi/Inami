@@ -5,6 +5,7 @@ import android.util.Log
 import android.util.LruCache
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.OnlineRowPurpose
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
@@ -12,6 +13,7 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.settledSearch
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.internal.BoredDetector
+import com.tanos.inami.data.internal.cleanedBy
 import com.tanos.inami.data.internal.mainArtistKey
 import com.tanos.inami.data.internal.lastFmScoreAdjustment
 import com.tanos.inami.data.internal.LastFmSignalIndex
@@ -24,6 +26,7 @@ import com.tanos.inami.common.TrackMatching
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.tanos.inami.data.internal.prepareRadioCandidates
 import com.tanos.inami.data.internal.prepareRadioCandidatesWithDiagnostics
@@ -52,6 +55,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongRadioState
 import com.tanos.inami.model.YouTubeRecommendationMode
+import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.network.RelatedTracksSource
 import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
@@ -62,6 +66,7 @@ import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -106,7 +111,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             if (generation != radioGeneration.get()) return@withLock null
             val seedVideoId = seed.videoId ?: youtubeVideoId(seed.sourceUrl) ?: searchSeedVideoId(seed)
             val primary = seedVideoId?.let {
-                youtubeMusicRepository.startRadio(it, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
+                youtubeMusicRepository.startRadio(it, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE)).cleaned()
             } ?: RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
             if (generation != radioGeneration.get()) return@withLock null
 
@@ -186,7 +191,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
                 continuation = continuation,
                 mode = ready.session.youtubeMode,
                 limit = limit.coerceIn(1, MAX_RADIO_PAGE_SIZE),
-            )
+            ).cleaned()
         ) {
             is RecommendationProviderResult.Success -> {
                 val candidates = prepareRadioCandidates(
@@ -280,6 +285,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             sourceUrl = seed.sourceUrl ?: seedVideoId?.let { "https://www.youtube.com/watch?v=$it" },
         )
         val blockedKeys = listeningGuardKeys()
+        val quickFilter = settingsRepository.observeSettings().first().minimalQuickFilterEnabled
         val radioStartedAt = SystemClock.elapsedRealtime()
         val primary = seedVideoId?.let { radioPage(it, limit, excludeIds, blockedKeys, fresh) }
             ?: RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE, requestCount = 0)
@@ -297,15 +303,26 @@ internal class RecommendationRepositoryImpl @Inject constructor(
                 skipped = emptySet(),
                 recentArtists = emptyList(),
             ).filterNot { it.trackIdentityKey() in blockedKeys }
+                .mapNotNull { it.applyMinimalQuickFilter(quickFilter) }
             if (candidates.isNotEmpty()) return primary.copy(page = primary.page.copy(candidates = candidates))
         }
         val fallback = loadNewPipeFallback(resolved, limit)?.let { page ->
             val kept = page.candidates.filterNot { it.remoteId in excludeIds || it.trackIdentityKey() in blockedKeys }
+                .mapNotNull { it.applyMinimalQuickFilter(quickFilter) }
             if (kept.isEmpty()) null else page.copy(candidates = kept)
         }
         if (fallback != null) return RecommendationProviderResult.Success(fallback)
         return primary as? RecommendationProviderResult.Failure
             ?: RecommendationProviderResult.Failure(RecommendationFailure.EMPTY)
+    }
+
+    /** YouTube Music radio rows carry raw upload titles ("Artist - Song" by the uploader); search never shows those. */
+    private suspend fun RecommendationProviderResult.cleaned(): RecommendationProviderResult {
+        if (this !is RecommendationProviderResult.Success) return this
+        val candidates = withContext(Dispatchers.Default) {
+            page.candidates.cleanedBy { rows -> streamingRepository.cleanOnlineRows(rows, OnlineRowPurpose.DISCOVERY) }
+        }
+        return copy(page = page.copy(candidates = candidates))
     }
 
     private suspend fun radioPage(
@@ -316,14 +333,14 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         fresh: Boolean,
     ): RecommendationProviderResult {
         val bounded = limit.coerceIn(1, MAX_RADIO_PAGE_SIZE)
-        var result = youtubeMusicRepository.startRadio(seedVideoId, bounded, fresh = fresh)
+        var result = youtubeMusicRepository.startRadio(seedVideoId, bounded, fresh = fresh).cleaned()
         var page = (result as? RecommendationProviderResult.Success)?.page ?: return result
         var rounds = 0
         while (fresh && rounds < FRESH_CONTINUE_ROUNDS) {
             val usable = page.candidates.count { it.remoteId !in excludedIds && it.trackIdentityKey() !in blockedKeys }
             if (usable >= FRESH_MIN_CANDIDATES) break
             val continuation = page.continuation ?: break
-            val next = youtubeMusicRepository.continueRadio(continuation, page.youtubeMode, bounded)
+            val next = youtubeMusicRepository.continueRadio(continuation, page.youtubeMode, bounded).cleaned()
             val nextPage = (next as? RecommendationProviderResult.Success)?.page ?: break
             result = next
             page = nextPage
@@ -378,7 +395,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         var selectedCandidates = emptyList<RecommendationCandidate>()
 
         val primary = seed.videoId?.let {
-            youtubeMusicRepository.startRadio(it, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
+            youtubeMusicRepository.startRadio(it, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE)).cleaned()
         } ?: RecommendationProviderResult.Failure(
             reason = RecommendationFailure.UNAVAILABLE,
             requestCount = 0,

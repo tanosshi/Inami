@@ -25,6 +25,19 @@ class YouTubeMusicParserArtistTest {
     }
 
     @Test
+    fun `marks official songs and leaves uploads unmarked`() {
+        fun resultType(videoType: String) = YouTubeMusicParser.parseTracks(
+            row(
+                """{"musicResponsiveListItemFlexColumnRenderer":{}},
+                {"watchEndpointMusicConfig":{"musicVideoType":"$videoType"}}""",
+            ),
+        ).single().youtubeInfo?.resultType
+
+        assertEquals("song", resultType("MUSIC_VIDEO_TYPE_ATV"))
+        assertNull(resultType("MUSIC_VIDEO_TYPE_UGC"))
+    }
+
+    @Test
     fun `falls back to artist-linked run in a later column`() {
         val tracks = YouTubeMusicParser.parseTracks(
             row(

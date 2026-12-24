@@ -1672,7 +1672,10 @@ class PlaylistViewModel @Inject constructor(
         durationMs = durationMs ?: 0L,
         thumbnailUrl = artworkUrl,
         backend = StreamSource.NEWPIPE,
-        youtubeInfo = com.tanos.inami.model.YouTubeMusicResultInfo(videoId = remoteId),
+        youtubeInfo = com.tanos.inami.model.YouTubeMusicResultInfo(
+            resultType = "song".takeIf { contentType == com.tanos.inami.model.RecommendationContentType.SONG },
+            videoId = remoteId,
+        ),
     )
 
     fun removeFromPlaylist(playlistId: Long, songId: Long) {

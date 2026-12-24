@@ -538,12 +538,17 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
     private fun RemoteTrack.withNormalizedDisplay(): RemoteTrack = SearchPipeline.normalizedDisplay(this)
 
+    /** Artist and title of an upload; a catalog song keeps its credit, and a dash in its title is part of the name. */
+    private fun RemoteTrack.cleanCredit(credit: String): Pair<String, String> =
+        if (youtubeInfo?.resultType == "song") {
+            credit to withNormalizedDisplay().title
+        } else {
+            com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(credit, title)
+        }
+
     override fun normalizeTrackMetadata(track: RemoteTrack): RemoteTrack {
         if (track.namedByCatalog) return track
-        val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
-            track.artist.orEmpty(),
-            track.title,
-        )
+        val (artist, title) = track.cleanCredit(track.artist.orEmpty())
         return track.copy(
             artist = artist.takeIf { it.isNotBlank() } ?: track.artist,
             title = title.takeIf { it.isNotBlank() } ?: track.title,
@@ -556,10 +561,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     override suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack {
         if (track.namedByCatalog) return track
         val visibleArtist = track.artist?.visibleTextOrNull()
-        val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
-            visibleArtist.orEmpty(),
-            track.title,
-        )
+        val (artist, title) = track.cleanCredit(visibleArtist.orEmpty())
         if (artist.isBlank()) {
             return track.copy(artist = visibleArtist, title = title.takeIf { it.isNotBlank() } ?: track.title)
         }

@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.data.impl
 
+import com.tanos.inami.model.RecommendationContentType
 import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.data.YouTubeMusicParser
 import kotlinx.serialization.json.Json
@@ -30,7 +31,9 @@ class YouTubeMusicRadioParserTest {
                       "videoId": "candidate01",
                       "title": {"runs": [{"text": "First song"}]},
                       "shortBylineText": {"runs": [{"text": "Artist One"}]},
-                      "lengthText": {"runs": [{"text": "3:15"}]}
+                      "lengthText": {"runs": [{"text": "3:15"}]},
+                      "navigationEndpoint": {"watchEndpoint": {"videoId": "candidate01",
+                        "watchEndpointMusicSupportedConfigs": {"watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}}}}
                     }},
                     {"playlistPanelVideoRenderer": {
                       "videoId": "candidate02",
@@ -56,6 +59,10 @@ class YouTubeMusicRadioParserTest {
 
         assertEquals(listOf("candidate01", "candidate02"), page.candidates.map { it.remoteId })
         assertEquals(listOf("First song", "Second song"), page.candidates.map { it.title })
+        assertEquals(
+            listOf(RecommendationContentType.SONG, RecommendationContentType.UNKNOWN),
+            page.candidates.map { it.contentType },
+        )
         assertEquals(195_000L, page.candidates.first().durationMs)
         assertEquals("RDAMVMj1DnOm0DdQU", page.providerPlaylistId)
         assertEquals("radio-token", page.continuation)

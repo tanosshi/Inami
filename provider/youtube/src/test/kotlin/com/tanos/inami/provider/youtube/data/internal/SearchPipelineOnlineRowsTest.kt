@@ -3,6 +3,7 @@ package com.tanos.inami.provider.youtube.data.internal
 import com.tanos.inami.common.OnlineRowPurpose
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicResultInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -37,6 +38,23 @@ class SearchPipelineOnlineRowsTest {
         ).single()
 
         assertEquals("Adele" to "Rolling in the Deep", cleaned.artist to cleaned.title)
+    }
+
+    @Test
+    fun `discovery credits the act in a fan upload and leaves catalog titles whole`() {
+        val cleaned = SearchPipeline.cleanOnlineRows(
+            listOf(
+                track("upload", "TOKYOPILL - text me...", "Shinescythe"),
+                track("catalog", "Not Just a Machine - Kara", "Some Composer")
+                    .copy(youtubeInfo = YouTubeMusicResultInfo(resultType = "song")),
+            ),
+            OnlineRowPurpose.DISCOVERY,
+        )
+
+        assertEquals(
+            listOf("TOKYOPILL" to "text me...", "Some Composer" to "Not Just a Machine - Kara"),
+            cleaned.map { it.artist to it.title },
+        )
     }
 
     private fun track(id: String, title: String, artist: String, seconds: Long = 230) = RemoteTrack(
