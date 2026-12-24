@@ -27,6 +27,9 @@ enum class FeatureId {
     VOLUME_LEVELLING,
     BIT_PERFECT,
     OFFLINE_MODE,
+    SOULSEEK,
+    SOULSEEK_SHARING,
+    SOULSEEK_DOWNLOADS,
 }
 
 enum class SourceKind(private vararg val prefixes: String) {
@@ -47,7 +50,7 @@ enum class SourceKind(private vararg val prefixes: String) {
 
 enum class FolderState { READY, NOT_CHOSEN, NO_ACCESS, MISSING }
 
-enum class AccountService { LAST_FM, YOUTUBE_MUSIC }
+enum class AccountService { LAST_FM, YOUTUBE_MUSIC, SOULSEEK }
 
 enum class AppPermission { OVERLAY, NOTIFICATIONS }
 
@@ -85,6 +88,7 @@ data class FeatureFacts(
     val accounts: Set<AccountService> = emptySet(),
     val permissions: Set<AppPermission> = emptySet(),
     val bitPerfectActive: Boolean = false,
+    val soulseekSharing: Boolean = true,
 ) {
     fun hasSource(kind: SourceKind): Boolean = when (kind) {
         SourceKind.TRANSLATION -> settings.translationProvidersEnabled.isNotEmpty()
@@ -120,9 +124,11 @@ object FeatureRules {
             } else {
                 listOf(Need.Source(SourceKind.TRANSLATION))
             }
-        FeatureId.DOWNLOADS, FeatureId.LIKE_DOWNLOADS, FeatureId.RESOLVED_DOWNLOADS -> facts.folder()
+        FeatureId.DOWNLOADS, FeatureId.LIKE_DOWNLOADS, FeatureId.RESOLVED_DOWNLOADS -> facts.saving()
+        FeatureId.SOULSEEK -> facts.soulseek()
+        FeatureId.SOULSEEK_DOWNLOADS -> facts.soulseek() + facts.brokenFolder()
         FeatureId.YOUTUBE_PLAYLIST_DOWNLOADS, FeatureId.YOUTUBE_LIKE_DOWNLOADS ->
-            facts.signIn(AccountService.YOUTUBE_MUSIC) + facts.folder()
+            facts.signIn(AccountService.YOUTUBE_MUSIC) + facts.saving()
         FeatureId.AUTOPLAY, FeatureId.ONLINE_ACCOUNTS -> facts.youTube()
         FeatureId.FRESH_MIX ->
             facts.youTube() + listOfNotNull(Need.Feature(FeatureId.AUTOPLAY).takeUnless { facts.settings.autoplaySimilarSongs })
@@ -136,12 +142,15 @@ object FeatureRules {
         FeatureId.VOLUME_LEVELLING,
         FeatureId.BIT_PERFECT,
         FeatureId.OFFLINE_MODE,
+        FeatureId.SOULSEEK_SHARING,
         -> emptyList()
     }
 
     /** What to offer right after [id] was switched on: it works, but its results have nowhere to go. */
     fun followUp(id: FeatureId, facts: FeatureFacts): FeatureId? =
-        FeatureId.DOWNLOADS.takeIf { id == FeatureId.YOUTUBE && facts.folder != FolderState.READY }
+        FeatureId.DOWNLOADS.takeIf {
+            id == FeatureId.YOUTUBE && facts.folder != FolderState.READY && !facts.savesFromSoulseek
+        }
 
     fun isOn(id: FeatureId, facts: FeatureFacts): Boolean {
         val settings = facts.settings
@@ -174,6 +183,8 @@ object FeatureRules {
             FeatureId.VOLUME_LEVELLING -> settings.volumeNormalizationEnabled
             FeatureId.BIT_PERFECT -> facts.bitPerfectActive
             FeatureId.OFFLINE_MODE -> settings.networking.offlineMode
+            FeatureId.SOULSEEK, FeatureId.SOULSEEK_DOWNLOADS -> settings.soulseekEnabled
+            FeatureId.SOULSEEK_SHARING -> facts.soulseekSharing
         }
     }
 
@@ -191,6 +202,18 @@ object FeatureRules {
     private fun FeatureFacts.source(kind: SourceKind) = listOfNotNull(Need.Source(kind).takeUnless { hasSource(kind) })
 
     private fun FeatureFacts.folder() = listOfNotNull(Need.DownloadFolder(folder).takeUnless { folder == FolderState.READY })
+
+    private val FeatureFacts.savesFromSoulseek: Boolean
+        get() = settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK
+
+    private fun FeatureFacts.saving() = if (savesFromSoulseek) soulseek() + brokenFolder() else folder()
+
+    private fun FeatureFacts.soulseek() =
+        signIn(AccountService.SOULSEEK) + listOfNotNull(Need.Feature(FeatureId.SOULSEEK_SHARING).takeUnless { soulseekSharing })
+
+    /** Without a folder Soulseek songs stay in Inami's own storage; a chosen folder has to work. */
+    private fun FeatureFacts.brokenFolder() =
+        listOfNotNull(Need.DownloadFolder(folder).takeIf { folder == FolderState.NO_ACCESS || folder == FolderState.MISSING })
 
     private fun FeatureFacts.signIn(service: AccountService) = listOfNotNull(Need.SignIn(service).takeUnless { service in accounts })
 
@@ -232,5 +255,7 @@ object FeatureRules {
         FeatureId.DEEZER_ARTISTS,
         FeatureId.LAST_FM_LOVE,
         FeatureId.LAST_FM_RADIO,
+        FeatureId.SOULSEEK,
+        FeatureId.SOULSEEK_DOWNLOADS,
     )
 }

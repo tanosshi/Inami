@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek.ui.community
 
+import com.tanos.inami.model.SoulseekStanding
+import com.tanos.inami.provider.soulseek.share.SoulseekGate
 import kotlinx.coroutines.NonCancellable
 import com.tanos.inami.data.impl.FolderGrants
 import android.content.Context
@@ -57,9 +59,9 @@ internal data class CommunityState(
     val sharingOn: Boolean = true,
     val unread: Int = 0,
     val activeUploads: Int = 0,
-) {
-    val unlocked: Boolean get() = sharingOn && share.meetsMinimum
-}
+    /** Null until the saved account has been read. */
+    val standing: SoulseekStanding? = null,
+)
 
 @HiltViewModel
 internal class SoulseekCommunityViewModel @Inject constructor(
@@ -69,6 +71,7 @@ internal class SoulseekCommunityViewModel @Inject constructor(
     shareSettings: SoulseekShareSettings,
     networkState: SoulseekNetworkState,
     settingsRepository: SettingsRepository,
+    private val gate: SoulseekGate,
 ) : ViewModel() {
     init {
         presence.start()
@@ -85,14 +88,16 @@ internal class SoulseekCommunityViewModel @Inject constructor(
     val state: StateFlow<CommunityState> = combine(
         combine(enabled, chat.account, presence.phase) { on, account, phase -> Triple(on, account, phase) },
         index.state,
-        shareSettings.config.map { it.sharingEnabled }.distinctUntilChanged(),
+        combine(shareSettings.config.map { it.sharingEnabled }.distinctUntilChanged(), gate.current, ::Pair),
         chat.unreadCount,
         activeUploads,
-    ) { (on, account, phase), share, sharingOn, unread, uploads ->
-        CommunityState(on, account, phase, share, sharingOn, unread, uploads)
+    ) { (on, account, phase), share, (sharingOn, standing), unread, uploads ->
+        CommunityState(on, account, phase, share, sharingOn, unread, uploads, standing)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), CommunityState())
 
     fun setForeground(visible: Boolean) = presence.setForeground(visible)
+
+    fun turnSharingOn() = gate.turnSharingOn()
 
     fun reclaim() = presence.reclaim()
 }

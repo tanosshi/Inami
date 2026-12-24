@@ -5,10 +5,16 @@ import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.LyricsSource
 import kotlinx.coroutines.flow.first
+import com.tanos.inami.data.SoulseekStandingSource
+import dagger.Lazy
+import java.util.Optional
 import javax.inject.Inject
 
 /** The setting behind every feature, for callers that only know its [FeatureId]. */
-class FeatureSwitches @Inject constructor(private val settings: SettingsRepository) {
+class FeatureSwitches @Inject constructor(
+    private val settings: SettingsRepository,
+    private val soulseek: Optional<Lazy<SoulseekStandingSource>>,
+) {
     suspend fun switchOn(id: FeatureId) {
         when (id) {
             FeatureId.COMMENTS -> settings.setPlayerCommentButtonEnabled(true)
@@ -29,6 +35,10 @@ class FeatureSwitches @Inject constructor(private val settings: SettingsReposito
             FeatureId.LAST_FM_RADIO -> settings.setLastFmRecommendationImprovementEnabled(true)
             FeatureId.PROFILE_BUTTON -> settings.setReplaceSettingsWithProfile(true)
             FeatureId.FLOATING_LYRICS -> settings.setFloatingLyricsEnabled(true)
+            FeatureId.SOULSEEK_SHARING -> soulseek.ifPresent { it.get().turnSharingOn() }
+            // Its rules have to be read first, so only its own switch turns it on.
+            FeatureId.SOULSEEK,
+            FeatureId.SOULSEEK_DOWNLOADS,
             FeatureId.ONLINE_ACCOUNTS,
             FeatureId.DOWNLOADS,
             FeatureId.NOTIFICATIONS,

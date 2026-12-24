@@ -43,5 +43,6 @@ interface SoulseekRepository {
 
     fun clearStreamCache() = Unit
 
+    /** Fails when Soulseek can't be searched; an empty result means nobody had the song. */
     suspend fun rankMatches(artist: String, title: String, preferLossless: Boolean): SoulseekRanked
 }

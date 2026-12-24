@@ -19,6 +19,7 @@ import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.FolderState
 import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.Need
+import com.tanos.inami.model.StreamLikeDownloadSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -45,9 +46,14 @@ internal data class FeatureSheetState(
     val error: String? = null,
     /** The folder chosen before, so the picker opens there. */
     val savedFolder: String? = null,
+    /** Downloads wait for Soulseek, but YouTube is on and could deliver them. */
+    val canUseYouTube: Boolean = false,
 ) {
     val pickedChoices: List<SourceChoice> get() = choices.orEmpty().filter { it.id in picked }
 }
+
+internal val Need.isSoulseek: Boolean
+    get() = this == Need.SignIn(AccountService.SOULSEEK) || this == Need.Feature(FeatureId.SOULSEEK_SHARING)
 
 /** Walks through what one feature still needs and switches it on at the end. */
 @HiltViewModel
@@ -97,7 +103,15 @@ internal class FeatureSheetViewModel @Inject constructor(
                 _state.update { it?.copy(savedFolder = saved) }
             }
         }
+        if (need.isSoulseek && id in YOUTUBE_CAN_DELIVER) {
+            work = viewModelScope.launch {
+                val youTubeOn = settings.observeSettings().first().streamingEnabled
+                _state.update { it?.copy(canUseYouTube = youTubeOn) }
+            }
+        }
     }
+
+    fun useYouTubeForDownloads() = runStep { settings.setStreamLikeDownloadSource(StreamLikeDownloadSource.YOUTUBE_MUSIC) }
 
     fun loadChoices() {
         val kind = (_state.value?.need as? Need.Source)?.kind ?: return
@@ -154,6 +168,7 @@ internal class FeatureSheetViewModel @Inject constructor(
                 when (need.service) {
                     AccountService.LAST_FM -> FeatureDestination.LAST_FM
                     AccountService.YOUTUBE_MUSIC -> FeatureDestination.YOUTUBE_MUSIC
+                    AccountService.SOULSEEK -> FeatureDestination.SOULSEEK
                 },
             )
             is Need.Permission -> Unit
@@ -232,5 +247,7 @@ internal class FeatureSheetViewModel @Inject constructor(
 
         /** Someone who comes back later than this has moved on; the switch then stays off. */
         const val RETURN_WINDOW_MS = 10 * 60_000L
+
+        val YOUTUBE_CAN_DELIVER = setOf(FeatureId.DOWNLOADS, FeatureId.LIKE_DOWNLOADS, FeatureId.RESOLVED_DOWNLOADS)
     }
 }

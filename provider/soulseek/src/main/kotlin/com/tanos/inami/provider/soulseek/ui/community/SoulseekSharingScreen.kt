@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NetworkCheck
-import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -93,6 +92,7 @@ import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.model.SoulseekStanding
 import com.tanos.inami.provider.soulseek.network.soulseek.PortStatus
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekUpload
 import com.tanos.inami.provider.soulseek.network.soulseek.UploadPhase
@@ -128,11 +128,11 @@ internal fun SoulseekSharingScreen(
         snackbar.showSnackbar(message)
         viewModel.consumeError()
     }
-    var wasUnlocked by remember { mutableStateOf<Boolean?>(null) }
-    val unlocked = state.config.sharingEnabled && state.share.meetsMinimum
-    LaunchedEffect(unlocked) {
-        if (wasUnlocked == false && unlocked) haptic.successPulse()
-        wasUnlocked = unlocked
+    var hadEnough by remember { mutableStateOf<Boolean?>(null) }
+    val hasEnough = state.config.sharingEnabled && state.share.hasEnoughOwn
+    LaunchedEffect(hasEnough) {
+        if (hadEnough == false && hasEnough) haptic.successPulse()
+        hadEnough = hasEnough
     }
 
     Scaffold(
@@ -183,7 +183,7 @@ internal fun SoulseekSharingScreen(
                         supporting = if (state.config.sharingEnabled) {
                             "Others can browse and download your shared songs"
                         } else {
-                            "Paused: Soulseek search, streaming and downloads are locked"
+                            "Off: Soulseek search, streaming and downloads are locked"
                         },
                         checked = state.config.sharingEnabled,
                         onCheckedChange = viewModel::setSharingEnabled,
@@ -212,15 +212,15 @@ private fun ShareHero(
 ) {
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
-    val unlocked = sharingOn && share.meetsMinimum
+    val complete = sharingOn && share.hasEnoughOwn
     val container by animateColorAsState(
-        if (unlocked) colors.primaryContainer else colors.surfaceContainerHigh,
+        if (complete) colors.primaryContainer else colors.surfaceContainerHigh,
         motion.slowEffects(),
         label = "shareHeroFill",
     )
-    val content = if (unlocked) colors.onPrimaryContainer else colors.onSurface
+    val content = if (complete) colors.onPrimaryContainer else colors.onSurface
     val shownFiles by animateIntAsState(share.files, motion.slowSpatial(), label = "sharedCount")
-    val corner by animateDpAsState(if (unlocked) 48.dp else 12.dp, motion.slowSpatial(), label = "heroTension")
+    val corner by animateDpAsState(if (complete) 48.dp else 12.dp, motion.slowSpatial(), label = "heroTension")
     Surface(
         color = container,
         contentColor = content,
@@ -233,25 +233,25 @@ private fun ShareHero(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ShapeBadge(
-                    shape = presenceShape(phase, unlocked),
-                    container = if (unlocked) colors.primary else colors.surfaceContainerHighest,
+                    shape = presenceShape(phase, locked = !sharingOn),
+                    container = if (complete) colors.primary else colors.surfaceContainerHighest,
                     size = 56.dp,
                 ) {
                     when {
                         share.phase == SharePhase.SCANNING -> LoadingIndicator(Modifier.size(48.dp))
-                        unlocked -> Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = colors.onPrimary)
-                        !sharingOn -> Icon(Icons.Rounded.PauseCircle, contentDescription = null)
-                        else -> Icon(Icons.Rounded.Lock, contentDescription = null)
+                        complete -> Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = colors.onPrimary)
+                        !sharingOn -> Icon(Icons.Rounded.Lock, contentDescription = null)
+                        else -> Icon(Icons.Rounded.CloudUpload, contentDescription = null)
                     }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
                         formatCount(shownFiles),
                         style = MaterialTheme.typography.displayMediumEmphasized.tabularFigures(),
-                        modifier = Modifier.semantics { contentDescription = "${share.files} files shared" },
+                        modifier = Modifier.semantics { contentDescription = "${songCount(share.files)} shared" },
                     )
                     Text(
-                        if (share.files == 1) "file shared" else "files shared",
+                        if (share.files == 1) "song shared" else "songs shared",
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -262,12 +262,12 @@ private fun ShareHero(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             AnimatedVisibility(
-                visible = !share.meetsMinimum && share.phase != SharePhase.SCANNING,
+                visible = sharingOn && !share.hasEnoughOwn && share.phase != SharePhase.SCANNING,
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
                 exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
             ) {
                 val progress by animateFloatAsState(
-                    share.files / ShareState.MIN_SHARED_FILES.toFloat(),
+                    share.own / SoulseekStanding.SONGS_TO_SHARE.toFloat(),
                     motion.effects(),
                     label = "unlockProgress",
                 )
@@ -277,8 +277,7 @@ private fun ShareHero(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "${share.files.coerceAtMost(ShareState.MIN_SHARED_FILES)} of ${ShareState.MIN_SHARED_FILES} to unlock " +
-                            "search, streaming and downloads",
+                        "${share.own} of ${SoulseekStanding.SONGS_TO_SHARE} songs of your own",
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -297,9 +296,9 @@ private fun ShareHero(
                 }
                 !sharingOn -> Button(onClick = { haptic.toggleSwitch(); onResume() }, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text("Resume sharing", modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
+                    Text("Turn sharing on", modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
                 }
-                !share.meetsMinimum -> Button(
+                !share.hasEnoughOwn -> Button(
                     onClick = onAddFolder,
                     enabled = share.phase != SharePhase.SCANNING,
                     shapes = ButtonDefaults.shapes(),
@@ -315,16 +314,17 @@ private fun ShareHero(
 private fun heroLine(share: ShareState, sharingOn: Boolean, phase: PresencePhase): String = when {
     phase == PresencePhase.ELSEWHERE ->
         "This account signed in on another device, so Inami stepped aside. Sharing resumes here when you choose."
-    !sharingOn -> "Sharing is paused. Soulseek stays locked until it is back on."
+    !sharingOn -> "Sharing is off, so Soulseek is locked. It works because everyone gives back."
     share.phase == SharePhase.SCANNING -> "Counting the music in your folders" +
         if (share.scanned > 0) " (${formatCount(share.scanned)} so far)" else ""
     share.phase == SharePhase.ERROR -> share.error ?: "Couldn't read your folders. Pick them again."
-    share.phase == SharePhase.NO_SOURCES ->
-        "Soulseek works because everyone shares. Pick a music folder and others can browse and download from it."
-    !share.meetsMinimum && share.skipped > 0 ->
-        "${formatCount(share.skipped)} files were below the quality bar. Soulseek unlocks at ${ShareState.MIN_SHARED_FILES} " +
-            "lossless or high-bitrate files."
-    !share.meetsMinimum -> "Share a few more songs. Soulseek unlocks at ${ShareState.MIN_SHARED_FILES} files."
+    share.files == 0 && share.skipped > 0 ->
+        "${songCount(share.skipped)} below the quality bar. Only lossless and high-bitrate songs are shared."
+    share.files == 0 -> "You share nothing yet. Some people only send to those who share."
+    share.starter > 0 ->
+        (if (share.starter == 1) "1 of them is a song" else "${share.starter} of them are songs") +
+            " you downloaded. They stay shared until ${SoulseekStanding.SONGS_TO_SHARE} are your own."
+    !share.hasEnoughOwn -> "Good-quality songs you download fill in until ${SoulseekStanding.SONGS_TO_SHARE} are your own."
     phase == PresencePhase.ONLINE -> "Online. Others can find and download your music now."
     else -> "Others can download from you while Inami is open, or always with Stay online below."
 }
@@ -385,7 +385,11 @@ private fun LazyListScope.foldersSection(
             index = folders.size,
             count = count,
             title = "Share what Inami downloads",
-            supporting = "Songs you get from Soulseek go back to the network",
+            supporting = if (state.config.shareDownloads) {
+                "Every good song from Soulseek goes back to the network"
+            } else {
+                "Off: downloads only fill in until ${SoulseekStanding.SONGS_TO_SHARE} songs are your own"
+            },
             checked = state.config.shareDownloads,
             onCheckedChange = viewModel::setShareDownloads,
             icon = Icons.Rounded.Download,
@@ -408,11 +412,7 @@ private fun LazyListScope.foldersSection(
                 }
                 RowTexts(
                     "Choose songs",
-                    buildString {
-                        append("${formatCount(state.share.files)} shared")
-                        val out = state.share.skipped + state.share.excluded
-                        if (out > 0) append(" · ${formatCount(out)} left out")
-                    },
+                    sharedSongsLine(state.share),
                     Modifier.weight(1f),
                 )
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

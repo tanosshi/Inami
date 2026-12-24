@@ -1,6 +1,9 @@
 package com.tanos.inami.provider.soulseek.data
 
 import com.tanos.inami.data.DownloadFolderAccess
+import com.tanos.inami.data.DownloadNetworkGate
+import com.tanos.inami.data.SoulseekStandingSource
+import com.tanos.inami.model.SoulseekAccess
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.LocalBackend
@@ -20,10 +23,14 @@ import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,6 +68,8 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
     private val recyclingBin: RecyclingBinRepository,
     private val soulseek: Lazy<SoulseekRepository>,
     private val downloadFolder: DownloadFolderAccess,
+    standing: SoulseekStandingSource,
+    private val networkGate: DownloadNetworkGate,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : LibraryUpgradeController {
     private val _state = MutableStateFlow(LibraryUpgradeState())
@@ -101,12 +110,21 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
         }
     }
 
-    override suspend fun blocker(settings: AppSettings): LibraryUpgradeBlocker? = when {
-        !settings.soulseekEnabled -> LibraryUpgradeBlocker.SOULSEEK_DISABLED
-        soulseek.get().savedUsername().isNullOrBlank() -> LibraryUpgradeBlocker.SOULSEEK_SIGNED_OUT
-        downloadFolder.check() != null -> LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER
-        else -> null
-    }
+    override val blocker: Flow<LibraryUpgradeBlocker?> = combine(
+        settings.observeSettings().map { it.soulseekEnabled to it.downloadTreeUri }.distinctUntilChanged(),
+        standing.standing.map { it.access }.distinctUntilChanged(),
+        networkGate.mustWait,
+        downloadFolder.problem,
+    ) { (enabled, _), access, mustWait, _ ->
+        when {
+            !enabled -> LibraryUpgradeBlocker.SOULSEEK_DISABLED
+            access == SoulseekAccess.SIGNED_OUT -> LibraryUpgradeBlocker.SOULSEEK_SIGNED_OUT
+            access == SoulseekAccess.SHARING_OFF -> LibraryUpgradeBlocker.SHARING_OFF
+            downloadFolder.check() != null -> LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER
+            mustWait -> LibraryUpgradeBlocker.WAITS_FOR_WIFI
+            else -> null
+        }
+    }.distinctUntilChanged()
 
     override fun toggle(songId: Long) = updateIdle { state ->
         val upgradable = state.items.any { it.song.id == songId && it.status.isUpgradable }
@@ -160,13 +178,17 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
             var cancelled = false
             try {
                 val appSettings = settings.observeSettings().first()
-                val blocker = blocker(appSettings)
+                val blocker = blocker.first()
                 if (blocker != null) {
                     _state.update { it.copy(blocker = blocker) }
                     return@launch
                 }
                 val tree = requireNotNull(appSettings.downloadTreeUri)
                 queue.forEachIndexed { index, songId ->
+                    if (networkGate.mustWaitNow()) {
+                        _state.update { it.copy(blocker = LibraryUpgradeBlocker.WAITS_FOR_WIFI) }
+                        return@launch
+                    }
                     _state.update { it.copy(currentId = songId, runDone = index) }
                     upgrade(songId, tree, appSettings)
                 }

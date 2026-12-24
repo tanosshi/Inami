@@ -41,10 +41,11 @@ internal class SoulseekAccountViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
-    val usage: StateFlow<SoulseekUsage> = settingsRepository.observeSettings()
+    /** Null until the settings are read, so the page never shows Soulseek as off for a moment. */
+    val usage: StateFlow<SoulseekUsage?> = settingsRepository.observeSettings()
         .map { SoulseekUsage(it.soulseekSearchEnabled, it.soulseekStreamingEnabled, it.soulseekStreamingCatalogAvailable) }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SoulseekUsage())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
     val savedUsername: StateFlow<String> = settingsRepository.observeSettings()
         .map { it.soulseekUsername }
@@ -60,7 +61,10 @@ internal class SoulseekAccountViewModel @Inject constructor(
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
-    fun setEnabled(enabled: Boolean) {
+    /** On brings back the search results; playing through Soulseek is a choice of its own. */
+    fun setEnabled(enabled: Boolean) = if (enabled) setSearchEnabled(true) else turnOff()
+
+    fun setSearchEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setSoulseekSearchEnabled(enabled) }
     }
 

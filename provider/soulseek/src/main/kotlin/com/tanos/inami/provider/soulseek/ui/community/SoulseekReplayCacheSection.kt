@@ -3,6 +3,7 @@ package com.tanos.inami.provider.soulseek.ui.community
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -14,10 +15,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -29,8 +32,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
-import com.tanos.inami.designsystem.component.SegmentedListHeader
-import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.provider.soulseek.data.SoulseekReplayCache
 import com.tanos.inami.provider.soulseek.share.SoulseekShareSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -107,31 +109,29 @@ internal fun ReplayCacheSection(viewModel: SoulseekReplayCacheViewModel = hiltVi
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     LaunchedEffect(Unit) { viewModel.refresh() }
-    SegmentedListHeader("Played songs")
-    SegmentedListItem(index = 0, count = 2) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            RowTexts(
-                "Keep played songs",
-                if (state.limitMb == 0) {
-                    "Off: every play streams from a peer again"
-                } else {
-                    "Replays come from this phone instead of a peer"
-                },
-            )
-            InamiConnectedChoiceGroup(
-                options = SoulseekReplayCache.SIZE_OPTIONS_MB,
-                selected = state.limitMb.takeIf { it in SoulseekReplayCache.SIZE_OPTIONS_MB } ?: SoulseekReplayCache.DEFAULT_MB,
-                onSelect = { mb ->
-                    haptic.quickClick()
-                    viewModel.setLimit(mb)
-                },
-                label = { mb -> if (mb == 0) "Off" else if (mb >= 1024) "${mb / 1024} GB" else "$mb MB" },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    SettingsSubheader("Played songs")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        RowTexts(
+            "Keep played songs",
+            if (state.limitMb == 0) {
+                "Off: every play streams from a peer again"
+            } else {
+                "Replays come from this phone instead of a peer"
+            },
+        )
+        InamiConnectedChoiceGroup(
+            options = SoulseekReplayCache.SIZE_OPTIONS_MB,
+            selected = state.limitMb.takeIf { it in SoulseekReplayCache.SIZE_OPTIONS_MB } ?: SoulseekReplayCache.DEFAULT_MB,
+            onSelect = { mb ->
+                haptic.quickClick()
+                viewModel.setLimit(mb)
+            },
+            label = { mb -> if (mb == 0) "Off" else if (mb >= 1024) "${mb / 1024} GB" else "$mb MB" },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
     val used = state.usedBytes
-    SegmentedListItem(index = 1, count = 2) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         RowTexts(
             "Space used",
             when {
@@ -151,7 +151,7 @@ internal fun ReplayCacheSection(viewModel: SoulseekReplayCacheViewModel = hiltVi
         ) {
             AnimatedContent(targetState = state.clear, transitionSpec = motion.crossfade(), label = "replayClear") { phase ->
                 when (phase) {
-                    ClearPhase.CLEARING -> LoadingIndicator(Modifier.size(24.dp))
+                    ClearPhase.CLEARING -> LoadingIndicator(color = LocalContentColor.current, modifier = Modifier.size(24.dp))
                     ClearPhase.CLEARED -> Icon(Icons.Rounded.CheckCircle, contentDescription = "Cleared")
                     ClearPhase.IDLE -> Icon(Icons.Rounded.DeleteSweep, contentDescription = null)
                 }

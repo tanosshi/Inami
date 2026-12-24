@@ -7,6 +7,7 @@ import android.util.Log
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.model.SoulseekStanding
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekCodec
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -48,11 +49,13 @@ data class ShareState(
     val skipped: Int = 0,
     val excluded: Int = 0,
     val included: Int = 0,
+    /** Soulseek downloads shared because there are too few own songs; part of [files]. */
+    val starter: Int = 0,
 ) {
-    val meetsMinimum: Boolean get() = phase == SharePhase.READY && files >= MIN_SHARED_FILES
+    val own: Int get() = files - starter
+    val hasEnoughOwn: Boolean get() = own >= SoulseekStanding.SONGS_TO_SHARE
 
     companion object {
-        const val MIN_SHARED_FILES = 5
         const val MAX_SHARED_FILES = 50_000
     }
 }
@@ -72,12 +75,36 @@ internal class ShareEntry(
 
 internal class ShareCandidate(val entry: ShareEntry, val meetsBar: Boolean)
 
+/** The same file can be reached through two folder grants, so documents are compared by their id. */
+internal fun fileIdentity(location: String): String =
+    if (location.startsWith("content:")) {
+        runCatching { Uri.parse(location).let { "${it.authority}/${DocumentsContract.getDocumentId(it)}" } }.getOrDefault(location)
+    } else {
+        location
+    }
+
+/**
+ * Good Soulseek downloads that fill the share up to [SoulseekStanding.SONGS_TO_SHARE] songs while there are fewer [own]
+ * ones. Songs the person left out on purpose stay out.
+ */
+internal fun starterSongs(own: List<ShareEntry>, saved: List<ShareCandidate>, excluded: Set<String>): List<ShareEntry> {
+    val missing = SoulseekStanding.SONGS_TO_SHARE - own.size
+    if (missing <= 0) return emptyList()
+    val taken = own.mapTo(HashSet()) { fileIdentity(it.location) }
+    return saved.asSequence()
+        .filter { it.meetsBar && it.entry.location !in excluded && taken.add(fileIdentity(it.entry.location)) }
+        .map(ShareCandidate::entry)
+        .take(missing)
+        .toList()
+}
+
 internal class ShareSnapshot(
     val entries: List<ShareEntry>,
     val builtAt: Long,
     val skipped: Int = 0,
     val excluded: Int = 0,
     val included: Int = 0,
+    val starters: List<ShareEntry> = emptyList(),
 ) {
     private val byPath = HashMap<String, ShareEntry>(entries.size * 2).apply { this@ShareSnapshot.entries.forEach { put(it.lowerPath, it) } }
 
@@ -127,6 +154,7 @@ internal class ShareSnapshot(
 internal class SoulseekShareIndex @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SoulseekShareSettings,
+    private val savedSongs: SoulseekSavedSongs,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -145,6 +173,14 @@ internal class SoulseekShareIndex @Inject constructor(
     val candidates: StateFlow<List<ShareCandidate>?> = candidatesFlow.asStateFlow()
     private var unreadableNow: List<String> = emptyList()
 
+    private val startersFlow = MutableStateFlow<List<ShareEntry>>(emptyList())
+
+    /** Soulseek downloads shared because there are too few own songs. */
+    val starters: StateFlow<List<ShareEntry>> = startersFlow.asStateFlow()
+
+    /** Soulseek downloads still on the phone; null until they are needed. Guarded by [scanMutex]. */
+    private var savedNow: List<ShareCandidate>? = null
+
     val state: StateFlow<ShareState> = stateFlow.asStateFlow()
 
     @Volatile
@@ -154,11 +190,13 @@ internal class SoulseekShareIndex @Inject constructor(
         appScope.launch(ioDispatcher) {
             val sources = settings.config.value
             val cached = if (sources.hasSources) loadCache(sourcesKey(sources)) else null
-            when {
-                !sources.hasSources -> publish(null, ShareState(phase = SharePhase.NO_SOURCES))
-                cached != null -> applyChoices(cached.second, cached.first, emptyList())
+            scanMutex.withLock {
+                when {
+                    !sources.hasSources -> applyChoices(null, System.currentTimeMillis(), emptyList())
+                    cached != null -> applyChoices(cached.second, cached.first, emptyList())
+                }
             }
-            val fresh = cached != null && System.currentTimeMillis() - cached.first < CACHE_FRESH_MS
+            val fresh = !sources.hasSources || (cached != null && System.currentTimeMillis() - cached.first < CACHE_FRESH_MS)
             launch {
                 settings.config
                     .map { it.excludedFiles to it.includedFiles }
@@ -209,13 +247,14 @@ internal class SoulseekShareIndex @Inject constructor(
         return location !in config.excludedFiles && (candidate.meetsBar || location in config.includedFiles)
     }
 
-    private fun applyChoices(found: List<ShareCandidate>, builtAt: Long, unreadable: List<String>) {
+    /** [found] is null while nothing of their own is shared. */
+    private fun applyChoices(found: List<ShareCandidate>?, builtAt: Long, unreadable: List<String>) {
         val config = settings.config.value
-        val kept = ArrayList<ShareEntry>(found.size)
+        val kept = ArrayList<ShareEntry>(found?.size ?: 0)
         var skipped = 0
         var excluded = 0
         var included = 0
-        found.forEach { candidate ->
+        found?.forEach { candidate ->
             val location = candidate.entry.location
             when {
                 location in config.excludedFiles -> if (candidate.meetsBar) excluded++ else skipped++
@@ -236,7 +275,16 @@ internal class SoulseekShareIndex @Inject constructor(
         }
         candidatesFlow.value = found
         unreadableNow = unreadable
-        val built = ShareSnapshot(kept, builtAt, skipped, excluded, included)
+        val starters = if (kept.size < SoulseekStanding.SONGS_TO_SHARE) {
+            starterSongs(kept, savedOnPhone(), config.excludedFiles)
+        } else {
+            emptyList()
+        }
+        if (found == null && starters.isEmpty()) {
+            publish(null, ShareState(phase = SharePhase.NO_SOURCES))
+            return
+        }
+        val built = ShareSnapshot(kept + starters, builtAt, skipped, excluded, included, starters)
         publish(built, readyState(built, unreadable))
     }
 
@@ -270,9 +318,9 @@ internal class SoulseekShareIndex @Inject constructor(
 
     private suspend fun scan() = scanMutex.withLock {
         val config = settings.config.value
+        savedNow = null
         if (!config.hasSources) {
-            candidatesFlow.value = null
-            publish(null, ShareState(phase = SharePhase.NO_SOURCES))
+            applyChoices(null, System.currentTimeMillis(), emptyList())
             cacheFile.delete()
             return@withLock
         }
@@ -308,6 +356,10 @@ internal class SoulseekShareIndex @Inject constructor(
                 return@withLock
             }
             val classified = classify(candidates)
+            if (config.shareDownloads) {
+                val seen = classified.mapTo(HashSet()) { fileIdentity(it.entry.location) }
+                savedOnPhone().filterTo(classified) { seen.add(fileIdentity(it.entry.location)) }
+            }
             val builtAt = System.currentTimeMillis()
             applyChoices(classified, builtAt, unreadable)
             saveCache(sourcesKey(config), builtAt, classified)
@@ -333,9 +385,10 @@ internal class SoulseekShareIndex @Inject constructor(
         skipped = built.skipped,
         excluded = built.excluded,
         included = built.included,
+        starter = built.starters.size,
     )
 
-    private suspend fun classify(found: List<ShareEntry>): List<ShareCandidate> {
+    private suspend fun classify(found: List<ShareEntry>): MutableList<ShareCandidate> {
         val known = loadProbes()
         val seen = HashMap<String, ShareQuality.Probe?>(found.size)
         val classified = ArrayList<ShareCandidate>(found.size)
@@ -393,6 +446,7 @@ internal class SoulseekShareIndex @Inject constructor(
 
     private fun publish(built: ShareSnapshot?, state: ShareState) {
         snapshot = built
+        startersFlow.value = built?.starters.orEmpty()
         stateFlow.value = state
         onChanged?.invoke()
     }
@@ -500,9 +554,96 @@ internal class SoulseekShareIndex @Inject constructor(
         }
     }.getOrNull()
 
-    suspend fun refreshDownloads() = withContext(ioDispatcher) {
-        if (settings.config.value.shareDownloads) rescan()
+    /** Remembers a song that came from Soulseek, so it can go back to the network from any folder. */
+    suspend fun rememberDownload(location: String, name: String) = withContext(ioDispatcher) {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (extension !in ShareQuality.AUDIO_EXTENSIONS) return@withContext
+        val probe = if (ShareQuality.isLossless(extension)) null else ShareQuality.probe(context, location)
+        savedSongs.add(
+            SavedSong(
+                location = location,
+                name = sanitize(name),
+                meetsBar = ShareQuality.accepts(extension, probe),
+                kbps = probe?.kbps ?: 0,
+                seconds = probe?.seconds ?: 0,
+            ),
+        )
+        scanMutex.withLock {
+            savedNow = null
+            val config = settings.config.value
+            val found = candidatesFlow.value
+            when {
+                !config.hasSources -> applyChoices(null, System.currentTimeMillis(), emptyList())
+                // The first scan is still to come, or failed; it reads the saved songs itself.
+                found == null -> Unit
+                config.shareDownloads -> {
+                    val seen = found.mapTo(HashSet()) { fileIdentity(it.entry.location) }
+                    val added = savedOnPhone().filter { seen.add(fileIdentity(it.entry.location)) }
+                    if (added.isEmpty()) return@withLock
+                    val builtAt = snapshot?.builtAt ?: System.currentTimeMillis()
+                    applyChoices(found + added, builtAt, unreadableNow)
+                    saveCache(sourcesKey(config), builtAt, found + added)
+                }
+                !stateFlow.value.hasEnoughOwn -> applyChoices(found, snapshot?.builtAt ?: System.currentTimeMillis(), unreadableNow)
+            }
+        }
     }
+
+    /** Songs shared to get started may have been deleted while Inami was away. */
+    fun refreshStarters() {
+        if (stateFlow.value.starter == 0) return
+        appScope.launch(ioDispatcher) {
+            scanMutex.withLock {
+                val shared = snapshot?.starters.orEmpty().map(ShareEntry::location)
+                savedNow = null
+                val onPhone = savedOnPhone().mapTo(HashSet()) { it.entry.location }
+                if (!onPhone.containsAll(shared)) {
+                    applyChoices(candidatesFlow.value, snapshot?.builtAt ?: System.currentTimeMillis(), unreadableNow)
+                }
+            }
+        }
+    }
+
+    private fun savedOnPhone(): List<ShareCandidate> = savedNow ?: readSaved().also { savedNow = it }
+
+    private fun readSaved(): List<ShareCandidate> {
+        val gone = HashSet<String>()
+        val folders = HashMap<String, Map<String, Long>?>()
+        val present = savedSongs.all().mapNotNull { song ->
+            val size = if (song.location.startsWith("content:")) {
+                val uri = Uri.parse(song.location)
+                val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return@mapNotNull null
+                val folder = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return@mapNotNull null
+                // Without access nobody knows whether the song is still there, so it isn't forgotten.
+                val files = folders.getOrPut("${uri.authority}/$folder") { filesIn(uri, folder) } ?: return@mapNotNull null
+                files[documentId] ?: 0L
+            } else {
+                File(song.location).length()
+            }
+            if (size <= 0L) {
+                gone += song.location
+                return@mapNotNull null
+            }
+            ShareCandidate(
+                ShareEntry("$DOWNLOADS_LABEL\\${song.name}", song.location, size, song.kbps, song.seconds),
+                song.meetsBar,
+            )
+        }
+        savedSongs.forget(gone)
+        return present
+    }
+
+    /** Sizes by document id for the files right inside [folder]; null when it can't be read. */
+    private fun filesIn(tree: Uri, folder: String): Map<String, Long>? = runCatching {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder)
+        context.contentResolver.query(children, PROJECTION, null, null, null)?.use { cursor ->
+            HashMap<String, Long>(cursor.count).apply {
+                while (cursor.moveToNext()) {
+                    if (!cursor.isNull(0) && !cursor.isNull(3)) put(cursor.getString(0), cursor.getLong(3))
+                }
+            }
+        }
+    }.getOrNull()
 
     private class DescriptorStream(
         private val input: FileInputStream,

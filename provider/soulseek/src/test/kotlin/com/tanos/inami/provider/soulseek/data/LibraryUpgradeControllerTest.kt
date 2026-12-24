@@ -7,9 +7,11 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.SoulseekAccess
 import com.tanos.inami.model.SoulseekDownloadResult
 import com.tanos.inami.model.SoulseekRanked
 import com.tanos.inami.model.SoulseekSearchItem
+import com.tanos.inami.model.SoulseekStanding
 import dagger.Lazy
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -19,7 +21,9 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -153,6 +157,27 @@ class LibraryUpgradeControllerTest {
         coVerify(exactly = 0) { fixture.soulseek.rankMatches(any(), any(), any()) }
     }
 
+    @Test
+    fun `the reason a run can't start follows sign-in, sharing and Wi-Fi`() = runTest {
+        val fixture = Fixture(this)
+        fixture.standing.value = SoulseekAccess.SIGNED_OUT
+        assertEquals(LibraryUpgradeBlocker.SOULSEEK_SIGNED_OUT, fixture.controller.blocker.first())
+        fixture.standing.value = SoulseekAccess.SHARING_OFF
+        assertEquals(LibraryUpgradeBlocker.SHARING_OFF, fixture.controller.blocker.first())
+        fixture.standing.value = SoulseekAccess.OPEN
+        fixture.mustWait.value = true
+        assertEquals(LibraryUpgradeBlocker.WAITS_FOR_WIFI, fixture.controller.blocker.first())
+
+        fixture.controller.scan()
+        advanceUntilIdle()
+        fixture.controller.start()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { fixture.soulseek.download(any(), any()) }
+
+        fixture.mustWait.value = false
+        assertNull(fixture.controller.blocker.first())
+    }
+
     private class Fixture(
         scope: TestScope,
         settings: AppSettings = AppSettings(
@@ -164,6 +189,8 @@ class LibraryUpgradeControllerTest {
         val original = song(1, "content://music/original.mp3", "audio/mpeg", 320_000)
         val replacement = song(2, "content://downloads/replacement.flac", "audio/flac", 900_000)
         val songs = MutableStateFlow(listOf(original))
+        val standing = MutableStateFlow(SoulseekAccess.STARTER)
+        val mustWait = MutableStateFlow(false)
         var ranked = SoulseekRanked("q", emptyList(), null, listOf(peer("peer", "Artist - Title.flac")))
 
         val music = mockk<MusicRepository> {
@@ -171,7 +198,6 @@ class LibraryUpgradeControllerTest {
             coEvery { getSong(any()) } answers { songs.value.firstOrNull { it.id == firstArg() } }
         }
         val soulseek = mockk<SoulseekRepository> {
-            every { savedUsername() } returns "listener"
             coEvery { rankMatches(any(), any(), true) } answers { ranked }
         }
         val metadata = mockk<MetadataRepository> {
@@ -192,7 +218,15 @@ class LibraryUpgradeControllerTest {
             metadata = Lazy { metadata },
             recyclingBin = recycling,
             soulseek = Lazy { soulseek },
-            downloadFolder = mockk { coEvery { check() } returns null },
+            downloadFolder = mockk {
+                coEvery { check() } returns null
+                every { problem } returns MutableStateFlow(null)
+            },
+            standing = mockk { every { standing } returns this@Fixture.standing.map { SoulseekStanding(it) } },
+            networkGate = mockk {
+                every { mustWait } returns this@Fixture.mustWait
+                coEvery { mustWaitNow() } answers { this@Fixture.mustWait.value }
+            },
             appScope = scope,
         )
 

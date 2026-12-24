@@ -15,6 +15,7 @@ import com.tanos.inami.data.MissingSongRecoveryState
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.TrackDownloadStart
 import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.data.StreamingRepository
@@ -114,13 +115,19 @@ internal class MissingSongRecoveryImpl @Inject constructor(
         val track = online ?: if (preferSoulseek) song.toSearchTrack() else return "No online match found for this song."
 
         setState(song.id, MissingSongRecoveryState.Downloading(progress = null))
-        val downloadId = downloadController.startDownload(
+        val start = downloadController.startDownload(
             track = track,
             format = settings.defaultDownloadFormat,
             fallbackToYtDlpIfNoMatch = online != null,
         )
-        if (downloadId != null) {
-            val terminal = downloadRepository.observeDownload(downloadId)
+        when (start) {
+            is TrackDownloadStart.Failed -> return start.reason
+            TrackDownloadStart.WaitingForWifi -> return "The download waits for Wi-Fi. Try again once it's done."
+            TrackDownloadStart.Asked -> return "Answer the question about the download, then try again once it's done."
+            is TrackDownloadStart.Saved, is TrackDownloadStart.Queued -> Unit
+        }
+        if (start is TrackDownloadStart.Queued) {
+            val terminal = downloadRepository.observeDownload(start.downloadId)
                 .onEach { state ->
                     if (state is DownloadState.Running) {
                         setState(song.id, MissingSongRecoveryState.Downloading(state.progress.coerceIn(0f, 1f)))
@@ -146,11 +153,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
         if (relinked()) return null
         libraryRepository.rescanAndAwaitSettled()
         if (relinked()) return null
-        return if (downloadId == null && preferSoulseek) {
-            "No automatic Soulseek match. Pick a result, then try again."
-        } else {
-            "The downloaded song was not found after the library scan."
-        }
+        return "The downloaded song was not found after the library scan."
     }
 
     private suspend fun relink(

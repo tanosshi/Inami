@@ -33,6 +33,7 @@ import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.provider.soulseek.presence.PresencePhase
+import com.tanos.inami.provider.soulseek.share.SharePhase
 import com.tanos.inami.provider.soulseek.share.ShareState
 import java.text.NumberFormat
 import kotlin.math.abs
@@ -42,8 +43,8 @@ internal val BadgeSize = 40.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun presenceShape(phase: PresencePhase, unlocked: Boolean): Shape = when {
-    !unlocked -> MaterialShapes.Square.toShape()
+internal fun presenceShape(phase: PresencePhase, locked: Boolean): Shape = when {
+    locked -> MaterialShapes.Square.toShape()
     phase == PresencePhase.ONLINE -> MaterialShapes.Cookie9Sided.toShape()
     phase == PresencePhase.CONNECTING -> MaterialShapes.Pentagon.toShape()
     else -> MaterialShapes.Circle.toShape()
@@ -166,14 +167,25 @@ internal fun formatBytes(bytes: Long): String = when {
 }
 
 internal fun presenceLine(phase: PresencePhase, share: ShareState, sharingOn: Boolean): String = when {
-    !sharingOn -> "Sharing paused, so Soulseek is locked"
-    share.phase == com.tanos.inami.provider.soulseek.share.SharePhase.SCANNING -> "Counting your shared files"
-    !share.meetsMinimum -> "Share ${ShareState.MIN_SHARED_FILES - share.files.coerceAtMost(ShareState.MIN_SHARED_FILES)} more files to unlock"
-    phase == PresencePhase.ONLINE -> "Online, sharing ${formatCount(share.files)} files"
-    phase == PresencePhase.CONNECTING -> "Connecting"
-    phase == PresencePhase.ELSEWHERE -> "Signed in on another device"
+    !sharingOn -> "Locked while sharing is off"
     phase == PresencePhase.SIGNED_OUT -> "Signed out"
-    else -> "Offline, sharing ${formatCount(share.files)} files when Inami is open"
+    phase == PresencePhase.ELSEWHERE -> "Signed in on another device"
+    phase == PresencePhase.CONNECTING -> "Connecting"
+    share.phase == SharePhase.SCANNING -> "Counting your shared songs"
+    share.files == 0 -> if (phase == PresencePhase.ONLINE) "Online, sharing nothing yet" else "Offline, sharing nothing yet"
+    phase == PresencePhase.ONLINE -> "Online, sharing ${songCount(share.files)}"
+    else -> "Offline, sharing ${songCount(share.files)} when Inami is open"
+}
+
+internal fun songCount(count: Int): String = if (count == 1) "1 song" else "${formatCount(count)} songs"
+
+internal fun sharedSongsLine(share: ShareState): String {
+    val leftOut = share.skipped + share.excluded
+    return when {
+        share.files + leftOut == 0 -> "Nothing shared yet"
+        leftOut == 0 -> "${formatCount(share.files)} shared"
+        else -> "${formatCount(share.files)} shared · ${formatCount(leftOut)} left out"
+    }
 }
 
 internal fun relativeTime(at: Long, now: Long = System.currentTimeMillis()): String {

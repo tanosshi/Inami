@@ -119,6 +119,8 @@ class DownloadsViewModel @Inject constructor(
         val formatName = format.name
         val soulseek = soulseekController.getOrNull()
         if (soulseek != null && (track.backend == StreamSource.SOULSEEK || settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK)) {
+            // Soulseek tells how it goes by itself; the last line here must not go on saying "Preparing".
+            message.value = null
             soulseek.startDownload(track, format, embedThumbnail)
             return
         }
@@ -214,6 +216,7 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun useMobileData() {
+        soulseekController.getOrNull()?.useMobileData()
         viewModelScope.launch { downloadRepository.useMobileData() }
     }
 

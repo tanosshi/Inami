@@ -1,5 +1,6 @@
 plugins {
     id("inami.android.feature")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {

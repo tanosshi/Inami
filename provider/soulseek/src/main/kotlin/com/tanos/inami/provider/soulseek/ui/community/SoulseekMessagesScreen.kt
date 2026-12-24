@@ -39,6 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.data.FeatureDestination
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
@@ -80,6 +82,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.provider.soulseek.chat.ChatThread
 import com.tanos.inami.provider.soulseek.chat.RoomsState
@@ -101,6 +104,7 @@ internal fun SoulseekMessagesScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
+    val health = LocalFeatureHealth.current
     val motion = InamiMotion.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var tab by rememberSaveable { mutableStateOf(MessagesTab.DIRECT) }
@@ -180,7 +184,7 @@ internal fun SoulseekMessagesScreen(
                     },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
-                OfflineBanner(state.phase, onOpenSharing = { onOpen(PeerSharing) })
+                OfflineBanner(state.phase, onOpenSharing = { onOpen(PeerSharing) }, onSignIn = { health.open(FeatureDestination.SOULSEEK) })
                 AnimatedContent(tab, transitionSpec = motion.crossfade(), label = "messagesTab") { current ->
                     when (current) {
                         MessagesTab.DIRECT -> DirectTab(state.threads, onOpen)
@@ -201,7 +205,8 @@ internal fun SoulseekMessagesScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun OfflineBanner(phase: PresencePhase, onOpenSharing: () -> Unit) {
+private fun OfflineBanner(phase: PresencePhase, onOpenSharing: () -> Unit, onSignIn: () -> Unit) {
+    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     AnimatedVisibility(
         visible = phase != PresencePhase.ONLINE,
@@ -227,18 +232,28 @@ private fun OfflineBanner(phase: PresencePhase, onOpenSharing: () -> Unit) {
                 Text(
                     when (phase) {
                         PresencePhase.CONNECTING -> "Connecting to Soulseek"
-                        PresencePhase.LOCKED -> "Share at least 5 files to go online"
-                        PresencePhase.SIGNED_OUT -> "Sign in under Settings › Soulseek"
+                        PresencePhase.LOCKED -> "Locked while sharing is off"
+                        PresencePhase.SIGNED_OUT -> "Signed out of Soulseek"
                         PresencePhase.ELSEWHERE -> "Signed in on another device"
                         else -> "Offline. Messages arrive once you're back online"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                 )
-                if (phase == PresencePhase.LOCKED || phase == PresencePhase.ELSEWHERE) {
-                    TextButton(onClick = onOpenSharing, shapes = ButtonDefaults.shapes()) {
-                        Text(if (phase == PresencePhase.LOCKED) "Share" else "Open")
-                    }
+                val action: Pair<String, () -> Unit>? = when (phase) {
+                    PresencePhase.LOCKED -> "Sharing" to onOpenSharing
+                    PresencePhase.ELSEWHERE -> "Open" to onOpenSharing
+                    PresencePhase.SIGNED_OUT -> "Sign in" to onSignIn
+                    PresencePhase.OFFLINE, PresencePhase.CONNECTING, PresencePhase.ONLINE -> null
+                }
+                if (action != null) {
+                    FilledTonalButton(
+                        onClick = {
+                            haptic.quickClick()
+                            action.second()
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text(action.first) }
                 }
             }
         }

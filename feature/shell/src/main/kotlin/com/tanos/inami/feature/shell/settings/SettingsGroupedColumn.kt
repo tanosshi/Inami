@@ -322,7 +322,7 @@ private fun CardBackground(first: Boolean, last: Boolean, color: Color) {
 }
 
 @Composable
-internal fun SettingsSubheader(text: String) {
+fun SettingsSubheader(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmallEmphasized,
@@ -408,7 +408,7 @@ internal fun SettingsRowText(
 }
 
 @Composable
-internal fun SettingsActionRow(
+fun SettingsActionRow(
     title: String,
     subtitle: String,
     actionLabel: String,
@@ -457,7 +457,7 @@ private val IconTileShape: Shape
     @Composable get() = MaterialTheme.shapes.large
 
 @Composable
-internal fun SettingsNavigationRow(
+fun SettingsNavigationRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -585,6 +585,12 @@ fun SettingsRevealedRows(visible: Boolean, content: @Composable () -> Unit) {
     ) {
         SettingsGroupedColumn { content() }
     }
+}
+
+/** A card or list of its own shape between the grouped rows, as wide as the page. */
+@Composable
+fun SettingsPlainItem(content: @Composable () -> Unit) {
+    Box(Modifier.settingsRole(SettingsItemRole.PLAIN).fillMaxWidth()) { content() }
 }
 
 private val AdvancedRestCorner = 28.dp

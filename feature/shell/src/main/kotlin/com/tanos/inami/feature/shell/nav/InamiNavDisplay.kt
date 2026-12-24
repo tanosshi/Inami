@@ -32,8 +32,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.NavEntry
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
@@ -120,7 +118,7 @@ fun InamiNavDisplay(
                 backStack.add(
                     SettingsCategoryDetail(
                         when (section) {
-                            ProviderSettingsSection.PROVIDERS -> SettingsCategory.PROVIDERS
+                            ProviderSettingsSection.SOULSEEK -> SettingsCategory.SOULSEEK
                             ProviderSettingsSection.DOWNLOADS -> SettingsCategory.DOWNLOADS
                         },
                     ),

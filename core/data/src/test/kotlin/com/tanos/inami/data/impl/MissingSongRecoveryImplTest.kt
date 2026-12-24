@@ -1,6 +1,7 @@
 package com.tanos.inami.data.impl
 
 import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.TrackDownloadStart
 import java.util.Optional
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
@@ -75,6 +76,26 @@ class MissingSongRecoveryImplTest {
         )
         fixture.recovery.dismiss(5)
         assertTrue(fixture.recovery.states.value.isEmpty())
+    }
+
+    @Test
+    fun `a download that cannot start says why`() = runTest {
+        val settings = AppSettings(soulseekSearchEnabled = true, streamLikeDownloadSource = StreamLikeDownloadSource.SOULSEEK)
+        mapOf(
+            TrackDownloadStart.Failed("Couldn't search Soulseek.") to "Couldn't search Soulseek.",
+            TrackDownloadStart.WaitingForWifi to "The download waits for Wi-Fi. Try again once it's done.",
+        ).forEach { (start, reason) ->
+            val fixture = fixture(this, settings)
+            coEvery { fixture.playlists.matchLinkedPlaylistEntry(any()) } returns matched(null)
+            coEvery { fixture.youtube.searchTrack(any()) } returns Result.success(null)
+            every { fixture.streaming.search(any(), any()) } returns flowOf()
+            coEvery { fixture.downloads.startDownload(any(), any(), any(), any(), any()) } returns start
+
+            fixture.recovery.recover(song)
+            runCurrent()
+
+            assertEquals(MissingSongRecoveryState.Failed(reason), fixture.recovery.states.value[5])
+        }
     }
 
     @Test

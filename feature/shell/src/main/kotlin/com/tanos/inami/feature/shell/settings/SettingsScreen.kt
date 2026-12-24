@@ -1251,9 +1251,7 @@ fun SettingsScreen(
     }
 
     settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Soulseek") {
-        Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-            LocalProviders.current.uis.forEach { it.SettingsPage() }
-        }
+        LocalProviders.current.uis.forEach { it.SettingsPage() }
     }
 
     settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Downloads") {

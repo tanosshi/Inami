@@ -1,6 +1,8 @@
 package com.tanos.inami.provider.soulseek.data
 
 import com.tanos.inami.data.DownloadFolderAccess
+import com.tanos.inami.data.DownloadNetworkGate
+import com.tanos.inami.data.FeatureHealth
 import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import android.os.SystemClock
@@ -14,17 +16,19 @@ import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.common.causeChain
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekLoginException
+import com.tanos.inami.provider.soulseek.share.SoulseekGate
 import kotlinx.coroutines.flow.Flow
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.data.internal.SoulseekMatching
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackErrorSummary
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SongSource
-import com.tanos.inami.model.SoulseekRanked
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.effectiveDownloadSource
@@ -33,12 +37,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -72,6 +80,10 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val telemetry: TelemetryRepository,
+    private val gate: SoulseekGate,
+    private val networkGate: DownloadNetworkGate,
+    private val waiting: SoulseekWaitingDownloads,
+    private val health: FeatureHealth,
 ) : SoulseekDownloadController {
     @Volatile
     private var activeStreamId: String? = null
@@ -138,13 +150,57 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
     /** Searches and downloads this controller runs, newest last; finished ones stay until dismissed. */
     override val transfers: StateFlow<List<SoulseekTransfer>> = _transfers.asStateFlow()
 
+    private val waitingRun = Mutex()
+
+    /** The server cuts off clients that search in bursts, such as for a row of likes. */
+    private val searches = Mutex()
+
+    init {
+        appScope.launch(ioDispatcher) {
+            showWaiting()
+            networkGate.mustWait.filter { !it }.collect { startWaiting() }
+        }
+    }
+
+    override fun useMobileData() = networkGate.useMobileData()
+
+    override fun dropWaiting() {
+        appScope.launch(ioDispatcher) {
+            waiting.clear()
+            _transfers.update { list -> list.filterNot { it.phase == SoulseekTransferPhase.WAITING_FOR_WIFI } }
+        }
+    }
+
+    private fun showWaiting() = waiting.all().forEach { beginTransfer(it.track.title, SoulseekTransferPhase.WAITING_FOR_WIFI) }
+
+    /** One after the other, as a batch over one connection; each leaves the list once it is over. */
+    private suspend fun startWaiting() = waitingRun.withLock {
+        while (!networkGate.mustWaitNow()) {
+            val next = waiting.all().firstOrNull() ?: return@withLock
+            val shown = _transfers.value.firstOrNull {
+                it.phase == SoulseekTransferPhase.WAITING_FOR_WIFI && it.title == next.track.title
+            }
+            transfer(
+                track = next.track,
+                format = next.format,
+                embedThumbnail = next.embedThumbnail,
+                fallbackToYtDlpIfNoMatch = next.fallbackToYtDlp,
+                pickFirstMatch = false,
+                // Nobody expects a list to pick from hours later.
+                quiet = true,
+                transferId = shown?.id,
+            )
+            waiting.remove(next)
+        }
+    }
+
     override fun consumeStatus() {
         _status.value = null
     }
 
     override fun dismissFinishedTransfers() {
         _transfers.update { list ->
-            list.filter { it.phase == SoulseekTransferPhase.SEARCHING || it.phase == SoulseekTransferPhase.DOWNLOADING }
+            list.filterNot { it.phase == SoulseekTransferPhase.SAVED || it.phase == SoulseekTransferPhase.FAILED }
         }
     }
 
@@ -177,7 +233,7 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
         lastWarmUpAt = now
         appScope.launch(ioDispatcher) {
             val repository = soulseek.get()
-            if (repository.savedUsername() == null) return@launch
+            if (gate.problem() != null) return@launch
             try {
                 repository.warmUp()
             } catch (cancelled: CancellationException) {
@@ -200,14 +256,18 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
             _status.value = "Cannot stream: missing Soulseek result details"
             return
         }
+        withContext(ioDispatcher) { gate.problem() }?.let { problem ->
+            val asked = health.askFor(FeatureId.SOULSEEK) { streamItem(item, title, artist, pool, album, artworkUri) }
+            if (!asked) _status.value = problem
+            return
+        }
         telemetry.record("soulseek", "stream")
         stopStream()
         val destTreeUri = settings.observeSettings().first().downloadTreeUri
         val id = streamIdOf(item, title, artist)
         val candidates = listOf(item) + SoulseekMatching.streamAlternates(item, pool, MAX_STREAM_PEERS - 1)
-        val prepared = withContext(ioDispatcher) {
+        val (stream, url) = withContext(ioDispatcher) {
             val repository = soulseek.get()
-            if (repository.savedUsername() == null) return@withContext null
             peerStreams.get().stopAll()
             repository.clearStreamCache()
             val stream = SoulseekLiveStream(id, candidates, pool, destTreeUri, repository) { notice ->
@@ -215,11 +275,6 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
             }
             stream to streamServer.register(id, stream)
         }
-        if (prepared == null) {
-            _status.value = "Log in to Soulseek before streaming"
-            return
-        }
-        val (stream, url) = prepared
         activeStreamId = id
         activeUploader = item.username
         _failedUploader.value = null
@@ -318,62 +373,87 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
         embedThumbnail: Boolean,
         fallbackToYtDlpIfNoMatch: Boolean,
         pickFirstMatch: Boolean,
-        quiet: Boolean,
-    ): String? {
-        val outcome = start(track, format, embedThumbnail, fallbackToYtDlpIfNoMatch, pickFirstMatch, quiet)
-        return (outcome as? TrackDownloadStart.Queued)?.downloadId
+    ): TrackDownloadStart {
+        val again: suspend () -> Unit = {
+            startDownload(track, format, embedThumbnail, fallbackToYtDlpIfNoMatch, pickFirstMatch)
+        }
+        val current = settings.observeSettings().first()
+        val direct = track.backend == StreamSource.SOULSEEK
+        val locked = withContext(ioDispatcher) { gate.problem() }
+        if (!direct && (!current.savesFromSoulseek || (locked != null && fallbackToYtDlpIfNoMatch))) {
+            return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri)
+        }
+        if (health.askFor(if (direct) FeatureId.SOULSEEK_DOWNLOADS else FeatureId.DOWNLOADS, retry = again)) {
+            return TrackDownloadStart.Asked
+        }
+        (locked ?: folderProblem(current.downloadTreeUri))?.let { problem ->
+            _status.value = problem
+            return TrackDownloadStart.Failed(problem)
+        }
+        if (networkGate.mustWaitNow()) {
+            val download = WaitingDownload(track, format, embedThumbnail, fallbackToYtDlpIfNoMatch)
+            if (withContext(ioDispatcher) { waiting.add(download) }) {
+                beginTransfer(track.title, SoulseekTransferPhase.WAITING_FOR_WIFI)
+            }
+            _status.value = "\"${track.title}\" waits for Wi-Fi"
+            return TrackDownloadStart.WaitingForWifi
+        }
+        return appScope.async {
+            transfer(track, format, embedThumbnail, fallbackToYtDlpIfNoMatch, pickFirstMatch, quiet = false)
+        }.await()
     }
 
     override suspend fun startQuietDownload(track: RemoteTrack, format: DownloadFormat): TrackDownloadStart {
-        // Soulseek saves into app storage without a folder; yt-dlp can't, so it only backs Soulseek up with one.
-        val hasFolder = !settings.observeSettings().first().downloadTreeUri.isNullOrBlank()
-        return start(
+        val current = settings.observeSettings().first()
+        folderProblem(current.downloadTreeUri)?.let { return TrackDownloadStart.Failed(it) }
+        if (track.backend != StreamSource.SOULSEEK && !current.savesFromSoulseek) {
+            return enqueueYtDlp(track, format, embedThumbnail = true, current.downloadTreeUri, status = {})
+        }
+        withContext(ioDispatcher) { gate.problem() }?.let { return TrackDownloadStart.Failed(it) }
+        var transferId: Long? = null
+        if (networkGate.mustWaitNow()) {
+            val id = beginTransfer(track.title, SoulseekTransferPhase.WAITING_FOR_WIFI).also { transferId = it }
+            runCatching { networkGate.awaitAllowed() }.dropTransferOnCancel(id)
+        }
+        return transfer(
             track = track,
             format = format,
             embedThumbnail = true,
-            fallbackToYtDlpIfNoMatch = hasFolder,
+            // Soulseek saves into app storage without a folder; yt-dlp can't, so it only backs Soulseek up with one.
+            fallbackToYtDlpIfNoMatch = !current.downloadTreeUri.isNullOrBlank(),
             pickFirstMatch = false,
             quiet = true,
+            transferId = transferId,
         )
     }
 
-    private suspend fun start(
+    private val AppSettings.savesFromSoulseek: Boolean
+        get() = effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK
+
+    /** Asked before the search and the transfer: neither is worth it for a song that can't be saved. */
+    private suspend fun folderProblem(treeUri: String?): String? =
+        if (treeUri.isNullOrBlank()) null else downloadFolder.check()?.message
+
+    private suspend fun transfer(
         track: RemoteTrack,
         format: DownloadFormat,
         embedThumbnail: Boolean,
         fallbackToYtDlpIfNoMatch: Boolean,
         pickFirstMatch: Boolean,
         quiet: Boolean,
+        transferId: Long? = null,
     ): TrackDownloadStart {
         // Batch callers (cross-sync) report one summary; per-track toasts and pickers would flood the screen.
         val status: (String) -> Unit = { if (!quiet) _status.value = it }
         val current = settings.observeSettings().first()
-        if (!current.downloadTreeUri.isNullOrBlank()) {
-            // Before the search and the transfer: neither is worth it for a song that can't be saved.
-            downloadFolder.check()?.let { problem ->
-                status(problem.message)
-                return TrackDownloadStart.Failed(problem.message)
-            }
-        }
         if (track.backend == StreamSource.SOULSEEK) {
-            val item = track.soulseekItem
-            if (item == null) {
-                status("Soulseek download failed: missing search result details")
-                return TrackDownloadStart.Failed("The Soulseek result is no longer known.")
-            }
-            return downloadSoulseekItem(
-                track.title,
-                item,
-                current.downloadTreeUri,
-                beginTransfer(track.title, SoulseekTransferPhase.DOWNLOADING),
-                status,
-            )
-        }
-        if (current.effectiveDownloadSource != StreamLikeDownloadSource.SOULSEEK) {
-            return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri, status)
+            val id = transferId ?: beginTransfer(track.title, SoulseekTransferPhase.DOWNLOADING)
+            val item = track.soulseekItem ?: return fail(id, "The search result is no longer known. Search again.", status)
+            return downloadSoulseekItem(track.title, item, current.downloadTreeUri, id, status)
         }
         status("Searching Soulseek for \"${track.title}\"...")
-        val transferId = beginTransfer(track.title, SoulseekTransferPhase.SEARCHING)
+        val id = transferId ?: beginTransfer(track.title, SoulseekTransferPhase.SEARCHING)
+        updateTransfer(id, SoulseekTransferPhase.SEARCHING)
         val (normalizedArtist, normalizedTitle) = SoulseekMatching.normalizeArtistTitle(
             track.artist.orEmpty(),
             track.title,
@@ -382,30 +462,34 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
         val options = current.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
         val identity = runCatching {
             metadataFetcher.identifyTrack(normalizedArtist, normalizedTitle, track.durationMs, options)
-        }.dropTransferOnCancel(transferId).getOrNull()
+        }.dropTransferOnCancel(id).getOrNull()
         val searchArtist = identity?.artist ?: normalizedArtist
         val searchTitle = identity?.title ?: normalizedTitle
         if (identity != null) {
             Log.i(TAG, "${identity.source} identified -> \"$searchArtist\" / \"$searchTitle\"")
         }
         val ranked = runCatching {
-            soulseek.get().rankMatches(searchArtist, searchTitle, preferLossless = format == DownloadFormat.FLAC)
-        }.dropTransferOnCancel(transferId).getOrElse { error ->
-            Log.w(TAG, "Soulseek rankMatches threw", error)
-            SoulseekRanked("", emptyList(), null)
+            searches.withLock {
+                soulseek.get().rankMatches(searchArtist, searchTitle, preferLossless = format == DownloadFormat.FLAC)
+            }
+        }.dropTransferOnCancel(id).getOrElse { error ->
+            Log.w(TAG, "Soulseek search failed", error)
+            if (fallbackToYtDlpIfNoMatch) {
+                updateTransfer(id, phase = null)
+                return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri, status)
+            }
+            return fail(id, error.toUserMessage(SEARCH_FAILED), status)
         }
         val selected = ranked.best ?: ranked.items.firstOrNull().takeIf { pickFirstMatch }
         if (selected != null) {
-            return downloadSoulseekItem(track.title, selected, current.downloadTreeUri, transferId, status)
+            return downloadSoulseekItem(track.title, selected, current.downloadTreeUri, id, status)
         }
-        updateTransfer(transferId, phase = null)
         if (fallbackToYtDlpIfNoMatch) {
+            updateTransfer(id, phase = null)
             return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri, status)
         }
-        if (quiet) return NoSoulseekMatch
-        if (ranked.items.isEmpty()) {
-            _status.value = "No Soulseek results for \"$searchArtist $searchTitle\""
-        }
+        if (quiet) return fail(id, NOT_FOUND, status)
+        updateTransfer(id, phase = null)
         _picker.value = SoulseekPickerState(
             track = track,
             format = format,
@@ -414,7 +498,13 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
             items = ranked.items,
             isSearching = false,
         )
-        return NoSoulseekMatch
+        return TrackDownloadStart.Asked
+    }
+
+    private fun fail(transferId: Long, reason: String, status: (String) -> Unit): TrackDownloadStart {
+        updateTransfer(transferId, SoulseekTransferPhase.FAILED, reason)
+        status(reason)
+        return TrackDownloadStart.Failed(reason)
     }
 
     private fun <T> Result<T>.dropTransferOnCancel(transferId: Long): Result<T> = onFailure { error ->
@@ -426,17 +516,32 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
 
     override suspend fun research(query: String) {
         val current = _picker.value ?: return
-        _picker.value = current.copy(query = query, isSearching = true)
-        val items = runCatching { soulseek.get().demoSearch(query, limit = SoulseekMatching.SEARCH_LIMIT) }
-            .getOrNull()?.items ?: emptyList()
-        _picker.value = _picker.value?.copy(items = items, isSearching = false)
+        val asked = current.copy(query = query, isSearching = true, error = null)
+        _picker.value = asked
+        val found = runCatching { soulseek.get().demoSearch(query, limit = SoulseekMatching.SEARCH_LIMIT) }
+        found.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        // Only the latest search of a picker that is still open may answer.
+        _picker.update { open ->
+            if (open !== asked) {
+                open
+            } else {
+                open.copy(
+                    items = found.getOrNull()?.items.orEmpty(),
+                    isSearching = false,
+                    error = found.exceptionOrNull()?.toUserMessage(SEARCH_FAILED),
+                )
+            }
+        }
     }
 
     override suspend fun pick(item: SoulseekSearchItem) {
         val current = _picker.value ?: return
         _picker.value = null
-        val destTreeUri = settings.observeSettings().first().downloadTreeUri
-        downloadSoulseekItem(current.track.title, item, destTreeUri, beginTransfer(current.track.title, SoulseekTransferPhase.DOWNLOADING))
+        startDownload(
+            track = current.track.copy(backend = StreamSource.SOULSEEK, soulseekItem = item),
+            format = current.format,
+            embedThumbnail = current.embedThumbnail,
+        )
     }
 
     private suspend fun downloadSoulseekItem(
@@ -455,17 +560,14 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Soulseek download threw", error)
-            null
+            return fail(transferId, error.toUserMessage(TRANSFER_FAILED), status)
         }
-        if (result?.ok == true) {
+        if (result.ok) {
             status("Saved \"$title\" from Soulseek")
             updateTransfer(transferId, SoulseekTransferPhase.SAVED)
             return TrackDownloadStart.Saved(result.localFile)
         }
-        val reason = result?.message ?: "error"
-        status("Soulseek download failed: $reason")
-        updateTransfer(transferId, SoulseekTransferPhase.FAILED, reason)
-        return TrackDownloadStart.Failed("Soulseek: $reason")
+        return fail(transferId, result.message ?: TRANSFER_FAILED, status)
     }
 
     override suspend fun useYtDlp() {
@@ -484,7 +586,7 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
     ): TrackDownloadStart {
         val tree = downloadTreeUri?.takeIf { it.isNotBlank() }
         if (tree == null) {
-            status("Choose a download folder in Settings › Downloads to use yt-dlp")
+            status("Choose a download folder in Settings › Downloads first")
             return TrackDownloadStart.Failed("Choose a download folder first.")
         }
         val downloadId = try {
@@ -499,16 +601,18 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            val reason = error.message ?: error.javaClass.simpleName
-            status("Download failed: $reason")
+            val reason = error.toUserMessage("Couldn't start the download.")
+            status(reason)
             return TrackDownloadStart.Failed(reason)
         }
-        status("yt-dlp download started for \"${track.title}\"")
+        status("Downloading \"${track.title}\"")
         return TrackDownloadStart.Queued(downloadId)
     }
 
     private companion object {
-        val NoSoulseekMatch = TrackDownloadStart.Failed("Not found on Soulseek.")
+        const val NOT_FOUND = "Not found on Soulseek."
+        const val SEARCH_FAILED = "Couldn't search Soulseek. Check your connection and try again."
+        const val TRANSFER_FAILED = "The transfer broke off. Try again or pick another file."
         const val TAG = "Soulseek"
         const val MAX_STREAM_PEERS = 6
         const val WARM_UP_INTERVAL_MS = 20_000L

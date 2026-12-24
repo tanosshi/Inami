@@ -1,6 +1,8 @@
 package com.tanos.inami.provider.soulseek
 
+import com.tanos.inami.provider.soulseek.share.SoulseekGate
 import com.tanos.inami.provider.soulseek.share.SoulseekShareSettings
+import com.tanos.inami.data.SoulseekStandingSource
 import com.tanos.inami.data.FolderGrantHolder
 import com.tanos.inami.data.BackupContributor
 import com.tanos.inami.provider.soulseek.share.SoulseekBackupContributor
@@ -60,6 +62,10 @@ internal interface SoulseekProviderModule {
     @Binds
     @Singleton
     fun bindSoulseekStreamEngine(impl: SoulseekStreamEngineImpl): SoulseekStreamEngine
+
+    @Binds
+    @Singleton
+    fun bindSoulseekStanding(impl: SoulseekGate): SoulseekStandingSource
 
     @Binds
     @Singleton

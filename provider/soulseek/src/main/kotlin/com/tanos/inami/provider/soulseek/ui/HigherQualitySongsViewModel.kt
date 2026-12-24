@@ -8,7 +8,7 @@ import com.tanos.inami.data.LibraryUpgradeItem
 import com.tanos.inami.data.LibraryUpgradePhase
 import com.tanos.inami.data.LibraryUpgradeState
 import com.tanos.inami.data.LibraryUpgradeStatus
-import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.DownloadNetworkGate
 import com.tanos.inami.data.audioFormat
 import com.tanos.inami.data.isUpgradable
 import com.tanos.inami.data.isWorking
@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -54,14 +53,11 @@ data class HigherQualityUiState(
 @HiltViewModel
 class HigherQualitySongsViewModel @Inject constructor(
     private val controller: LibraryUpgradeController,
-    settingsRepository: SettingsRepository,
+    private val networkGate: DownloadNetworkGate,
 ) : ViewModel() {
     private val filter = MutableStateFlow(UpgradeFilter.ALL)
 
-    private val blocker = settingsRepository.observeSettings()
-        .map { controller.blocker(it) }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.IO)
+    private val blocker = controller.blocker.flowOn(Dispatchers.IO)
 
     val state: StateFlow<HigherQualityUiState> =
         combine(controller.state, blocker, filter) { upgrade, blocker, filter ->
@@ -77,6 +73,8 @@ class HigherQualitySongsViewModel @Inject constructor(
     fun scan() = controller.scan()
 
     fun start() = controller.start()
+
+    fun useMobileData() = networkGate.useMobileData()
 
     fun cancel() = controller.cancel()
 

@@ -64,7 +64,7 @@ internal fun SoulseekProfileSection(onOpen: (NavKey) -> Unit, viewModel: Soulsee
         SegmentedListItem(
             index = 0,
             count = if (expanded) 3 else 1,
-            containerColor = if (state.unlocked) colors.surfaceContainerHigh else colors.secondaryContainer,
+            containerColor = if (state.sharingOn) colors.surfaceContainerHigh else colors.secondaryContainer,
             onClick = {
                 haptic.quickClick()
                 expanded = !expanded
@@ -72,17 +72,17 @@ internal fun SoulseekProfileSection(onOpen: (NavKey) -> Unit, viewModel: Soulsee
             onClickLabel = if (expanded) "Hide Soulseek messages and sharing" else "Show Soulseek messages and sharing",
         ) {
             ShapeBadge(
-                shape = presenceShape(state.phase, state.unlocked),
-                container = if (state.unlocked && state.phase == PresencePhase.ONLINE) colors.primary else colors.surfaceContainerHighest,
+                shape = presenceShape(state.phase, locked = !state.sharingOn),
+                container = if (state.phase == PresencePhase.ONLINE) colors.primary else colors.surfaceContainerHighest,
             ) {
                 AnimatedContent(
-                    targetState = state.phase == PresencePhase.CONNECTING && state.unlocked,
+                    targetState = state.phase == PresencePhase.CONNECTING,
                     transitionSpec = InamiMotion.current.crossfade(),
                     label = "presenceIcon",
                 ) { connecting ->
                     when {
                         connecting -> LoadingIndicator(Modifier.size(32.dp))
-                        !state.unlocked -> Icon(Icons.Rounded.Lock, contentDescription = null)
+                        !state.sharingOn -> Icon(Icons.Rounded.Lock, contentDescription = null)
                         else -> Icon(
                             Icons.Rounded.Hub,
                             contentDescription = null,
@@ -104,8 +104,14 @@ internal fun SoulseekProfileSection(onOpen: (NavKey) -> Unit, viewModel: Soulsee
                     color = colors.onSurfaceVariant,
                 )
             }
-            if (!state.unlocked) {
-                FilledTonalButton(onClick = { open(PeerSharing) }, shapes = ButtonDefaults.shapes()) { Text("Share") }
+            if (!state.sharingOn) {
+                FilledTonalButton(
+                    onClick = {
+                        haptic.toggleSwitch()
+                        viewModel.turnSharingOn()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Turn on") }
             }
             if (!expanded) TrailingCount(state.unread)
             Icon(
@@ -150,7 +156,7 @@ private fun ProfileLinks(state: CommunityState, open: (NavKey) -> Unit) {
             "Sharing",
             when {
                 state.activeUploads > 0 -> "${state.activeUploads} ${if (state.activeUploads == 1) "person is" else "people are"} downloading from you"
-                else -> "${formatCount(state.share.files)} files shared"
+                else -> sharedSongsLine(state.share)
             },
             Modifier.weight(1f),
         )

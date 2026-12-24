@@ -403,19 +403,19 @@ private val namedSettingsEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.SOULSEEK,
-        "Music sources",
+        "Soulseek",
         "Soulseek",
         "Search, stream and download from Soulseek.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SOULSEEK_SEARCH_RESULTS,
-        "Music sources",
+        "Soulseek",
         "Soulseek results in search",
         "Shared files appear in search next to YouTube and SoundCloud.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SOULSEEK_STREAMING,
-        "Music sources",
+        "Soulseek",
         "Play songs through Soulseek",
         "Search results play from a matching Soulseek file, with YouTube or SoundCloud as fallback.",
     ),
@@ -423,7 +423,7 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.SOULSEEK_PAGE,
         "Soulseek",
         "Soulseek account",
-        "Your Soulseek standing, sharing, messages and rooms.",
+        "Sign in to or out of Soulseek.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SOULSEEK_SHARING,

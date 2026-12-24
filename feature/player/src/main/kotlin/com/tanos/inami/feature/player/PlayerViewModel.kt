@@ -322,8 +322,8 @@ class PlayerViewModel @Inject constructor(
             if (com.tanos.inami.model.LikeAction.DOWNLOAD !in actions) return@launch
             if (streamSongDownloader.canSaveLikes()) delay(LIKE_DOWNLOAD_SETTLE_MS)
             val result = streamSongDownloader.downloadForLike(song)
-            // Without a folder the like itself still worked, and the person already answered that question once.
-            if (result != StreamDownloadResult.NO_FOLDER) result.message(song.title)?.let(messages::show)
+            // The like itself still worked, and the person already answered that question once.
+            if (result != StreamDownloadResult.NO_FOLDER && result != StreamDownloadResult.SOULSEEK_LOCKED) result.message(song.title)?.let(messages::show)
         }
         likeDownloadJobs[song.id] = job
         job.invokeOnCompletion { likeDownloadJobs.remove(song.id, job) }

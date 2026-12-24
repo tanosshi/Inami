@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.SoulseekAccess
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.network.http.ConnectivityMonitor
 import com.tanos.inami.network.http.NetworkAccessPolicy
@@ -87,7 +88,10 @@ internal class SoulseekPresence @Inject constructor(
 
     fun setForeground(visible: Boolean) {
         foreground.value = visible
-        if (visible) accountChanged()
+        if (visible) {
+            accountChanged()
+            index.refreshStarters()
+        }
     }
 
     fun accountChanged() {
@@ -102,17 +106,17 @@ internal class SoulseekPresence @Inject constructor(
     private suspend fun run() {
         combine(
             accountFlow,
-            gate.open,
+            gate.standing.map { it.access != SoulseekAccess.SHARING_OFF }.distinctUntilChanged(),
             combine(foreground, settings.config.map { it.stayOnlineInBackground }.distinctUntilChanged(), enabled) { visible, background, on ->
                 on && (visible || background)
             },
             connectivity.isConnected,
             elsewhere,
-        ) { account, open, wanted, connected, takenOver ->
+        ) { account, sharing, wanted, connected, takenOver ->
             when {
                 account == null -> PresencePhase.SIGNED_OUT
                 takenOver -> PresencePhase.ELSEWHERE
-                !open -> PresencePhase.LOCKED
+                !sharing -> PresencePhase.LOCKED
                 !wanted || !connected || offlinePolicy.isOffline -> PresencePhase.OFFLINE
                 else -> PresencePhase.CONNECTING
             }

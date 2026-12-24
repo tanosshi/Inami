@@ -97,7 +97,8 @@ internal object SettingsBackupKeys {
             "streaming_enabled",
             "lastfm_recommendation_improvement", "strict_youtube_search_enabled", "ensure_youtube_music_results",
             "show_extra_search_information", "deezer_artist_search_enabled",
-            "find_missing_album_songs", "scrobbling_enabled", "replace_settings_with_profile", "telemetry_enabled")
+            "find_missing_album_songs", "scrobbling_enabled", "replace_settings_with_profile", "telemetry_enabled",
+            "automatic_update_check")
         add(services, Kind.INT, "newpipe_resolve_amount")
 
         add(null, Kind.STRING, "custom_metadata_providers", "download_tree_uri", "lyrics_index_snapshot", "custom_font", "installed_sources")

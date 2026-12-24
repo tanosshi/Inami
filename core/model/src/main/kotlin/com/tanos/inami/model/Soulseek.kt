@@ -78,3 +78,28 @@ val Song.streamOriginName: String?
             null -> null
         }
     }
+
+enum class SoulseekAccess {
+    SIGNED_OUT,
+
+    /** Signed in, but giving nothing back by choice; Soulseek stays locked until sharing is on again. */
+    SHARING_OFF,
+
+    /** Fewer than [SoulseekStanding.SONGS_TO_SHARE] own songs are shared; good downloads fill the gap. */
+    STARTER,
+    OPEN,
+}
+
+/** Whether Soulseek can be used right now, and what the person gives back for it. */
+data class SoulseekStanding(
+    val access: SoulseekAccess,
+    val ownSongs: Int = 0,
+    val sharedDownloads: Int = 0,
+) {
+    val isUsable: Boolean get() = access == SoulseekAccess.STARTER || access == SoulseekAccess.OPEN
+    val sharedSongs: Int get() = ownSongs + sharedDownloads
+
+    companion object {
+        const val SONGS_TO_SHARE = 5
+    }
+}

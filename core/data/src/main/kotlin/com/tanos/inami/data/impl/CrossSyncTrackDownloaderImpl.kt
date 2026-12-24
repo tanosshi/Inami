@@ -19,6 +19,8 @@ import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.SoulseekStandingSource
+import com.tanos.inami.model.SoulseekAccess
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TrackDownloadStart
 import com.tanos.inami.data.internal.pickAnotherCopy
@@ -63,6 +65,7 @@ import kotlinx.coroutines.withContext
 @Singleton
 internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     private val downloadControllerSlot: Optional<SoulseekDownloadController>,
+    private val soulseekStanding: Optional<SoulseekStandingSource>,
     private val settingsRepository: SettingsRepository,
     private val downloadRepository: DownloadRepository,
     private val libraryRepository: LibraryRepository,
@@ -96,7 +99,13 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         val controller = downloadControllerSlot.getOrNull() ?: return "Downloads aren't part of this version of Inami."
         if (settings.networking.offlineMode) return "Turn offline mode off to download songs."
         val soulseek = settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK
-        if (soulseek && controller.soulseekAccount.first() == null) return "Sign in to Soulseek to download songs."
+        if (soulseek) {
+            when (soulseekStanding.getOrNull()?.standing?.first()?.access) {
+                null, SoulseekAccess.SIGNED_OUT -> return "Sign in to Soulseek to download songs."
+                SoulseekAccess.SHARING_OFF -> return "Turn Soulseek sharing on to download songs."
+                SoulseekAccess.STARTER, SoulseekAccess.OPEN -> Unit
+            }
+        }
         // Soulseek has a place of its own while no folder is chosen.
         return downloadFolder.check()?.takeUnless { soulseek && it == DownloadFolderProblem.NOT_CHOSEN }?.message
     }
@@ -145,6 +154,8 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                 val pending = record(playlistId, request, SOULSEEK_ID + UUID.randomUUID())
                 linkFinished(listOf(Finished(pending, start.libraryUri)))
             }
+            TrackDownloadStart.Asked, TrackDownloadStart.WaitingForWifi ->
+                fail(record(playlistId, request, FAILED_ID + UUID.randomUUID()), NOT_STARTED)
         }
     }
 
@@ -246,6 +257,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                                 CrossSyncDownloadRequest(pending.remoteTrack, pending.position, pending.replacement),
                                 start,
                             )
+                            TrackDownloadStart.Asked, TrackDownloadStart.WaitingForWifi -> fail(pending, NOT_STARTED)
                         }
                     }
                 }
@@ -381,6 +393,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         const val TAG = "PlaylistDownloads"
         const val SOULSEEK_ID = "soulseek:"
         const val FAILED_ID = "failed:"
+        const val NOT_STARTED = "The download didn't start. Try again."
         const val UNKNOWN_GRACE_SEC = 60L
         const val ANOTHER_COPY_SEARCH_LIMIT = 15
     }

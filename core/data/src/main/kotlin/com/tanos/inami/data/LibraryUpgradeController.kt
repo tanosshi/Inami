@@ -1,12 +1,12 @@
 package com.tanos.inami.data
 
-import com.tanos.inami.model.AppSettings
+import kotlinx.coroutines.flow.Flow
 import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.StateFlow
 
 enum class LibraryUpgradePhase { IDLE, SCANNING, READY, UPGRADING, CANCELLING }
 
-enum class LibraryUpgradeBlocker { SOULSEEK_DISABLED, SOULSEEK_SIGNED_OUT, NO_DOWNLOAD_FOLDER }
+enum class LibraryUpgradeBlocker { SOULSEEK_DISABLED, SOULSEEK_SIGNED_OUT, SHARING_OFF, NO_DOWNLOAD_FOLDER, WAITS_FOR_WIFI }
 
 sealed interface LibraryUpgradeStatus {
     data object Waiting : LibraryUpgradeStatus
@@ -53,7 +53,8 @@ interface LibraryUpgradeController {
 
     fun scan()
 
-    suspend fun blocker(settings: AppSettings): LibraryUpgradeBlocker?
+    /** What keeps a run from starting right now; null when nothing does. */
+    val blocker: Flow<LibraryUpgradeBlocker?>
 
     fun toggle(songId: Long)
 

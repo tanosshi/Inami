@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
@@ -62,7 +63,9 @@ import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiSearchField
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.model.SoulseekStanding
 import com.tanos.inami.provider.soulseek.share.ShareCandidate
 import com.tanos.inami.provider.soulseek.share.SharePhase
 import com.tanos.inami.provider.soulseek.share.ShareQuality
@@ -101,6 +104,8 @@ internal data class SharedSongsUiState(
     val total: Int = 0,
     val shared: Int = 0,
     val chosen: Int = 0,
+    /** Downloads shared for now, which nobody can switch off one by one. */
+    val starters: List<SongRow> = emptyList(),
 )
 
 @OptIn(FlowPreview::class)
@@ -117,9 +122,23 @@ internal class SoulseekSharedSongsViewModel @Inject constructor(
         settings.config.map { it.excludedFiles to it.includedFiles }.distinctUntilChanged(),
         query.debounce(QUERY_DEBOUNCE_MS).map { it.trim().lowercase() }.distinctUntilChanged(),
         filter,
-        index.state.map { it.phase == SharePhase.SCANNING }.distinctUntilChanged(),
-    ) { found, _, needle, filter, scanning ->
-        if (found == null) return@combine SharedSongsUiState(loading = true, scanning = scanning)
+        combine(index.state.map { it.phase == SharePhase.SCANNING }.distinctUntilChanged(), index.starters, ::Pair),
+    ) { found, _, needle, filter, (scanning, starters) ->
+        val starterRows = if (filter == SongFilter.LEFT_OUT) {
+            emptyList()
+        } else {
+            starters.filter { needle.isEmpty() || it.lowerPath.contains(needle) }
+                .map { ShareCandidate(it, meetsBar = true).toRow(shared = true, chosen = false) }
+        }
+        if (found == null) {
+            return@combine SharedSongsUiState(
+                loading = starters.isEmpty(),
+                scanning = scanning,
+                total = starters.size,
+                shared = starters.size,
+                starters = starterRows,
+            )
+        }
         val config = settings.config.value
         var shared = 0
         var chosen = 0
@@ -139,7 +158,15 @@ internal class SoulseekSharedSongsViewModel @Inject constructor(
             }
         }
         rows.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER, SongRow::folder).thenBy(String.CASE_INSENSITIVE_ORDER, SongRow::title))
-        SharedSongsUiState(loading = false, scanning = scanning, rows = rows, total = found.size, shared = shared, chosen = chosen)
+        SharedSongsUiState(
+            loading = false,
+            scanning = scanning,
+            rows = rows,
+            total = found.size + starters.size,
+            shared = shared + starters.size,
+            chosen = chosen,
+            starters = starterRows,
+        )
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SharedSongsUiState())
@@ -209,7 +236,7 @@ internal fun SoulseekSharedSongsScreen(
                                     haptic.quickClick()
                                     menuOpen = true
                                 },
-                                enabled = state.total > 0,
+                                enabled = state.rows.isNotEmpty() || state.chosen > 0,
                                 shapes = IconButtonDefaults.shapes(),
                             ) { Icon(Icons.Rounded.MoreVert, contentDescription = "More") }
                         }
@@ -269,7 +296,7 @@ internal fun SoulseekSharedSongsScreen(
                 state.loading -> InamiEmptyState(
                     message = "No songs yet",
                     icon = Icons.Rounded.LibraryMusic,
-                    hint = "Pick a music folder in Sharing first.",
+                    hint = "Pick a music folder in Sharing, or download something from Soulseek.",
                     modifier = Modifier.fillMaxSize(),
                 )
                 else -> LazyColumn(
@@ -294,7 +321,27 @@ internal fun SoulseekSharedSongsScreen(
                             )
                         }
                     }
-                    if (state.rows.isEmpty()) {
+                    if (state.starters.isNotEmpty()) {
+                        item(key = "startersHeader", contentType = "header") { SegmentedListHeader("Your Soulseek downloads") }
+                        itemsIndexed(
+                            state.starters,
+                            key = { _, row -> "starter:${row.candidate.entry.location}" },
+                            contentType = { _, _ -> "starter" },
+                        ) { index, row -> StarterItem(row, index, state.starters.size) }
+                        item(key = "startersNote", contentType = "note") {
+                            Text(
+                                "Shared until ${SoulseekStanding.SONGS_TO_SHARE} songs are your own. Deleting a song, or turning " +
+                                    "Soulseek off, ends it.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                            )
+                        }
+                        if (state.rows.isNotEmpty()) {
+                            item(key = "ownHeader", contentType = "header") { SegmentedListHeader("Your folders") }
+                        }
+                    }
+                    if (state.rows.isEmpty() && state.starters.isEmpty()) {
                         item(key = "empty", contentType = "empty") {
                             InamiEmptyState(
                                 message = if (query.isBlank()) "Nothing here" else "No songs match",
@@ -341,6 +388,24 @@ private fun RuleCard(state: SharedSongsUiState) {
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StarterItem(row: SongRow, index: Int, count: Int) {
+    val colors = MaterialTheme.colorScheme
+    SegmentedListItem(index = index, count = count) {
+        ShapeBadge(MaterialShapes.Cookie6Sided.toShape(), colors.primaryContainer) {
+            Icon(
+                Icons.Rounded.LibraryMusic,
+                contentDescription = null,
+                tint = colors.onPrimaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        RowTexts(row.title, row.quality, Modifier.weight(1f))
+        Icon(Icons.Rounded.CloudUpload, contentDescription = "Shared", tint = colors.onSurfaceVariant)
     }
 }
 

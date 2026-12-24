@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell.health
 import androidx.lifecycle.SavedStateHandle
 import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.data.DownloadFolderAccess
+import com.tanos.inami.data.FeatureDestination
 import com.tanos.inami.data.FeatureHealth
 import com.tanos.inami.data.FeaturePrompt
 import com.tanos.inami.data.PromptMoment
@@ -16,11 +17,13 @@ import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.FolderState
 import com.tanos.inami.model.Need
 import com.tanos.inami.model.SourceKind
+import com.tanos.inami.model.StreamLikeDownloadSource
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.util.Optional
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -42,7 +45,7 @@ class FeatureSheetViewModelTest {
     private val missing = MutableStateFlow<List<Need>>(emptyList())
     private val online = MutableStateFlow(true)
     private val settings = mockk<SettingsRepository>(relaxed = true) {
-        every { observeSettings() } returns MutableStateFlow(AppSettings())
+        every { observeSettings() } returns MutableStateFlow(AppSettings(streamingEnabled = true))
     }
     private val folder = mockk<DownloadFolderAccess>(relaxed = true)
     private val health = mockk<FeatureHealth>(relaxed = true) {
@@ -64,7 +67,7 @@ class FeatureSheetViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        FeatureSheetViewModel(health, sources, FeatureSwitches(settings), folder, settings, saved)
+        FeatureSheetViewModel(health, sources, FeatureSwitches(settings, Optional.empty()), folder, settings, saved)
 
     private fun choice(id: String, recommended: Boolean) = SourceChoice(
         id = id, name = id, description = "", hosts = emptyList(), recommended = recommended, needsYouTube = false,
@@ -97,6 +100,22 @@ class FeatureSheetViewModelTest {
         assertEquals("No connection", viewModel.state.value?.error)
         assertEquals(false, viewModel.state.value?.busy)
         assertEquals(0, applied)
+    }
+
+    @Test
+    fun `a download that lacks Soulseek can come from YouTube instead`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        ask(FeatureId.LIKE_DOWNLOADS, Need.SignIn(AccountService.SOULSEEK), moment = PromptMoment.USE)
+        assertEquals(true, viewModel.state.value?.canUseYouTube)
+        coEvery { settings.setStreamLikeDownloadSource(any()) } answers { missing.value = emptyList() }
+        viewModel.useYouTubeForDownloads()
+        coVerify { settings.setStreamLikeDownloadSource(StreamLikeDownloadSource.YOUTUBE_MUSIC) }
+        assertEquals(1, applied)
+
+        ask(FeatureId.SOULSEEK, Need.SignIn(AccountService.SOULSEEK))
+        assertEquals(false, viewModel.state.value?.canUseYouTube)
+        viewModel.leaveFor()
+        verify { health.open(FeatureDestination.SOULSEEK) }
     }
 
     @Test

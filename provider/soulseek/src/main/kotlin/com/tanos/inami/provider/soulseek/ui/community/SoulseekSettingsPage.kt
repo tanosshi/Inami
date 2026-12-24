@@ -1,37 +1,50 @@
 package com.tanos.inami.provider.soulseek.ui.community
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -39,166 +52,333 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.SegmentedListDefaults
-import com.tanos.inami.designsystem.component.SegmentedListHeader
-import com.tanos.inami.designsystem.component.SegmentedListItem
-import com.tanos.inami.provider.soulseek.presence.PresencePhase
-import com.tanos.inami.provider.soulseek.share.ShareState
+import com.tanos.inami.feature.shell.HiddenUploader
+import com.tanos.inami.feature.shell.SoulseekUploadersViewModel
+import com.tanos.inami.feature.shell.settings.SettingsActionRow
+import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
+import com.tanos.inami.feature.shell.settings.SettingsPlainItem
+import com.tanos.inami.feature.shell.settings.SettingsRevealedRows
+import com.tanos.inami.feature.shell.settings.SettingsSubheader
+import com.tanos.inami.feature.shell.settings.SoulseekSettingsUiState
+import com.tanos.inami.feature.shell.settings.SwitchRow
+import com.tanos.inami.provider.soulseek.ui.LinkChip
+import com.tanos.inami.provider.soulseek.ui.SOULSEEK_CLIENT_URL
+import com.tanos.inami.provider.soulseek.ui.SOULSEEK_DONATE_URL
+import com.tanos.inami.provider.soulseek.ui.SOULSEEK_RULES
+import com.tanos.inami.provider.soulseek.ui.SOULSEEK_RULES_URL
+import com.tanos.inami.provider.soulseek.ui.SoulseekAccountViewModel
+import com.tanos.inami.provider.soulseek.ui.SoulseekEnableDialog
+import com.tanos.inami.provider.soulseek.ui.SoulseekSignInForm
+import com.tanos.inami.provider.soulseek.ui.SoulseekUsage
 import com.tanos.inami.provider.ui.LocalOpenProviderRoute
 import com.tanos.inami.provider.ui.PeerMessages
 import com.tanos.inami.provider.ui.PeerSharedSongs
 import com.tanos.inami.provider.ui.PeerSharing
+import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Everything about Soulseek in one place. Its rows are direct children of the settings page, which groups them. */
 @Composable
-internal fun SoulseekSettingsPage(viewModel: SoulseekCommunityViewModel = hiltViewModel()) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+internal fun SoulseekSettingsPage(
+    accountViewModel: SoulseekAccountViewModel = hiltViewModel(),
+    communityViewModel: SoulseekCommunityViewModel = hiltViewModel(),
+    uploadersViewModel: SoulseekUploadersViewModel = hiltViewModel(),
+) {
+    val usage = accountViewModel.usage.collectAsStateWithLifecycle().value ?: return
+    val community by communityViewModel.state.collectAsStateWithLifecycle()
+    val standing = community.standing ?: return
+    val account by accountViewModel.account.collectAsStateWithLifecycle()
+    val savedUsername by accountViewModel.savedUsername.collectAsStateWithLifecycle()
+    val hidden by uploadersViewModel.hiddenUploaders.collectAsStateWithLifecycle()
     val openRoute = LocalOpenProviderRoute.current
     val haptic = LocalHapticController.current
-    val open = { key: NavKey ->
-        haptic.quickClick()
-        openRoute(key)
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
-        StandingCard(state, onShare = { open(PeerSharing) })
-        SegmentedListHeader("Your share")
-        NavRow(
-            index = 0,
-            count = 2,
-            title = "Sharing",
-            supporting = "Folders, upload limits and who is downloading",
-            icon = Icons.Rounded.CloudUpload,
-            shape = MaterialShapes.Square.toShape(),
-            onClick = { open(PeerSharing) },
-            badgeCount = state.activeUploads,
+    val signedInAs = account.connectedUsername
+    var formOpen by rememberSaveable { mutableStateOf(false) }
+    var askRules by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(signedInAs) { if (signedInAs != null) formOpen = false }
+    LaunchedEffect(askRules) { if (askRules) haptic.sectionOpen() }
+
+    if (askRules) {
+        SoulseekEnableDialog(
+            onConfirm = {
+                askRules = false
+                accountViewModel.setEnabled(true)
+                if (signedInAs == null) formOpen = true
+            },
+            onDismiss = { askRules = false },
         )
-        NavRow(
-            index = 1,
-            count = 2,
-            title = "Shared songs",
-            supporting = when {
-                state.share.files + state.share.skipped + state.share.excluded == 0 -> "Pick a folder in Sharing first"
-                else -> buildString {
-                    append("${formatCount(state.share.files)} shared")
-                    val out = state.share.skipped + state.share.excluded
-                    if (out > 0) append(" · ${formatCount(out)} left out")
+    }
+
+    SettingsPlainItem {
+        SoulseekStandingCard(
+            state = community.copy(enabled = usage.any),
+            standing = standing,
+            formOpen = formOpen,
+            onStep = { step ->
+                when (step) {
+                    SoulseekStep.TURN_ON -> askRules = true
+                    SoulseekStep.SIGN_IN -> formOpen = true
+                    SoulseekStep.TURN_SHARING_ON -> communityViewModel.turnSharingOn()
+                    SoulseekStep.SHARE_SONGS -> openRoute(PeerSharing)
                 }
             },
-            icon = Icons.Rounded.LibraryMusic,
-            shape = MaterialShapes.Cookie7Sided.toShape(),
-            onClick = { open(PeerSharedSongs) },
-        )
-        SegmentedListHeader("Community")
-        NavRow(
-            index = 0,
-            count = 1,
-            title = "Messages and rooms",
-            supporting = if (state.unread > 0) "${state.unread} unread" else "Uploaders, chat rooms and your wishlist",
-            icon = Icons.AutoMirrored.Rounded.Chat,
-            shape = MaterialShapes.Cookie6Sided.toShape(),
-            onClick = { open(PeerMessages) },
-            badgeCount = state.unread,
-            enabled = state.account != null,
-        )
-        ReplayCacheSection()
-        Text(
-            "Soulseek search and streaming are switched on in Music sources.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun StandingCard(state: CommunityState, onShare: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val motion = InamiMotion.current
-    val online = state.unlocked && state.phase == PresencePhase.ONLINE
-    val corner by animateDpAsState(if (online) 48.dp else 20.dp, motion.spatial(), label = "standingCorner")
-    Surface(
-        color = if (state.unlocked) colors.surfaceContainerHigh else colors.secondaryContainer,
-        contentColor = if (state.unlocked) colors.onSurface else colors.onSecondaryContainer,
-        shape = RoundedCornerShape(topStart = corner, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                ShapeBadge(
-                    shape = presenceShape(state.phase, state.unlocked),
-                    container = if (online) colors.primary else colors.surfaceContainerHighest,
-                    size = 64.dp,
-                ) {
-                    AnimatedContent(
-                        targetState = state.phase == PresencePhase.CONNECTING && state.unlocked,
-                        transitionSpec = motion.crossfade(),
-                        label = "standingIcon",
-                    ) { connecting ->
-                        when {
-                            connecting -> LoadingIndicator(Modifier.size(40.dp))
-                            !state.unlocked -> Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.onSurfaceVariant)
-                            else -> Icon(
-                                Icons.Rounded.Hub,
-                                contentDescription = null,
-                                tint = if (online) colors.onPrimary else colors.onSurfaceVariant,
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        state.account ?: "Not signed in",
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        when {
-                            state.account == null -> "Sign in to Soulseek in Music sources"
-                            !state.unlocked && state.sharingOn ->
-                                "${state.share.files.coerceAtMost(ShareState.MIN_SHARED_FILES)} of ${ShareState.MIN_SHARED_FILES} songs shared to unlock"
-                            else -> presenceLine(state.phase, state.share, state.sharingOn)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (state.unlocked) colors.onSurfaceVariant else colors.onSecondaryContainer,
-                    )
-                }
-            }
-            if (!state.unlocked) {
-                Button(onClick = onShare, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text(
-                        if (state.sharingOn) "Share music to unlock" else "Turn sharing back on",
-                        modifier = Modifier.padding(start = ButtonDefaults.IconSpacing),
-                    )
-                }
-            }
+            onReclaim = communityViewModel::reclaim,
+        ) {
+            SoulseekSignInForm(
+                account = account,
+                savedUsername = savedUsername,
+                submitLabel = "Sign in",
+                onSignIn = { username, password -> accountViewModel.signIn(username, password) },
+                onCancel = { formOpen = false },
+            )
         }
     }
+    SwitchRow(
+        title = "Soulseek",
+        subtitle = "Search, stream and download from Soulseek",
+        checked = usage.any,
+        onCheckedChange = { wantOn -> if (wantOn) askRules = true else accountViewModel.turnOff() },
+        optimistic = false,
+    )
+    SettingsRevealedRows(visible = usage.any) { UsageRows(usage, accountViewModel) }
+    if (signedInAs != null) AccountRow(signedInAs, account, onSignOut = accountViewModel::signOut)
+    SettingsRevealedRows(visible = usage.any) {
+        CommunityRows(community, onOpen = openRoute)
+        RulesRows()
+        BlockedRows(uploaders = hidden, onShow = uploadersViewModel::show)
+        ReplayCacheSection()
+    }
+}
+
+@Composable
+private fun UsageRows(usage: SoulseekUsage, viewModel: SoulseekAccountViewModel) {
+    SwitchRow(
+        title = "Soulseek results in search",
+        subtitle = "Shared files appear next to YouTube and SoundCloud results",
+        checked = usage.search,
+        onCheckedChange = viewModel::setSearchEnabled,
+    )
+    SwitchRow(
+        title = "Play songs through Soulseek",
+        subtitle = when {
+            !usage.catalogAvailable && usage.streaming -> "Paused: turn on YouTube or SoundCloud so search has songs to play"
+            !usage.catalogAvailable -> "Needs YouTube or SoundCloud on for search results"
+            else -> "Songs play from a matching shared file. YouTube or SoundCloud take over if nobody sends it within 8 s"
+        },
+        checked = usage.streaming,
+        enabled = usage.catalogAvailable || usage.streaming,
+        onCheckedChange = viewModel::setStreamingEnabled,
+    )
+}
+
+@Composable
+private fun AccountRow(name: String, account: SoulseekSettingsUiState, onSignOut: () -> Unit) {
+    SettingsSubheader("Account")
+    SettingsActionRow(
+        title = "Soulseek account",
+        subtitle = account.status ?: "Signed in as $name",
+        actionLabel = "Sign out",
+        onClick = onSignOut,
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NavRow(
-    index: Int,
-    count: Int,
+private fun CommunityRows(state: CommunityState, onOpen: (NavKey) -> Unit) {
+    SettingsSubheader("Community")
+    LinkRow(
+        title = "Sharing",
+        subtitle = "Folders, upload limits and who is downloading",
+        icon = Icons.Rounded.CloudUpload,
+        shape = MaterialShapes.Square.toShape(),
+        count = state.activeUploads,
+        onClick = { onOpen(PeerSharing) },
+    )
+    LinkRow(
+        title = "Shared songs",
+        subtitle = sharedSongsLine(state.share),
+        icon = Icons.Rounded.LibraryMusic,
+        shape = MaterialShapes.Cookie7Sided.toShape(),
+        onClick = { onOpen(PeerSharedSongs) },
+    )
+    LinkRow(
+        title = "Messages and rooms",
+        subtitle = if (state.unread > 0) "${state.unread} unread" else "Uploaders, chat rooms and your wishlist",
+        icon = Icons.AutoMirrored.Rounded.Chat,
+        shape = MaterialShapes.Cookie6Sided.toShape(),
+        count = state.unread,
+        onClick = { onOpen(PeerMessages) },
+    )
+}
+
+@Composable
+private fun LinkRow(
     title: String,
-    supporting: String,
+    subtitle: String,
     icon: ImageVector,
     shape: Shape,
     onClick: () -> Unit,
-    badgeCount: Int = 0,
-    enabled: Boolean = true,
+    count: Int = 0,
+    trailing: @Composable () -> Unit = {
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    },
 ) {
     val colors = MaterialTheme.colorScheme
-    SegmentedListItem(index = index, count = count, onClick = onClick, enabled = enabled, onClickLabel = "Open $title") {
-        ShapeBadge(shape, colors.secondaryContainer) {
-            Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer)
+    SettingsNavigationRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
+        leading = {
+            ShapeBadge(shape, colors.secondaryContainer) {
+                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer)
+            }
+        },
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TrailingCount(count)
+                trailing()
+            }
+        },
+    )
+}
+
+@Composable
+private fun ExpandChevron(expanded: Boolean) {
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, InamiMotion.current.fastSpatial(), label = "chevron")
+    Icon(
+        Icons.Rounded.ExpandMore,
+        contentDescription = if (expanded) "Collapse" else "Expand",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.graphicsLayer { rotationZ = turn },
+    )
+}
+
+@Composable
+private fun Unfolding(visible: Boolean, content: @Composable () -> Unit) {
+    val motion = InamiMotion.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+        exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+    ) { content() }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RulesRows() {
+    val haptic = LocalHapticController.current
+    val uriHandler = LocalUriHandler.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    LinkRow(
+        title = "Soulseek lives on sharing",
+        subtitle = "Share back, keep it legal, respect uploaders",
+        icon = Icons.Rounded.VolunteerActivism,
+        shape = MaterialShapes.Clover4Leaf.toShape(),
+        onClick = { expanded = !expanded },
+        trailing = { ExpandChevron(expanded) },
+    )
+    Unfolding(expanded) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            listOf(Icons.Rounded.CloudUpload, Icons.Rounded.Gavel, Icons.Rounded.HourglassTop)
+                .zip(SOULSEEK_RULES)
+                .forEach { (icon, rule) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+                        Text(rule, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    }
+                }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RULE_LINKS.forEach { (label, url) ->
+                    LinkChip(label) {
+                        haptic.quickClick()
+                        runCatching { uriHandler.openUri(url) }
+                    }
+                }
+            }
         }
-        RowTexts(title, supporting, Modifier.weight(1f))
-        TrailingCount(badgeCount)
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant)
     }
 }
+
+/** Gone while nobody is hidden: uploaders get here from a playback error, not from this page. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BlockedRows(uploaders: List<HiddenUploader>, onShow: (HiddenUploader) -> Unit) {
+    if (uploaders.isEmpty()) return
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val blocked = uploaders.count { it.ignoredUntilMs == null }
+    val ignored = uploaders.size - blocked
+    val now by produceState(System.currentTimeMillis(), ignored > 0) {
+        while (ignored > 0) {
+            delay(CLOCK_TICK_MS)
+            value = System.currentTimeMillis()
+        }
+    }
+    LinkRow(
+        title = "Blocked uploaders",
+        subtitle = listOfNotNull(
+            "$blocked blocked".takeIf { blocked > 0 },
+            "$ignored ignored for now".takeIf { ignored > 0 },
+        ).joinToString(),
+        icon = Icons.Rounded.Block,
+        shape = MaterialShapes.Square.toShape(),
+        onClick = { expanded = !expanded },
+        trailing = { ExpandChevron(expanded) },
+    )
+    Unfolding(expanded) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            uploaders.forEach { uploader ->
+                key(uploader.name, uploader.ignoredUntilMs == null) {
+                    HiddenUploaderRow(uploader, now, onShow = { onShow(uploader) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HiddenUploaderRow(uploader: HiddenUploader, nowMs: Long, onShow: () -> Unit) {
+    val haptic = LocalHapticController.current
+    val ignoredUntil = uploader.ignoredUntilMs
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Icon(
+            if (ignoredUntil == null) Icons.Rounded.Block else Icons.Rounded.Timer,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(uploader.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (ignoredUntil == null) "Blocked" else "Ignored, back in ${minutesLeft(ignoredUntil, nowMs)} min",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(
+            onClick = {
+                haptic.quickClick()
+                onShow()
+            },
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(if (ignoredUntil == null) "Unblock" else "Show again") }
+    }
+}
+
+private fun minutesLeft(untilMs: Long, nowMs: Long): Long = ((untilMs - nowMs + MINUTE_MS - 1) / MINUTE_MS).coerceAtLeast(1L)
+
+private val RULE_LINKS = listOf(
+    "Rules" to SOULSEEK_RULES_URL,
+    "Official client" to SOULSEEK_CLIENT_URL,
+    "Support Soulseek" to SOULSEEK_DONATE_URL,
+)
+
+private const val MINUTE_MS = 60_000L
+private const val CLOCK_TICK_MS = 30_000L

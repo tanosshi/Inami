@@ -354,6 +354,7 @@ private fun InamiShellContent(
                     return@collect
                 }
                 FeatureDestination.YOUTUBE_MUSIC -> SettingsCategory.YOUTUBE_MUSIC
+                FeatureDestination.SOULSEEK -> SettingsCategory.SOULSEEK
                 FeatureDestination.AUDIO_OUTPUT -> SettingsCategory.EXTERNAL_AUDIO
                 FeatureDestination.DATA_AND_OFFLINE -> SettingsCategory.NETWORKING
             }

@@ -38,6 +38,7 @@ class FeatureRulesTest {
             FeatureId.AUTOPLAY to listOf(Need.Feature(FeatureId.YOUTUBE)),
             FeatureId.FLOATING_LYRICS to listOf(Need.Permission(AppPermission.OVERLAY)),
             FeatureId.YOUTUBE to emptyList(),
+            FeatureId.SOULSEEK to listOf(Need.SignIn(AccountService.SOULSEEK)),
         )
         expected.forEach { (id, needs) -> assertEquals("$id", needs, FeatureRules.missing(id, bare)) }
     }
@@ -95,6 +96,24 @@ class FeatureRulesTest {
         assertEquals(FeatureId.DOWNLOADS, FeatureRules.followUp(FeatureId.YOUTUBE, FeatureFacts(AppSettings())))
         assertEquals(null, FeatureRules.followUp(FeatureId.YOUTUBE, ready))
         assertEquals(null, FeatureRules.followUp(FeatureId.COMMENTS, FeatureFacts(AppSettings())))
+    }
+
+    @Test
+    fun `downloads from Soulseek need an account and sharing, and a folder only if the chosen one broke`() {
+        val settings = AppSettings(soulseekSearchEnabled = true, streamLikeDownloadSource = StreamLikeDownloadSource.SOULSEEK)
+        val signedOut = FeatureFacts(settings)
+        val signedIn = signedOut.copy(accounts = setOf(AccountService.SOULSEEK))
+        val sharing = Need.Feature(FeatureId.SOULSEEK_SHARING)
+        listOf(FeatureId.DOWNLOADS, FeatureId.LIKE_DOWNLOADS).forEach { id ->
+            assertEquals(listOf(Need.SignIn(AccountService.SOULSEEK)), FeatureRules.missing(id, signedOut))
+            assertEquals(emptyList<Need>(), FeatureRules.missing(id, signedIn))
+            assertEquals(listOf(sharing), FeatureRules.missing(id, signedIn.copy(soulseekSharing = false)))
+            assertEquals(
+                listOf(Need.DownloadFolder(FolderState.NO_ACCESS)),
+                FeatureRules.missing(id, signedIn.copy(folder = FolderState.NO_ACCESS)),
+            )
+        }
+        assertEquals(null, FeatureRules.followUp(FeatureId.YOUTUBE, signedIn))
     }
 
     @Test

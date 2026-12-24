@@ -13,9 +13,11 @@ data class SoulseekPickerState(
     val query: String,
     val items: List<SoulseekSearchItem>,
     val isSearching: Boolean,
+    /** Why the last search failed; null when it worked. */
+    val error: String? = null,
 )
 
-enum class SoulseekTransferPhase { SEARCHING, DOWNLOADING, SAVED, FAILED }
+enum class SoulseekTransferPhase { WAITING_FOR_WIFI, SEARCHING, DOWNLOADING, SAVED, FAILED }
 
 data class SoulseekTransfer(
     val id: Long,
@@ -24,7 +26,7 @@ data class SoulseekTransfer(
     val message: String? = null,
 )
 
-/** What became of a download that nobody watches on screen. */
+/** What became of a download that was asked for. */
 sealed interface TrackDownloadStart {
     /** Runs in the download list under [downloadId]. */
     data class Queued(val downloadId: String) : TrackDownloadStart
@@ -33,6 +35,12 @@ sealed interface TrackDownloadStart {
     data class Saved(val libraryUri: String?) : TrackDownloadStart
 
     data class Failed(val reason: String) : TrackDownloadStart
+
+    /** It starts by itself on Wi-Fi, or once the person allows mobile data. */
+    data object WaitingForWifi : TrackDownloadStart
+
+    /** The person is asked something first: which file to take, or what the download still needs. */
+    data object Asked : TrackDownloadStart
 }
 
 /**
@@ -78,17 +86,26 @@ interface SoulseekDownloadController {
 
     fun stopStream()
 
+    /**
+     * Tells the person how it goes and asks when something is missing. A Soulseek transfer goes on when the caller is
+     * cancelled, so leaving a page doesn't stop it.
+     */
     suspend fun startDownload(
         track: RemoteTrack,
         format: DownloadFormat,
         embedThumbnail: Boolean = true,
         fallbackToYtDlpIfNoMatch: Boolean = false,
         pickFirstMatch: Boolean = false,
-        quiet: Boolean = false,
-    ): String?
+    ): TrackDownloadStart
 
     /** Downloads without toasts or a picker and says how it went. A Soulseek transfer suspends until it ends. */
     suspend fun startQuietDownload(track: RemoteTrack, format: DownloadFormat): TrackDownloadStart
+
+    /** Starts downloads that wait for Wi-Fi right away. */
+    fun useMobileData()
+
+    /** Gives up on downloads that wait for Wi-Fi. */
+    fun dropWaiting()
 
     suspend fun research(query: String)
 

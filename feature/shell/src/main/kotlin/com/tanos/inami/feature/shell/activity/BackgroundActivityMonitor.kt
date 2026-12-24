@@ -198,7 +198,7 @@ class BackgroundActivityMonitor @Inject constructor(
                 val ids = activeDownloadIds
                 appScope.launch { downloadRepository.cancel(ids) }
             }
-            ActivityKind.SOULSEEK,
+            ActivityKind.SOULSEEK -> soulseek?.dropWaiting()
             ActivityKind.PLAYLIST_RESOLVE,
             ActivityKind.METADATA_APPLY,
             ActivityKind.LIBRARY_SCAN,
@@ -225,6 +225,7 @@ class BackgroundActivityMonitor @Inject constructor(
         if (task.demo) return
         when (task.kind) {
             ActivityKind.DOWNLOADS -> appScope.launch { downloadRepository.useMobileData() }
+            ActivityKind.SOULSEEK -> soulseek?.useMobileData()
             ActivityKind.ENRICHMENT -> metadataService.retry()
             ActivityKind.LYRICS_INDEX -> {
                 lyricsIndex.resumeIndexing()
@@ -487,6 +488,17 @@ private fun soulseekTask(transfers: List<SoulseekTransfer>): ActivityTask? {
                 else -> "Downloading from Soulseek"
             },
             detail = lead.title,
+        )
+    }
+    val waiting = transfers.filter { it.phase == SoulseekTransferPhase.WAITING_FOR_WIFI }
+    if (waiting.isNotEmpty()) {
+        return ActivityTask(
+            kind = ActivityKind.SOULSEEK,
+            phase = ActivityPhase.WAITING,
+            title = if (waiting.size == 1) "Soulseek download waits for Wi-Fi" else "${waiting.size} Soulseek downloads wait for Wi-Fi",
+            detail = waiting.first().title,
+            canCancel = true,
+            canStartNow = true,
         )
     }
     val failed = transfers.filter { it.phase == SoulseekTransferPhase.FAILED }

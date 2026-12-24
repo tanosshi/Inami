@@ -2,13 +2,16 @@ package com.tanos.inami.provider.soulseek.data.impl
 
 import com.tanos.inami.data.DownloadFolderProblem
 import com.tanos.inami.data.DownloadFolderAccess
+import com.tanos.inami.data.DownloadNetworkGate
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.documentfile.provider.DocumentFile
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SoulseekUploaderFilter
@@ -26,6 +29,7 @@ import com.tanos.inami.provider.soulseek.share.SoulseekGate
 import com.tanos.inami.provider.soulseek.share.SoulseekShareIndex
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekLoginException
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +56,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val gate: SoulseekGate,
     private val downloadFolder: DownloadFolderAccess,
+    private val networkGate: DownloadNetworkGate,
     private val chat: SoulseekChatRepository,
     private val shareIndex: SoulseekShareIndex,
     private val presence: dagger.Lazy<SoulseekPresence>,
@@ -93,9 +98,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         search(query, limit).last()
 
     override fun search(query: String, limit: Int): Flow<SoulseekSearchResult> = flow {
-        val credentials = credentialStore.get()
-            ?: error("Log in to Soulseek before searching")
-        gate.require()
+        val credentials = gate.login()
         val hidden = uploaderFilter.currentHidden()
         emitAll(
             client.search(credentials.username, credentials.password, query.trim(), limit)
@@ -109,9 +112,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     }
 
     override suspend fun download(item: SoulseekSearchItem, destTreeUri: String?): SoulseekDownloadResult {
-        val credentials = credentialStore.get()
-            ?: error("Log in to Soulseek before downloading")
-        gate.require()
+        val credentials = gate.login()
+        networkGate.awaitAllowed()
         chat.noteTransferAttempt(item.username)
         val sanitized = sanitizedName(item, "soulseek_download")
         val wanted = destTreeUri?.takeIf { it.isNotBlank() }
@@ -129,10 +131,11 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             val result = withSoulseekAuthentication {
                 client.download(credentials.username, credentials.password, item, destFile, waitInQueue = true)
             }
-            if (result.ok && result.localFile != null) {
-                tagCleaner.clean(File(result.localFile))
-                MediaScannerConnection.scanFile(context, arrayOf(result.localFile), null, null)
-                shareIndex.refreshDownloads()
+            val saved = result.localFile.takeIf { result.ok }
+            if (saved != null) {
+                tagCleaner.clean(File(saved))
+                MediaScannerConnection.scanFile(context, arrayOf(saved), null, null)
+                rememberForSharing(saved, sanitized)
             }
             return withCheckHint(item, result)
         }
@@ -155,14 +158,13 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         }
         MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
         runCatching { libraryRepository.addDownloadedFiles(tree, listOf(libraryUri)) }
+        rememberForSharing(libraryUri, sanitized)
         Log.i(TAG, "Soulseek saved $sanitized to $libraryUri")
         return result.copy(localFile = libraryUri)
     }
 
     override suspend fun warmUp() {
-        val credentials = credentialStore.get()
-            ?: error("Log in to Soulseek before streaming")
-        gate.require()
+        val credentials = gate.login()
         withSoulseekAuthentication { client.warmUp(credentials.username, credentials.password) }
     }
 
@@ -177,9 +179,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         offset: Long,
         onProgress: (bytes: Long, total: Long) -> Unit,
     ): SoulseekDownloadResult {
-        val credentials = credentialStore.get()
-            ?: error("Log in to Soulseek before streaming")
-        gate.require()
+        val credentials = gate.login()
         chat.noteTransferAttempt(item.username)
         return withSoulseekAuthentication {
             client.download(
@@ -222,6 +222,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             if (libraryUri != null) {
                 MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
                 if (tree != null) runCatching { libraryRepository.addDownloadedFiles(tree, listOf(libraryUri)) }
+                rememberForSharing(libraryUri, name)
                 Log.i(TAG, "Soulseek stream saved $name to $libraryUri")
             }
             libraryUri
@@ -230,6 +231,17 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     override fun clearStreamCache() {
         File(context.cacheDir, STREAM_CACHE_DIR).listFiles()?.forEach { runCatching { it.delete() } }
         File(context.cacheDir, REPLAY_CACHE_DIR).listFiles()?.forEach { runCatching { it.delete() } }
+    }
+
+    /** Sharing back is a promise about the song, never a reason to call a finished download failed. */
+    private suspend fun rememberForSharing(location: String, name: String) {
+        try {
+            shareIndex.rememberDownload(location, name)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Couldn't note $name for sharing", error)
+        }
     }
 
     private fun withCheckHint(item: SoulseekSearchItem, result: SoulseekDownloadResult): SoulseekDownloadResult {
@@ -248,19 +260,21 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         throw clearInvalidSoulseekCredentials(error)
     }
 
-    private fun clearInvalidSoulseekCredentials(error: SoulseekLoginException): IllegalStateException {
+    private fun clearInvalidSoulseekCredentials(error: SoulseekLoginException): UserFacingException {
         credentialStore.clear()
         accountLoaded.set(true)
         accountState.value = null
-        return IllegalStateException(
-            "Your Soulseek login is no longer valid. Reconnect to continue.",
+        return UserFacingException(
+            "Your Soulseek login is no longer valid. Sign in again in Settings › Soulseek.",
             error,
         )
     }
 
     private fun copyIntoTree(treeUri: String, cacheFile: File, name: String): String? {
         val parent = DocumentFile.fromTreeUri(context, Uri.parse(treeUri)) ?: return null
-        val mime = if (name.substringAfterLast('.', "").lowercase() == "flac") "audio/flac" else "audio/mpeg"
+        // Android adds an extension of its own when the type doesn't fit the name, turning "song.opus" into "song.opus.mp3".
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
         val target = parent.createFile(mime, name) ?: return null
         val copied = runCatching {
             context.contentResolver.openOutputStream(target.uri)?.use { output ->
@@ -281,11 +295,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     ): SoulseekRanked {
         val query = SoulseekMatching.buildQuery(artist, title)
         if (query.isBlank()) return SoulseekRanked(query, emptyList(), null)
-        val results = runCatching { demoSearch(query, limit = SoulseekMatching.SEARCH_LIMIT) }
-            .getOrElse { error ->
-                Log.w(TAG, "rankMatches search failed for \"$query\"", error)
-                return SoulseekRanked(query, emptyList(), null)
-            }
+        val results = demoSearch(query, limit = SoulseekMatching.SEARCH_LIMIT)
         val tokens = SoulseekMatching.tokenize("$artist $title")
         val ranked = results.items.sortedByDescending { SoulseekMatching.score(it, tokens, preferLossless) }
         val confident = ranked.filter { item ->

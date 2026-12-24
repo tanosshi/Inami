@@ -85,7 +85,7 @@ enum class SettingsCategory(
     ),
     SOULSEEK(
         title = "Soulseek",
-        description = "Sharing, shared songs, messages and rooms",
+        description = "Account, sharing, messages and rooms",
     ),
     LAST_FM(
         title = "Last.fm",

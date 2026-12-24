@@ -25,11 +25,15 @@ enum class StreamDownloadResult {
     WAITING_FOR_WIFI,
     /** No download folder is set yet, and nobody could be asked for one. */
     NO_FOLDER,
-    /** The person is choosing a folder; the download starts right after. */
-    WAITING_FOR_FOLDER,
+    /** Soulseek is the source, but it lacks an account or sharing is off, and nobody could be asked. */
+    SOULSEEK_LOCKED,
+    /** The person is asked for what is missing; the download starts right after. */
+    WAITING_FOR_ANSWER,
+    /** Over already, and the person has been told how it went. */
+    REPORTED,
     /** Not an online song, or nothing to download it from. */
     UNAVAILABLE,
-    /** A Soulseek source search is already running. */
+    /** Soulseek is already busy with this very song. */
     BUSY,
     FAILED,
 }
@@ -45,28 +49,25 @@ class StreamSongDownloader @Inject constructor(
     private val health: FeatureHealth,
     private val messages: UserMessages,
 ) {
+    private val fromSoulseek = ConcurrentHashMap.newKeySet<Long>()
     private val _findingSources = MutableStateFlow(false)
 
     /** True while Soulseek is searched for a source; that can take a while. */
     val findingSources: StateFlow<Boolean> = _findingSources.asStateFlow()
 
     private val likeDownloads = ConcurrentHashMap<Long, String>()
-    private val likesWaitingForFolder = ConcurrentHashMap.newKeySet<Long>()
+    private val likesWaitingForAnswer = ConcurrentHashMap.newKeySet<Long>()
 
     fun canDownload(song: Song): Boolean = song.source == SongSource.STREAM && !song.streamSourceUrl.isNullOrBlank()
 
     /** The download a like starts; [cancelLikeDownload] stops it again when the like is taken back. */
     suspend fun downloadForLike(song: Song): StreamDownloadResult = download(song, forLike = true)
 
-    /** False while a like can only ask for a folder. */
-    suspend fun canSaveLikes(): Boolean {
-        val settings = settingsRepository.observeSettings().first()
-        return settings.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK ||
-            downloadFolder.usableFolder(settings.downloadTreeUri) != null
-    }
+    /** False while a like can only ask for what is missing. */
+    suspend fun canSaveLikes(): Boolean = health.missing(FeatureId.LIKE_DOWNLOADS).first().isEmpty()
 
     suspend fun cancelLikeDownload(song: Song) {
-        likesWaitingForFolder -= song.id
+        likesWaitingForAnswer -= song.id
         val downloadId = likeDownloads.remove(song.id) ?: return
         runCatching { downloadRepository.cancel(downloadId) }
     }
@@ -75,15 +76,20 @@ class StreamSongDownloader @Inject constructor(
 
     private suspend fun download(song: Song, forLike: Boolean): StreamDownloadResult {
         if (!canDownload(song)) return StreamDownloadResult.UNAVAILABLE
-        if (_findingSources.value) return StreamDownloadResult.BUSY
+        if (song.id in fromSoulseek) return StreamDownloadResult.BUSY
         val settings = settingsRepository.observeSettings().first()
         telemetryRepository.record("download", "request:${settings.effectiveDownloadSource.name}")
         return try {
             when (settings.effectiveDownloadSource) {
-                StreamLikeDownloadSource.SOULSEEK -> downloadFromSoulseek(song, settings)
+                StreamLikeDownloadSource.SOULSEEK ->
+                    if (health.missing(FeatureId.DOWNLOADS).first().isEmpty()) {
+                        downloadFromSoulseek(song, settings)
+                    } else {
+                        askForMissing(song, forLike, otherwise = StreamDownloadResult.SOULSEEK_LOCKED)
+                    }
                 StreamLikeDownloadSource.YOUTUBE_MUSIC -> {
                     val request = song.toStreamDownloadRequest(settings)?.takeIf { downloadFolder.usableFolder(it.destTreeUri) != null }
-                        ?: return askForFolder(song, forLike)
+                        ?: return askForMissing(song, forLike, otherwise = StreamDownloadResult.NO_FOLDER)
                     val downloadId = downloadRepository.enqueueOnce(request)
                     if (forLike) likeDownloads[song.id] = downloadId else likeDownloads.remove(song.id)
                     if (settings.downloadOnWifiOnly && downloadRepository.observeMeteredNetwork().first()) {
@@ -100,27 +106,33 @@ class StreamSongDownloader @Inject constructor(
         }
     }
 
-    private suspend fun askForFolder(song: Song, forLike: Boolean): StreamDownloadResult {
-        if (forLike) likesWaitingForFolder += song.id
+    private suspend fun askForMissing(song: Song, forLike: Boolean, otherwise: StreamDownloadResult): StreamDownloadResult {
+        if (forLike) likesWaitingForAnswer += song.id
         val asked = health.askFor(if (forLike) FeatureId.LIKE_DOWNLOADS else FeatureId.DOWNLOADS, once = forLike) {
-            if (!forLike || likesWaitingForFolder.remove(song.id)) {
+            if (!forLike || likesWaitingForAnswer.remove(song.id)) {
                 download(song, forLike).message(song.title)?.let(messages::show)
             }
         }
-        return if (asked) StreamDownloadResult.WAITING_FOR_FOLDER else StreamDownloadResult.NO_FOLDER
+        return if (asked) StreamDownloadResult.WAITING_FOR_ANSWER else otherwise
     }
 
     private suspend fun downloadFromSoulseek(song: Song, settings: AppSettings): StreamDownloadResult {
         val controller = soulseekController.orElse(null) ?: return StreamDownloadResult.UNAVAILABLE
+        if (!fromSoulseek.add(song.id)) return StreamDownloadResult.BUSY
         _findingSources.value = true
-        try {
+        val start = try {
             controller.startDownload(track = song.toDownloadTrack(), format = settings.defaultDownloadFormat)
         } finally {
-            _findingSources.value = false
+            fromSoulseek -= song.id
+            _findingSources.value = fromSoulseek.isNotEmpty()
         }
-        return StreamDownloadResult.STARTED
+        return when (start) {
+            // Soulseek tells how it went by itself.
+            is TrackDownloadStart.Saved, is TrackDownloadStart.Failed -> StreamDownloadResult.REPORTED
+            is TrackDownloadStart.Queued -> StreamDownloadResult.STARTED
+            TrackDownloadStart.WaitingForWifi, TrackDownloadStart.Asked -> StreamDownloadResult.WAITING_FOR_ANSWER
+        }
     }
-
 }
 
 /** The download of an online song into the download folder; null for library songs or without a folder. */
@@ -152,6 +164,7 @@ fun StreamDownloadResult.message(title: String): String? = when (this) {
     StreamDownloadResult.WAITING_FOR_WIFI -> "“$title” waits for Wi-Fi. Downloads can start it right away."
     StreamDownloadResult.NO_FOLDER -> "Choose a download folder in Settings › Downloads first"
     StreamDownloadResult.UNAVAILABLE -> "This song can't be downloaded"
-    StreamDownloadResult.BUSY, StreamDownloadResult.WAITING_FOR_FOLDER -> null
+    StreamDownloadResult.SOULSEEK_LOCKED -> "Downloads come from Soulseek, and it isn't ready. Open Settings › Soulseek."
+    StreamDownloadResult.BUSY, StreamDownloadResult.WAITING_FOR_ANSWER, StreamDownloadResult.REPORTED -> null
     StreamDownloadResult.FAILED -> "Couldn't start the download"
 }

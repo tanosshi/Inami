@@ -49,12 +49,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
@@ -587,10 +585,8 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             val soulseek = soulseekController ?: return@launch
             soulseek.status.collect { status ->
-                if (status != null) {
-                    activityStatus.value = status
-                    soulseek.consumeStatus()
-                }
+                // The snackbar above the app consumes it.
+                if (status != null) activityStatus.value = status
             }
         }
     }

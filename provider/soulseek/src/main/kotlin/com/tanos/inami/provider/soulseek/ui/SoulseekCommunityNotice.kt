@@ -28,7 +28,7 @@ internal fun SoulseekEnableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.VolunteerActivism, contentDescription = null) },
-        title = { Text("Enable Soulseek engine?") },
+        title = { Text("Turn on Soulseek?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -57,7 +57,7 @@ internal fun SoulseekEnableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
                 },
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("I'll follow them, enable")
+                Text("I'll follow them")
             }
         },
         dismissButton = {
@@ -67,8 +67,7 @@ internal fun SoulseekEnableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
 }
 
 internal val SOULSEEK_RULES = listOf(
-    "Share back. Pick a music folder in Settings › Soulseek: Soulseek unlocks once at least 5 songs are shared, and " +
-        "others can download from you while Inami is open.",
+    "Share back. $SOULSEEK_SHARING_PROMISE Others can download them while Inami is open.",
     "Only share and download music you are legally allowed to.",
     "Access is a privilege the Soulseek team can revoke at any time. Respect uploaders' queues and limits.",
 )

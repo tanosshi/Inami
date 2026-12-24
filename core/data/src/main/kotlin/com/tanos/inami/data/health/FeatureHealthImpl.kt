@@ -16,6 +16,7 @@ import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.ProcessingBypass
 import com.tanos.inami.data.PromptMoment
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekStandingSource
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.model.AccountService
 import com.tanos.inami.model.AppPermission
@@ -26,6 +27,7 @@ import com.tanos.inami.model.FeatureRules
 import com.tanos.inami.model.FeatureStatus
 import com.tanos.inami.model.FolderState
 import com.tanos.inami.model.Need
+import com.tanos.inami.model.SoulseekAccess
 import com.tanos.inami.model.needs
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,12 +45,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -60,22 +64,35 @@ internal class FeatureHealthImpl @Inject constructor(
     lastFm: Lazy<LastFmRepository>,
     accounts: Lazy<OnlineAccounts>,
     bypass: Lazy<ProcessingBypass>,
+    soulseek: Optional<Lazy<SoulseekStandingSource>>,
     private val switches: FeatureSwitches,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : FeatureHealth {
     private val declined by lazy { context.getSharedPreferences("feature_prompts", Context.MODE_PRIVATE) }
     private val permissions = MutableStateFlow<Set<AppPermission>?>(null)
 
-    private val signIns: Flow<Set<AccountService>> = flow {
+    private class Services(val signedIn: Set<AccountService>, val soulseekSharing: Boolean)
+
+    private val soulseekAccess: Flow<SoulseekAccess> = flow {
+        val source = soulseek.orElse(null)
+        emitAll(source?.get()?.standing?.map { it.access }?.distinctUntilChanged() ?: flowOf(SoulseekAccess.SIGNED_OUT))
+    }
+
+    private val services: Flow<Services> = flow {
         emitAll(
             combine(
                 lastFm.get().observeProfile().map { it.isLoggedIn }.distinctUntilChanged(),
                 accounts.get().connections.map { it.hasYouTubeMusic() }.distinctUntilChanged(),
-            ) { lastFmSignedIn, youTubeSignedIn ->
-                buildSet {
-                    if (lastFmSignedIn) add(AccountService.LAST_FM)
-                    if (youTubeSignedIn) add(AccountService.YOUTUBE_MUSIC)
-                }
+                soulseekAccess,
+            ) { lastFmSignedIn, youTubeSignedIn, soulseekAccess ->
+                Services(
+                    signedIn = buildSet {
+                        if (lastFmSignedIn) add(AccountService.LAST_FM)
+                        if (youTubeSignedIn) add(AccountService.YOUTUBE_MUSIC)
+                        if (soulseekAccess != SoulseekAccess.SIGNED_OUT) add(AccountService.SOULSEEK)
+                    },
+                    soulseekSharing = soulseekAccess != SoulseekAccess.SHARING_OFF,
+                )
             },
         )
     }
@@ -83,16 +100,17 @@ internal class FeatureHealthImpl @Inject constructor(
     private val facts: StateFlow<FeatureFacts?> = combine(
         settingsRepository.observeSettings(),
         downloadFolder.problem,
-        signIns,
+        services,
         permissions.onStart { if (permissions.value == null) permissions.value = readPermissions() }.filterNotNull(),
         flow { emitAll(bypass.get().active) },
-    ) { settings, problem, signedIn, granted, bitPerfect ->
+    ) { settings, problem, services, granted, bitPerfect ->
         FeatureFacts(
             settings = settings,
             folder = settings.folderState(problem),
-            accounts = signedIn,
+            accounts = services.signedIn,
             permissions = granted,
             bitPerfectActive = bitPerfect,
+            soulseekSharing = services.soulseekSharing,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(KEEP_WARM_MS, replayExpirationMillis = 0), null)
 

@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek.ui
 
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.ui.graphics.Shape
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ui.ProviderSettingsSection
@@ -208,6 +210,7 @@ fun HigherQualitySongsScreen(
                     item(key = "blocker", contentType = "card") {
                         BlockerCard(
                             blocker = blocker,
+                            onUseMobileData = viewModel::useMobileData,
                             onOpenSettingsCategory = onOpenSettingsCategory,
                             modifier = Modifier
                                 .padding(top = 12.dp)
@@ -541,6 +544,7 @@ private fun FormatPill(share: FormatShare) {
 private fun BlockerCard(
     blocker: LibraryUpgradeBlocker,
     onOpenSettingsCategory: (ProviderSettingsSection) -> Unit,
+    onUseMobileData: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticController.current
@@ -548,22 +552,28 @@ private fun BlockerCard(
         LibraryUpgradeBlocker.SOULSEEK_DISABLED -> Triple(
             Icons.Filled.CloudOff,
             "Turn on Soulseek",
-            "Lossless copies are downloaded from Soulseek. Enable it under Providers to start upgrading.",
+            "Lossless copies are downloaded from Soulseek.",
         )
         LibraryUpgradeBlocker.SOULSEEK_SIGNED_OUT -> Triple(
             Icons.AutoMirrored.Filled.Login,
             "Sign in to Soulseek",
-            "Soulseek is on but signed out. Sign in under Providers to download lossless copies.",
+            "Lossless copies come from there, and that needs an account.",
+        )
+        LibraryUpgradeBlocker.SHARING_OFF -> Triple(
+            Icons.Filled.Lock,
+            "Soulseek is locked",
+            "It works because everyone gives back, and your sharing is off.",
+        )
+        LibraryUpgradeBlocker.WAITS_FOR_WIFI -> Triple(
+            Icons.Filled.Wifi,
+            "Waiting for Wi-Fi",
+            "Downloads run on Wi-Fi only. You can use mobile data this time.",
         )
         LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER -> Triple(
             Icons.Filled.FolderOpen,
             "Choose a download folder",
             "Upgraded songs are saved to your download folder. Pick one Inami can write to, under Downloads.",
         )
-    }
-    val category = when (blocker) {
-        LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER -> ProviderSettingsSection.DOWNLOADS
-        else -> ProviderSettingsSection.PROVIDERS
     }
     NoticeCard(
         icon = icon,
@@ -576,11 +586,21 @@ private fun BlockerCard(
         Button(
             onClick = {
                 haptic.quickClick()
-                onOpenSettingsCategory(category)
+                when (blocker) {
+                    LibraryUpgradeBlocker.WAITS_FOR_WIFI -> onUseMobileData()
+                    LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER -> onOpenSettingsCategory(ProviderSettingsSection.DOWNLOADS)
+                    else -> onOpenSettingsCategory(ProviderSettingsSection.SOULSEEK)
+                }
             },
             shapes = ButtonDefaults.shapes(),
         ) {
-            Text(if (category == ProviderSettingsSection.DOWNLOADS) "Open Downloads" else "Open Providers")
+            Text(
+                when (blocker) {
+                    LibraryUpgradeBlocker.WAITS_FOR_WIFI -> "Use mobile data"
+                    LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER -> "Open Downloads"
+                    else -> "Open Soulseek"
+                },
+            )
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
             Icon(
                 Icons.AutoMirrored.Filled.ArrowForward,

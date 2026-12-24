@@ -93,6 +93,7 @@ class PlaylistResolveController @Inject constructor(
     private val downloads: DownloadRepository,
     private val library: LibraryRepository,
     private val metadata: Lazy<MetadataRepository>,
+    private val networkGate: DownloadNetworkGate,
     @ApplicationContext private val context: Context,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
@@ -234,7 +235,15 @@ class PlaylistResolveController @Inject constructor(
         val preferSoulseek = current.effectiveDownloadSource == StreamLikeDownloadSource.SOULSEEK
 
         when {
-            preferSoulseek && canSoulseek -> resolveViaSoulseek(playlistId, item, current.defaultDownloadFormat, current.downloadTreeUri)
+            preferSoulseek && canSoulseek -> try {
+                resolveViaSoulseek(playlistId, item, current.defaultDownloadFormat, current.downloadTreeUri)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (!canYtm) throw error
+                log("Soulseek: ${error.toUserMessage("not available")} Trying YouTube Music.")
+                resolveViaYouTubeMusic(playlistId, item, downloadEnabled = true, current.defaultDownloadFormat, current.downloadTreeUri)
+            }
             canYtm -> resolveViaYouTubeMusic(playlistId, item, current.resolveImportDownloadsEnabled, current.defaultDownloadFormat, current.downloadTreeUri)
             soulseekSlot.isPresent && current.soulseekEnabled && !current.resolveImportDownloadsEnabled -> {
                 updateItem(item.id) {
@@ -335,27 +344,25 @@ class PlaylistResolveController @Inject constructor(
         format: DownloadFormat,
         downloadTreeUri: String?,
     ) {
-        log("Searching Soulseek for \"${item.displayTitle}\"")
-        val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
-        val (artist, title) = SoulseekMatching.normalizeArtistTitle(parsed.artist.orEmpty(), parsed.title)
-        val ranked = soulseek().rankMatches(artist, title, preferLossless = format == DownloadFormat.FLAC)
-        var best = ranked.best
-        if (best == null) {
-            // Fallback: retry with only the artist before the first separator (& , ; + / feat).
-            val primary = SoulseekMatching.primaryArtist(artist)
-            if (primary != null) {
-                log("Retrying Soulseek with primary artist \"$primary\"")
-                best = soulseek()
-                    .rankMatches(primary, title, preferLossless = format == DownloadFormat.FLAC)
-                    .best
-            }
-        }
+        val best = findOnSoulseek(item, format)
         if (best == null) {
             updateItem(item.id) { ResolveItemState.Failed("No confident Soulseek match") }
             log("Failed: ${item.displayTitle} — no confident Soulseek match", isError = true)
             return
         }
         downloadSoulseekItem(playlistId, item, best, downloadTreeUri)
+    }
+
+    private suspend fun findOnSoulseek(item: ResolveItem, format: DownloadFormat): SoulseekSearchItem? {
+        log("Searching Soulseek for \"${item.displayTitle}\"")
+        val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
+        val (artist, title) = SoulseekMatching.normalizeArtistTitle(parsed.artist.orEmpty(), parsed.title)
+        val lossless = format == DownloadFormat.FLAC
+        soulseek().rankMatches(artist, title, preferLossless = lossless).best?.let { return it }
+        // Fallback: retry with only the artist before the first separator (& , ; + / feat).
+        val primary = SoulseekMatching.primaryArtist(artist) ?: return null
+        log("Retrying Soulseek with primary artist \"$primary\"")
+        return soulseek().rankMatches(primary, title, preferLossless = lossless).best
     }
 
     private suspend fun downloadSoulseekItem(
@@ -365,6 +372,7 @@ class PlaylistResolveController @Inject constructor(
         downloadTreeUri: String?,
     ) {
         updateItem(item.id) { ResolveItemState.Downloading }
+        if (networkGate.mustWaitNow()) log("${item.displayTitle} waits for Wi-Fi")
         val result = soulseek().download(soulseekItem, downloadTreeUri)
         if (result.ok) {
             val fileName = soulseekItem.fileName.substringAfterLast('\\').substringAfterLast('/')

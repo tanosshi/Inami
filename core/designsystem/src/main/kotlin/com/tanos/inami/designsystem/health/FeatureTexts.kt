@@ -48,13 +48,21 @@ fun Need.line(id: FeatureId): FeatureLineText = when (this) {
         AppPermission.OVERLAY -> FeatureLineText("Android doesn't let Inami show over other apps yet", "Allow")
         AppPermission.NOTIFICATIONS -> FeatureLineText("Android is hiding Inami's notifications", "Open settings")
     }
-    is Need.Feature -> FeatureLineText("Needs ${this.id.displayName}", "Turn on")
+    is Need.Feature -> FeatureLineText(
+        if (this.id == FeatureId.SOULSEEK_SHARING) {
+            "Soulseek is locked while sharing is off"
+        } else {
+            "Needs ${this.id.displayName}"
+        },
+        "Turn on",
+    )
 }
 
 val AccountService.displayName: String
     get() = when (this) {
         AccountService.LAST_FM -> "Last.fm"
         AccountService.YOUTUBE_MUSIC -> "YouTube Music"
+        AccountService.SOULSEEK -> "Soulseek"
     }
 
 /** How a sentence names the feature, in lower case unless it is a name. */
@@ -85,6 +93,9 @@ val FeatureId.displayName: String
         FeatureId.VOLUME_LEVELLING -> "volume levelling"
         FeatureId.BIT_PERFECT -> "bit-perfect output"
         FeatureId.OFFLINE_MODE -> "offline mode"
+        FeatureId.SOULSEEK -> "Soulseek"
+        FeatureId.SOULSEEK_SHARING -> "Soulseek sharing"
+        FeatureId.SOULSEEK_DOWNLOADS -> "Soulseek downloads"
     }
 
 val FeatureId.sentenceStart: String get() = displayName.replaceFirstChar(Char::uppercase)

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Forum
@@ -132,6 +133,7 @@ internal fun FeatureSheetHost(viewModel: FeatureSheetViewModel = hiltViewModel()
             },
             onDecline = { haptic.quickClick(); viewModel.dismiss() },
             onStopSavingLikes = { haptic.quickClick(); viewModel.stopSavingLikes() },
+            onUseYouTube = { haptic.quickClick(); viewModel.useYouTubeForDownloads() },
         )
     }
 }
@@ -151,6 +153,7 @@ internal fun FeatureSheetContent(
     onConfirm: () -> Unit,
     onDecline: () -> Unit,
     onStopSavingLikes: () -> Unit,
+    onUseYouTube: () -> Unit,
 ) {
     val texts = remember(state.id, state.need, state.moment) { state.texts() }
     Column(
@@ -180,6 +183,14 @@ internal fun FeatureSheetContent(
             onConfirm = if (loadFailed) onRetry else onConfirm,
             onDecline = onDecline,
         )
+        if (state.canUseYouTube) {
+            TextButton(
+                onClick = onUseYouTube,
+                enabled = !state.busy,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) { Text("Download from YouTube instead") }
+        }
         if (state.id == FeatureId.LIKE_DOWNLOADS && state.moment == PromptMoment.USE) {
             TextButton(
                 onClick = onStopSavingLikes,
@@ -339,7 +350,7 @@ private val Need.icon: ImageVector
             AppPermission.OVERLAY -> Icons.Rounded.PictureInPicture
             AppPermission.NOTIFICATIONS -> Icons.Rounded.NotificationsOff
         }
-        is Need.Feature -> Icons.Rounded.SmartDisplay
+        is Need.Feature -> if (id == FeatureId.SOULSEEK_SHARING) Icons.Rounded.CloudUpload else Icons.Rounded.SmartDisplay
     }
 
 internal data class FeatureSheetTexts(val title: String, val body: String, val confirm: String)
@@ -368,7 +379,13 @@ internal fun FeatureSheetState.texts(): FeatureSheetTexts = when (val need = nee
             "Turn on",
         )
     }
-    is Need.SignIn -> FeatureSheetTexts(
+    is Need.SignIn -> if (need.isSoulseek && id != FeatureId.SOULSEEK) {
+        FeatureSheetTexts(
+            "Sign in to Soulseek",
+            "Your downloads come from Soulseek, and that needs an account. They start once you're signed in.",
+            "Sign in",
+        )
+    } else FeatureSheetTexts(
         "Sign in to ${need.service.displayName}",
         "This needs your ${need.service.displayName} account. It turns on once you're signed in.",
         "Sign in",
@@ -385,7 +402,13 @@ internal fun FeatureSheetState.texts(): FeatureSheetTexts = when (val need = nee
             "Open Android settings",
         )
     }
-    is Need.Feature -> FeatureSheetTexts(
+    is Need.Feature -> if (need.isSoulseek) {
+        FeatureSheetTexts(
+            "Turn sharing back on?",
+            "Soulseek works because everyone gives back, so it stays locked while you share nothing by choice.",
+            "Turn on",
+        )
+    } else FeatureSheetTexts(
         "Turn on ${need.id.displayName} too?",
         if (need.id == FeatureId.YOUTUBE) {
             "The songs come from YouTube. You're responsible for what you stream being legal where you live."

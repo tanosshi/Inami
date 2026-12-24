@@ -39,7 +39,7 @@ const val ACTION_OPEN_ROUTE_PREFIX = "com.tanos.inami.action.OPEN_ROUTE/"
 
 val LocalOpenProviderRoute = staticCompositionLocalOf<(NavKey) -> Unit> { {} }
 
-enum class ProviderSettingsSection { PROVIDERS, DOWNLOADS }
+enum class ProviderSettingsSection { SOULSEEK, DOWNLOADS }
 
 interface ProviderNavigator {
     fun open(key: NavKey)
@@ -60,7 +60,7 @@ interface ProviderUi {
     @Composable
     fun Overlay() = Unit
 
-    /** The provider's block in Settings › Providers: its switch and the settings that only matter while it is on. */
+    /** The provider's rows in Settings › Music sources: its switch, or one row that leads to [SettingsPage]. */
     @Composable
     fun ProviderSettings() = Unit
 
@@ -75,6 +75,7 @@ interface ProviderUi {
     @Composable
     fun AccountLoginSheet(onDismiss: () -> Unit, onLoggedIn: (String) -> Unit) = Unit
 
+    /** Rows of the provider's own settings page, laid out like those of any other settings page. */
     @Composable
     fun SettingsPage() = Unit
 

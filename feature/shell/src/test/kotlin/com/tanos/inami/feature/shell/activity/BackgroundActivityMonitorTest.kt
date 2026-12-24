@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.activity
 
+import com.tanos.inami.data.SoulseekTransferPhase
 import java.util.Optional
 import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
@@ -210,6 +211,24 @@ class BackgroundActivityMonitorTest {
     }
 
     @Test
+    fun `a Soulseek download that waits for Wi-Fi can start now or be dropped`() = runTest {
+        val fixture = Fixture(this)
+        val collector = launch { fixture.monitor.tasks.collect {} }
+        fixture.transfers.value = listOf(SoulseekTransfer(1, "Song", SoulseekTransferPhase.WAITING_FOR_WIFI))
+        runCurrent()
+
+        val task = fixture.monitor.tasks.value.single()
+        assertEquals(ActivityPhase.WAITING, task.phase)
+        assertTrue(task.canStartNow)
+        fixture.monitor.resume(task)
+        fixture.monitor.cancel(task)
+        runCurrent()
+        verify(exactly = 1) { fixture.soulseek.useMobileData() }
+        verify(exactly = 1) { fixture.soulseek.dropWaiting() }
+        collector.cancel()
+    }
+
+    @Test
     fun `demo jobs run alongside real ones and stop on cancel`() = runTest {
         val fixture = Fixture(this)
         val collector = launch { fixture.monitor.tasks.collect {} }
@@ -249,16 +268,17 @@ class BackgroundActivityMonitorTest {
             every { metadataFileApplyState } returns MutableStateFlow(MetadataFileApplyState())
         }
 
+        val transfers = MutableStateFlow(emptyList<SoulseekTransfer>())
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
+            every { transfers } returns this@Fixture.transfers
+        }
+
         val monitor = BackgroundActivityMonitor(
             context = mockk(relaxed = true),
             metadataService = metadata,
             libraryRepository = mockk<LibraryRepository> { every { observeScanState() } returns scan },
             downloadRepository = mockk<DownloadRepository> { every { observeAllDownloads() } returns downloads },
-            soulseekSlot = Optional.of(
-                mockk<SoulseekDownloadController> {
-                    every { transfers } returns MutableStateFlow(emptyList<SoulseekTransfer>())
-                },
-            ),
+            soulseekSlot = Optional.of(soulseek),
             upgradesSlot = Optional.of(
                 mockk<LibraryUpgradeController>(relaxed = true) {
                     every { state } returns MutableStateFlow(LibraryUpgradeState())

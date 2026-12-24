@@ -10,6 +10,8 @@ import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.ProcessingBypass
 import com.tanos.inami.data.PromptMoment
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekStandingSource
+import com.tanos.inami.model.AccountService
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.FeatureStatus
@@ -17,9 +19,13 @@ import com.tanos.inami.model.FolderState
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.Need
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.SoulseekAccess
+import com.tanos.inami.model.SoulseekStanding
 import com.tanos.inami.model.SourceKind
+import dagger.Lazy
 import io.mockk.every
 import io.mockk.mockk
+import java.util.Optional
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +56,13 @@ class FeatureHealthImplTest {
     private val settings = MutableStateFlow(AppSettings())
     private val problem = MutableStateFlow<DownloadFolderProblem?>(DownloadFolderProblem.NOT_CHOSEN)
     private val prompts = mutableListOf<FeaturePrompt>()
+    private val standing = MutableStateFlow(SoulseekStanding(SoulseekAccess.SIGNED_OUT))
+    private val soulseek = object : SoulseekStandingSource {
+        override val standing = this@FeatureHealthImplTest.standing
+        override fun turnSharingOn() {
+            standing.value = standing.value.copy(access = SoulseekAccess.STARTER)
+        }
+    }
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -70,7 +83,8 @@ class FeatureHealthImplTest {
             lastFm = { lastFm },
             accounts = { accounts },
             bypass = { bypass },
-            switches = FeatureSwitches(repository),
+            soulseek = Optional.of(Lazy { soulseek }),
+            switches = FeatureSwitches(repository, Optional.of(Lazy { soulseek })),
             scope = backgroundScope,
         )
         if (listening) backgroundScope.launch(dispatcher) { health.prompts.collect(prompts::add) }
@@ -125,6 +139,16 @@ class FeatureHealthImplTest {
         problem.value = DownloadFolderProblem.NO_ACCESS
         assertTrue(health.askFor(FeatureId.LIKE_DOWNLOADS, once = true) {})
         assertEquals(listOf(Need.DownloadFolder(FolderState.NO_ACCESS)), prompts.last().needs)
+    }
+
+    @Test
+    fun `Soulseek asks for the account, then for sharing, and is ready with nothing shared`() = runTest(dispatcher) {
+        val health = health()
+        assertEquals(listOf(Need.SignIn(AccountService.SOULSEEK)), health.missing(FeatureId.SOULSEEK).first())
+        standing.value = SoulseekStanding(SoulseekAccess.SHARING_OFF)
+        assertEquals(listOf(Need.Feature(FeatureId.SOULSEEK_SHARING)), health.missing(FeatureId.SOULSEEK).first())
+        soulseek.turnSharingOn()
+        assertEquals(emptyList<Need>(), health.missing(FeatureId.SOULSEEK).first())
     }
 
     @Test

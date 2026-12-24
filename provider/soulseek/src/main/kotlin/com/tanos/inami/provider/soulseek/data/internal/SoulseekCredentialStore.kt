@@ -7,6 +7,9 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.concurrent.thread
 
 internal class SoulseekCredentialStore(context: Context) {
@@ -19,6 +22,11 @@ internal class SoulseekCredentialStore(context: Context) {
     @Volatile
     private var inMemoryCredentials: Credentials? = null
 
+    private val accountFlow = MutableStateFlow<Account?>(null)
+
+    /** Null until the store has been read. */
+    val account: StateFlow<Account?> = accountFlow.asStateFlow()
+
     init {
         thread(name = "soulseek-credentials", isDaemon = true) { load() }
     }
@@ -30,13 +38,12 @@ internal class SoulseekCredentialStore(context: Context) {
             putString(KEY_USERNAME, username)
             putString(KEY_PASSWORD, password)
         }
+        publish()
     }
 
     fun get(): Credentials? {
         if (!loaded) load()
-        return inMemoryCredentials?.takeIf { credentials ->
-            credentials.username.isNotBlank() && credentials.password.isNotEmpty()
-        }
+        return inMemoryCredentials?.takeIf(Credentials::isComplete)
     }
 
     fun clear() = synchronized(this) {
@@ -46,6 +53,7 @@ internal class SoulseekCredentialStore(context: Context) {
             remove(KEY_USERNAME)
             remove(KEY_PASSWORD)
         }
+        publish()
     }
 
     private fun load() = synchronized(this) {
@@ -55,6 +63,11 @@ internal class SoulseekCredentialStore(context: Context) {
         val password = store?.getString(KEY_PASSWORD, null)
         inMemoryCredentials = if (username != null && password != null) Credentials(username, password) else null
         loaded = true
+        publish()
+    }
+
+    private fun publish() {
+        accountFlow.value = Account(inMemoryCredentials?.takeIf(Credentials::isComplete)?.username)
     }
 
     private fun open(): SharedPreferences? = runCatching {
@@ -70,7 +83,12 @@ internal class SoulseekCredentialStore(context: Context) {
         )
     }.getOrNull()
 
-    data class Credentials(val username: String, val password: String)
+    data class Credentials(val username: String, val password: String) {
+        val isComplete: Boolean get() = username.isNotBlank() && password.isNotEmpty()
+    }
+
+    /** [username] is null while signed out. */
+    data class Account(val username: String?)
 
     private companion object {
         const val KEY_USERNAME = "username"

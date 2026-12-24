@@ -1,5 +1,8 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.SoulseekStandingSource
+import com.tanos.inami.model.SoulseekAccess
+import com.tanos.inami.model.SoulseekStanding
 import org.robolectric.annotation.Config
 import org.robolectric.RobolectricTestRunner
 import org.junit.runner.RunWith
@@ -235,6 +238,9 @@ class CrossSyncTrackDownloaderImplTest {
     ): CrossSyncTrackDownloaderImpl =
         CrossSyncTrackDownloaderImpl(
             downloadControllerSlot = Optional.of(controller),
+            soulseekStanding = Optional.of(
+                mockk<SoulseekStandingSource> { every { standing } returns flowOf(SoulseekStanding(SoulseekAccess.STARTER)) },
+            ),
             settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns flowOf(settings) },
             downloadRepository = downloadRepository,
             libraryRepository = libraryRepository,

@@ -136,7 +136,7 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
     private suspend fun establish(track: RemoteTrack, key: String, ahead: Boolean): SoulseekPeerStreamHandle? {
         val started = TimeSource.Monotonic.markNow()
         val repository = soulseek.get()
-        if (repository.savedUsername() == null || !gate.isOpen()) return null
+        if (gate.problem() != null) return null
         clearStaleFiles(repository)
         replayed(track, key)?.let { return it }
         val (artist, title) = SoulseekMatching.normalizeArtistTitle(track.artist.orEmpty(), track.title)
