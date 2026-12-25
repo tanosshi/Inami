@@ -1,14 +1,11 @@
 package com.tanos.inami.feature.shell.settings.songinfo
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
 import com.tanos.inami.feature.shell.health.SheetError
@@ -89,9 +88,9 @@ internal fun <T : Any> ClosingSheet(
     }
     val shown = state ?: last ?: return
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
+        RevealColumn(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            spacing = 20.dp,
         ) { content(shown) }
     }
 }

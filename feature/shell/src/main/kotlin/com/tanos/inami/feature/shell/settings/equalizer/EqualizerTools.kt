@@ -40,10 +40,8 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +70,9 @@ import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.Slider
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
@@ -98,9 +99,9 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
             animationSpec = InamiMotion.current.spatial(),
         ),
     ) {
-        Column(
+        RevealColumn(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            spacing = 10.dp,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -138,7 +139,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                 enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
                 exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.spatial()),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                RevealColumn(spacing = 10.dp) {
                     Text(
                         song?.artist?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_unknown_artist),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

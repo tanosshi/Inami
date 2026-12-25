@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
@@ -160,7 +161,7 @@ private fun Contents(state: ReportState, parts: ReportParts, viewModel: ReportPr
             onChange = viewModel::includeLog,
         )
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RevealColumn(spacing = 8.dp) {
         TextButton(
             onClick = {
                 haptic.quickClick()

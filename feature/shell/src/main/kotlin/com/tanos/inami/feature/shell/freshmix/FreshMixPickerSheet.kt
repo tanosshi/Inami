@@ -2,9 +2,11 @@ package com.tanos.inami.feature.shell.freshmix
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,7 +50,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.model.CornerPart
@@ -378,7 +380,11 @@ private fun SectionHeader(text: String, loading: Boolean = false) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        AnimatedVisibility(visible = loading, enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {
+        AnimatedVisibility(
+            visible = loading,
+            enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+            exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
+        ) {
             LoadingIndicator(modifier = Modifier.size(24.dp))
         }
     }

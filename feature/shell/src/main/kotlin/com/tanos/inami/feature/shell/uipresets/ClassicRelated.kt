@@ -35,7 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +55,7 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RecommendationFailure
 import com.tanos.inami.model.RecommendationProviderResult

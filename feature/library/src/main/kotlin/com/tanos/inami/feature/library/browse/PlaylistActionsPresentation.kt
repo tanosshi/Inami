@@ -28,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +44,7 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.model.Playlist
 
 private data class PlaylistActionItem(

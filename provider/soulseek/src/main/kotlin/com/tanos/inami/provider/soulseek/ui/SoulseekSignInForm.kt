@@ -13,8 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -32,6 +33,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,8 +55,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -77,18 +77,18 @@ internal fun SoulseekSignInForm(
     onCancel: (() -> Unit)? = null,
 ) {
     var username by rememberSaveable(savedUsername) { mutableStateOf(savedUsername) }
-    var password by remember { mutableStateOf("") }
+    val password = remember { TextFieldState() }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticController.current
     val focus = LocalFocusManager.current
     val busy = account.isLoggingIn
     val error = account.status.takeUnless { busy }
-    val canSubmit = username.isNotBlank() && password.isNotEmpty() && !busy
+    val canSubmit = username.isNotBlank() && password.text.isNotEmpty() && !busy
     val submit = {
         if (canSubmit) {
             haptic.quickClick()
             focus.clearFocus()
-            onSignIn(username.trim(), password)
+            onSignIn(username.trim(), password.text.toString())
         }
     }
     LaunchedEffect(error) { if (error != null) haptic.elasticBounce() }
@@ -104,17 +104,15 @@ internal fun SoulseekSignInForm(
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
         )
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
+        OutlinedSecureTextField(
+            state = password,
             label = { Text("Password") },
-            singleLine = true,
             enabled = !busy,
             isError = error != null,
             shape = cardShapes.large,
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
+            textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            onKeyboardAction = { submit() },
             trailingIcon = {
                 InamiTooltip(if (showPassword) "Hide password" else "Show password") {
                     IconButton(onClick = { showPassword = !showPassword }, shapes = IconButtonDefaults.shapes()) {

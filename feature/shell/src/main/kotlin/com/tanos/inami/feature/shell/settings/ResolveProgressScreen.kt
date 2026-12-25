@@ -130,7 +130,6 @@ fun ResolveProgressScreen(
 private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
     val haptic = LocalHapticController.current
     ListItem(
-        headlineContent = { Text(item.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             when (val state = item.state) {
                 ResolveItemState.Pending -> Text(stringResource(R.string.settings_waiting))
@@ -166,5 +165,7 @@ private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
                 ResolveItemState.Pending -> Unit
             }
         },
-    )
+    ) {
+        Text(item.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }

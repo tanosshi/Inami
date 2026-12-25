@@ -37,7 +37,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +66,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.Slider
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.theme.cardShape

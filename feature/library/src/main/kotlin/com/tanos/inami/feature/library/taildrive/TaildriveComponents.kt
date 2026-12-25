@@ -73,6 +73,7 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.NowPlayingArtworkOverlay
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.TaildriveFolder
@@ -234,13 +235,14 @@ internal fun TaildriveFolderTransferCard(
 ) {
     val motion = InamiMotion.current
     val visible = transfer != null && transfer !is TaildriveTransfer.Completed
+    val lastTransfer = rememberLastShown(transfer.takeIf { visible })
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
         modifier = modifier,
     ) {
-        val shown = transfer ?: return@AnimatedVisibility
+        val shown = lastTransfer ?: return@AnimatedVisibility
         val failed = shown as? TaildriveTransfer.Failed
         Surface(
             shape = cardShapes.extraLarge,

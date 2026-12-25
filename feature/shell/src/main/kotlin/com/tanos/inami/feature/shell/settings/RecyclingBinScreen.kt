@@ -107,7 +107,6 @@ fun RecyclingBinScreen(
                 ) {
                     items(songs, key = { it.id }) { song ->
                         ListItem(
-                            headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingContent = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -123,7 +122,9 @@ fun RecyclingBinScreen(
                                     }
                                 }
                             },
-                        )
+                        ) {
+                            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }

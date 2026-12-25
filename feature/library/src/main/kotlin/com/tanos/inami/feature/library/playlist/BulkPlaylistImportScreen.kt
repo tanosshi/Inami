@@ -64,6 +64,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.partShape
@@ -587,9 +588,9 @@ private fun BulkImportResultCard(
             MaterialTheme.colorScheme.onSurface
         },
     ) {
-        Column(
+        RevealColumn(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            spacing = 14.dp,
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

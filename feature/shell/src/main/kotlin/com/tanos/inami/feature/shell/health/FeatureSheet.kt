@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,7 +14,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,7 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +78,9 @@ import com.tanos.inami.data.health.SourceChoice
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.health.displayName
 import com.tanos.inami.designsystem.health.line
@@ -160,12 +162,12 @@ internal fun FeatureSheetContent(
     onUseYouTube: () -> Unit,
 ) {
     val texts = remember(state.id, state.need, state.moment) { state.texts() }
-    Column(
+    RevealColumn(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        spacing = 20.dp,
     ) {
         SheetHeader(icon = state.need.icon, title = texts.title, body = texts.body)
         val need = state.need
@@ -229,7 +231,12 @@ internal fun SheetHeader(icon: ImageVector, title: String, body: String) {
             modifier = Modifier.weight(1f).semantics { heading() },
         )
     }
-    Text(text = body, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+    Text(
+        text = body,
+        style = MaterialTheme.typography.bodyLarge,
+        color = colors.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -269,20 +276,22 @@ internal fun SourceList(
 /** Says before the tap who will be contacted, as the install dialog of a plugin does. */
 @Composable
 internal fun SourceFootnote(picked: List<SourceChoice>, online: Boolean) {
-    val hosts = remember(picked) { picked.flatMap { it.hosts }.distinct() }
+    val visible = picked.any { it.hosts.isNotEmpty() }
+    val shown = rememberLastShown(picked.takeIf { visible }).orEmpty()
+    val hosts = remember(shown) { shown.flatMap { it.hosts }.distinct() }
     val motion = InamiMotion.current
     AnimatedVisibility(
-        visible = hosts.isNotEmpty(),
+        visible = visible,
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial()),
     ) {
         Text(
             text = buildString {
                 append(stringResource(R.string.health_inami_will_contact)).append(hosts.joinToString()).append('.')
-                if (picked.any { it.contactsYouTube }) {
+                if (shown.any { it.contactsYouTube }) {
                     append(stringResource(R.string.health_youre_responsible_for_following_youtubes))
                 }
-                if (!online && picked.any { it.needsInternet }) {
+                if (!online && shown.any { it.needsInternet }) {
                     append(stringResource(R.string.health_youre_offline_inami_can_finish_this_when))
                 }
             },

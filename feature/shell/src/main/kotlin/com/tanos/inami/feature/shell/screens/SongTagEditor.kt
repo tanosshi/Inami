@@ -72,6 +72,7 @@ import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.cardShapes
 
 /** Room the floating toolbar takes above the bottom inset, so the last field and snackbars stay clear. */
@@ -217,8 +218,10 @@ private fun CoverEditor(
                 }
             }
         }
+        val hasCoverChoice = editor.pendingCover != null || editor.suggestedCover != null
+        val coverChoice = rememberLastShown(editor.takeIf { hasCoverChoice }) ?: editor
         AnimatedVisibility(
-            visible = editor.pendingCover != null || editor.suggestedCover != null,
+            visible = hasCoverChoice,
             enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
             exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
         ) {
@@ -226,7 +229,7 @@ private fun CoverEditor(
                 modifier = Modifier.padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (editor.suggestedCover != null) {
+                if (coverChoice.suggestedCover != null) {
                     TextButton(
                         onClick = {
                             haptic.quickClick()
@@ -240,7 +243,7 @@ private fun CoverEditor(
                         Text("Use found cover")
                     }
                 }
-                if (editor.pendingCover != null) {
+                if (coverChoice.pendingCover != null) {
                     TextButton(
                         onClick = {
                             haptic.quickClick()

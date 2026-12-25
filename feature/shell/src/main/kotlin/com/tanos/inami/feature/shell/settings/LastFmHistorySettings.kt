@@ -42,7 +42,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +66,9 @@ import com.tanos.inami.data.LastFmImportNetworkPolicy
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.BuildConfig
@@ -132,7 +134,8 @@ internal fun LastFmHistorySettings(
         }
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val shownError = rememberLastShown(state.errorMessage)
+    RevealColumn(modifier, spacing = 12.dp) {
         val motion = InamiMotion.current
         AnimatedContent(
             targetState = historyStatus(state.importState, connected, needsPro, state.preparing),
@@ -171,7 +174,7 @@ internal fun LastFmHistorySettings(
                 shape = cardShapes.large,
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(state.errorMessage.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(shownError.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = viewModel::clearError, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_dismiss)) }
                 }
             }

@@ -102,6 +102,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.health.FeatureLine
@@ -164,7 +165,7 @@ internal fun SetupPageLayout(
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val compact = maxHeight < 560.dp
         val scrollState = rememberScrollState()
-        Column(
+        RevealColumn(
             modifier = Modifier
                 .widthIn(max = SetupContentMaxWidth)
                 .fillMaxWidth()
@@ -172,7 +173,7 @@ internal fun SetupPageLayout(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
                 .padding(top = if (compact) 4.dp else 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            spacing = 6.dp,
         ) {
             if (hero != null) {
                 Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.CenterStart) {
@@ -295,7 +296,7 @@ internal val SetupRowPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 1
 
 @Composable
 internal fun SetupSegmentedColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap), content = content)
+    RevealColumn(modifier.fillMaxWidth(), spacing = SegmentedListDefaults.Gap, content = content)
 }
 
 /** Which corners of a connected item face outwards and stay large; the corners where items meet stay small. */
@@ -397,7 +398,7 @@ fun SetupChoiceCard(
                 role = if (radio) Role.RadioButton else Role.Checkbox
             },
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        RevealColumn(Modifier.padding(16.dp), spacing = 10.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 SetupMorphBadge(selected = selected, icon = icon)
                 Column(Modifier.weight(1f)) {
@@ -408,12 +409,15 @@ fun SetupChoiceCard(
                         color = onContainer.copy(alpha = 0.78f),
                     )
                 }
-                AnimatedVisibility(
-                    visible = selected,
-                    enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
-                    exit = scaleOut(motion.fastEffects()) + fadeOut(motion.fastEffects()),
-                ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
+                // The place stays taken, so the text beside it never wraps anew.
+                Box(Modifier.size(22.dp)) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = selected,
+                        enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
+                        exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
+                    }
                 }
             }
             extra?.invoke(this)

@@ -38,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -75,6 +74,8 @@ import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.rememberLastShown
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShape
@@ -155,6 +156,7 @@ fun CrossSyncingSettingsContent(
                 else -> viewModel.syncNow()
             }
         }
+        val shownLinks = rememberLastShown(links.takeIf { it.isNotEmpty() }).orEmpty()
         AnimatedVisibility(
             visible = settings.crossSyncEnabled && links.isNotEmpty(),
             enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
@@ -162,10 +164,10 @@ fun CrossSyncingSettingsContent(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
                 SegmentedListHeader(stringResource(R.string.settings_synced_playlists))
-                links.forEachIndexed { index, link ->
+                shownLinks.forEachIndexed { index, link ->
                     SyncedPlaylistRow(
                         index = index,
-                        count = links.size,
+                        count = shownLinks.size,
                         playlist = localPlaylists.firstOrNull { it.id == link.localPlaylistId },
                         link = link,
                         showService = services.size > 1,

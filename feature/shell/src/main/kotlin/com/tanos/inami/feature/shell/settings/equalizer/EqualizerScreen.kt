@@ -90,6 +90,7 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.component.scrollTopFade
@@ -348,7 +349,7 @@ private fun EqualizerHero(
         contentColor = content,
         modifier = Modifier.fillMaxWidth().animateContentSize(motion.spatial()),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        RevealColumn(Modifier.padding(20.dp), spacing = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 MorphingShapeBadge(
                     from = MaterialShapes.Cookie9Sided,

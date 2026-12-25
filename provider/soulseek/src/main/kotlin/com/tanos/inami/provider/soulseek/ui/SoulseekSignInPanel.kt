@@ -5,8 +5,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +40,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.settings.SoulseekSettingsUiState
 
@@ -77,9 +76,9 @@ internal fun SoulseekSignInPanel(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 24.dp),
             ) {
-                Column(
+                RevealColumn(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    spacing = 16.dp,
                     modifier = Modifier.padding(24.dp),
                 ) {
                     MorphingShapeBadge(

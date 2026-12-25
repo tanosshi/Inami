@@ -248,7 +248,11 @@ fun DownloadsScreen(
             }
             item(key = "queue_header", contentType = "header") {
                 SegmentedListHeader("Queue") {
-                    AnimatedVisibility(visible = counts.failed > 0, enter = fadeIn(motion.effects()), exit = fadeOut(motion.fastEffects())) {
+                    AnimatedVisibility(
+                        visible = counts.failed > 0,
+                        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+                    ) {
                         TextButton(onClick = { haptic.quickClick(); actions.onRetryFailed() }, shapes = ButtonDefaults.shapes()) {
                             Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                             Spacer(Modifier.size(ButtonDefaults.IconSpacing))

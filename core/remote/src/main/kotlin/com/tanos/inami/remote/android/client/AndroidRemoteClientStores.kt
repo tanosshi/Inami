@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.tanos.inami.remote.android.client
 
 import android.content.Context

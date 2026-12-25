@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.SoulseekAccess
 import com.tanos.inami.model.SoulseekStanding
@@ -116,7 +118,7 @@ internal fun SoulseekStandingCard(
         shape = cardShape(topStart = corner, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        RevealColumn(Modifier.padding(20.dp), spacing = 20.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ShapeBadge(
                     shape = presenceShape(state.phase, locked = locked),
@@ -176,20 +178,29 @@ internal fun SoulseekStandingCard(
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
                 exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
             ) { signInForm() }
-            when {
-                step.isRunning && state.phase == PresencePhase.ELSEWHERE -> StepButton("Use this phone", prominent = true, onClick = onReclaim)
-                step == null || step == SoulseekStep.SIGN_IN && formOpen -> Unit
-                else -> StepButton(
-                    label = when (step) {
-                        SoulseekStep.TURN_ON -> "Turn on"
-                        SoulseekStep.SIGN_IN -> "Sign in"
-                        SoulseekStep.TURN_SHARING_ON -> "Turn sharing on"
-                        SoulseekStep.SHARE_SONGS -> "Share my music"
-                    },
-                    // Everything works already in this step, so it invites instead of asking.
-                    prominent = step != SoulseekStep.SHARE_SONGS,
-                    onClick = { onStep(step) },
-                )
+            val elsewhere = step.isRunning && state.phase == PresencePhase.ELSEWHERE
+            val buttonStep = step?.takeUnless { it == SoulseekStep.SIGN_IN && formOpen }
+            val shownStep = rememberLastShown(buttonStep)
+            AnimatedVisibility(
+                visible = elsewhere || buttonStep != null,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            ) {
+                if (elsewhere || shownStep == null) {
+                    StepButton("Use this phone", prominent = true, onClick = onReclaim)
+                } else {
+                    StepButton(
+                        label = when (shownStep) {
+                            SoulseekStep.TURN_ON -> "Turn on"
+                            SoulseekStep.SIGN_IN -> "Sign in"
+                            SoulseekStep.TURN_SHARING_ON -> "Turn sharing on"
+                            SoulseekStep.SHARE_SONGS -> "Share my music"
+                        },
+                        // Everything works already in this step, so it invites instead of asking.
+                        prominent = shownStep != SoulseekStep.SHARE_SONGS,
+                        onClick = { onStep(shownStep) },
+                    )
+                }
             }
         }
     }

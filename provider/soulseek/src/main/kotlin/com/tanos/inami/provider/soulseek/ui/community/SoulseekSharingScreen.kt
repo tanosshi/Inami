@@ -86,6 +86,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.MetricChip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
@@ -227,9 +228,9 @@ private fun ShareHero(
         shape = cardShape(topStart = 48.dp, topEnd = corner, bottomStart = 48.dp, bottomEnd = 48.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
+        RevealColumn(
             modifier = Modifier.padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            spacing = 12.dp,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ShapeBadge(

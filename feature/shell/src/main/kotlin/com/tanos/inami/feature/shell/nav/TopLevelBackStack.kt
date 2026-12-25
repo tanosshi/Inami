@@ -116,14 +116,13 @@ class TopLevelBackStack(
                     listOf(keyId(holder.topLevelRoute), order, stacks)
                 },
                 restore = { saved ->
-                    @Suppress("UNCHECKED_CAST")
-                    val parts = saved as List<Any>
+                    val parts = saved as List<*>
                     val currentId = parts[0] as String
-                    val order = (parts[1] as List<String>).mapNotNull(keyResolver)
-                    val stacks = (parts[2] as Map<String, List<String>>)
+                    val order = (parts[1] as List<*>).mapNotNull { keyResolver(it as String) }
+                    val stacks = (parts[2] as Map<*, *>)
                         .mapNotNull { (k, v) ->
-                            val route = keyResolver(k) ?: return@mapNotNull null
-                            route to v.mapNotNull(keyResolver)
+                            val route = keyResolver(k as String) ?: return@mapNotNull null
+                            route to (v as List<*>).mapNotNull { keyResolver(it as String) }
                         }
                         .toMap()
                     TopLevelBackStack(

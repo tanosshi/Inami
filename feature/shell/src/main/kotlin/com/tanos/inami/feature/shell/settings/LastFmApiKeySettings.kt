@@ -26,8 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.byValue
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -49,11 +52,11 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,8 +66,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -77,8 +82,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.lifecycle.ViewModel
@@ -88,6 +91,9 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.designsystem.theme.cardShapes
@@ -103,6 +109,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 internal enum class LastFmKeyField { KEY, SECRET }
@@ -204,21 +211,24 @@ internal fun LastFmAccessNotices(
     val motion = InamiMotion.current
     val now = rememberNowUntil(access.pausedUntilMs)
     val paused = access.isPaused(now)
+    val shownProblem = rememberLastShown(access.keyProblem)
+    val shownPause = rememberLastShown(access.takeIf { paused })
+    // The role belongs on the direct child of the settings column; further in, the notice ends up inside a card.
     AnimatedVisibility(
         visible = access.keyProblem != null,
+        modifier = Modifier.settingsRole(SettingsItemRole.PLAIN),
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
     ) {
-        Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-            access.keyProblem?.let { problem -> KeyProblemNotice(problem, access.usingOwnKey, onAddKey) }
-        }
+        shownProblem?.let { problem -> KeyProblemNotice(problem, access.usingOwnKey, onAddKey) }
     }
     AnimatedVisibility(
         visible = paused,
+        modifier = Modifier.settingsRole(SettingsItemRole.PLAIN),
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
     ) {
-        Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { PauseNotice(access, onResume) }
+        shownPause?.let { PauseNotice(it, onResume) }
     }
 }
 
@@ -320,7 +330,7 @@ internal fun LastFmApiKeyCard(
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
     Surface(modifier = Modifier.fillMaxWidth(), shape = cardShapes.extraLarge, color = colors.surfaceContainer) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        RevealColumn(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), spacing = 12.dp) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 MorphingShapeBadge(
                     from = MaterialShapes.Square,
@@ -563,22 +573,27 @@ private fun ApiKeyForm(
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
     var apiKey by rememberSaveable { mutableStateOf("") }
-    var secret by rememberSaveable { mutableStateOf("") }
+    val secret = rememberTextFieldState()
     var showSecret by rememberSaveable { mutableStateOf(false) }
     val checking = saveState == LastFmKeySaveState.Checking
     val rejected = saveState as? LastFmKeySaveState.Rejected
     val keyShapeError = apiKey.isNotEmpty() && !apiKey.trim().matches(KEY_PATTERN)
-    val secretShapeError = secret.isNotEmpty() && !secret.trim().matches(KEY_PATTERN)
-    val canSave = !checking && apiKey.isNotBlank() && secret.isNotBlank() && !keyShapeError && !secretShapeError
+    val secretShapeError = secret.text.isNotEmpty() && !secret.text.trim().matches(KEY_PATTERN)
+    val canSave = !checking && apiKey.isNotBlank() && secret.text.isNotBlank() && !keyShapeError && !secretShapeError
 
     val submit = {
         if (canSave) {
             haptic.quickClick()
-            onSave(apiKey, secret)
+            onSave(apiKey, secret.text.toString())
         }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val currentOnEdited by rememberUpdatedState(onEdited)
+    LaunchedEffect(secret) {
+        snapshotFlow { secret.text.toString() }.drop(1).collect { currentOnEdited() }
+    }
+
+    RevealColumn(Modifier.fillMaxWidth(), spacing = 16.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.settings_bring_your_own_last_fm_key), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
@@ -632,18 +647,14 @@ private fun ApiKeyForm(
 
         val secretError = rejected?.takeIf { it.field == LastFmKeyField.SECRET }?.message
             ?: stringResource(R.string.settings_32_letters_and_numbers).takeIf { secretShapeError }
-        OutlinedTextField(
-            value = secret,
-            onValueChange = {
-                secret = it.filterNot(Char::isWhitespace)
-                onEdited()
-            },
+        OutlinedSecureTextField(
+            state = secret,
+            inputTransformation = WithoutWhitespace,
             label = { Text(stringResource(R.string.settings_shared_secret)) },
-            singleLine = true,
             enabled = !checking,
             isError = secretError != null,
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-            visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
+            textObfuscationMode = if (showSecret) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             supportingText = { Text(secretError ?: stringResource(R.string.settings_stays_encrypted_on_this_device)) },
             trailingIcon = {
                 if (secretError != null) {
@@ -658,17 +669,19 @@ private fun ApiKeyForm(
                 }
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
+            onKeyboardAction = { submit() },
             modifier = Modifier.fillMaxWidth(),
         )
 
+        val formError = rejected?.takeIf { it.field == null }
+        val shownFormError = rememberLastShown(formError)
         AnimatedVisibility(
-            visible = rejected?.field == null && rejected != null,
+            visible = formError != null,
             enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
             exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
         ) {
             Text(
-                rejected?.message.orEmpty(),
+                shownFormError?.message.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -768,6 +781,7 @@ private fun LastFmKeyProblem.body(usingOwnKey: Boolean): String = when {
 
 private val NoticeShape: Shape
     @Composable @ReadOnlyComposable get() = cardShape(topStart = 32.dp, topEnd = 32.dp, bottomEnd = 32.dp, bottomStart = 8.dp)
+private val WithoutWhitespace = InputTransformation.byValue { _, proposed -> proposed.filterNot(Char::isWhitespace) }
 private val KEY_PATTERN = Regex("[0-9a-fA-F]{32}")
 private const val CREATE_KEY_URL = "https://www.last.fm/api/account/create"
 private const val PRO_URL = "https://www.last.fm/pro"

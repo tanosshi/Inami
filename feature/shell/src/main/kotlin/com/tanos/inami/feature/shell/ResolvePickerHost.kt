@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +15,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -29,6 +27,7 @@ import com.tanos.inami.data.ResolveRetryPickerState
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.feature.shell.settings.ResolveProgressViewModel
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
@@ -154,18 +153,7 @@ private fun ResolveCandidateRow(candidate: RemoteTrack, onClick: () -> Unit) {
         ).joinToString(" · ")
     }
     ListItem(
-        modifier = Modifier.clickable(onClick = { haptic.quickClick(); onClick() }),
-        headlineContent = {
-            Text(
-                if (soulseekItem != null) {
-                    soulseekItem.fileName.substringAfterLast('\\').substringAfterLast('/')
-                } else {
-                    candidate.title
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
+        onClick = { haptic.quickClick(); onClick() },
         supportingContent = {
             if (subtitle.isNotBlank()) Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
@@ -176,5 +164,15 @@ private fun ResolveCandidateRow(candidate: RemoteTrack, onClick: () -> Unit) {
                 modifier = Modifier.size(44.dp),
             )
         },
-    )
+    ) {
+        Text(
+            if (soulseekItem != null) {
+                soulseekItem.fileName.substringAfterLast('\\').substringAfterLast('/')
+            } else {
+                candidate.title
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }

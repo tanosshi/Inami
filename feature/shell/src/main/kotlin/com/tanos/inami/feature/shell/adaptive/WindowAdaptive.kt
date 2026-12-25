@@ -1,11 +1,9 @@
 package com.tanos.inami.feature.shell.adaptive
 
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
-import androidx.window.core.layout.WindowWidthSizeClass
+import androidx.window.core.layout.WindowSizeClass
 
 @Composable
-fun supportsTwoPane(): Boolean {
-    val width = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass
-    return width == WindowWidthSizeClass.MEDIUM || width == WindowWidthSizeClass.EXPANDED
-}
+fun supportsTwoPane(): Boolean =
+    currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)

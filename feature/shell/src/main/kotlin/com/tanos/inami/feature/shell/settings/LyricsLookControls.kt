@@ -41,7 +41,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.Slider
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.designsystem.theme.cardShapes
@@ -273,7 +274,7 @@ internal fun LyricsPresetPicker(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val arrow by animateFloatAsState(if (expanded) 180f else 0f, motion.fastSpatial(), label = "presetsArrow")
     LaunchedEffect(Unit) { listState.scrollToItem(selected.ordinal) }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RevealColumn(modifier.fillMaxWidth(), spacing = 8.dp) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,

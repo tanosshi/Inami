@@ -40,6 +40,8 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.buttonShapesFor
@@ -57,10 +59,11 @@ internal fun LastFmVerifyContent(
 ) {
     val haptic = LocalHapticController.current
     val profile = state.data.profile
-    Column(
+    val shownError = rememberLastShown(state.errorMessage)
+    RevealColumn(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        spacing = 20.dp,
     ) {
         LastFmSteps(current = 2)
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -116,7 +119,7 @@ internal fun LastFmVerifyContent(
             enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
             exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.spatial()),
         ) {
-            InlineNotice(text = state.errorMessage.orEmpty(), error = true)
+            InlineNotice(text = shownError.orEmpty(), error = true)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProminentButton(

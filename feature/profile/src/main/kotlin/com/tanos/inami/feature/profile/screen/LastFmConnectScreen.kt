@@ -77,6 +77,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.theme.ThemePresets
@@ -387,10 +388,10 @@ private fun OpeningContent(onCancel: () -> Unit) {
 @Composable
 private fun ApproveContent(state: LastFmAuthState.AwaitingApproval, actions: LastFmConnectActions) {
     val motion = InamiMotion.current
-    Column(
+    RevealColumn(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        spacing = 20.dp,
     ) {
         LastFmSteps(current = 1)
         StageHeadline(
@@ -503,6 +504,7 @@ private fun LastFmConnectPreview() {
         LastFmConnectContent(
             authState = LastFmAuthState.Idle,
             storedProfile = ProfileUiState(),
+            scrobblesOnly = false,
             seedColor = null,
             snackbarHostState = remember { SnackbarHostState() },
             actions = PreviewActions,
@@ -517,6 +519,7 @@ private fun LastFmApprovePreview() {
         LastFmConnectContent(
             authState = LastFmAuthState.AwaitingApproval(AuthRequest("token", "https://last.fm"), notApprovedYet = true),
             storedProfile = ProfileUiState(),
+            scrobblesOnly = false,
             seedColor = null,
             snackbarHostState = remember { SnackbarHostState() },
             actions = PreviewActions,
@@ -531,6 +534,7 @@ private fun LastFmVerifyPreview() {
         LastFmConnectContent(
             authState = LastFmAuthState.Verification(LastFmVerification(PreviewProfile)),
             storedProfile = ProfileUiState(),
+            scrobblesOnly = false,
             seedColor = null,
             snackbarHostState = remember { SnackbarHostState() },
             actions = PreviewActions,

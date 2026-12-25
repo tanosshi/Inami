@@ -9,7 +9,6 @@ import android.media.MediaRouter2
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -28,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import com.tanos.inami.designsystem.component.rememberLastShown
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -276,6 +276,7 @@ private fun PlayerQualityBadge(
     compact: Boolean,
 ) {
     val label = quality?.label(badgeStyle)
+    val shownBadge = rememberLastShown(label?.let { it to (quality?.lossless == true) })
     val motion = InamiMotion.current
     androidx.compose.animation.AnimatedVisibility(
         visible = label != null,
@@ -285,7 +286,7 @@ private fun PlayerQualityBadge(
         val shape = CircleShape
         val chipInk = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = ChipContentAlpha)
         AnimatedContent(
-            targetState = label.orEmpty() to (quality?.lossless == true),
+            targetState = shownBadge ?: ("" to false),
             transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
             contentAlignment = Alignment.Center,
             label = "qualityBadge",

@@ -94,7 +94,7 @@ class RealYtDlpEngine @Inject constructor(
                                 title = info.title,
                                 uploader = info.uploader,
                                 durationSec = info.duration.takeIf { it > 0 }?.toLong(),
-                                audioBitrateKbps = selected?.abr?.takeIf { it > 0 }?.toInt(),
+                                audioBitrateKbps = selected?.abr?.takeIf { it > 0 },
                                 audioCodec = selected?.acodec,
                                 thumbnailUrl = info.thumbnail,
                                 httpHeaders = (info.httpHeaders ?: selected?.httpHeaders).orEmpty(),
@@ -184,11 +184,11 @@ class RealYtDlpEngine @Inject constructor(
                             onProgress(normalizedProgress.coerceIn(0f, 1f), etaSec, line)
                         }
                         val reportedFile = response.out
-                            ?.lineSequence()
-                            ?.map(String::trim)
-                            ?.filter(String::isNotBlank)
-                            ?.map(::File)
-                            ?.lastOrNull { file ->
+                            .lineSequence()
+                            .map(String::trim)
+                            .filter(String::isNotBlank)
+                            .map(::File)
+                            .lastOrNull { file ->
                                 file.isFile && file.extension.equals(audioFormat, ignoreCase = true)
                             }
                         val outputFile = reportedFile

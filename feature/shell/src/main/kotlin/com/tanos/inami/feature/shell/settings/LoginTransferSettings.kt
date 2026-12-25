@@ -10,8 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -25,7 +26,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,8 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -261,14 +260,14 @@ private fun PassphraseDialog(
     error: String? = null,
     busy: Boolean = false,
 ) {
-    var passphrase by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
+    val passphrase = remember { TextFieldState() }
+    val confirmation = remember { TextFieldState() }
     var visible by remember { mutableStateOf(false) }
-    val tooShort = passphrase.length < LoginTransferRepository.MIN_PASSPHRASE_LENGTH
-    val mismatch = confirmRequired && confirmation != passphrase
-    val canConfirm = !busy && passphrase.isNotEmpty() && (!confirmRequired || (!tooShort && !mismatch))
-    val submit = { if (canConfirm) onConfirm(passphrase.toCharArray()) }
-    val transformation = if (visible) VisualTransformation.None else PasswordVisualTransformation()
+    val tooShort = passphrase.text.length < LoginTransferRepository.MIN_PASSPHRASE_LENGTH
+    val mismatch = confirmRequired && !confirmation.text.contentEquals(passphrase.text)
+    val canConfirm = !busy && passphrase.text.isNotEmpty() && (!confirmRequired || (!tooShort && !mismatch))
+    val submit = { if (canConfirm) onConfirm(passphrase.text.toString().toCharArray()) }
+    val obfuscation = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden
     val fieldShape = cardShapes.large
 
     AlertDialog(
@@ -277,26 +276,25 @@ private fun PassphraseDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(text)
-                OutlinedTextField(
-                    value = passphrase,
-                    onValueChange = { passphrase = it },
+                OutlinedSecureTextField(
+                    state = passphrase,
                     label = { Text(stringResource(R.string.settings_passphrase)) },
-                    singleLine = true,
                     enabled = !busy,
                     isError = error != null,
                     supportingText = when {
                         error != null -> ({ Text(error) })
-                        confirmRequired && passphrase.isNotEmpty() && tooShort ->
+                        confirmRequired && passphrase.text.isNotEmpty() && tooShort ->
                             ({ Text(stringResource(R.string.settings_at_least_characters, LoginTransferRepository.MIN_PASSPHRASE_LENGTH)) })
                         else -> null
                     },
                     shape = fieldShape,
-                    visualTransformation = transformation,
+                    textObfuscationMode = obfuscation,
                     keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
                         keyboardType = KeyboardType.Password,
                         imeAction = if (confirmRequired) ImeAction.Next else ImeAction.Done,
                     ),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    onKeyboardAction = { moveToNextField -> if (confirmRequired) moveToNextField() else submit() },
                     trailingIcon = {
                         InamiTooltip(if (visible) stringResource(R.string.settings_hide_passphrase) else stringResource(R.string.settings_show_passphrase)) {
                             IconButton(onClick = { visible = !visible }, shapes = IconButtonDefaults.shapes()) {
@@ -310,17 +308,15 @@ private fun PassphraseDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (confirmRequired) {
-                    OutlinedTextField(
-                        value = confirmation,
-                        onValueChange = { confirmation = it },
+                    OutlinedSecureTextField(
+                        state = confirmation,
                         label = { Text(stringResource(R.string.settings_repeat_passphrase)) },
-                        singleLine = true,
-                        isError = confirmation.isNotEmpty() && mismatch,
-                        supportingText = if (confirmation.isNotEmpty() && mismatch) ({ Text(stringResource(R.string.settings_passphrases_dont_match)) }) else null,
+                        isError = confirmation.text.isNotEmpty() && mismatch,
+                        supportingText = if (confirmation.text.isNotEmpty() && mismatch) ({ Text(stringResource(R.string.settings_passphrases_dont_match)) }) else null,
                         shape = fieldShape,
-                        visualTransformation = transformation,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { submit() }),
+                        textObfuscationMode = obfuscation,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        onKeyboardAction = { submit() },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

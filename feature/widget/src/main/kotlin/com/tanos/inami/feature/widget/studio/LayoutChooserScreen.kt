@@ -1,7 +1,6 @@
 package com.tanos.inami.feature.widget.studio
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -243,19 +242,18 @@ private fun LookCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                AnimatedVisibility(
-                    visible = selected,
-                    enter = scaleIn(motion.fastSpatial()) + fadeIn(motion.fastEffects()),
-                    exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 8.dp)
-                            .size(32.dp)
-                            .semantics { contentDescription = "On your widget" },
-                        contentAlignment = Alignment.Center,
+                // The place stays taken, so the text beside it never wraps anew.
+                Box(Modifier.padding(start = 8.dp).size(32.dp)) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = selected,
+                        enter = scaleIn(motion.fastSpatial()) + fadeIn(motion.fastEffects()),
+                        exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
                     ) {
-                        Surface(shape = CircleShape, color = colors.primary, modifier = Modifier.size(32.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primary,
+                            modifier = Modifier.size(32.dp).semantics { contentDescription = "On your widget" },
+                        ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(20.dp))
                             }

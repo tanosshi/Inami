@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -100,7 +101,6 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.filled.Shield
@@ -171,7 +171,7 @@ internal fun SettingsTitleRow(
 
 private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "AMOLED dark" to { Icons.Filled.Contrast },
-    "Try other sources" to { Icons.Filled.AltRoute },
+    "Try other sources" to { Icons.AutoMirrored.Filled.AltRoute },
     "Alternate YouTube client" to { Icons.Filled.ViewInAr },
     "YouTube Music search fallback" to { Icons.AutoMirrored.Filled.ManageSearch },
     "SoundCloud fallback" to { SoundCloudLogo },
@@ -224,7 +224,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Automatic comment fetching" to { Icons.Filled.Forum },
     "Comment profile pictures" to { Icons.Filled.AccountCircle },
     "Online translations" to { Icons.Filled.Translate },
-    ASK_OTHERS_TITLE to { Icons.Filled.AltRoute },
+    ASK_OTHERS_TITLE to { Icons.AutoMirrored.Filled.AltRoute },
     "Preload upcoming online songs" to { Icons.Filled.Downloading },
     IMPORTED_PLAYLISTS_TITLE to { Icons.Filled.Download },
     "Download on Wi-Fi only" to { Icons.Filled.Wifi },

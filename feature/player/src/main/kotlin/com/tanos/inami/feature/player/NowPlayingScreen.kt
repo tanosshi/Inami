@@ -155,6 +155,7 @@ import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.component.InamiTransportControls
 import com.tanos.inami.designsystem.component.SongSwipeContainer
 import com.tanos.inami.designsystem.component.SwipeSkipDirection
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LyricsLook
@@ -823,6 +824,7 @@ fun NowPlayingScreen(
                     val landscapeColumnMotion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current)
                     val landscapeLyric: @Composable () -> Unit = {
                         val visibleLine = currentLyricLine?.takeIf { it.text.isNotBlank() }
+                        val shownLine = rememberLastShown(visibleLine)
                         val lyricFontSp = (MaterialTheme.typography.titleMedium.fontSize.value * oneLineLyricsFontScale).coerceAtLeast(14f)
                         Box(
                             Modifier
@@ -836,7 +838,7 @@ fun NowPlayingScreen(
                                 exit = fadeOut(landscapeColumnMotion.effects()),
                             ) {
                                 OneLineLyricText(
-                                    line = visibleLine,
+                                    line = shownLine,
                                     fontSizeSp = lyricFontSp,
                                     lineHeightSp = lyricFontSp + 8f,
                                     maxLines = 2,
@@ -1142,6 +1144,7 @@ fun NowPlayingScreen(
                     ) {
                         if (!isPreview) {
                             val visibleLine = currentLyricLine?.takeIf { it.text.isNotBlank() }
+                            val shownLine = rememberLastShown(visibleLine)
 
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLine != null,
@@ -1149,7 +1152,7 @@ fun NowPlayingScreen(
                                 exit = fadeOut(InamiMotion.current.effects()),
                             ) {
                                 OneLineLyricText(
-                                    line = visibleLine,
+                                    line = shownLine,
                                     fontSizeSp = lyricsFontSizeSp,
                                     lineHeightSp = lyricsLineHeightSp,
                                     maxLines = adaptiveLayout.lyricsMaxLines,

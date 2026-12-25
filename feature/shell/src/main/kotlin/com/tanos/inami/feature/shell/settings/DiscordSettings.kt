@@ -78,6 +78,8 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiMorphShape
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShape
@@ -223,14 +225,15 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
     val message = problem ?: (state.login as? DiscordLoginState.Failed)?.message
+    val shownMessage = rememberLastShown(message)
     val finishing = state.login == DiscordLoginState.Finishing
     val cookie = MaterialShapes.Cookie9Sided.toShape()
 
     Surface(modifier = Modifier.fillMaxWidth(), shape = cardShapes.extraLarge, color = colors.surfaceContainerHigh) {
-        Column(
+        RevealColumn(
             Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            spacing = 16.dp,
         ) {
             Box(Modifier.size(88.dp).background(colors.primaryContainer, cookie), contentAlignment = Alignment.Center) {
                 Icon(DiscordLogo, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(40.dp))
@@ -260,7 +263,7 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
                 exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
             ) {
-                Text(message.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = colors.error, textAlign = TextAlign.Center)
+                Text(shownMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = colors.error, textAlign = TextAlign.Center)
             }
             val height = ButtonDefaults.MediumContainerHeight
             if (state.login == DiscordLoginState.InBrowser) {
@@ -514,7 +517,7 @@ private fun DiscordShareSwitch(state: DiscordPresenceState, onChange: (Boolean) 
             onChange(!enabled)
         },
     ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        RevealColumn(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), spacing = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.settings_share_on_discord), style = MaterialTheme.typography.titleMediumEmphasized)

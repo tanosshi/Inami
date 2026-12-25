@@ -30,7 +30,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +56,8 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.browse.SelectionRun
@@ -206,9 +207,9 @@ internal fun PendingRetrySheet(
     var copy by rememberSaveable { mutableStateOf(if (items.any { it.sourceLooksGone() }) RetryCopy.ANOTHER else RetryCopy.SAME) }
     var keepDetails by rememberSaveable { mutableStateOf(true) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
+        RevealColumn(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            spacing = 14.dp,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Try again", style = MaterialTheme.typography.headlineSmallEmphasized)

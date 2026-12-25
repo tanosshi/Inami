@@ -34,7 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -69,6 +68,7 @@ import com.tanos.inami.ambience.AmbienceState
 import com.tanos.inami.ambience.AmbienceStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.Slider
 import com.tanos.inami.model.AmbienceSettings
 import com.tanos.inami.model.AmbienceSound
 import java.util.Date

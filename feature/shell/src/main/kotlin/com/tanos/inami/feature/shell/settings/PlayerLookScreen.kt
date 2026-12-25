@@ -1028,11 +1028,11 @@ internal fun PreviewFrame(
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val fit = min(maxWidth.value / frameWidth.value, maxHeight.value / frameHeight.value)
         val part = outline?.target()?.let { regions[it] }
-        val zoomed = zoom && part != null && regionFit > 0f && part!!.width > 0f && part!!.height > 0f
+        val zoomed = zoom && part != null && regionFit > 0f && part.width > 0f && part.height > 0f
         val safeFit = if (regionFit > 0f) regionFit else fit
         val zoomScale = if (zoomed) {
-            val contentW = part!!.width / safeFit
-            val contentH = part!!.height / safeFit
+            val contentW = part.width / safeFit
+            val contentH = part.height / safeFit
             val scale = min(
                 with(density) { maxWidth.toPx() } / contentW,
                 with(density) { maxHeight.toPx() } / contentH,
@@ -1042,12 +1042,12 @@ internal fun PreviewFrame(
             0f
         }
         val shiftX = if (zoomed) {
-            zoomScale * (frameWpx / 2f - (part!!.center.x - frameRect.left) / safeFit)
+            zoomScale * (frameWpx / 2f - (part.center.x - frameRect.left) / safeFit)
         } else {
             0f
         }
         val shiftY = if (zoomed) {
-            zoomScale * (frameHpx / 2f - (part!!.center.y - frameRect.top) / safeFit)
+            zoomScale * (frameHpx / 2f - (part.center.y - frameRect.top) / safeFit)
         } else {
             0f
         }

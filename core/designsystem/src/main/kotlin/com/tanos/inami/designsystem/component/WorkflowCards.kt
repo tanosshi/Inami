@@ -116,9 +116,9 @@ fun WorkflowSection(
         shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(
+        RevealColumn(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            spacing = 12.dp,
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             supportingText?.let {

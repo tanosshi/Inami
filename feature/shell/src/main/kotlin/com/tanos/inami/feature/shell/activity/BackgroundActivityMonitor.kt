@@ -401,7 +401,7 @@ private data class DownloadSession(
                         else -> "Downloading ${active.size} songs"
                     },
                     detail = if (blocked) {
-                        (waiting?.state as? DownloadState.WaitingForPermission)?.reason
+                        (waiting.state as? DownloadState.WaitingForPermission)?.reason
                     } else {
                         (running.firstOrNull() ?: active.first()).title
                     },

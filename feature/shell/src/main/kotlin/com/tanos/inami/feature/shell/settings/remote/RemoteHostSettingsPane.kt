@@ -63,6 +63,7 @@ import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.settingsRole
 import com.tanos.inami.model.RemoteSettings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.component.rememberLastShown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -108,8 +109,9 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
             stringResource(R.string.settings_turn_this_on_to_play_browse_and),
         )
     }
+    val shownPairing = rememberLastShown(state.pendingPairing)
     AnimatedVisibility(visible = state.pendingPairing != null, modifier = Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-        state.pendingPairing?.let { request ->
+        shownPairing?.let { request ->
             PairingRequestCard(
                 request = request,
                 onAllow = { perform("Couldn't allow this device. Try again") { check(host.approvePairing(request.requestId)) } },

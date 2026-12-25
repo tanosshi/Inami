@@ -2,8 +2,6 @@ package com.tanos.inami.feature.shell.settings.playback
 
 import android.content.Context
 import android.text.format.DateFormat
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -14,7 +12,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
@@ -159,12 +158,12 @@ internal fun AutomaticSleepSheetContent(settings: AppSettings, viewModel: Settin
     val automatic = settings.automaticSleep
     val signs = settings.automaticSleepTimerInactivityChecks
     val stuck = automatic == AutomaticSleep.IDLE && signs.isEmpty()
-    Column(
+    RevealColumn(
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        spacing = 16.dp,
     ) {
         Text(
             AUTOMATIC_TITLE,

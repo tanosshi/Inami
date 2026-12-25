@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.cardShape
 import kotlin.math.abs
 import kotlin.math.sign
@@ -333,6 +334,7 @@ private fun NoticeLine(
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
+    val shownText = rememberLastShown(text.takeIf { visible }) ?: text
     AnimatedVisibility(
         visible = visible,
         enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
@@ -342,7 +344,7 @@ private fun NoticeLine(
             modifier = Modifier.fillMaxWidth().padding(start = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text, style = MaterialTheme.typography.bodyMediumEmphasized, color = color, modifier = Modifier.weight(1f))
+            Text(shownText, style = MaterialTheme.typography.bodyMediumEmphasized, color = color, modifier = Modifier.weight(1f))
             TextButton(
                 onClick = {
                     haptic.quickClick()

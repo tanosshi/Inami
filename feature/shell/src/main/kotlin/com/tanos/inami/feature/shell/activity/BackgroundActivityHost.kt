@@ -54,7 +54,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -91,7 +90,9 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MiniPlayerArtworkInset
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.designsystem.theme.cardShapes
@@ -358,7 +359,7 @@ private fun FloatingActivityMenu(
             exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = 0.6f),
             modifier = modifier,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RevealColumn(spacing = 12.dp) {
                 AnimatedVisibility(
                     visible = expanded,
                     enter = fadeIn(motion.effects()) +

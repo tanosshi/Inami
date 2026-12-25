@@ -196,7 +196,8 @@ private fun FolderLocationBar(
     val crumbs = navigation.ids
     val crumbState = rememberLazyListState()
     LaunchedEffect(crumbs.size) { if (crumbs.isNotEmpty()) crumbState.animateScrollToItem(crumbs.size) }
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // The gaps are part of what shrinks; spacing on the row would vanish in one step at the end.
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         AnimatedVisibility(visible = crumbs.isNotEmpty()) {
             InamiTooltip("Up one folder") {
                 FilledTonalIconButton(
@@ -205,6 +206,7 @@ private fun FolderLocationBar(
                         navigation.up()
                     },
                     shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.padding(end = 8.dp),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Up one folder")
                 }
@@ -247,7 +249,7 @@ private fun FolderLocationBar(
             }
         }
         AnimatedVisibility(visible = crumbs.isEmpty() && rootAction != null) {
-            rootAction?.invoke()
+            Box(Modifier.padding(start = 8.dp)) { rootAction?.invoke() }
         }
     }
 }

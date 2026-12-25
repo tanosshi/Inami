@@ -24,7 +24,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto

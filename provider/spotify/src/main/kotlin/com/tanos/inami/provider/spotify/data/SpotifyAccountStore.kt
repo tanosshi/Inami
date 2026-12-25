@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.tanos.inami.provider.spotify.data
 
 import java.io.File

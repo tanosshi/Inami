@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -36,8 +35,11 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.rememberLastShown
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.model.OnlineService
 
 enum class OnlinePlaylistDecision { SYNC, COPY }
@@ -60,7 +62,8 @@ internal fun OnlinePlaylistChoice(
     enabled: Boolean = true,
 ) {
     val motion = InamiMotion.current
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+    val shownError = rememberLastShown(ui.error)
+    RevealColumn(modifier.fillMaxWidth(), spacing = SegmentedListDefaults.Gap) {
         Text(
             "What should this playlist be in Inami?",
             style = MaterialTheme.typography.titleLargeEmphasized,
@@ -98,7 +101,7 @@ internal fun OnlinePlaylistChoice(
             exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
         ) {
             Text(
-                ui.error.orEmpty(),
+                shownError.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier

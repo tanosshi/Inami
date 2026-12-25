@@ -154,7 +154,6 @@ fun TranslationProgressScreen(
 @Composable
 private fun TranslationItemRow(item: TranslationBatchItem) {
     ListItem(
-        headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             val text = when (item.state) {
                 TranslationItemState.PENDING -> stringResource(R.string.settings_waiting)
@@ -188,5 +187,7 @@ private fun TranslationItemRow(item: TranslationBatchItem) {
                 TranslationItemState.PENDING, TranslationItemState.STOPPED -> Unit
             }
         },
-    )
+    ) {
+        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }

@@ -87,7 +87,7 @@ class PlayerBarViewModel @Inject constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    Unit
+                    // Preloading is best effort.
                 }
                 preloadedCommentsSongId = song.id
             }

@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings.explore
 
 import android.os.Build
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AppShortcut
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Palette
@@ -218,7 +218,7 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
             setting(SettingsCategory.LYRICS, SettingsSearchId.FLOATING_LYRICS),
         ) { it.of(FeatureId.FLOATING_LYRICS) }
         feature(
-            this, "Search by lyrics", "Find a song by a line you remember", Icons.Rounded.ManageSearch,
+            this, "Search by lyrics", "Find a song by a line you remember", Icons.AutoMirrored.Rounded.ManageSearch,
             setting(SettingsCategory.LYRICS, SettingsSearchId.SEARCH_BY_LYRICS),
         ) { on(it.settings.searchByLyricsEnabled) }
         feature(this, "Lyrics look", "Fonts, colours and motion of the lyrics page", Icons.Rounded.Lyrics, FeaturePlace.Page(LyricsAppearance))

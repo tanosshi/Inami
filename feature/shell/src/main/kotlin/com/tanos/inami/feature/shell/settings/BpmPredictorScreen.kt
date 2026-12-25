@@ -80,16 +80,15 @@ fun BpmPredictorRoute(
                 ) {
                     items(songs, key = { it.id }) { song ->
                         ListItem(
-                            headlineContent = {
-                                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
                             supportingContent = {
                                 Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             trailingContent = {
                                 OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze(song) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_analyze)) }
                             },
-                        )
+                        ) {
+                            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }

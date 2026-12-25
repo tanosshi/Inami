@@ -22,9 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
-import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Earbuds
@@ -66,6 +66,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.WarningSeed
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.rememberCustomColorRoles
@@ -147,7 +149,7 @@ private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
         tone = Tone.NEUTRAL,
     )
     is Compatibility.Connecting -> CompatibilityCopy(
-        Icons.Filled.BluetoothSearching,
+        Icons.AutoMirrored.Filled.BluetoothSearching,
         if (reconnecting) "Reconnecting to ${device.name}…" else "Saying hi to ${device.name}…",
         "Opening the head-tracking line.",
         tone = Tone.NEUTRAL,
@@ -217,6 +219,7 @@ internal fun HeadCompatibilityCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val motion = InamiMotion.current
+    val shownRun = rememberLastShown(fixRun)
     val copy = compatibility.presentation()
     val tone = toneColors(copy.tone)
     val container by animateColorAsState(tone.container, motion.effects(), label = "compatibilityContainer")
@@ -227,9 +230,9 @@ internal fun HeadCompatibilityCard(
         color = container,
         contentColor = content,
     ) {
-        Column(
+        RevealColumn(
             Modifier.padding(20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            spacing = 14.dp,
         ) {
             AnimatedContent(
                 targetState = compatibility::class to copy,
@@ -257,9 +260,15 @@ internal fun HeadCompatibilityCard(
                 enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
                 exit = shrinkVertically(motion.spatial()) + fadeOut(motion.fastEffects()),
             ) {
-                fixRun?.let { FixChecklist(it, compatibility, actions) }
+                shownRun?.let { FixChecklist(it, compatibility, actions) }
             }
-            if (fixRun == null) CompatibilityButtons(compatibility, actions)
+            AnimatedVisibility(
+                visible = fixRun == null,
+                enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
+                exit = shrinkVertically(motion.spatial()) + fadeOut(motion.fastEffects()),
+            ) {
+                CompatibilityButtons(compatibility, actions)
+            }
         }
     }
 }

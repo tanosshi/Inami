@@ -252,7 +252,7 @@ class RealYtDlpUpdater @Inject constructor(
     private suspend fun reportedVersion(): String? {
         if (engine.init() is YtDlpResult.Err) return null
         val request = YoutubeDLRequest(emptyList<String>()).apply { addOption("--version") }
-        return runInterruptible { YoutubeDL.getInstance().execute(request).out?.trim() }
+        return runInterruptible { YoutubeDL.getInstance().execute(request).out.trim() }
     }
 
     private fun fetchText(url: String): String {

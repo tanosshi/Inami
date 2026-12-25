@@ -6,11 +6,12 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.contentColorFor
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +57,17 @@ fun ModalBottomSheet(
     contentWindowInsets = contentWindowInsets,
     properties = properties,
     content = content,
+)
+
+private val SheetValues = setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
+private val FullSheetValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+
+/** State for a [ModalBottomSheet] that starts hidden and slides in; [skipPartiallyExpanded] opens it at full height. */
+@ExperimentalMaterial3Api
+@Composable
+fun rememberModalBottomSheetState(skipPartiallyExpanded: Boolean = false): SheetState = rememberBottomSheetState(
+    initialValue = SheetValue.Hidden,
+    enabledValues = if (skipPartiallyExpanded) FullSheetValues else SheetValues,
 )
 
 /** Material's snackbar host with the message corners from settings; Material itself gives it the corners of text fields. */

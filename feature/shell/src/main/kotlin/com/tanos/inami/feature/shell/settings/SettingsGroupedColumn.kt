@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +38,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,16 +65,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.offset
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.Slider
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.groupInnerCorner
 import com.tanos.inami.designsystem.theme.groupOuterCorner
-import com.tanos.inami.designsystem.theme.groupRowShape
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 internal enum class SettingsItemRole {
@@ -113,19 +115,25 @@ private val HeaderSpacingTop = 24.dp
 private val HeaderSpacingBottom = 10.dp
 private val BlockSpacing = 16.dp
 private val AttachedGap = 6.dp
+private val CollapsingBelow = 16.dp
 
 internal const val SettingsDisabledAlpha = 0.38f
 private const val SearchHighlightHoldMs = 1_600L
 
 private enum class GroupSlot { Content }
 
-private data class CardSpec(val y: Int, val height: Int, val first: Boolean, val last: Boolean)
+/** [openTop] and [openBottom] are 1 where the group ends and 0 where a neighbouring card joins on. */
+private class CardSpec(val y: Int, val height: Int, val openTop: Float, val openBottom: Float)
 
 private class GroupChild(
     val role: SettingsItemRole,
     val placeable: Placeable,
     val surface: SettingsCardSurface?,
-)
+    /** 0 to 1: below 1 while the last bit of the child shrinks away, and its gaps and padding with it. */
+    val shown: Float,
+) {
+    val isCard get() = role == SettingsItemRole.CARD || role == SettingsItemRole.CARD_FILL
+}
 
 @Stable
 internal class SettingsCardSurface(
@@ -134,12 +142,12 @@ internal class SettingsCardSurface(
     private val outerCorner: Dp,
 ) {
     internal var grouped by mutableStateOf(false)
-    internal var first by mutableStateOf(true)
-    internal var last by mutableStateOf(true)
+    internal var openTop by mutableFloatStateOf(1f)
+    internal var openBottom by mutableFloatStateOf(1f)
 
     internal fun groupedShape(): Shape {
-        val top = if (first) outerCorner else innerCorner.value
-        val bottom = if (last) outerCorner else innerCorner.value
+        val top = lerp(innerCorner.value, outerCorner, openTop)
+        val bottom = lerp(innerCorner.value, outerCorner, openBottom)
         return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     }
 }
@@ -228,7 +236,8 @@ internal fun searchTargetModifier(
  * Lays out a settings category the same way the settings root lists its categories: consecutive
  * rows become one connected group with large outer and small inner corners. Children that measure
  * to zero height (collapsed [androidx.compose.animation.AnimatedVisibility], empty branches) are
- * skipped so they never leave gaps or empty cards.
+ * skipped so they never leave gaps or empty cards. While a child shrinks to nothing, its gaps, card padding and
+ * the corners next to it close with it, so nothing jumps when it is gone.
  */
 @Composable
 internal fun SettingsGroupedColumn(
@@ -249,44 +258,67 @@ internal fun SettingsGroupedColumn(
             surface?.grouped = true
             val childWidth = if (role == SettingsItemRole.CARD) (width - padH * 2).coerceAtLeast(0) else width
             val placeable = measurable.measure(Constraints(maxWidth = childWidth))
-            if (placeable.height == 0) null else GroupChild(role, placeable, surface)
+            val shown = (placeable.height / CollapsingBelow.toPx()).coerceAtMost(1f)
+            if (placeable.height == 0) null else GroupChild(role, placeable, surface, shown)
         }
 
-        fun isCard(index: Int) = children.getOrNull(index)?.role.let {
-            it == SettingsItemRole.CARD || it == SettingsItemRole.CARD_FILL
+        fun gapBetween(above: GroupChild, below: GroupChild): Float = when {
+            below.role == SettingsItemRole.HEADER -> HeaderSpacingTop
+            above.role == SettingsItemRole.HEADER -> HeaderSpacingBottom
+            above.isCard && below.isCard -> CardGap
+            above.isCard && below.role == SettingsItemRole.ATTACHED -> AttachedGap
+            else -> BlockSpacing
+        }.toPx()
+
+        fun gapAbove(index: Int): Float {
+            var gap = 0f
+            var covered = 0f
+            var above = index - 1
+            while (above >= 0 && covered < 1f) {
+                val share = (1f - covered) * children[above].shown
+                gap += share * gapBetween(children[above], children[index])
+                covered += share
+                above--
+            }
+            return gap * children[index].shown
+        }
+
+        fun openTowards(index: Int, step: Int): Float {
+            var joined = 0f
+            var covered = 0f
+            var other = index + step
+            while (other in children.indices && covered < 1f) {
+                val share = (1f - covered) * children[other].shown
+                if (children[other].isCard) joined += share
+                covered += share
+                other += step
+            }
+            return (1f - joined).coerceIn(0f, 1f)
         }
 
         val positions = IntArray(children.size)
         val cards = ArrayList<CardSpec>()
         var y = 0
         children.forEachIndexed { index, child ->
-            val role = child.role
             val placeable = child.placeable
-            val previous = children.getOrNull(index - 1)?.role
-            y += when {
-                previous == null -> 0
-                role == SettingsItemRole.HEADER -> HeaderSpacingTop.roundToPx()
-                previous == SettingsItemRole.HEADER -> HeaderSpacingBottom.roundToPx()
-                isCard(index) && isCard(index - 1) -> CardGap.roundToPx()
-                role == SettingsItemRole.ATTACHED && isCard(index - 1) -> AttachedGap.roundToPx()
-                else -> BlockSpacing.roundToPx()
-            }
-            when (role) {
+            y += gapAbove(index).roundToInt()
+            when (child.role) {
                 SettingsItemRole.CARD -> {
-                    val height = placeable.height + padV * 2
-                    cards += CardSpec(y, height, !isCard(index - 1), !isCard(index + 1))
-                    positions[index] = y + padV
+                    val padding = (padV * child.shown).roundToInt()
+                    val height = placeable.height + padding * 2
+                    cards += CardSpec(y, height, openTowards(index, -1), openTowards(index, 1))
+                    positions[index] = y + padding
                     y += height
                 }
                 SettingsItemRole.CARD_FILL -> {
-                    val first = !isCard(index - 1)
-                    val last = !isCard(index + 1)
+                    val openTop = openTowards(index, -1)
+                    val openBottom = openTowards(index, 1)
                     val surface = child.surface
                     if (surface == null) {
-                        cards += CardSpec(y, placeable.height, first, last)
+                        cards += CardSpec(y, placeable.height, openTop, openBottom)
                     } else {
-                        surface.first = first
-                        surface.last = last
+                        surface.openTop = openTop
+                        surface.openBottom = openBottom
                     }
                     positions[index] = y
                     y += placeable.height
@@ -300,7 +332,7 @@ internal fun SettingsGroupedColumn(
 
         val backgrounds = cards.mapIndexed { index, card ->
             subcompose("card-$index") {
-                CardBackground(card.first, card.last, cardColor)
+                CardBackground(card.openTop, card.openBottom, cardColor)
             }.first().measure(Constraints.fixed(width, card.height))
         }
 
@@ -314,8 +346,12 @@ internal fun SettingsGroupedColumn(
 }
 
 @Composable
-private fun CardBackground(first: Boolean, last: Boolean, color: Color) {
-    Box(Modifier.background(color, groupRowShape(first, last, inner = CardInnerCorner)))
+private fun CardBackground(openTop: Float, openBottom: Float, color: Color) {
+    val inner = CardInnerCorner
+    val outer = groupOuterCorner()
+    val top = lerp(inner, outer, openTop)
+    val bottom = lerp(inner, outer, openBottom)
+    Box(Modifier.background(color, RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)))
 }
 
 @Composable

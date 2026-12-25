@@ -2,10 +2,12 @@ package com.tanos.inami.provider.soulseek.ui.community
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +77,7 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.provider.soulseek.chat.ChatMessage
 import com.tanos.inami.provider.soulseek.chat.CheckState
@@ -307,7 +310,7 @@ private fun CheckCard(message: ChatMessage, onAnswer: (ChatMessage) -> Unit, mod
         shape = cardShape(topStart = 4.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
         modifier = modifier.widthIn(max = 360.dp).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        RevealColumn(Modifier.padding(16.dp), spacing = 10.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
                     when (message.checkState) {
@@ -341,8 +344,10 @@ private fun CheckCard(message: ChatMessage, onAnswer: (ChatMessage) -> Unit, mod
             )
             AnimatedVisibility(
                 visible = waiting,
-                enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.fastSpatial()),
-                exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial()),
+                enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.fastSpatial()) +
+                    expandVertically(InamiMotion.current.fastSpatial(), clip = false),
+                exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial()) +
+                    shrinkVertically(InamiMotion.current.fastSpatial(), clip = false),
             ) {
                 Button(
                     onClick = {

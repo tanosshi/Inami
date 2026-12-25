@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.tanos.inami.provider.youtube.data.impl
 
 import android.content.Context

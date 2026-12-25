@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.screens
 
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -318,10 +317,11 @@ private fun ArtistActionRow(
     onClick: () -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text(label) },
         leadingContent = { Icon(icon, contentDescription = null) },
-        modifier = Modifier.combinedClickable(onClick = onClick),
-    )
+        onClick = onClick,
+    ) {
+        Text(label)
+    }
 }
 
 private fun ArtistLibraryUiState.summary(): String = if (!loaded) "Loading local music" else listOfNotNull(

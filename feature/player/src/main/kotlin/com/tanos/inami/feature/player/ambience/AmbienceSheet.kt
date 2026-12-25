@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -42,6 +41,8 @@ import com.tanos.inami.ambience.AmbienceStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 
 private val timerPresetMinutes = listOf(15, 30, 45, 60, 90)
@@ -82,7 +83,7 @@ fun AmbiencePanel(
     val haptic = LocalHapticController.current
     val available = !state.blockedByDirectOutput
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    RevealColumn(modifier, spacing = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Ambience", style = MaterialTheme.typography.headlineSmall)

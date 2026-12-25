@@ -1,8 +1,10 @@
 package com.tanos.inami.feature.shell.settings.lyrics
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +18,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.Slider
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsTitleRow
 import com.tanos.inami.model.LYRICS_TIMING_OFFSET_LIMIT_MS
@@ -66,7 +68,11 @@ internal fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit)
                 color = if (draft == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
-            AnimatedVisibility(visible = draft != 0, enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {
+            AnimatedVisibility(
+                visible = draft != 0,
+                enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
+            ) {
                 TextButton(
                     onClick = {
                         haptic.quickClick()

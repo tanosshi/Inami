@@ -2,7 +2,6 @@ package com.tanos.inami.feature.shell.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -82,6 +80,7 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SnackbarHost
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.browse.AlbumsScreen as LibraryAlbumsScreen
 import com.tanos.inami.feature.library.browse.ArtistsScreen as LibraryArtistsScreen
@@ -1008,13 +1007,13 @@ private fun DetailHero(
         }
         items(songs, key = { it.id }) { song ->
             ListItem(
-                modifier = Modifier
-                    .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
-                    .clickable { onSongClick(song.id) },
+                onClick = { onSongClick(song.id) },
+                modifier = Modifier.animateItem(
+                    fadeInSpec = InamiMotion.current.effects(),
+                    placementSpec = InamiMotion.current.spatial(),
+                    fadeOutSpec = InamiMotion.current.effects(),
+                ),
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                headlineContent = {
-                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
                 supportingContent = {
                     Text(
                         text = song.artist,
@@ -1031,7 +1030,9 @@ private fun DetailHero(
                         shape = InamiArtworkShapes.compact,
                     )
                 },
-            )
+            ) {
+                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (songs.isEmpty()) {
             item {
@@ -1294,9 +1295,8 @@ private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)? = null) {
 @Composable
 private fun OnlineArtistSongRow(track: RemoteTrack, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        onClick = onClick,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(
                 listOfNotNull(track.artist, track.backend.name.replace('_', ' ')).joinToString(" • "),
@@ -1312,7 +1312,9 @@ private fun OnlineArtistSongRow(track: RemoteTrack, onClick: () -> Unit) {
                 shape = InamiArtworkShapes.compact,
             )
         },
-    )
+    ) {
+        Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -1323,16 +1325,9 @@ private fun ArtistSongRow(
     onOptions: () -> Unit = {},
 ) {
     ListItem(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onOptions),
+        onClick = onClick,
+        onLongClick = onOptions,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        headlineContent = {
-            Text(
-                text = song.title,
-                style = MaterialTheme.typography.bodyLargeEmphasized,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
         supportingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1374,7 +1369,14 @@ private fun ArtistSongRow(
                 }
             }
         },
-    )
+    ) {
+        Text(
+            text = song.title,
+            style = MaterialTheme.typography.bodyLargeEmphasized,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 private fun Long.asTrackDuration(): String {

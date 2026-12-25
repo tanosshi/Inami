@@ -92,10 +92,12 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.SnackbarHost
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.ScanSource
@@ -627,7 +629,8 @@ private fun RowText(
     detail: String? = null,
     detailColor: Color = MaterialTheme.colorScheme.primary,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val shownDetail = rememberLastShown(detail)
+    RevealColumn(modifier, spacing = 2.dp) {
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             subtitle,
@@ -642,7 +645,7 @@ private fun RowText(
             exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.fastSpatial()),
         ) {
             Text(
-                detail.orEmpty(),
+                shownDetail.orEmpty(),
                 style = MaterialTheme.typography.labelLarge,
                 color = detailColor,
                 maxLines = 1,

@@ -6,10 +6,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CallMerge
+import androidx.compose.material.icons.automirrored.rounded.CallMerge
+import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.Percent
-import androidx.compose.material.icons.rounded.Rule
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +43,7 @@ internal fun ScrobbleRules(
     SettingsChoiceCard(
         title = SCROBBLE_RULES_TITLE,
         subtitle = if (custom) scrobblePreview(preferences) else stringResource(R.string.settings_after_half_the_song_or_4_minutes),
-        icon = Icons.Rounded.Rule,
+        icon = Icons.AutoMirrored.Rounded.Rule,
         options = RuleSet.entries,
         selected = if (custom) RuleSet.CUSTOM else RuleSet.STANDARD,
         label = RuleSet::label,
@@ -56,7 +56,7 @@ internal fun ScrobbleRules(
     SettingsRevealedRows(custom && enabled) {
         SettingsChoiceCard(
             title = stringResource(R.string.settings_which_limit_decides),
-            icon = Icons.Rounded.CallMerge,
+            icon = Icons.AutoMirrored.Rounded.CallMerge,
             subtitle = preferences.scrobbleRule.description,
             options = ScrobbleRule.entries,
             selected = preferences.scrobbleRule,

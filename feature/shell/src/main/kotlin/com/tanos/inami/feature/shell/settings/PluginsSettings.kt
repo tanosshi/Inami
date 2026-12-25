@@ -82,6 +82,7 @@ import com.tanos.inami.data.RepositoryState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.connectedButtonShapes
 import com.tanos.inami.feature.shell.R
@@ -347,14 +348,14 @@ private fun PluginsHero(
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
-    Column(
+    RevealColumn(
         modifier = Modifier
             .settingsRole(SettingsItemRole.PLAIN)
             .fillMaxWidth()
             .background(colors.primaryContainer, cardShapes.extraLargeIncreased)
             .padding(20.dp)
             .animateContentSize(motion.spatial()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        spacing = 16.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(

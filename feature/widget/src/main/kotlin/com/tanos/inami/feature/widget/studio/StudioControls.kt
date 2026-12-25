@@ -27,7 +27,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
@@ -59,6 +58,7 @@ import com.tanos.inami.designsystem.R as DesignR
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.Slider
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.widget.model.ArtShape
 import com.tanos.inami.feature.widget.model.ButtonShape

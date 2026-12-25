@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.RemoteAccessLevel
@@ -84,7 +85,7 @@ internal fun AccessDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_what_can_do, device.name)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            RevealColumn(Modifier.verticalScroll(rememberScrollState()), spacing = 2.dp) {
                 RemoteAccessLevel.entries.forEach { option ->
                     SelectableOption(
                         selected = level == option,

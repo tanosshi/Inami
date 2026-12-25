@@ -49,7 +49,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -75,6 +74,8 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.rememberLastShown
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.customFontFamily
 import com.tanos.inami.designsystem.theme.groupInnerCorner
 import com.tanos.inami.designsystem.theme.groupOuterCorner
@@ -171,12 +172,14 @@ internal fun AppFontSheet(
                 }
             }
             item(key = "status") {
+                val reporting = importState !is FontImportState.Idle && importState !is FontImportState.Choose
+                val shownState = rememberLastShown(importState.takeIf { reporting })
                 AnimatedVisibility(
-                    visible = importState !is FontImportState.Idle && importState !is FontImportState.Choose,
+                    visible = reporting,
                     enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
                     exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
                 ) {
-                    ImportStatus(importState, onDismiss = viewModel::dismissMessage)
+                    ImportStatus(shownState ?: importState, onDismiss = viewModel::dismissMessage)
                 }
             }
             sectionTitle("Built in")

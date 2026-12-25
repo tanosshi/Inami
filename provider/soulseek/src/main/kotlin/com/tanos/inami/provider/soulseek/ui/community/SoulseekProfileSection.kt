@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.provider.soulseek.presence.PresencePhase
 import com.tanos.inami.provider.ui.PeerMessages
@@ -60,7 +61,7 @@ internal fun SoulseekProfileSection(onOpen: (NavKey) -> Unit, viewModel: Soulsee
     val motion = InamiMotion.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val chevron by animateFloatAsState(if (expanded) 180f else 0f, motion.fastSpatial(), label = "soulseekChevron")
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    RevealColumn(modifier = Modifier.fillMaxWidth(), spacing = 3.dp) {
         SegmentedListItem(
             index = 0,
             count = if (expanded) 3 else 1,

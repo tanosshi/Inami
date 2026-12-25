@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.SourceHealthStatus
@@ -38,11 +39,11 @@ internal fun StreamFallbackStatus(
     busy: Boolean,
     onAlwaysUse: () -> Unit,
 ) {
-    val health = source?.health
-    val visible = health != null && health.status != SourceHealthStatus.HEALTHY
+    val unhealthy = source?.health?.takeIf { it.status != SourceHealthStatus.HEALTHY }
+    val health = rememberLastShown(unhealthy)
     val motion = InamiMotion.current
     AnimatedVisibility(
-        visible = visible,
+        visible = unhealthy != null,
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial()),
     ) {

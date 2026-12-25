@@ -34,6 +34,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
@@ -47,9 +48,9 @@ internal fun EnrichSheet(viewModel: SongInfoViewModel) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     ClosingSheet(state = state, onDismiss = viewModel::closeEnrichSheet) { shown ->
-        Column(
+        RevealColumn(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            spacing = 20.dp,
         ) {
             SheetHeader(icon = Icons.Rounded.AutoAwesome, title = stringResource(R.string.settings_what_should_be_enriched), body = shown.explanation())
             InamiConnectedChoiceGroup(

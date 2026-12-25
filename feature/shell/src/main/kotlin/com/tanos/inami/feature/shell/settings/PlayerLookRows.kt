@@ -28,7 +28,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,6 +54,8 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.Slider
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.theme.groupInnerCorner
@@ -95,12 +96,12 @@ internal data class LookFix(val label: String, val onClick: () -> Unit)
 @Composable
 internal fun LookGroup(content: @Composable ColumnScope.() -> Unit) {
     var bounds by remember { mutableStateOf(Rect.Zero) }
-    Column(
+    RevealColumn(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { bounds = it.boundsInWindow() }
             .clip(RoundedCornerShape(groupOuterCorner())),
-        verticalArrangement = Arrangement.spacedBy(GroupGap),
+        spacing = GroupGap,
     ) {
         CompositionLocalProvider(LocalLookGroupBounds provides bounds) { content() }
     }

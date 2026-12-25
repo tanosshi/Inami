@@ -38,6 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Comment
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -48,7 +49,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -1018,7 +1018,7 @@ private fun extraRows(look: PlayerLookSnapshot): List<ExtraRow> {
             )
         }
         add(
-            ExtraRow("Volume slider", "A slider under the seek bar", Icons.Rounded.VolumeUp,
+            ExtraRow("Volume slider", "A slider under the seek bar", Icons.AutoMirrored.Rounded.VolumeUp,
                 look.playerStyle.showVolumeSlider, PlayerPreviewTarget.VOLUME, inPlayer) {
                 it.copy(playerStyle = it.playerStyle.copy(showVolumeSlider = !it.playerStyle.showVolumeSlider))
             },

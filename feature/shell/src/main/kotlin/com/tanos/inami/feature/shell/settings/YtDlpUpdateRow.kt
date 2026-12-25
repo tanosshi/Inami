@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.network.YtDlpUpdatePhase
 import com.tanos.inami.network.YtDlpUpdateState
@@ -99,7 +100,7 @@ internal fun YtDlpUpdateRow(viewModel: YtDlpUpdateViewModel = hiltViewModel()) {
         }
     }
     val busy = state.phase.busy
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RevealColumn(spacing = 8.dp) {
         Row(
             modifier = Modifier.fillMaxWidth().then(searchTargetModifier(TITLE)),
             verticalAlignment = Alignment.CenterVertically,

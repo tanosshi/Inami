@@ -66,11 +66,9 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,8 +102,12 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.Slider
+import com.tanos.inami.designsystem.component.rememberLastShown
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
@@ -352,7 +354,7 @@ internal fun AutoPlaylistsSettings(
         shortKinds == enabledKinds.size -> stringResource(R.string.settings_every_list_explains_what_it_is_waiting)
         else -> stringResource(R.string.settings_of_explain_what_they_are_waiting_for, shortKinds, enabledKinds.size)
     }
-    Column(modifier = Modifier.settingsRole(SettingsItemRole.PLAIN), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RevealColumn(modifier = Modifier.settingsRole(SettingsItemRole.PLAIN), spacing = 8.dp) {
         Row(
             modifier = Modifier.padding(start = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -364,29 +366,32 @@ internal fun AutoPlaylistsSettings(
                 color = if (shortKinds > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            AnimatedVisibility(
-                visible = anyEnabled,
-                enter = fadeIn(motion.effects()) + scaleIn(motion.spatial()),
-                exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial()),
-            ) {
-                InamiTooltip(stringResource(R.string.settings_refresh_auto_playlists)) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            haptic.quickClick()
-                            viewModel.refreshAutoPlaylists()
-                        },
-                        enabled = !state.anyAutoPlaylistRefreshing,
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        AnimatedContent(
-                            targetState = state.anyAutoPlaylistRefreshing,
-                            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                            label = "autoPlaylistRefreshAll",
-                        ) { refreshing ->
-                            if (refreshing) {
-                                LoadingIndicator(Modifier.size(24.dp))
-                            } else {
-                                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.settings_refresh_auto_playlists))
+            // The place stays taken, so neither the summary's line breaks nor the list below move with the button.
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = anyEnabled,
+                    enter = fadeIn(motion.effects()) + scaleIn(motion.spatial()),
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial()),
+                ) {
+                    InamiTooltip(stringResource(R.string.settings_refresh_auto_playlists)) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                haptic.quickClick()
+                                viewModel.refreshAutoPlaylists()
+                            },
+                            enabled = !state.anyAutoPlaylistRefreshing,
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            AnimatedContent(
+                                targetState = state.anyAutoPlaylistRefreshing,
+                                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                                label = "autoPlaylistRefreshAll",
+                            ) { refreshing ->
+                                if (refreshing) {
+                                    LoadingIndicator(Modifier.size(24.dp))
+                                } else {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.settings_refresh_auto_playlists))
+                                }
                             }
                         }
                     }
@@ -556,6 +561,7 @@ private fun AutoPlaylistCard(
     val motion = InamiMotion.current
     val line = status.line(enabled)
     val explained = line == AutoPlaylistLine.Pending || line is AutoPlaylistLine.Empty || line is AutoPlaylistLine.Failed
+    val explainedLine = rememberLastShown(line.takeIf { explained })
     val iconContainer by animateColorAsState(
         if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         motion.effects(),
@@ -573,7 +579,7 @@ private fun AutoPlaylistCard(
         onClick = { onToggle(!enabled) },
         onClickLabel = if (enabled) stringResource(R.string.settings_turn_off) else stringResource(R.string.shell_turn_on),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        RevealColumn(Modifier.weight(1f), spacing = 10.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -587,7 +593,10 @@ private fun AutoPlaylistCard(
                 ) {
                     Icon(kind.icon, contentDescription = null, tint = iconColor)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    Modifier.weight(1f).animateContentSize(motion.spatial()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(kind.title, style = MaterialTheme.typography.titleMedium)
                     when (val shown = line) {
                         AutoPlaylistLine.Off -> SupportingLine(kind.description)
@@ -614,7 +623,7 @@ private fun AutoPlaylistCard(
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
                     AutoPlaylistExplanation(
-                        line = line,
+                        line = explainedLine ?: line,
                         kind = kind,
                         suggestLastFm = suggestLastFm,
                         skipRankingActive = skipRankingActive,
@@ -624,7 +633,11 @@ private fun AutoPlaylistCard(
                     )
                 }
             }
-            if (line == AutoPlaylistLine.Updating) {
+            AnimatedVisibility(
+                visible = line == AutoPlaylistLine.Updating,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            ) {
                 LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
@@ -971,7 +984,7 @@ internal fun SmartShuffleOnlineMixSettings(viewModel: ListeningHabitsSettingsVie
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RevealColumn(spacing = 8.dp) {
             SwitchRow(
                 title = stringResource(R.string.settings_mix_in_online_songs),
                 subtitle = stringResource(R.string.settings_add_fitting_online_songs),
@@ -1003,9 +1016,9 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val mix = state.habits.onlineMix
-    Column(
+    RevealColumn(
         modifier = Modifier.padding(start = 52.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        spacing = 12.dp,
     ) {
         AnimatedVisibility(visible = state.offlineMode) {
             MixNotice(Icons.Rounded.CloudOff, stringResource(R.string.settings_paused_while_offline))
@@ -1091,7 +1104,7 @@ private fun MixStepSlider(
     var dragging by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(value) { dragging = null }
     val shown = dragging ?: value
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    RevealColumn(spacing = 2.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             Text(valueLabel(shown), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -1167,7 +1180,7 @@ internal fun SoundPlaylistsSettings(
         onClick = { toggle(!enabled) },
         onClickLabel = if (enabled) stringResource(R.string.settings_turn_off) else stringResource(R.string.shell_turn_on),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        RevealColumn(Modifier.weight(1f), spacing = 10.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth().then(searchTargetModifier(SoundPlaylistsTitle)),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1181,7 +1194,10 @@ internal fun SoundPlaylistsSettings(
                 ) {
                     Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = iconColor)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    Modifier.weight(1f).animateContentSize(motion.spatial()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(SoundPlaylistsTitle, style = MaterialTheme.typography.titleMedium)
                     SoundPlaylistsLine(enabled = enabled, status = status)
                     AnalysisLine(analysis.takeIf { enabled }, onStart = analysisViewModel::start)
@@ -1206,7 +1222,11 @@ internal fun SoundPlaylistsSettings(
                     )
                 }
             }
-            if (enabled && status.refreshing) {
+            AnimatedVisibility(
+                visible = enabled && status.refreshing,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            ) {
                 LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }

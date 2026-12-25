@@ -4,10 +4,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +63,8 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
@@ -332,19 +334,20 @@ fun CustomProviderEditorScreen(
         ) {
             item(key = "provider-error") {
                 val errorMessage = validationMessage ?: (testState as? CustomProviderTestState.Failure)?.message
+                val shownMessage = rememberLastShown(errorMessage)
                 AnimatedVisibility(
                     visible = errorMessage != null,
-                    enter = fadeIn(InamiMotion.current.effects()) + slideInVertically(InamiMotion.current.spatial()) { -it },
-                    exit = fadeOut(InamiMotion.current.effects()) + slideOutVertically(InamiMotion.current.spatial()) { -it },
+                    enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                    exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
                     modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
                 ) {
-                    errorMessage?.let { ResultCard(false, it) }
+                    shownMessage?.let { ResultCard(false, it) }
                 }
             }
             item {
-                Column(
+                RevealColumn(
                     modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    spacing = 16.dp,
                 ) {
                     if (onYourOwn) {
                         Surface(shape = cardShapes.large, color = MaterialTheme.colorScheme.errorContainer) {
@@ -550,10 +553,10 @@ fun CustomProviderEditorScreen(
                     }
                     AnimatedVisibility(
                         visible = advancedExpanded,
-                        enter = fadeIn(InamiMotion.current.effects()) + slideInVertically(InamiMotion.current.spatial()),
-                        exit = fadeOut(InamiMotion.current.effects()) + slideOutVertically(InamiMotion.current.spatial()),
+                        enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                        exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RevealColumn(spacing = 12.dp) {
                             Text(stringResource(R.string.settings_method), style = MaterialTheme.typography.titleSmall)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CustomProviderHttpMethod.entries.forEach { option ->
@@ -627,9 +630,9 @@ private fun ProviderTestResultDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (success != null) stringResource(R.string.settings_the_source_works) else stringResource(R.string.settings_the_source_didnt_answer)) },
         text = {
-            Column(
+            RevealColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                spacing = 12.dp,
             ) {
                 if (success != null) {
                     Text(success.summary, style = MaterialTheme.typography.titleSmall)

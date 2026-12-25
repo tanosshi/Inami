@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import android.content.ClipData
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,11 +33,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +54,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
+import kotlinx.coroutines.launch
 
 @Composable
 fun MetadataInspectorScreen(
@@ -225,7 +228,8 @@ private fun MetadataStatus(label: String, present: Boolean) {
 @Composable
 private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
     val haptic = LocalHapticController.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val json = remember(result) { result?.toJson(pretty = true) ?: "Nothing found yet. Look this song up first" }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -246,7 +250,13 @@ private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_close)) } },
         dismissButton = {
             if (result != null) {
-                TextButton(onClick = { haptic.quickClick(); clipboard.setText(AnnotatedString(json)) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_copy)) }
+                TextButton(
+                    onClick = {
+                        haptic.quickClick()
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("song metadata", json))) }
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(stringResource(R.string.shell_copy)) }
             }
         },
     )

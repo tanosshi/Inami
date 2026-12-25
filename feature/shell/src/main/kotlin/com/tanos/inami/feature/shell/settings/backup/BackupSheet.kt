@@ -31,7 +31,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +55,8 @@ import com.tanos.inami.data.BackupResult
 import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.health.OpenNeeds
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShapes
@@ -99,13 +100,13 @@ private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
             result.metadataRestored to "song details",
         ).filter { (count, _) -> count > 0 }.joinToString(" · ") { (count, what) -> "$count $what" }
     }
-    Column(
+    RevealColumn(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        spacing = 20.dp,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.settings_backup_restored), style = MaterialTheme.typography.headlineSmallEmphasized)

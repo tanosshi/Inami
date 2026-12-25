@@ -87,6 +87,7 @@ import com.tanos.inami.data.metadata.ProviderTestStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.connectedButtonShapes
 
@@ -224,13 +225,13 @@ private fun SummaryCard(state: ProviderTestUiState, onRetest: () -> Unit) {
         state.count(ProviderTestStatus.NO_MATCH) > 0 -> ProviderTestStatus.NO_MATCH
         else -> ProviderTestStatus.WORKING
     }
-    Column(
+    RevealColumn(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShapes.extraLarge)
             .background(MaterialTheme.colorScheme.primaryContainer)
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        spacing = 16.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             AnimatedContent(
@@ -273,7 +274,7 @@ private fun SummaryCard(state: ProviderTestUiState, onRetest: () -> Unit) {
         ) {
             LinearWavyProgressIndicator(
                 progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                 trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
             )
         }

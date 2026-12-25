@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.PlaybackErrorSummary
 import com.tanos.inami.model.StreamFailure
@@ -130,9 +131,9 @@ private fun PlaybackErrorDialog(
         icon = { Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
         title = { Text(summary.title, style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
-            Column(
+            RevealColumn(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                spacing = 12.dp,
             ) {
                 songTitle?.let {
                     Text("“$it”", style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)

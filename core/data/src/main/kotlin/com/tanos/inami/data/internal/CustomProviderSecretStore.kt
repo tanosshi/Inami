@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.tanos.inami.data.internal
 
 import android.content.Context

@@ -78,9 +78,11 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.SoulseekSearchItem
@@ -205,11 +207,12 @@ internal fun SoulseekMessagesScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun OfflineBanner(phase: PresencePhase, onOpenSharing: () -> Unit, onSignIn: () -> Unit) {
+private fun OfflineBanner(current: PresencePhase, onOpenSharing: () -> Unit, onSignIn: () -> Unit) {
+    val phase = rememberLastShown(current.takeIf { it != PresencePhase.ONLINE }) ?: current
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     AnimatedVisibility(
-        visible = phase != PresencePhase.ONLINE,
+        visible = current != PresencePhase.ONLINE,
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
     ) {
@@ -483,7 +486,7 @@ private fun WishlistTab(
                         fadeOutSpec = InamiMotion.current.effects(),
                     ),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RevealColumn(Modifier.weight(1f), spacing = 8.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             RowTexts(
                                 entry.query,

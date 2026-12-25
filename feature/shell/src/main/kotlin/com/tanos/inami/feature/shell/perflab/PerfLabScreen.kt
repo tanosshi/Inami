@@ -43,7 +43,6 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,8 +78,10 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.MetricChip
+import com.tanos.inami.designsystem.component.Slider
 import com.tanos.inami.designsystem.component.WorkflowSection
 import com.tanos.inami.designsystem.component.WorkflowStatusCard
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import java.util.Locale
@@ -125,12 +126,13 @@ fun PerfLabRoute(
             BuildCard(viewModel.buildLabel, viewModel.perfscopeCommand, viewModel.diagnosticsOn)
         }
         item(key = "message") {
+            val shownMessage = rememberLastShown(tools.message)
             AnimatedVisibility(
                 visible = tools.message != null,
                 enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
                 exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
             ) {
-                MessageCard(tools.message.orEmpty(), onDismiss = viewModel::dismissMessage)
+                MessageCard(shownMessage.orEmpty(), onDismiss = viewModel::dismissMessage)
             }
         }
         item(key = "library") {
@@ -276,8 +278,9 @@ private fun FakeLibrarySection(
             MetricChip(Icons.Filled.Photo, "${count(stats.artworkFiles)} · ${megabytes(stats.artworkBytes)}", label = "covers")
         }
 
+        val shownJob = rememberLastShown(job.takeIf { it !is PerfLabJob.Idle })
         AnimatedVisibility(visible = job !is PerfLabJob.Idle) {
-            JobCard(job, onCancel)
+            JobCard(shownJob ?: job, onCancel)
         }
 
         Text("Add ${count(config.songCount)} songs", style = MaterialTheme.typography.titleSmall)

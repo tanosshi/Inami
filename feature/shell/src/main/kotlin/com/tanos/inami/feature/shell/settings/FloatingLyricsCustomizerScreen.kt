@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.toggleButtonShapesFor
@@ -132,7 +133,7 @@ internal fun FloatingLyricsCustomizerScreen(
         )
     }
     val header: @Composable (Modifier) -> Unit = { headerModifier ->
-        Column(headerModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RevealColumn(headerModifier, spacing = 8.dp) {
             CustomizerHeader(
                 settings = settings,
                 sample = sample,

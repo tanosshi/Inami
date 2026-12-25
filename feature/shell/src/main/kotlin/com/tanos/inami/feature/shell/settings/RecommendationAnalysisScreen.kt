@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import android.content.ClipData
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,10 +22,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -34,6 +36,7 @@ import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.RecommendationAnalysis
 import java.util.Locale
 import com.tanos.inami.designsystem.LocalHapticController
+import kotlinx.coroutines.launch
 
 @Composable
 fun RecommendationAnalysisRoute(
@@ -43,7 +46,8 @@ fun RecommendationAnalysisRoute(
     val haptic = LocalHapticController.current
     val input by viewModel.input.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val loading = state is RecommendationAnalysisUiState.Loading
 
     Column(
@@ -86,7 +90,11 @@ fun RecommendationAnalysisRoute(
             is RecommendationAnalysisUiState.Ready -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { haptic.quickClick(); clipboard.setText(AnnotatedString(current.analysis.toDiagnosticText())) },
+                        onClick = {
+                            haptic.quickClick()
+                            val report = current.analysis.toDiagnosticText()
+                            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("recommendation analysis", report))) }
+                        },
                         shapes = ButtonDefaults.shapes(),
                     ) { Text(stringResource(R.string.settings_copy_results)) }
                     OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_run_again)) }
