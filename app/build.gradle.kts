@@ -149,6 +149,8 @@ androidComponents {
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
         variant.packaging.jniLibs.keepDebugSymbols.add("**/*.zip.so")
+        // Rhino registers itself with javax.script, which Android doesn't have.
+        variant.packaging.resources.excludes.add("META-INF/services/javax.script.ScriptEngineFactory")
         variant.sources.res?.addGeneratedSourceDirectory(bundleYtDlp, BundleYtDlpTask::outputDir)
     }
     // Phones have ARM processors. x86 is for emulators, and Chromebooks run the ARM files too.
