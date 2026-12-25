@@ -16,6 +16,7 @@ data class GenreCloudTag(
     val trackCount: Int,
 )
 
+/** Genres sized by plays alone. Genres nobody played stay out, however many songs the library has in them. */
 fun buildHomeGenreCloudTags(
     genres: List<Genre>,
     histogram: List<GenrePlayCount>,
@@ -47,15 +48,16 @@ fun buildHomeGenreCloudTags(
                 playCount = playsByName[name.genreKey()] ?: 0,
             )
         }
+        .filter { it.playCount > 0 }
         .sortedWith(
-            compareByDescending<WeightedGenre> { max(it.playCount, it.genre.trackCount) }
+            compareByDescending<WeightedGenre> { it.playCount }
                 .thenBy { it.name.lowercase() }
                 .thenBy { it.genre.id },
         )
 
     if (weighted.isEmpty()) return emptyList()
 
-    val compressed = weighted.map { ln(1.0 + max(it.playCount, it.genre.trackCount).toDouble()) }
+    val compressed = weighted.map { ln(1.0 + it.playCount) }
     val minCompressed = compressed.min()
     val maxCompressed = compressed.max()
     val lastRank = (weighted.lastIndex).coerceAtLeast(1)
@@ -85,7 +87,7 @@ fun externalGenreId(name: String): Long = -(name.trim().lowercase().hashCode().t
 fun isExternalGenre(genreId: Long): Boolean = genreId < 0
 
 fun visibleHomeGenreCount(totalGenres: Int, fontScale: Float = 1f): Int {
-    if (totalGenres <= 6) return 0
+    if (totalGenres < MIN_TASTE_GENRES) return 0
     val base = when {
         totalGenres <= 18 -> totalGenres
         totalGenres <= 30 -> minOf(totalGenres, 22)
@@ -103,7 +105,7 @@ fun visibleHomeGenreCount(totalGenres: Int, fontScale: Float = 1f): Int {
 
 fun genreCloudFontRange(tagCount: Int, availableWidthDp: Int): ClosedFloatingPointRange<Float> {
     val base = when (tagCount) {
-        in 7..10 -> 15f..42f
+        in 0..10 -> 15f..42f
         in 11..18 -> 13f..38f
         in 19..26 -> 12f..34f
         in 27..36 -> 11f..30f
@@ -141,7 +143,7 @@ fun genreCloudHeightDp(
     fontScale: Float,
 ): Int {
     val base = when (tagCount) {
-        in 7..10 -> 160
+        in 0..10 -> 160
         in 11..18 -> 200
         in 19..26 -> 240
         in 27..36 -> 280
@@ -181,6 +183,7 @@ private fun String.genreKey(): String = lowercase()
 
 private fun quantize(value: Double): Double = round(value.coerceIn(0.0, 1.0) / WEIGHT_QUANTUM) * WEIGHT_QUANTUM
 
+internal const val MIN_TASTE_GENRES = 3
 private val WHITESPACE = Regex("\\s+")
 private val INVALID_GENRES = setOf("<unknown>", "unknown", "none", "n/a")
 private const val WEIGHT_QUANTUM = 0.02

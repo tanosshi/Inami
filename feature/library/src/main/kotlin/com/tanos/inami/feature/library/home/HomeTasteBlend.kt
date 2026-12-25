@@ -180,7 +180,7 @@ internal data class LastFmGenreWeights(
     val external: List<GenrePlayCount> = emptyList(),
 )
 
-/** Last.fm tags scaled so the strongest weighs as much as the strongest local signal. */
+/** Last.fm tags scaled so the strongest weighs as much as the genre played most on this device. */
 internal fun lastFmGenrePlays(
     tags: List<LastFmTasteTag>,
     genres: List<Genre>,
@@ -194,7 +194,6 @@ internal fun lastFmGenrePlays(
     }
     val scale = maxOf(
         localPlays.maxOfOrNull { it.playCount } ?: 0,
-        genres.maxOfOrNull { it.trackCount } ?: 0,
         MIN_EXTERNAL_SCALE,
     )
     val library = ArrayList<GenrePlayCount>()

@@ -54,7 +54,7 @@ fun HomeGenreTagCloudSection(
     onSeeAllClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (tags.size <= MINIMUM_GENRE_COUNT) return
+    if (tags.size < MIN_TASTE_GENRES) return
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val density = LocalDensity.current
@@ -226,7 +226,6 @@ private fun cloudTagColor(score: Float, stableId: String, colors: ColorScheme): 
     }
 }
 
-private const val MINIMUM_GENRE_COUNT = 6
 private val TAG_GAP = 6.dp
 private val EDGE_PADDING = 8.dp
 private val TAG_SHAPE: Shape

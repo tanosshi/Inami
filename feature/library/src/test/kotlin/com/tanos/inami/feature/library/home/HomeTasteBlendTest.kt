@@ -71,6 +71,32 @@ class HomeTasteBlendTest {
     }
 
     @Test
+    fun `the cloud follows plays and ignores library size`() {
+        val tags = buildHomeGenreCloudTags(
+            genres = listOf(
+                Genre(id = 1, name = "Rock", trackCount = 2_000),
+                Genre(id = 2, name = "Jazz", trackCount = 3),
+                Genre(id = 3, name = "Pop", trackCount = 500),
+            ),
+            histogram = listOf(GenrePlayCount("Pop", 4), GenrePlayCount("Jazz", 30)),
+        )
+
+        assertEquals(listOf("Jazz", "Pop"), tags.map { it.name })
+        assertTrue(tags[0].visualScore > tags[1].visualScore)
+    }
+
+    @Test
+    fun `last fm genres are not scaled by library size`() {
+        val weights = lastFmGenrePlays(
+            tags = listOf(LastFmTasteTag("shoegaze", 1f)),
+            genres = listOf(Genre(id = 1, name = "Rock", trackCount = 2_000)),
+            localPlays = listOf(GenrePlayCount("Rock", 50)),
+        )
+
+        assertEquals(listOf(GenrePlayCount("Shoegaze", 50)), weights.external)
+    }
+
+    @Test
     fun `external genres join the cloud with negative ids`() {
         val tags = buildHomeGenreCloudTags(
             genres = listOf(Genre(id = 1, name = "Pop", trackCount = 10)),

@@ -131,8 +131,8 @@ fun homeSectionAvailability(
         "Shows up once you have listened to at least $MIN_TOP_ARTISTS artists.",
     )
     HomeSection.YOUR_TASTE -> HomeSectionAvailability(
-        state.genreTags.size > MIN_TASTE_GENRES,
-        "Needs more than $MIN_TASTE_GENRES genres from your library or Last.fm.",
+        state.genreTags.size >= MIN_TASTE_GENRES,
+        "Shows up once you have listened to at least $MIN_TASTE_GENRES genres in the chosen time range.",
     )
     HomeSection.QUICK_PICKS -> HomeSectionAvailability(
         state.quickPicks.size >= MIN_QUICK_PICKS,
@@ -438,5 +438,4 @@ private const val QUICK_PICK_COLUMN = 4
 private const val MIN_SPEED_DIAL = 12
 private const val MIN_QUICK_PLAYLISTS = 2
 private const val MIN_TOP_ARTISTS = 3
-private const val MIN_TASTE_GENRES = 6
 private const val MIN_QUICK_PICKS = 3
