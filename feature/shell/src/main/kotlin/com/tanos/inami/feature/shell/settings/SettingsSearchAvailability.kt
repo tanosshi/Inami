@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.ProviderEnvironment
@@ -7,6 +8,7 @@ import com.tanos.inami.provider.ui.ProviderEnvironment
 /** Follows the conditions the pages show their rows under. */
 internal fun SettingsSearchEntry.isAvailable(providers: ProviderEnvironment): Boolean =
     category.isAvailable(providers) && requires?.invoke(providers) != false && when (id) {
+        SettingsSearchId.CHECK_FOR_UPDATES -> providers.channel == DistributionChannel.FULL
         SettingsSearchId.LIKE_DOWNLOADS -> providers.supports(ProviderCapability.DOWNLOAD)
         SettingsSearchId.DEEZER_ARTIST_SEARCH,
         SettingsSearchId.EXTRA_SEARCH_INFORMATION,

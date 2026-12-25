@@ -26,6 +26,15 @@ class LocalBuildSettingsTest {
     }
 
     @Test
+    fun `updates come from elsewhere, so only the notes are found`() {
+        val aboutUpdates = setOf("Check for updates", "Look for updates by itself")
+        listOf("check for updates", "update inami", "new version").forEach { query ->
+            assertEquals(query, emptyList<String>(), search(query).map { it.title }.filter { it in aboutUpdates })
+        }
+        assertEquals("What's new", search("release notes").first().title)
+    }
+
+    @Test
     fun `asking for a missing service only finds what still helps`() {
         listOf("spotify", "youtube").forEach { query -> assertEquals(query, IMPORT_TITLE, search(query).first().title) }
         listOf("soulseek", "soundcloud", "newpipe").forEach { query ->
