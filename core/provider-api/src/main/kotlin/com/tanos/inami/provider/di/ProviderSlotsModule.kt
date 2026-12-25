@@ -6,7 +6,6 @@ import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SoulseekStandingSource
 import com.tanos.inami.data.SoulseekStreamEngine
-import com.tanos.inami.data.StoreUpdates
 import com.tanos.inami.provider.ProviderPlugin
 import com.tanos.inami.provider.ProviderStartup
 import com.tanos.inami.provider.ui.ProviderUi
@@ -48,10 +47,7 @@ interface ProviderSlotsModule {
     @BindsOptionalOf
     fun soulseekStreamEngine(): SoulseekStreamEngine
 
-    /** One of these two is filled: the project's own releases, or an app store. */
+    /** The project's own releases; empty where an app store updates Inami. */
     @BindsOptionalOf
     fun appUpdateRepository(): AppUpdateRepository
-
-    @BindsOptionalOf
-    fun storeUpdates(): StoreUpdates
 }

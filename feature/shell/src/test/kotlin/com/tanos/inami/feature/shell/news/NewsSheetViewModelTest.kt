@@ -3,7 +3,6 @@ package com.tanos.inami.feature.shell.news
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.data.PhoneMemory
 import com.tanos.inami.data.PhoneQuestion
-import com.tanos.inami.data.StoreUpdates
 import com.tanos.inami.data.news.AppNews
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.settingsSearchEntries
@@ -33,7 +32,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
-import java.util.Optional
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NewsSheetViewModelTest {
@@ -57,8 +55,7 @@ class NewsSheetViewModelTest {
     private val hardware = mockk<HardwareMoments> { every { question } returns connected }
     private val memory = mockk<PhoneMemory>(relaxed = true)
 
-    private fun viewModel(store: StoreUpdates? = null) =
-        NewsSheetViewModel(news, { host }, hardware, memory, Optional.ofNullable(store))
+    private fun viewModel() = NewsSheetViewModel(news, { host }, hardware, memory)
 
     @Test
     fun `when both want to open, only what's new does`() = runTest(dispatcher) {
@@ -123,24 +120,6 @@ class NewsSheetViewModelTest {
         viewModel.close()
         advanceTimeBy(600_000)
         assertNull(viewModel.sheet.value)
-    }
-
-    @Test
-    fun `the app store asks in a quiet moment and nothing else follows`() = runTest(dispatcher) {
-        val store = mockk<StoreUpdates>(relaxed = true) { coEvery { hasUpdateToOffer() } returns true }
-        connected.value = HardwareQuestion.UsbDac("FiiO KA3")
-        val viewModel = viewModel(store).apply { onOpened() }
-        advanceTimeBy(30_000)
-        assertNull(viewModel.sheet.value)
-        viewModel.setQuiet(true)
-        runCurrent()
-        assertEquals(NewsSheet.StoreUpdate, viewModel.sheet.value)
-
-        val activity = mockk<android.app.Activity>()
-        viewModel.askStore(activity)
-        advanceTimeBy(600_000)
-        assertNull(viewModel.sheet.value)
-        verify(exactly = 1) { store.ask(activity) }
     }
 
     @Test

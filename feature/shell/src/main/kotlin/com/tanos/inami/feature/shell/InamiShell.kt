@@ -14,7 +14,6 @@ import com.tanos.inami.feature.shell.nav.SongInfoPage
 import com.tanos.inami.feature.shell.news.CoversHint
 import com.tanos.inami.feature.shell.news.HardwareQuestion
 import com.tanos.inami.feature.shell.news.NewsSheetHost
-import com.tanos.inami.feature.shell.news.StoreUpdateHint
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.SettingsLinks
 import com.tanos.inami.feature.shell.settings.settingsCategory
@@ -1424,7 +1423,6 @@ private fun InamiShellContent(
             if (postFrameWorkReady) {
                 val hintsFit = !showFullPlayer && !menuOpen && !showFreshMixPicker && !shellChromeCovered &&
                     freshMixPrompt == FreshMixPrompt.Hidden && backStack.currentTop == backStack.topLevelRoute
-                StoreUpdateHint(quiet = hintsFit, modifier = placement)
                 CoversHint(
                     quiet = hintsFit && !LocalBackendUiPolicy.current.remote,
                     onChooseSources = {

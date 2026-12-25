@@ -1,7 +1,6 @@
 package com.tanos.inami.feature.shell.news
 
 import android.text.format.Formatter
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -126,10 +125,6 @@ internal fun NewsSheetHost(
                 onLater = { haptic.quickClick(); viewModel.close() },
                 onSkip = { haptic.quickClick(); viewModel.skip(content.update) },
             )
-        }
-        NewsSheet.StoreUpdate -> {
-            val activity = LocalActivity.current
-            LaunchedEffect(Unit) { if (activity != null) viewModel.askStore(activity) else viewModel.close() }
         }
         is NewsSheet.Hardware -> ModalBottomSheet(onDismissRequest = viewModel::close, sheetState = sheetState) {
             HardwareSheetContent(
