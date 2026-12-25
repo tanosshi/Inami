@@ -38,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +57,7 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.shell.R
@@ -116,6 +117,7 @@ internal fun PlayerLookGallerySheet(
     onDeleteSaved: (SavedPlayerLook) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val stills = rememberPlayerStills()
     var menuFor by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         LazyColumn(
@@ -163,6 +165,7 @@ internal fun PlayerLookGallerySheet(
                 ) {
                     items(presets, key = { it.name }) { preset ->
                         PresetTile(
+                            stills = stills,
                             preset = preset,
                             settings = settings,
                             look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },
@@ -269,8 +272,20 @@ private fun LayoutChoiceGroup(
     }
 }
 
+/** Everything a look's picture shows; the rest of the settings can change without drawing it again. */
+private data class PresetStillKey(
+    val look: PlayerLookSnapshot,
+    val title: String,
+    val artist: String,
+    val artworkUri: String?,
+    val palette: ArtworkPalette?,
+    val paper: Color,
+    val accent: Color,
+)
+
 @Composable
 internal fun PresetTile(
+    stills: PlayerStills,
     preset: PlayerLookPreset,
     settings: AppSettings,
     look: PlayerLookSnapshot,
@@ -293,36 +308,34 @@ internal fun PresetTile(
         },
     ) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
+            val colors = MaterialTheme.colorScheme
+            PlayerStill(
+                stills = stills,
+                slot = preset.name,
+                key = PresetStillKey(look, title, artist, artworkUri, palette, colors.surface, colors.primary),
+                artworkUri = artworkUri,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(TilePreviewHeight)
                     .clip(cardShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, cardShape(16.dp)),
-                contentAlignment = Alignment.Center,
+                    .background(colors.surfaceContainerLowest)
+                    .border(1.dp, colors.outlineVariant, cardShape(16.dp)),
             ) {
-                if (look.uiPreset != UiPreset.DEFAULT) {
-                    Box(
-                        modifier = Modifier
-                            .requiredSize(TilePhoneWidth, TilePhoneHeight)
-                            .scale(TilePreviewHeight.value / TilePhoneHeight.value),
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .requiredSize(TilePhoneWidth, TilePhoneHeight)
+                        .scale(TilePreviewHeight.value / TilePhoneHeight.value),
+                ) {
+                    if (look.uiPreset != UiPreset.DEFAULT) {
                         VendorPlayerPreview(
-                            settings = settings.withPlayerLook(look),
+                            settings = remember(settings, look) { settings.withPlayerLook(look).forStill(look) },
                             songTitle = title,
                             songArtist = artist,
                             artworkUri = artworkUri,
                             palette = palette,
                             modifier = Modifier.fillMaxSize(),
                         )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .requiredSize(TilePhoneWidth, TilePhoneHeight)
-                            .scale(TilePreviewHeight.value / TilePhoneHeight.value),
-                    ) {
+                    } else {
                         PlayerLookPreviewHost(
                             look = look,
                             title = title,

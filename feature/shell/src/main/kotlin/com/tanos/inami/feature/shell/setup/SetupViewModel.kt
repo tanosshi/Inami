@@ -47,11 +47,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -103,10 +105,12 @@ internal class SetupViewModel @Inject constructor(
         .catch { emit(ScanState.Idle) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ScanState.Idle)
 
-    /** Artwork from the library so the player look previews show a real cover. */
+    /** The first cover found, so the player look previews show a real one. A running scan would otherwise swap it with every new song. */
     val previewArtwork: StateFlow<String?> = musicRepository.observeRecentlyAddedSongs(PREVIEW_ARTWORK_CANDIDATES)
         .map { songs -> songs.firstNotNullOfOrNull { it.artworkUri?.takeIf(String::isNotBlank) } }
         .catch { emit(null) }
+        .filterNotNull()
+        .take(1)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
     val folders: StateFlow<List<LibraryFolderSummary>> = libraryRepository.get().observeSafTrees()

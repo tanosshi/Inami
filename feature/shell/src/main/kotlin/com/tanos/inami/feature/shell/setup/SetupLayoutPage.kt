@@ -54,6 +54,7 @@ import com.tanos.inami.feature.shell.settings.PreviewArtist
 import com.tanos.inami.feature.shell.settings.PreviewTitle
 import com.tanos.inami.feature.shell.settings.activeLook
 import com.tanos.inami.feature.shell.settings.availablePlayerLooks
+import com.tanos.inami.feature.shell.settings.rememberPlayerStills
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NavMode
@@ -245,6 +246,7 @@ private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSele
     val active = remember(settings) { settings.activeLook() }
     val looks = availablePlayerLooks(LocalProviders.current.channel == DistributionChannel.PLAY)
     val listState = rememberLazyListState()
+    val stills = rememberPlayerStills()
     LaunchedEffect(Unit) { active.preset?.let { looks.indexOf(it).takeIf { index -> index >= 0 } }?.let { listState.scrollToItem(it) } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(
@@ -254,6 +256,7 @@ private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSele
         ) {
             items(looks, key = { it.name }) { preset ->
                 PresetTile(
+                    stills = stills,
                     preset = preset,
                     settings = settings,
                     look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },

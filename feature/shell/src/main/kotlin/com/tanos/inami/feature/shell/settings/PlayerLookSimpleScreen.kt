@@ -123,7 +123,6 @@ import com.tanos.inami.model.SavedPlayerLook
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.model.toPlayerLook
 import com.tanos.inami.model.withPlayerLook
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -922,13 +921,6 @@ private fun LookStillRenderer(
         withFrameNanos {}
         delay(StillSettleMillis)
         withFrameNanos {}
-        val bitmap = try {
-            layer.toImageBitmap()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            null
-        }
-        onRendered(bitmap)
+        onRendered(layer.toImageBitmapOrNull())
     }
 }

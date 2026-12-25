@@ -37,6 +37,7 @@ import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.LookPreview
 import com.tanos.inami.feature.shell.settings.ManagePlayerStyleRow
+import com.tanos.inami.feature.shell.settings.PlayerStill
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsChoiceCard
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
@@ -46,9 +47,11 @@ import com.tanos.inami.feature.shell.settings.SettingsViewModel
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.activeLook
 import com.tanos.inami.feature.shell.settings.displayName
+import com.tanos.inami.feature.shell.settings.forStill
 import com.tanos.inami.feature.shell.settings.name
 import com.tanos.inami.feature.shell.settings.playerReferenceSize
 import com.tanos.inami.feature.shell.settings.readableTreeUri
+import com.tanos.inami.feature.shell.settings.rememberPlayerStills
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 import com.tanos.inami.feature.shell.settings.settingsCategoryIcon
 import com.tanos.inami.feature.shell.settings.settingsIconFor
@@ -152,6 +155,8 @@ private fun CurrentLookCard(
     val active = remember(settings) { settings.activeLook() }
     val name = active.name()
     val frame = playerReferenceSize()
+    val stills = rememberPlayerStills()
+    val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val open = {
         haptic.quickClick()
@@ -173,14 +178,22 @@ private fun CurrentLookCard(
             val previewWidth = minOf(maxWidth * PREVIEW_SHARE, PreviewMaxHeight * aspect)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(previewWidth, previewWidth / aspect)) {
-                    LookPreview(
-                        look = look,
-                        settings = settings,
+                    PlayerStill(
+                        stills = stills,
+                        slot = LOOK_TITLE,
+                        key = listOf(settings, artwork, palette, colors.surface, colors.primary, frame),
                         artworkUri = artwork,
-                        palette = palette,
-                        playing = false,
                         modifier = Modifier.fillMaxSize(),
-                    )
+                    ) {
+                        LookPreview(
+                            look = look,
+                            settings = remember(settings, look) { settings.forStill(look) },
+                            artworkUri = artwork,
+                            palette = palette,
+                            playing = false,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     // The sample player answers to touch, which belongs to the card.
                     Box(Modifier.matchParentSize().clickable(interactionSource, indication = null, onClick = open))
                 }
