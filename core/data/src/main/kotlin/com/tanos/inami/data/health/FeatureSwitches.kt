@@ -43,6 +43,7 @@ class FeatureSwitches @Inject constructor(
             FeatureId.NOTIFICATIONS,
             FeatureId.EQUALIZER,
             FeatureId.VOLUME_LEVELLING,
+            FeatureId.SKIP_SILENCE,
             FeatureId.BIT_PERFECT,
             FeatureId.OFFLINE_MODE,
             -> Unit

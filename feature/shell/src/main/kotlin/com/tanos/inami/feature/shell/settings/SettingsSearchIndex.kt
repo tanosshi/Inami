@@ -31,6 +31,7 @@ internal enum class SettingsSearchId {
     SMART_SHUFFLE,
     CROSSFADE,
     VOLUME_NORMALIZING,
+    SKIP_SILENCE,
     SOUND_PLAYLISTS,
     PLAYER_LOOK,
     NOTIFICATION_ICON,
@@ -351,6 +352,12 @@ private val namedSettingsEntries = listOf(
         SettingsCategory.PLAYBACK,
         "Volume normalization",
         "Even out loudness between songs.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SKIP_SILENCE,
+        SettingsCategory.PLAYBACK,
+        "Skip silence",
+        "Long silence in a song shrinks to a second.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SOUND_PLAYLISTS,

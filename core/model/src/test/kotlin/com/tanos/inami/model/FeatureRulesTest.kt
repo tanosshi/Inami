@@ -84,10 +84,11 @@ class FeatureRulesTest {
         )
         assertEquals(FeatureStatus.Paused(FeatureId.OFFLINE_MODE), FeatureRules.status(FeatureId.YOUTUBE, offline))
         val direct = ready.copy(
-            settings = ready.settings.copy(volumeNormalizationEnabled = true),
+            settings = ready.settings.copy(volumeNormalizationEnabled = true, skipSilence = true),
             bitPerfectActive = true,
         )
         assertEquals(FeatureStatus.Paused(FeatureId.BIT_PERFECT), FeatureRules.status(FeatureId.VOLUME_LEVELLING, direct))
+        assertEquals(FeatureStatus.Paused(FeatureId.BIT_PERFECT), FeatureRules.status(FeatureId.SKIP_SILENCE, direct))
         assertEquals(FeatureStatus.Working, FeatureRules.status(FeatureId.YOUTUBE, direct))
     }
 

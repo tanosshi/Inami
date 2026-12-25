@@ -24,6 +24,7 @@ enum class FeatureId {
     NOTIFICATIONS,
     EQUALIZER,
     VOLUME_LEVELLING,
+    SKIP_SILENCE,
     BIT_PERFECT,
     OFFLINE_MODE,
     SOULSEEK,
@@ -139,6 +140,7 @@ object FeatureRules {
         FeatureId.YOUTUBE,
         FeatureId.EQUALIZER,
         FeatureId.VOLUME_LEVELLING,
+        FeatureId.SKIP_SILENCE,
         FeatureId.BIT_PERFECT,
         FeatureId.OFFLINE_MODE,
         FeatureId.SOULSEEK_SHARING,
@@ -179,6 +181,7 @@ object FeatureRules {
             FeatureId.NOTIFICATIONS -> true
             FeatureId.EQUALIZER -> settings.equalizer.enabled
             FeatureId.VOLUME_LEVELLING -> settings.volumeNormalizationEnabled
+            FeatureId.SKIP_SILENCE -> settings.skipSilence
             FeatureId.BIT_PERFECT -> facts.bitPerfectActive
             FeatureId.OFFLINE_MODE -> settings.networking.offlineMode
             FeatureId.SOULSEEK, FeatureId.SOULSEEK_DOWNLOADS -> settings.soulseekEnabled
@@ -232,7 +235,7 @@ object FeatureRules {
             FeatureId.AUTO_TRANSLATE_COMMENTS,
         )
 
-    private val CHANGES_THE_SOUND = setOf(FeatureId.EQUALIZER, FeatureId.VOLUME_LEVELLING)
+    private val CHANGES_THE_SOUND = setOf(FeatureId.EQUALIZER, FeatureId.VOLUME_LEVELLING, FeatureId.SKIP_SILENCE)
 
     private val NEEDS_INTERNET = setOf(
         FeatureId.COMMENTS,

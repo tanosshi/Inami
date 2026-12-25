@@ -187,7 +187,7 @@ internal fun HiFiSheetContent(
         HiFiList(
             stringResource(R.string.settings_what_pauses_while_a_dac_plays),
             Icons.Rounded.Pause,
-            listOfNotNull(stringResource(R.string.settings_equalizer), stringResource(R.string.shell_volume_normalization), stringResource(R.string.settings_crossfade), stringResource(R.string.settings_inamis_volume_control).takeUnless { fixedVolume }),
+            listOfNotNull(stringResource(R.string.settings_equalizer), stringResource(R.string.shell_volume_normalization), stringResource(R.string.settings_skip_silence), stringResource(R.string.settings_crossfade), stringResource(R.string.settings_inamis_volume_control).takeUnless { fixedVolume }),
         )
         SheetButtons(
             confirm = if (needsConfirmation) stringResource(R.string.settings_ive_turned_it_down) else stringResource(R.string.shell_turn_on),

@@ -90,6 +90,7 @@ val FeatureId.displayName: String
         FeatureId.NOTIFICATIONS -> "notifications"
         FeatureId.EQUALIZER -> "the equalizer"
         FeatureId.VOLUME_LEVELLING -> "volume levelling"
+        FeatureId.SKIP_SILENCE -> "skipping silence"
         FeatureId.BIT_PERFECT -> "bit-perfect output"
         FeatureId.OFFLINE_MODE -> "offline mode"
         FeatureId.SOULSEEK -> "Soulseek"

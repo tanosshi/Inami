@@ -240,6 +240,18 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "equalize volume differences between albums",
         "music gets louder or quieter between songs",
     ),
+    SettingsSearchId.SKIP_SILENCE to listOf(
+        "skip silent parts quiet gap pause blank audio trim cut",
+        "hidden track after minutes of silence",
+        "long silence at the start or end of a song",
+        "nothing plays for a while inside a song",
+        "remove silence from songs",
+        "jump over empty parts of a recording",
+        "shorten long pauses",
+        "why is there no sound in the middle of the track",
+        "secret bonus song at the end of an album",
+        "silent outro before the next song",
+    ),
     SettingsSearchId.HOME_SCREEN_WIDGETS to listOf(
         "widget widgets home screen launcher glance",
         "music player widget on home screen",

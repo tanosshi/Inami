@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Downloading
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.FilterNone
@@ -182,6 +183,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     TRANSITION_TITLE to { Icons.Filled.SwapHoriz },
     "Smart shuffle" to { Icons.Filled.ShuffleOn },
     "Volume normalization" to { Icons.Filled.GraphicEq },
+    "Skip silence" to { Icons.Filled.FastForward },
     "Sound playlists" to { Icons.Filled.GraphicEq },
     "Floating lyrics" to { Icons.Filled.PictureInPicture },
     "Remove duplicates" to { Icons.Filled.FilterNone },

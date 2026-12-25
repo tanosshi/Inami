@@ -184,6 +184,10 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
             setting(SettingsCategory.PLAYBACK, SettingsSearchId.VOLUME_NORMALIZING),
         ) { it.of(FeatureId.VOLUME_LEVELLING) }
         feature(
+            this, "Skip silence", "No more waiting for the hidden track", Icons.Rounded.FastForward,
+            setting(SettingsCategory.PLAYBACK, SettingsSearchId.SKIP_SILENCE),
+        ) { it.of(FeatureId.SKIP_SILENCE) }
+        feature(
             this, "Crossfade", "One song melts into the next", Icons.Rounded.GraphicEq,
             setting(SettingsCategory.PLAYBACK, SettingsSearchId.CROSSFADE),
         ) { on(it.settings.crossfadeEnabled) }

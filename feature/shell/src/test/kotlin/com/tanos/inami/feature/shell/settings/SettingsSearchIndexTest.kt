@@ -118,6 +118,8 @@ class SettingsSearchIndexTest {
             "sleep timer button" to SettingsSearchId.PLAYER_LOOK,
             "wallpaper based theming" to SettingsSearchId.DYNAMIC_COLOR,
             "concert no silence between tracks" to SettingsSearchId.GAPLESS_PLAYBACK,
+            "skip silence" to SettingsSearchId.SKIP_SILENCE,
+            "hidden track silence" to SettingsSearchId.SKIP_SILENCE,
             "youtube extractor outdated" to SettingsSearchId.STREAMING_ENGINE,
             "unknown album missing title" to SettingsSearchId.CUSTOMIZE_ENRICHER,
             "hide podcasts and interviews" to SettingsSearchId.ENSURE_MUSIC_RESULTS,

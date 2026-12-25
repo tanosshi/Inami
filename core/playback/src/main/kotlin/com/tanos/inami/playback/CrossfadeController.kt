@@ -300,6 +300,8 @@ internal class CrossfadeController(
         val prepareResult = runCatching {
             secondaryOwner?.let { onSecondaryPrepared(it, item) }
             overlap.volume = 0f
+            // Both players have to pass over the same silence, or the handoff finds them at different places.
+            overlap.skipSilenceEnabled = primary.skipSilenceEnabled
             overlap.setMediaItem(item, startPositionMs)
             overlap.prepare()
             overlap.playWhenReady = false

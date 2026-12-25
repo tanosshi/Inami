@@ -265,7 +265,7 @@
     <string name="settings_sound">Sound</string>
     <string name="settings_bit_perfect_playback">Bit-perfect playback</string>
     <string name="settings_samples_reach_the_dac_unchanged">Samples reach the DAC unchanged</string>
-    <string name="settings_replaygain_normalization_equalizer">ReplayGain, normalization, equalizer, crossfade and software volume pause while bit-perfect is active.</string>
+    <string name="settings_replaygain_normalization_equalizer">ReplayGain, normalization, equalizer, Skip silence, crossfade and software volume pause while bit-perfect is active.</string>
     <string name="settings_software_volume_keeps_bit_perfect_off">Software volume keeps bit-perfect off. Choose Automatic or Fixed volume.</string>
     <string name="settings_a_fixed_rate_resamples_everything_else_so">A fixed rate resamples everything else, so only %1$s sources stay bit-perfect.</string>
     <string name="settings_this_setup_plays_at_full_level_confirm">This setup plays at full level. Confirm once before Inami sends audio to the DAC; until then phone audio is used.</string>
@@ -1504,6 +1504,8 @@
     <string name="settings_show_lyrics_later">Show lyrics later</string>
     <string name="settings_show_lyrics_earlier">Show lyrics earlier</string>
     <string name="settings_quiet_and_loud_songs_play_about_equally">Quiet and loud songs play about equally loud</string>
+    <string name="settings_skip_silence">Skip silence</string>
+    <string name="settings_long_silence_in_a_song_shrinks_to">Long silence in a song shrinks to a second, like the gap before a hidden track</string>
     <string name="settings_the_next_song_starts_after_a_short">The next song starts after a short pause</string>
     <string name="settings_no_silence_between_songs_so_albums_play">No silence between songs, so albums play as recorded</string>
     <string name="settings_songs_fade_into_each_other_shaped_by">Songs fade into each other, shaped by how each one ends</string>

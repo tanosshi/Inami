@@ -54,6 +54,13 @@ internal fun PlaybackSettings(
         onCheckedChange = viewModel::setVolumeNormalizationEnabled,
         feature = FeatureId.VOLUME_LEVELLING,
     )
+    SwitchRow(
+        title = stringResource(R.string.settings_skip_silence),
+        subtitle = stringResource(R.string.settings_long_silence_in_a_song_shrinks_to),
+        checked = settings.skipSilence,
+        onCheckedChange = viewModel::setSkipSilence,
+        feature = FeatureId.SKIP_SILENCE,
+    )
 
     SettingsSubheader(stringResource(R.string.shell_between_songs))
     val transition = settings.songTransition

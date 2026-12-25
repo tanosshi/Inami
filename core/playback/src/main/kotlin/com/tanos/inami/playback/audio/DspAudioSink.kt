@@ -30,8 +30,11 @@ internal interface OutputRatePolicy {
  * resolution PCM and, with float output enabled, carries it to the output untouched.
  *
  * For speakers and Bluetooth the stream can then be resampled with libsoxr to the rate the output's
- * mixer runs at, so Android's own resampler never touches it. Skip silence and speed changes need the
- * mixer path, so resampling stands aside while either is active.
+ * mixer runs at, so Android's own resampler never touches it. Speed changes need the mixer path, so
+ * resampling stands aside while one is active.
+ *
+ * Long silence is left out before all of that, see [SilenceSkipper]. [delegate] never hears about it and
+ * keeps its own clock.
  */
 @UnstableApi
 internal class DspAudioSink(
@@ -48,6 +51,7 @@ internal class DspAudioSink(
     private var sourceRateHz = 0
     private var pendingOutput: ByteBuffer? = null
     private var pendingInput: ByteBuffer? = null
+    private var pendingTimeUs = 0L
 
     private var converter: NativeSampleRateConverter? = null
     private var floatInput: ByteBuffer = EMPTY
@@ -57,7 +61,8 @@ internal class DspAudioSink(
     private var tailDrained = false
     private var lastBufferEndUs = 0L
 
-    private var skipSilenceEnabled = false
+    private val silence = SilenceSkipper()
+    private var listener: AudioSink.Listener? = null
     private var speedChanged = false
     private var configured: Configured? = null
     private var appliedRouteSignature = 0L
@@ -84,8 +89,10 @@ internal class DspAudioSink(
             processedEncoding = format.encoding
             channelCount = format.channelCount
             sourceRateHz = format.sampleRate
+            silence.configure(inputFormat.pcmEncoding, inputFormat.channelCount, inputFormat.sampleRate)
             delegateFormat = configureResampler(inputFormat) ?: inputFormat
         } else {
+            silence.endOfStream()
             releaseConverter()
         }
         clearPending()
@@ -108,31 +115,38 @@ internal class DspAudioSink(
         encodedAccessUnitCount: Int,
     ): Boolean {
         if (rerouteIfNeeded()) return false
-        if (!processingEnabled) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        if (!processingEnabled) {
+            return super.handleBuffer(buffer, silence.sinkTimeUs(presentationTimeUs), encodedAccessUnitCount)
+        }
         if (pendingOutput == null || pendingInput !== buffer) {
             if (streamBoundaryPending) {
                 streamBoundaryPending = false
                 processors.forEach { (it as? StreamBoundaryListener)?.onStreamBoundary() }
             }
             flushedSinceStreamChange = false
+            val audible = silence.process(buffer, presentationTimeUs)
+            if (audible !== buffer) buffer.position(buffer.limit())
+            if (!audible.hasRemaining()) return true
             pendingInput = buffer
+            pendingTimeUs = silence.outputTimeUs
             tailDrained = false
-            val processed = process(buffer)
+            val processed = process(audible)
             if (reporter?.levelsObserved == true) {
-                levelMeter.analyze(processed, processedEncoding, channelCount, sourceRateHz, presentationTimeUs)
+                levelMeter.analyze(processed, processedEncoding, channelCount, sourceRateHz, pendingTimeUs)
             }
             val frames = processed.remaining() / (pcmBytesPerSample(processedEncoding) * channelCount)
-            lastBufferEndUs = presentationTimeUs + frames * C.MICROS_PER_SECOND / sourceRateHz
+            lastBufferEndUs = pendingTimeUs + frames * C.MICROS_PER_SECOND / sourceRateHz
             pendingOutput = converter?.let { resample(it, processed, frames) } ?: processed
         }
         val output = pendingOutput ?: return true
-        val handled = super.handleBuffer(output, presentationTimeUs, encodedAccessUnitCount)
+        val handled = super.handleBuffer(output, pendingTimeUs, encodedAccessUnitCount)
         if (handled) clearPending()
         publishLevels()
         return handled
     }
 
     override fun playToEndOfStream() {
+        silence.endOfStream()
         val active = converter
         if (active != null && !tailDrained) {
             if (tail == null) {
@@ -160,12 +174,32 @@ internal class DspAudioSink(
 
     override fun hasPendingData(): Boolean = pendingOutput != null || tail != null || super.hasPendingData()
 
-    override fun isEnded(): Boolean = pendingOutput == null && tail == null && super.isEnded()
-
-    override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) {
-        this.skipSilenceEnabled = skipSilenceEnabled
-        super.setSkipSilenceEnabled(skipSilenceEnabled)
+    override fun isEnded(): Boolean {
+        if (pendingOutput != null || tail != null || !super.isEnded()) return false
+        // Once the sound has ended the player counts on by itself, so silence left out at the end has to show first.
+        return !silence.applyPendingJump()
     }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val sinkPositionUs = super.getCurrentPositionUs(sourceEnded)
+        if (sinkPositionUs == AudioSink.CURRENT_POSITION_NOT_SET) return sinkPositionUs
+        val positionUs = silence.mediaPositionUs(sinkPositionUs)
+        if (silence.takeJump()) listener?.onSilenceSkipped()
+        return positionUs
+    }
+
+    override fun setListener(listener: AudioSink.Listener) {
+        this.listener = listener
+        super.setListener(SinkListener(listener))
+    }
+
+    /** The delegate's own silence processor stays off: it only handles 16-bit sound and cuts musical pauses. */
+    override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) {
+        silence.enabled = skipSilenceEnabled
+        listener?.onSkipSilenceEnabledChanged(skipSilenceEnabled)
+    }
+
+    override fun getSkipSilenceEnabled(): Boolean = silence.enabled
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
         speedChanged = playbackParameters.speed != 1f || playbackParameters.pitch != 1f
@@ -185,6 +219,7 @@ internal class DspAudioSink(
         streamBoundaryPending = false
         clearPending()
         levelMeter.clear()
+        silence.flush()
         if (processingEnabled) processors.forEach(AudioProcessor::flush)
         converter?.reset()
         converterNeedsReset = false
@@ -196,6 +231,7 @@ internal class DspAudioSink(
         streamBoundaryPending = false
         streamOffsetUs = C.TIME_UNSET
         clearPending()
+        silence.flush()
         processingEnabled = false
         processors.forEach(AudioProcessor::reset)
         releaseConverter()
@@ -210,7 +246,7 @@ internal class DspAudioSink(
     private fun configureResampler(inputFormat: Format): Format? {
         val policy = ratePolicy
         val target = policy
-            ?.takeUnless { skipSilenceEnabled || speedChanged }
+            ?.takeUnless { speedChanged }
             ?.targetRateHz(inputFormat)
             ?.takeIf { it > 0 && it != sourceRateHz }
         if (policy == null || target == null) {
@@ -323,6 +359,35 @@ internal class DspAudioSink(
         } catch (error: AudioSink.ConfigurationException) {
             false
         }
+    }
+
+    /**
+     * Passes everything on except the delegate's silence setting, which is always off and would make the player forget
+     * its own. Written out because Kotlin's delegation leaves out the default methods of a Java interface.
+     */
+    private class SinkListener(private val target: AudioSink.Listener) : AudioSink.Listener {
+        override fun onPositionDiscontinuity() = target.onPositionDiscontinuity()
+
+        override fun onPositionAdvancing(playoutStartSystemTimeMs: Long) = target.onPositionAdvancing(playoutStartSystemTimeMs)
+
+        override fun onUnderrun(bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) =
+            target.onUnderrun(bufferSize, bufferSizeMs, elapsedSinceLastFeedMs)
+
+        override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) = Unit
+
+        override fun onOffloadBufferEmptying() = target.onOffloadBufferEmptying()
+
+        override fun onOffloadBufferFull() = target.onOffloadBufferFull()
+
+        override fun onAudioSinkError(audioSinkError: Exception) = target.onAudioSinkError(audioSinkError)
+
+        override fun onAudioCapabilitiesChanged() = target.onAudioCapabilitiesChanged()
+
+        override fun onAudioTrackInitialized(audioTrackConfig: AudioSink.AudioTrackConfig) =
+            target.onAudioTrackInitialized(audioTrackConfig)
+
+        override fun onAudioTrackReleased(audioTrackConfig: AudioSink.AudioTrackConfig) =
+            target.onAudioTrackReleased(audioTrackConfig)
     }
 
     private class Configured(

@@ -624,6 +624,9 @@ class SettingsViewModel @Inject constructor(
     fun setVolumeNormalizationEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setVolumeNormalizationEnabled(enabled) }
 
+    fun setSkipSilence(enabled: Boolean) =
+        launchUpdate { settingsRepository.setSkipSilence(enabled) }
+
     fun setRecycleBinRetentionDays(days: Int) =
         launchUpdate { settingsRepository.setRecycleBinRetentionDays(days) }
 

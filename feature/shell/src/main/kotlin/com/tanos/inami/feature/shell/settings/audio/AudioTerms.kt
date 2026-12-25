@@ -74,7 +74,7 @@ internal fun AudioTermsContent() {
 
 private val AudioTerms = listOf(
     "Bit-perfect" to "The DAC gets exactly the numbers that are in the file. Nothing is louder, softer or converted, " +
-        "so the equalizer, volume normalization and crossfade pause.",
+        "so the equalizer, volume normalization, Skip silence and crossfade pause.",
     "Sample rate and bit depth" to "96/24 means 96,000 measurements a second with 24 bits each. A CD is 44.1/16.",
     "Resampling" to "Converting a song to another sample rate, when the output can't play its own. Inami uses libsoxr, a very exact converter.",
     "Float decoding" to "MP3, AAC and similar files can hold peaks above full level. Decoding them in float keeps those peaks from turning into crackles.",
