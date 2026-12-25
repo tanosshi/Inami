@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="studio_widgets">Widgets</string>
+    <string name="studio_your_music_on_the_home_screen">Your music on the home screen</string>
+    <string name="studio_back">Back</string>
+    <string name="studio_add">Add</string>
+    <string name="studio_customize">Customize</string>
+    <string name="studio_delete">Delete this look</string>
+    <string name="studio_built_in">Built-in</string>
+    <string name="studio_your_look">Yours</string>
+    <string name="studio_on_your_home_screen">On your home screen</string>
+    <string name="studio_progress_line">Progress line</string>
+    <string name="studio_moves_every">Moves every %1$d seconds. More often looks smoother and uses more battery.</string>
+    <string name="studio_the_line_stays_still">Only moves when the song or playback changes.</string>
+    <string name="studio_recently_deleted">Recently deleted</string>
+    <string name="studio_empty">Empty</string>
+    <string name="studio_removed_widget">Removed widget</string>
+    <string name="studio_today">today</string>
+    <plurals name="studio_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <string name="studio_restore">Bring back as a look</string>
+    <string name="studio_delete_forever">Delete forever</string>
+    <string name="studio_change_something">Not saved yet</string>
+    <string name="studio_saving">Saving…</string>
+    <string name="studio_all_changes_saved">All changes saved</string>
+    <string name="studio_pick_a_look">Pick a look</string>
+    <string name="studio_save_as_a_new_look">Save as a new look</string>
+    <string name="studio_rename_look">Rename look</string>
+    <string name="studio_start_over">Start over with this layout</string>
+</resources>

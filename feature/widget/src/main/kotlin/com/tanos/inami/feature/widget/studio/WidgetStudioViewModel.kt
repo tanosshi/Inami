@@ -50,7 +50,12 @@ data class EditorState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val saving: Boolean = false,
+    /** A copy of a built-in look that becomes a look of its own with the first change. */
+    val draft: Boolean = false,
 )
+
+/** What stands on the stage of the widgets page. A null [lookId] is the first look of the size. */
+data class StagePick(val family: WidgetFamily = WidgetFamily.LARGE, val lookId: String? = null)
 
 sealed interface StudioScreen {
     data object Home : StudioScreen
@@ -83,6 +88,14 @@ class WidgetStudioViewModel @Inject constructor(
 
     private val mutableMessages = MutableSharedFlow<StudioMessage>(extraBufferCapacity = 4)
     val messages: SharedFlow<StudioMessage> = mutableMessages.asSharedFlow()
+
+    private val mutablePick = MutableStateFlow(
+        StagePick(
+            WidgetFamily.entries.firstOrNull { it.name == savedState.get<String>(KEY_STAGE_FAMILY) } ?: WidgetFamily.LARGE,
+            savedState[KEY_STAGE_LOOK],
+        ),
+    )
+    val pick: StateFlow<StagePick> = mutablePick.asStateFlow()
 
     private val undoStack = ArrayDeque<WidgetStyle>()
     private val redoStack = ArrayDeque<WidgetStyle>()
@@ -122,11 +135,20 @@ class WidgetStudioViewModel @Inject constructor(
         }
     }
 
-    fun duplicate(base: WidgetStyle) {
-        viewModelScope.launch {
-            val copy = repository.savePreset(base.copy(id = newStyleId(), name = copyName(base)))
-            beginEditing(EditTarget.Preset(copy.id), copy)
-        }
+    /** Nothing is saved yet: having a look around in the editor leaves no copy behind. */
+    private fun duplicate(base: WidgetStyle) {
+        val copy = base.copy(id = newStyleId(), name = copyName(base))
+        beginEditing(EditTarget.Preset(copy.id), copy, draft = true)
+    }
+
+    fun pickFamily(family: WidgetFamily) = pickOnStage(StagePick(family))
+
+    fun pickLook(look: WidgetStyle) = pickOnStage(StagePick(look.layout.family, look.id))
+
+    private fun pickOnStage(pick: StagePick) {
+        mutablePick.value = pick
+        savedState[KEY_STAGE_FAMILY] = pick.family.name
+        savedState[KEY_STAGE_LOOK] = pick.lookId
     }
 
     /** True while a picked look is still being written; Done waits for it so a quick exit never drops the choice. */
@@ -165,7 +187,7 @@ class WidgetStudioViewModel @Inject constructor(
         lastEditAt = now
         if (undoStack.size > UNDO_LIMIT) undoStack.removeFirst()
         redoStack.clear()
-        mutableEditor.value = current.copy(style = next, canUndo = true, canRedo = false, saving = true)
+        mutableEditor.value = current.copy(style = next, canUndo = true, canRedo = false, saving = true, draft = false)
         scheduleSave()
     }
 
@@ -187,6 +209,7 @@ class WidgetStudioViewModel @Inject constructor(
 
     fun closeEditor() {
         flushSave()
+        mutableEditor.value?.takeIf { it.target is EditTarget.Preset && !it.draft }?.let { pickLook(it.style) }
         mutableEditor.value = null
         savedState.remove<String>(KEY_EDIT_TARGET)
         undoStack.clear()
@@ -264,11 +287,11 @@ class WidgetStudioViewModel @Inject constructor(
         return if (available < typical.width) DpSize(available, typical.height) else typical
     }
 
-    private fun beginEditing(target: EditTarget, style: WidgetStyle) {
+    private fun beginEditing(target: EditTarget, style: WidgetStyle, draft: Boolean = false) {
         flushSave()
         undoStack.clear()
         redoStack.clear()
-        mutableEditor.value = EditorState(target, style)
+        mutableEditor.value = EditorState(target, style, draft = draft)
         savedState[KEY_EDIT_TARGET] = target.encode()
         if (mutableScreen.value != StudioScreen.Editor) {
             if (editorReturn == StudioScreen.Home) editorReturn = mutableScreen.value
@@ -333,6 +356,8 @@ class WidgetStudioViewModel @Inject constructor(
     private companion object {
         const val LAUNCHER_MARGIN_DP = 40
         const val KEY_EDIT_TARGET = "edit_target"
+        const val KEY_STAGE_FAMILY = "stage_family"
+        const val KEY_STAGE_LOOK = "stage_look"
         const val UNDO_LIMIT = 60
         const val SAVE_DEBOUNCE_MS = 250L
         const val COALESCE_MS = 600L

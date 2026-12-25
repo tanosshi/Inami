@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.res.stringResource
+import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.provider.ui.accountServices

@@ -4,6 +4,10 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.feature.widget.R
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,11 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,10 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.feature.widget.data.WidgetStudioState
 import com.tanos.inami.feature.widget.glance.WidgetPanel
 import com.tanos.inami.feature.widget.glance.ui.SampleSnapshot
@@ -100,10 +99,14 @@ internal fun WidgetEditorScreen(
                 },
                 subtitle = {
                     AnimatedContent(
-                        targetState = editor.saving,
+                        targetState = when {
+                            editor.draft -> R.string.studio_change_something
+                            editor.saving -> R.string.studio_saving
+                            else -> R.string.studio_all_changes_saved
+                        },
                         transitionSpec = InamiMotion.current.crossfade(),
                         label = "editorSaveState",
-                    ) { saving -> Text(if (saving) "Saving…" else "All changes saved") }
+                    ) { state -> Text(stringResource(state), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 },
                 titleHorizontalAlignment = Alignment.Start,
                 actions = {
@@ -128,10 +131,10 @@ internal fun WidgetEditorScreen(
                                 InamiDropdownMenuItem(text = "Rename", onClick = { menuOpen = false; renameOpen = true })
                                 InamiDropdownMenuItem(text = "Add to home screen", onClick = { menuOpen = false; viewModel.pin(style.layout.family, style) })
                             } else {
-                                InamiDropdownMenuItem(text = "Apply a preset", onClick = { menuOpen = false; applyOpen = true })
+                                InamiDropdownMenuItem(text = stringResource(R.string.studio_pick_a_look), onClick = { menuOpen = false; applyOpen = true })
                             }
-                            InamiDropdownMenuItem(text = "Save as new preset", onClick = { menuOpen = false; saveAsOpen = true })
-                            InamiDropdownMenuItem(text = "Reset to layout defaults", onClick = { menuOpen = false; viewModel.resetToLayoutDefault() })
+                            InamiDropdownMenuItem(text = stringResource(R.string.studio_save_as_a_new_look), onClick = { menuOpen = false; saveAsOpen = true })
+                            InamiDropdownMenuItem(text = stringResource(R.string.studio_start_over), onClick = { menuOpen = false; viewModel.resetToLayoutDefault() })
                         }
                     }
                 },
@@ -143,12 +146,8 @@ internal fun WidgetEditorScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer),
-                        ),
-                    )
+                    .clip(StageShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
                     .heightIn(min = 140.dp)
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,
@@ -198,20 +197,23 @@ internal fun WidgetEditorScreen(
     }
 
     if (renameOpen) {
-        NameDialog("Rename preset", style.displayName(), "Rename", onDismiss = { renameOpen = false }) { name ->
+        NameDialog(stringResource(R.string.studio_rename_look), style.displayName(), "Rename", onDismiss = { renameOpen = false }) { name ->
             renameOpen = false
             viewModel.edit { it.copy(name = name) }
         }
     }
     if (saveAsOpen) {
-        NameDialog("Save as preset", "${style.displayName()} copy", "Save", onDismiss = { saveAsOpen = false }) { name ->
+        NameDialog(stringResource(R.string.studio_save_as_a_new_look), "${style.displayName()} copy", "Save", onDismiss = { saveAsOpen = false }) { name ->
             saveAsOpen = false
             viewModel.saveAsPreset(name)
         }
     }
     if (applyOpen && target is EditTarget.Widget) {
-        PresetPickerSheet(
-            presets = studio.presets + WidgetPresets.all,
+        LookPickerSheet(
+            looks = studio.presets + WidgetPresets.all,
+            current = style,
+            snapshot = snapshot,
+            viewModel = viewModel,
             onDismiss = { applyOpen = false },
             onPick = { preset ->
                 applyOpen = false
@@ -221,25 +223,30 @@ internal fun WidgetEditorScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun PresetPickerSheet(presets: List<WidgetStyle>, onDismiss: () -> Unit, onPick: (WidgetStyle) -> Unit) {
+private fun LookPickerSheet(
+    looks: List<WidgetStyle>,
+    current: WidgetStyle,
+    snapshot: NowPlayingSnapshot,
+    viewModel: WidgetStudioViewModel,
+    onDismiss: () -> Unit,
+    onPick: (WidgetStyle) -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text("Apply a preset", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-            items(presets, key = { it.id }) { preset ->
-                SegmentedListItem(index = 0, count = 1, onClick = { onPick(preset) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(preset.displayName(), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "${preset.layout.title} · ${preset.layout.family.label}" + if (WidgetPresets.isBuiltIn(preset.id)) "" else " · Yours",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-        Box(Modifier.height(24.dp))
+        Text(
+            stringResource(R.string.studio_pick_a_look),
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        LookGrid(
+            looks = looks,
+            own = current.layout.family,
+            selectedId = looks.firstOrNull { it.sameLook(current) }?.id,
+            snapshot = snapshot,
+            viewModel = viewModel,
+            contentPadding = PaddingValues(start = PagePadding, end = PagePadding, top = 8.dp, bottom = 24.dp),
+            onPick = onPick,
+        )
     }
 }

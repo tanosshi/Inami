@@ -50,13 +50,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.feature.shell.AudioAccess
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.HeroButton
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import kotlinx.coroutines.delay

@@ -1,4 +1,4 @@
-package com.tanos.inami.feature.shell.settings
+package com.tanos.inami.designsystem.component
 
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
@@ -16,7 +16,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 /** A button on the coloured card at the top of a page; only one of them is [primary]. [container] and [content] follow a card that isn't in the main colour. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun HeroButton(
+fun HeroButton(
     label: String,
     primary: Boolean,
     modifier: Modifier = Modifier,

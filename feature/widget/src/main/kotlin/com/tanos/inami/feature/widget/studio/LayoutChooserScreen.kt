@@ -79,7 +79,6 @@ internal fun LayoutChooserScreen(
     val haptic = LocalHapticController.current
     val context = LocalContext.current
     val widgetFamily = remember(appWidgetId) { WidgetReceivers.familyOf(context, appWidgetId) }
-    var family by rememberSaveable { mutableStateOf(widgetFamily) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val applying by viewModel.applying.collectAsStateWithLifecycle()
     val previewSnapshot = snapshot.takeIf { it.hasMedia } ?: viewModel.previewSnapshot()
@@ -87,7 +86,6 @@ internal fun LayoutChooserScreen(
     val current = studio.instances[appWidgetId]
     val selectedId = picked ?: current?.let { applied -> all.firstOrNull { it.sameLook(applied) }?.id }
     val selected = all.firstOrNull { it.id == selectedId }
-    val looks = remember(all, family) { all.filter { it.layout.family == family } }
 
     Scaffold(
         topBar = { InamiTopBar(title = "Pick a look", subtitle = "For your ${widgetFamily.label.lowercase()} widget") },
@@ -103,50 +101,67 @@ internal fun LayoutChooserScreen(
             )
         },
     ) { padding ->
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(LOOK_MIN_WIDTH),
-            modifier = Modifier.fillMaxSize(),
+        LookGrid(
+            looks = all,
+            own = widgetFamily,
+            selectedId = selectedId,
+            snapshot = previewSnapshot,
+            viewModel = viewModel,
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = PagePadding,
+                end = PagePadding,
                 top = padding.calculateTopPadding() + 8.dp,
                 bottom = padding.calculateBottomPadding() + 16.dp,
             ),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
-                FamilyFilter(family, widgetFamily) { chosen ->
-                    haptic.quickClick()
-                    family = chosen
-                }
+        ) { style ->
+            picked = style.id
+            viewModel.applyToWidget(appWidgetId, style)
+        }
+    }
+}
+
+/** Every look as a card, one size at a time, starting with the size the widget has. */
+@Composable
+internal fun LookGrid(
+    looks: List<WidgetStyle>,
+    own: WidgetFamily,
+    selectedId: String?,
+    snapshot: NowPlayingSnapshot,
+    viewModel: WidgetStudioViewModel,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    onPick: (WidgetStyle) -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    var family by rememberSaveable { mutableStateOf(own) }
+    val shownLooks = remember(looks, family) { looks.filter { it.layout.family == family } }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(LOOK_MIN_WIDTH),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
+            FamilyFilter(family, own) { chosen ->
+                haptic.quickClick()
+                family = chosen
             }
-            item(key = "caption", span = { GridItemSpan(maxLineSpan) }) {
-                AnimatedContent(family, transitionSpec = InamiMotion.current.crossfade(), label = "caption") { shown ->
-                    Text(
-                        if (shown == widgetFamily) "Made for this widget" else "Made for ${shown.label.lowercase()} widgets, rearranged to fit yours",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
-                    )
-                }
+        }
+        item(key = "caption", span = { GridItemSpan(maxLineSpan) }) {
+            AnimatedContent(family, transitionSpec = InamiMotion.current.crossfade(), label = "caption") { shown ->
+                Text(
+                    if (shown == own) "Made for this widget" else "Made for ${shown.label.lowercase()} widgets, rearranged to fit yours",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+                )
             }
-            if (looks.isEmpty()) {
-                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        "No looks for this size yet",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 32.dp).fillMaxWidth(),
-                    )
-                }
-            }
-            items(looks, key = { it.id }, span = { style -> GridItemSpan(if (style.layout.family == WidgetFamily.SQUARE) 1 else maxLineSpan) }) { style ->
-                LookCard(style, previewSnapshot, viewModel, selected = style.id == selectedId, modifier = Modifier.animateItem()) {
-                    haptic.quickClick()
-                    picked = style.id
-                    viewModel.applyToWidget(appWidgetId, style)
-                }
+        }
+        items(shownLooks, key = { it.id }, span = { style -> GridItemSpan(if (style.layout.family == WidgetFamily.SQUARE) 1 else maxLineSpan) }) { style ->
+            LookCard(style, snapshot, viewModel, selected = style.id == selectedId, modifier = Modifier.animateItem()) {
+                haptic.quickClick()
+                onPick(style)
             }
         }
     }
@@ -299,7 +314,7 @@ private fun ChooserBar(appliedName: String?, applying: Boolean, onCustomize: () 
     }
 }
 
-private fun WidgetStyle.sameLook(other: WidgetStyle): Boolean =
+internal fun WidgetStyle.sameLook(other: WidgetStyle): Boolean =
     copy(id = "", name = "", updatedAt = 0L) == other.copy(id = "", name = "", updatedAt = 0L)
 
 private val LOOK_MIN_WIDTH = 150.dp

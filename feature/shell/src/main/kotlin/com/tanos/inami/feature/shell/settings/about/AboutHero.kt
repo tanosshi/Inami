@@ -43,13 +43,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.HeroButton
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 
 private val ShapeSize = 176.dp
