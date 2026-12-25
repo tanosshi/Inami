@@ -114,7 +114,6 @@ fun HeadGesturesRoute(
     val candidates by viewModel.candidates.collectAsStateWithLifecycle()
     val teachUi by viewModel.teachUi.collectAsStateWithLifecycle()
     var sheetPresetId by rememberSaveable { mutableStateOf<String?>(null) }
-    var sensitivityExpanded by rememberSaveable { mutableStateOf(SEARCH_TARGET_ITEMS[targetSettingId] == "sensitivity") }
     var firedChip by remember { mutableStateOf<HeadGestureEngine.Fired?>(null) }
     var showModels by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
@@ -367,8 +366,6 @@ fun HeadGesturesRoute(
                     item(key = "sensitivity") {
                         HeadSensitivityCard(
                             sensitivity = settings.sensitivity,
-                            expanded = sensitivityExpanded,
-                            onExpandedChange = { sensitivityExpanded = it },
                             snapCheck = settings.snapCheck,
                             onSnapCheckChange = viewModel::setSnapCheck,
                             moveTime = settings.moveTime,

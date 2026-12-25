@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.settings.audio
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,16 +11,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,15 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
 import com.tanos.inami.feature.shell.health.SheetHeader
-import com.tanos.inami.feature.shell.settings.SettingsIconTile
-import com.tanos.inami.feature.shell.settings.SettingsItemRole
-import com.tanos.inami.feature.shell.settings.searchTargetModifier
-import com.tanos.inami.feature.shell.settings.settingsRole
+import com.tanos.inami.feature.shell.settings.SettingsActionRow
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HiFiChange
 import com.tanos.inami.model.UsbVolumeMode
@@ -54,9 +43,8 @@ import kotlinx.coroutines.launch
 internal const val HI_FI_TITLE = "Hi-Fi"
 
 /** One button for everything a DAC owner sets by hand otherwise. It says what it changes before it does. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun HiFiCard(
+internal fun HiFiRow(
     settings: ExternalAudioSettings,
     unavailableReason: String?,
     dacName: String?,
@@ -64,61 +52,16 @@ internal fun HiFiCard(
     onTurnOff: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
-    val colors = MaterialTheme.colorScheme
     val on = settings.isHiFi
     var asking by rememberSaveable { mutableStateOf(false) }
-    val shape = MaterialTheme.shapes.extraLarge
-    Surface(
-        modifier = Modifier
-            .settingsRole(SettingsItemRole.PLAIN)
-            .fillMaxWidth()
-            .then(searchTargetModifier(HI_FI_TITLE, shape, onCard = true)),
-        shape = shape,
-        color = colors.surfaceContainer,
-    ) {
-        Column(
-            Modifier.padding(20.dp).animateContentSize(motion.spatial()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                SettingsIconTile(
-                    icon = if (on) Icons.Rounded.Check else Icons.Rounded.HighQuality,
-                    container = if (on) colors.primaryContainer else colors.secondaryContainer,
-                    tint = if (on) colors.onPrimaryContainer else colors.onSecondaryContainer,
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(HI_FI_TITLE, style = MaterialTheme.typography.titleMediumEmphasized)
-                    AnimatedContent(
-                        targetState = unavailableReason ?: hiFiLine(on, dacName),
-                        transitionSpec = motion.crossfade(),
-                        label = "hiFiLine",
-                    ) { line ->
-                        Text(line, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    }
-                }
-                if (on) {
-                    TextButton(
-                        onClick = {
-                            haptic.toggleSwitch()
-                            onTurnOff()
-                        },
-                        shapes = ButtonDefaults.shapes(),
-                    ) { Text(stringResource(R.string.settings_turn_off)) }
-                }
-            }
-            if (!on) {
-                Button(
-                    onClick = {
-                        haptic.quickClick()
-                        asking = true
-                    },
-                    enabled = unavailableReason == null,
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(stringResource(R.string.settings_set_up_hi_fi)) }
-            }
-        }
-    }
+    SettingsActionRow(
+        title = HI_FI_TITLE,
+        subtitle = unavailableReason ?: hiFiLine(on, dacName),
+        actionLabel = if (on) stringResource(R.string.settings_turn_off) else stringResource(R.string.settings_set_up),
+        onClick = { if (on) onTurnOff() else asking = true },
+        enabled = on || unavailableReason == null,
+        icon = if (on) Icons.Rounded.Check else Icons.Rounded.HighQuality,
+    )
     if (asking) {
         HiFiSheet(
             settings = settings,

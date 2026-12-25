@@ -13,7 +13,6 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsActionRow
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsChoiceCard
 import com.tanos.inami.feature.shell.settings.SettingsSliderRow
@@ -77,17 +76,16 @@ internal fun DownloadSettings(settings: AppSettings, viewModel: SettingsViewMode
         )
     }
 
-    SettingsAdvancedSection(stateKey = "downloads", titles = setOf("Concurrent downloads")) {
-        SettingsSliderRow(
-            title = stringResource(R.string.settings_concurrent_downloads),
-            value = settings.maxConcurrentDownloads.toFloat(),
-            valueRange = MIN_CONCURRENT_DOWNLOADS.toFloat()..MAX_CONCURRENT_DOWNLOADS.toFloat(),
-            steps = MAX_CONCURRENT_DOWNLOADS - MIN_CONCURRENT_DOWNLOADS - 1,
-            valueLabel = { "${it.roundToInt()} at once" },
-            onValueCommit = { viewModel.setMaxConcurrentDownloads(it.roundToInt()) },
-            icon = settingsIconFor(stringResource(R.string.settings_concurrent_downloads)),
-        )
-    }
+    SettingsSubheader(stringResource(R.string.settings_advanced))
+    SettingsSliderRow(
+        title = stringResource(R.string.settings_concurrent_downloads),
+        value = settings.maxConcurrentDownloads.toFloat(),
+        valueRange = MIN_CONCURRENT_DOWNLOADS.toFloat()..MAX_CONCURRENT_DOWNLOADS.toFloat(),
+        steps = MAX_CONCURRENT_DOWNLOADS - MIN_CONCURRENT_DOWNLOADS - 1,
+        valueLabel = { "${it.roundToInt()} at once" },
+        onValueCommit = { viewModel.setMaxConcurrentDownloads(it.roundToInt()) },
+        icon = settingsIconFor(stringResource(R.string.settings_concurrent_downloads)),
+    )
 }
 
 @Composable

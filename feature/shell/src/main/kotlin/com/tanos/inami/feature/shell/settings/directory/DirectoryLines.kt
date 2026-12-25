@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings.directory
 
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.feature.shell.settings.languageDisplayName
+import com.tanos.inami.feature.shell.settings.playback.minutesLeft
 import com.tanos.inami.feature.shell.settings.songinfo.SongInfoCard
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import com.tanos.inami.feature.shell.settings.songinfo.songs
@@ -56,7 +57,7 @@ internal fun downloadsLine(active: Int, folder: String?): String = when {
 }
 
 internal fun sleepTimerLine(state: SleepTimerState): String? = when (state) {
-    is SleepTimerState.Running -> "Sleep timer: ${state.remainingMs / 60_000 + 1} min left"
+    is SleepTimerState.Running -> "Sleep timer: ${state.remainingMs.minutesLeft()} min left"
     is SleepTimerState.Paused -> "Sleep timer is paused"
     SleepTimerState.EndOfTrack -> "Stops after this song"
     SleepTimerState.Inactive -> null

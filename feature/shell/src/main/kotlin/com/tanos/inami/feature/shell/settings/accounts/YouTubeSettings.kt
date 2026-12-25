@@ -13,7 +13,6 @@ import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.OnlineAccountActions
 import com.tanos.inami.feature.shell.settings.OnlineAccountCard
 import com.tanos.inami.feature.shell.settings.OpenYouTubeLinksRow
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsRevealedRows
@@ -104,20 +103,17 @@ internal fun YouTubeSettings(
             onClick = { onOpen(SettingsCategory.CROSS_SYNCING, null) },
         )
 
-        SettingsAdvancedSection(stateKey = "youtube", titles = AdvancedTitles) {
-            YtDlpUpdateRow()
-            YtDlpCustomFlagsRow(value = settings.ytDlpCustomArguments, onValueChange = viewModel::setYtDlpCustomArguments)
-            SettingsSliderRow(
-                title = stringResource(R.string.settings_songs_prepared_ahead),
-                value = settings.newPipeResolveAmount.toFloat(),
-                valueRange = 1f..24f,
-                steps = 22,
-                valueLabel = { "${it.roundToInt()}" },
-                onValueCommit = { viewModel.setNewPipeResolveAmount(it.roundToInt()) },
-                subtitle = stringResource(R.string.settings_search_and_playlist_songs_made_ready),
-            )
-        }
+        SettingsSubheader(stringResource(R.string.settings_advanced))
+        YtDlpUpdateRow()
+        YtDlpCustomFlagsRow(value = settings.ytDlpCustomArguments, onValueChange = viewModel::setYtDlpCustomArguments)
+        SettingsSliderRow(
+            title = stringResource(R.string.settings_songs_prepared_ahead),
+            value = settings.newPipeResolveAmount.toFloat(),
+            valueRange = 1f..24f,
+            steps = 22,
+            valueLabel = { "${it.roundToInt()}" },
+            onValueCommit = { viewModel.setNewPipeResolveAmount(it.roundToInt()) },
+            subtitle = stringResource(R.string.settings_search_and_playlist_songs_made_ready),
+        )
     }
 }
-
-private val AdvancedTitles = setOf("YouTube toolkit", "yt-dlp flags", "Songs prepared ahead")

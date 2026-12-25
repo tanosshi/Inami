@@ -55,7 +55,6 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsItemRole
 import com.tanos.inami.feature.shell.settings.SettingsNote
@@ -218,37 +217,36 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
         }
     }
 
-    SettingsAdvancedSection(stateKey = "remoteHost", titles = HostAdvancedTitles) {
+    SettingsSubheader(stringResource(R.string.settings_advanced))
+    SwitchRow(
+        title = stringResource(R.string.settings_show_on_the_local_network),
+        subtitle = stringResource(R.string.settings_nearby_devices_find_this_one_without),
+        checked = settings.discoveryEnabled,
+        onCheckedChange = { on -> update { it.copy(discoveryEnabled = on) } },
+        icon = Icons.Filled.Radar,
+    )
+    SwitchRow(
+        title = stringResource(R.string.settings_start_automatically),
+        subtitle = stringResource(R.string.settings_turn_remote_access_on_when_inami_starts),
+        checked = settings.startAutomatically,
+        onCheckedChange = { on -> update { it.copy(startAutomatically = on) } },
+        icon = Icons.Filled.PowerSettingsNew,
+    )
+    if (state.supportsBackgroundAvailability) {
         SwitchRow(
-            title = stringResource(R.string.settings_show_on_the_local_network),
-            subtitle = stringResource(R.string.settings_nearby_devices_find_this_one_without),
-            checked = settings.discoveryEnabled,
-            onCheckedChange = { on -> update { it.copy(discoveryEnabled = on) } },
-            icon = Icons.Filled.Radar,
-        )
-        SwitchRow(
-            title = stringResource(R.string.settings_start_automatically),
-            subtitle = stringResource(R.string.settings_turn_remote_access_on_when_inami_starts),
-            checked = settings.startAutomatically,
-            onCheckedChange = { on -> update { it.copy(startAutomatically = on) } },
-            icon = Icons.Filled.PowerSettingsNew,
-        )
-        if (state.supportsBackgroundAvailability) {
-            SwitchRow(
-                title = stringResource(R.string.settings_keep_available_in_background),
-                subtitle = stringResource(R.string.settings_stay_reachable_while_inami_is_closed_uses),
-                checked = settings.keepAvailableInBackground,
-                onCheckedChange = { on -> update { it.copy(keepAvailableInBackground = on) } },
-                icon = Icons.Filled.BatteryStd,
-            )
-        }
-        RemoteValueRow(
-            title = stringResource(R.string.settings_port),
-            value = settings.port.toString(),
-            icon = Icons.Filled.Router,
-            onClick = { dialog = HostDialog.Port },
+            title = stringResource(R.string.settings_keep_available_in_background),
+            subtitle = stringResource(R.string.settings_stay_reachable_while_inami_is_closed_uses),
+            checked = settings.keepAvailableInBackground,
+            onCheckedChange = { on -> update { it.copy(keepAvailableInBackground = on) } },
+            icon = Icons.Filled.BatteryStd,
         )
     }
+    RemoteValueRow(
+        title = stringResource(R.string.settings_port),
+        value = settings.port.toString(),
+        icon = Icons.Filled.Router,
+        onClick = { dialog = HostDialog.Port },
+    )
     if (!state.supportsBackgroundAvailability) SettingsExplainer(RemoteSettingsText.AVAILABLE_WHILE_OPEN)
 
     HostDialogs(
@@ -260,8 +258,6 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
         host = host,
     )
 }
-
-private val HostAdvancedTitles = setOf("Show on the local network", "Start automatically", "Keep available in background", "Port")
 
 /** Where other devices reach this one, or why they can't right now. */
 @Composable

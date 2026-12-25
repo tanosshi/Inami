@@ -28,12 +28,10 @@ import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.AdaptiveSourceUi
 import com.tanos.inami.feature.shell.settings.AdaptiveViewModel
 import com.tanos.inami.feature.shell.settings.FallbackRowVisibility
-import com.tanos.inami.feature.shell.settings.LocalSettingsSearchTargetTitle
 import com.tanos.inami.feature.shell.settings.ParallelFallbacksRow
 import com.tanos.inami.feature.shell.settings.SettingsActionRow
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
-import com.tanos.inami.feature.shell.settings.SettingsRevealedRows
+import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SettingsViewModel
 import com.tanos.inami.feature.shell.settings.StreamFallbackStatus
 import com.tanos.inami.feature.shell.settings.SwitchRow
@@ -51,7 +49,6 @@ internal fun FallbackSettings(
 ) {
     val fallbacks = settings.streamingFallbacks
     val hasSource = settings.streamingEnabled || settings.soundCloudSearchEnabled
-    val target = LocalSettingsSearchTargetTitle.current
     if (!hasSource) {
         SettingsActionRow(
             title = stringResource(R.string.settings_no_online_source_is_on),
@@ -73,17 +70,9 @@ internal fun FallbackSettings(
         checked = fallbacks.skipUnplayable,
         onCheckedChange = { on -> viewModel.updateStreamingFallbacks { it.copy(skipUnplayable = on) } },
     )
-    val titles = remember(settings.streamingEnabled, settings.soundCloudSearchEnabled) {
-        buildSet {
-            if (settings.streamingEnabled) addAll(YouTubeFallbackTitles)
-            if (settings.streamingEnabled && settings.soundCloudSearchEnabled) add(YOUTUBE_FOR_SOUNDCLOUD)
-        }
-    }
-    // A search result has to lead to its row, even while the main switch keeps the rows away.
-    SettingsRevealedRows(visible = titles.isNotEmpty() && (fallbacks.enabled || target in titles)) {
-        SettingsAdvancedSection(stateKey = "fallbacks", titles = titles) {
-            SourceRows(settings, fallbacks, viewModel::updateStreamingFallbacks)
-        }
+    if (settings.streamingEnabled) {
+        SettingsSubheader(stringResource(R.string.settings_advanced))
+        SourceRows(settings, fallbacks, viewModel::updateStreamingFallbacks)
     }
 }
 
@@ -119,40 +108,38 @@ private fun SourceRows(
         }
     }
 
-    if (settings.streamingEnabled) {
-        source(
-            name = StreamFallbackSource.ALTERNATE_CLIENT,
-            title = stringResource(R.string.settings_alternate_youtube_client),
-            subtitle = stringResource(R.string.settings_starts_faster_and_skips_the_bot_check),
-            checked = fallbacks.directClientFallback,
-        ) { copy(directClientFallback = it) }
-        SwitchRow(
-            title = stringResource(R.string.settings_youtube_music_search_fallback),
-            subtitle = stringResource(R.string.settings_repeats_a_refused_search_on_youtube_music),
-            checked = fallbacks.youTubeMusicSearchFallback,
-            enabled = fallbacks.enabled,
-            onCheckedChange = { on -> onChange { it.copy(youTubeMusicSearchFallback = on) } },
+    source(
+        name = StreamFallbackSource.ALTERNATE_CLIENT,
+        title = stringResource(R.string.settings_alternate_youtube_client),
+        subtitle = stringResource(R.string.settings_starts_faster_and_skips_the_bot_check),
+        checked = fallbacks.directClientFallback,
+    ) { copy(directClientFallback = it) }
+    SwitchRow(
+        title = stringResource(R.string.settings_youtube_music_search_fallback),
+        subtitle = stringResource(R.string.settings_repeats_a_refused_search_on_youtube_music),
+        checked = fallbacks.youTubeMusicSearchFallback,
+        enabled = fallbacks.enabled,
+        onCheckedChange = { on -> onChange { it.copy(youTubeMusicSearchFallback = on) } },
+    )
+    source(
+        name = StreamFallbackSource.SOUNDCLOUD,
+        title = stringResource(R.string.settings_soundcloud_fallback),
+        subtitle = stringResource(R.string.settings_only_uploads_with_the_same_title_artist),
+        checked = fallbacks.soundCloudFallback,
+    ) { copy(soundCloudFallback = it) }
+    source(
+        name = StreamFallbackSource.INVIDIOUS,
+        title = stringResource(R.string.settings_invidious_fallback),
+        subtitle = stringResource(R.string.settings_hides_your_address_from_youtube_the),
+        checked = fallbacks.invidiousFallback,
+    ) { copy(invidiousFallback = it) }
+    FallbackRowVisibility(fallbacks.enabled && fallbacks.invidiousFallback) {
+        InvidiousInstancesField(
+            value = fallbacks.invidiousInstances,
+            onValueChange = { instances -> onChange { it.copy(invidiousInstances = instances) } },
         )
-        source(
-            name = StreamFallbackSource.SOUNDCLOUD,
-            title = stringResource(R.string.settings_soundcloud_fallback),
-            subtitle = stringResource(R.string.settings_only_uploads_with_the_same_title_artist),
-            checked = fallbacks.soundCloudFallback,
-        ) { copy(soundCloudFallback = it) }
-        source(
-            name = StreamFallbackSource.INVIDIOUS,
-            title = stringResource(R.string.settings_invidious_fallback),
-            subtitle = stringResource(R.string.settings_hides_your_address_from_youtube_the),
-            checked = fallbacks.invidiousFallback,
-        ) { copy(invidiousFallback = it) }
-        FallbackRowVisibility(fallbacks.enabled && fallbacks.invidiousFallback) {
-            InvidiousInstancesField(
-                value = fallbacks.invidiousInstances,
-                onValueChange = { instances -> onChange { it.copy(invidiousInstances = instances) } },
-            )
-        }
     }
-    if (settings.streamingEnabled && settings.soundCloudSearchEnabled) {
+    if (settings.soundCloudSearchEnabled) {
         source(
             name = StreamFallbackSource.YOUTUBE,
             title = YOUTUBE_FOR_SOUNDCLOUD,
@@ -160,14 +147,11 @@ private fun SourceRows(
             checked = fallbacks.youTubeFallbackForSoundCloud,
         ) { copy(youTubeFallbackForSoundCloud = it) }
     }
-    if (settings.streamingEnabled) {
-        FallbackRowVisibility(fallbacks.enabled) {
-            ParallelFallbacksRow(
-                value = fallbacks.parallelFallbacks,
-                onValueChange = { count -> onChange { it.copy(parallelFallbacks = count) } },
-            )
-        }
-    }
+    ParallelFallbacksRow(
+        value = fallbacks.parallelFallbacks,
+        enabled = fallbacks.enabled,
+        onValueChange = { count -> onChange { it.copy(parallelFallbacks = count) } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -202,11 +186,3 @@ private fun InvidiousInstancesField(value: String, onValueChange: (String) -> Un
 }
 
 private const val YOUTUBE_FOR_SOUNDCLOUD = "YouTube fallback for SoundCloud"
-
-private val YouTubeFallbackTitles = listOf(
-    "Alternate YouTube client",
-    "YouTube Music search fallback",
-    "SoundCloud fallback",
-    "Invidious fallback",
-    "Parallel fallbacks",
-)

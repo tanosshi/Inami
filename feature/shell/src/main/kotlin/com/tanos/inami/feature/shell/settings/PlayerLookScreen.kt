@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -93,7 +92,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -101,6 +99,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -123,7 +122,8 @@ import com.tanos.inami.model.sectionIsDefault
 import kotlin.math.min
 import kotlinx.coroutines.launch
 
-internal val PreviewFrameShape = RoundedCornerShape(32.dp)
+private val FrameCornerMax = 32.dp
+private const val FRAME_CORNER_SHARE = 0.1f
 private val CompactBreakpoint = 600.dp
 private val ExpandedBreakpoint = 840.dp
 private val FixedPanelWidth = 360.dp
@@ -1008,10 +1008,9 @@ internal fun PreviewFrame(
     frameRing: Boolean = false,
     ringToken: Int = 0,
 ) {
-    val configuration = LocalConfiguration.current
-    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val frameWidth = configuration.screenWidthDp.dp
-    val frameHeight = configuration.screenHeightDp.dp
+    val frame = playerReferenceSize()
+    val frameWidth = frame.width
+    val frameHeight = frame.height
     var regions by remember { mutableStateOf<Map<PlayerPreviewTarget, Rect>>(emptyMap()) }
     var frameOrigin by remember { mutableStateOf(Offset.Zero) }
     // scaled report from the zoomed player cannot feed back into the scale itself.
@@ -1049,6 +1048,8 @@ internal fun PreviewFrame(
         } else {
             0f
         }
+        // Smaller frames get smaller corners, or they cut into the buttons at the top and the bottom.
+        val frameShape = RoundedCornerShape((minOf(frameWidth, frameHeight) * fit * FRAME_CORNER_SHARE).coerceAtMost(FrameCornerMax))
         Box(
             modifier = if (zoomed) {
                 Modifier
@@ -1062,9 +1063,9 @@ internal fun PreviewFrame(
                         frameRect = coordinates.boundsInWindow()
                         regionFit = fit
                     }
-                    .clip(PreviewFrameShape)
+                    .clip(frameShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, PreviewFrameShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, frameShape)
             },
             contentAlignment = Alignment.Center,
         ) {
@@ -1088,7 +1089,7 @@ internal fun PreviewFrame(
                         playing = playing,
                         onTarget = { target -> onTarget(target.toSection()) },
                         availableHeightDp = frameHeight.value,
-                        landscape = landscape,
+                        landscape = frame.isLandscape,
                         onRegion = { target, rect ->
                             if (!zoomed && regions[target] != rect) regions = regions + (target to rect)
                         },

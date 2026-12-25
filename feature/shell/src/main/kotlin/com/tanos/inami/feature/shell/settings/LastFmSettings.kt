@@ -181,11 +181,10 @@ internal fun LastFmSettings(
         feature = FeatureId.PROFILE_BUTTON,
     )
 
-    SettingsAdvancedSection(stateKey = "lastFm", titles = setOf("API key")) {
-        SettingsPlainItem {
-            Box(searchTargetModifier("API key", MaterialTheme.shapes.extraLarge, onCard = true)) {
-                LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
-            }
+    SettingsSubheader(stringResource(R.string.settings_advanced))
+    SettingsPlainItem {
+        Box(searchTargetModifier("API key", MaterialTheme.shapes.extraLarge, onCard = true)) {
+            LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
         }
     }
 }

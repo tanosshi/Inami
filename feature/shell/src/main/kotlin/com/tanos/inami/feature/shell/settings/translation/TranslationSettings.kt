@@ -27,7 +27,6 @@ import com.tanos.inami.designsystem.health.FeatureLineContent
 import com.tanos.inami.designsystem.health.FeatureLineText
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LanguagePickerDialog
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsNote
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
@@ -94,14 +93,13 @@ internal fun TranslationSettings(settings: AppSettings, viewModel: SettingsViewM
 
     TranslationEngines(settings, viewModel)
 
-    SettingsAdvancedSection(stateKey = "translation", titles = setOf("Online translations")) {
-        SwitchRow(
-            title = stringResource(R.string.settings_online_translations),
-            subtitle = stringResource(R.string.settings_off_means_inami_never_sends_lyrics_or),
-            checked = networking.translationsEnabled,
-            onCheckedChange = viewModel::setTranslationsEnabled,
-        )
-    }
+    SettingsSubheader(stringResource(R.string.settings_advanced))
+    SwitchRow(
+        title = stringResource(R.string.settings_online_translations),
+        subtitle = stringResource(R.string.settings_off_means_inami_never_sends_lyrics_or),
+        checked = networking.translationsEnabled,
+        onCheckedChange = viewModel::setTranslationsEnabled,
+    )
 }
 
 @Composable

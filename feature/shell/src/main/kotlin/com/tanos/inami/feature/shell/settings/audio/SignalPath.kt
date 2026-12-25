@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
+import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Insights
@@ -32,8 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.externalaudio.Dsd
@@ -147,6 +151,16 @@ internal fun SignalPathPanel(
                 OutlinedButton(onClick = { export.launch("inami-audio-diagnostics.txt") }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_export_report)) }
                 if (directMode && selected != null) {
                     TextButton(onClick = actions::resetDeviceSelection, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_forget_dac)) }
+                }
+            }
+            state.message?.let { message ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    TextButton(onClick = actions::clearMessage, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_dismiss)) }
                 }
             }
         }

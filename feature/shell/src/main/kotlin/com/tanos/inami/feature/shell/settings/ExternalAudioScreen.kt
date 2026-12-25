@@ -213,7 +213,10 @@ class ExternalAudioSettingsViewModel @Inject constructor(
 }
 
 @Composable
-internal fun ExternalAudioCategoryContent(viewModel: ExternalAudioSettingsViewModel = hiltViewModel()) {
+internal fun ExternalAudioCategoryContent(
+    onOpen: (SettingsCategory) -> Unit,
+    viewModel: ExternalAudioSettingsViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    ExternalAudioSettingsSection(state, viewModel, viewModel.levels)
+    ExternalAudioSettingsSection(state, viewModel, viewModel.levels, onOpen)
 }

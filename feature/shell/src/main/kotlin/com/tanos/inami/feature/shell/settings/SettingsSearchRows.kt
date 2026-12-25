@@ -156,7 +156,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.DOWNLOADS, "Concurrent downloads", "How many songs download at once", "parallel downloads speed limit"),
     row(SettingsCategory.YOUTUBE_MUSIC, "Skip non-music parts", "SponsorBlock for music videos", "sponsorblock intro outro talking", requires = youTube),
     row(SettingsCategory.YOUTUBE_MUSIC, "Open YouTube links in Inami", "Links from other apps play here", "default app links youtube", requires = youTube),
-    row(SettingsCategory.YOUTUBE_MUSIC, "yt-dlp flags", "Extra options for downloads", "custom arguments command line", requires = youTube),
+    row(SettingsCategory.YOUTUBE_MUSIC, "Custom yt-dlp flags", "Extra options for downloads", "custom arguments command line", requires = youTube),
     row(SettingsCategory.YOUTUBE_MUSIC, "Songs prepared ahead", "Search and playlist songs made ready before you tap one", "newpipe resolve amount preload", requires = youTube),
     row(SettingsCategory.LAST_FM, "Bring Last.fm favourites into your library", "Loved and most played songs", "import loved tracks top songs"),
     row(

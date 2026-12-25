@@ -149,16 +149,18 @@ internal fun SettingsTitleRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     subtitleColor: Color = Color.Unspecified,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().then(searchTargetModifier(title)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SettingsRowIcon(title = title, icon = icon)
+        SettingsRowIcon(title = title, icon = icon, enabled = enabled)
         SettingsRowText(
             title = title,
             subtitle = subtitle,
+            enabled = enabled,
             subtitleColor = subtitleColor.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
             modifier = Modifier.weight(1f),
         )

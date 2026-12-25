@@ -33,7 +33,7 @@ class SettingsSearchIndexTest {
             "newpipe resolve amount" to "Songs prepared ahead",
             "activity indicator" to "Show running tasks",
             "mini player" to "Player",
-            "yt-dlp" to "yt-dlp flags",
+            "yt-dlp" to "Custom yt-dlp flags",
             "font" to "Font",
             "music folders" to "Music folders",
             "sleep timer" to "Sleep timer",

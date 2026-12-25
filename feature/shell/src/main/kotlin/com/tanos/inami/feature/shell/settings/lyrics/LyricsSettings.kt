@@ -29,7 +29,6 @@ import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.LyricsExportUiState
 import com.tanos.inami.feature.shell.settings.LyricsLivePreview
 import com.tanos.inami.feature.shell.settings.SettingsActionRow
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsChoiceCard
 import com.tanos.inami.feature.shell.settings.SettingsFeatureLine
@@ -137,44 +136,34 @@ internal fun LyricsSettings(settings: AppSettings, viewModel: SettingsViewModel,
         )
     }
 
-    SettingsAdvancedSection(
-        stateKey = "lyrics",
-        titles = setOf(
-            "Predictive word-by-word",
-            "Timing offset",
-            "Match similar file names",
-            "Clean up lyrics",
-            "Export synced lyrics",
-        ),
-    ) {
-        SwitchRow(
-            title = stringResource(R.string.settings_predictive_word_by_word),
-            subtitle = if (settings.wordSyncedLyrics) {
-                stringResource(R.string.settings_guesses_when_each_word_is_sung_if)
-            } else {
-                stringResource(R.string.settings_also_turns_on_word_by_word_lyrics)
-            },
-            checked = settings.predictiveWordLyrics && settings.wordSyncedLyrics,
-            onCheckedChange = { on ->
-                if (on) viewModel.setWordSyncedLyrics(true)
-                viewModel.setPredictiveWordLyrics(on)
-            },
-        )
-        LyricsTimingOffsetRow(settings.lyricsTimingOffsetMs, viewModel::setLyricsTimingOffsetMs)
-        SwitchRow(
-            title = stringResource(R.string.settings_match_similar_file_names),
-            subtitle = stringResource(R.string.settings_uses_lrc_and_txt_files_with_a),
-            checked = settings.lyricsLooseFileMatching,
-            onCheckedChange = viewModel::setLyricsLooseFileMatching,
-        )
-        SwitchRow(
-            title = stringResource(R.string.settings_clean_up_lyrics),
-            subtitle = stringResource(R.string.settings_leaves_out_credits_and_section_markers),
-            checked = settings.processLyrics,
-            onCheckedChange = viewModel::setProcessLyrics,
-        )
-        LyricsExportRow(viewModel)
-    }
+    SettingsSubheader(stringResource(R.string.settings_advanced))
+    SwitchRow(
+        title = stringResource(R.string.settings_predictive_word_by_word),
+        subtitle = if (settings.wordSyncedLyrics) {
+            stringResource(R.string.settings_guesses_when_each_word_is_sung_if)
+        } else {
+            stringResource(R.string.settings_also_turns_on_word_by_word_lyrics)
+        },
+        checked = settings.predictiveWordLyrics && settings.wordSyncedLyrics,
+        onCheckedChange = { on ->
+            if (on) viewModel.setWordSyncedLyrics(true)
+            viewModel.setPredictiveWordLyrics(on)
+        },
+    )
+    LyricsTimingOffsetRow(settings.lyricsTimingOffsetMs, viewModel::setLyricsTimingOffsetMs)
+    SwitchRow(
+        title = stringResource(R.string.settings_match_similar_file_names),
+        subtitle = stringResource(R.string.settings_uses_lrc_and_txt_files_with_a),
+        checked = settings.lyricsLooseFileMatching,
+        onCheckedChange = viewModel::setLyricsLooseFileMatching,
+    )
+    SwitchRow(
+        title = stringResource(R.string.settings_clean_up_lyrics),
+        subtitle = stringResource(R.string.settings_leaves_out_credits_and_section_markers),
+        checked = settings.processLyrics,
+        onCheckedChange = viewModel::setProcessLyrics,
+    )
+    LyricsExportRow(viewModel)
 }
 
 private val LyricsSource.asksOnline: Boolean get() = this == LyricsSource.PREFER_LOCAL || this == LyricsSource.PREFER_ONLINE

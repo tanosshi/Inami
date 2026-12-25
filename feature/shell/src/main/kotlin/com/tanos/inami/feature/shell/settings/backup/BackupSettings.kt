@@ -31,7 +31,6 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LoginTransferSettings
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsFeatureLine
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
@@ -151,15 +150,11 @@ internal fun BackupSettings(
             }
         }
     }
-    SettingsAdvancedSection(
-        stateKey = "exportGuides",
-        titles = emptySet(),
-        title = stringResource(R.string.settings_get_the_file_from_your_old_app),
-        subtitle = stringResource(R.string.settings_spotify_apple_music_poweramp_and_more),
-        icon = Icons.Rounded.Inventory2,
-    ) { SettingsPlainItem { ExportGuides() } }
 
     LoginTransferSettings()
+
+    SettingsSubheader(stringResource(R.string.settings_get_the_file_from_your_old_app))
+    SettingsPlainItem { ExportGuides() }
 }
 
 @Composable

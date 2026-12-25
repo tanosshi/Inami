@@ -66,6 +66,7 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.medium)
+                .then(searchTargetModifier(TITLE, MaterialTheme.shapes.medium))
                 .clickable {
                     haptic.quickClick()
                     expanded = !expanded

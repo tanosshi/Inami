@@ -104,74 +104,61 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
         )
     }
 
-    val newChanges = current.changes.count { newSinceMs?.let { since -> it.atMs > since } == true && !it.reverted }
-    SettingsAdvancedSection(
-        stateKey = "adaptive",
-        titles = setOf("What changed", "Weekly habits", "Slow hours") + current.sourceAreas.map { it.title },
-        title = stringResource(R.string.settings_whats_changed),
-        subtitle = when {
-            newChanges > 0 -> stringResource(R.string.settings_new_since_you_last_looked, newChanges)
-            current.changes.isEmpty() -> stringResource(R.string.settings_changes_habits_and_source_checks)
-            else -> stringResource(R.string.settings_changes_habits_and_source_checks_2, current.changes.size)
-        },
-        icon = Icons.Rounded.AutoAwesome,
-    ) {
-        SettingsSubheader(stringResource(R.string.settings_what_changed))
-        if (current.changes.isEmpty()) {
-            Text(
-                text = stringResource(R.string.settings_nothing_yet_as_you_listen_inami_watches),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    SettingsSubheader(stringResource(R.string.settings_what_changed))
+    if (current.changes.isEmpty()) {
+        Text(
+            text = stringResource(R.string.settings_nothing_yet_as_you_listen_inami_watches),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        current.changes.forEach { change ->
+            AdaptiveChangeRow(
+                change = change,
+                isNew = newSinceMs?.let { change.atMs > it } == true && !change.reverted,
+                busy = change.id in current.busy,
+                onUndo = { viewModel.revert(change) },
             )
-        } else {
-            current.changes.forEach { change ->
-                AdaptiveChangeRow(
-                    change = change,
-                    isNew = newSinceMs?.let { change.atMs > it } == true && !change.reverted,
-                    busy = change.id in current.busy,
-                    onUndo = { viewModel.revert(change) },
-                )
-            }
         }
+    }
 
-        SettingsSubheader(stringResource(R.string.settings_weekly_habits))
-        if (current.habits.isEmpty()) {
-            Text(
-                text = stringResource(R.string.settings_none_yet_a_playlist_you_open_on),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            current.habits.forEach { habit ->
-                AdaptiveHabitRow(habit = habit, busy = habit.key in current.busy, onStop = { viewModel.stopHabit(habit) })
-            }
+    SettingsSubheader(stringResource(R.string.settings_weekly_habits))
+    if (current.habits.isEmpty()) {
+        Text(
+            text = stringResource(R.string.settings_none_yet_a_playlist_you_open_on),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        current.habits.forEach { habit ->
+            AdaptiveHabitRow(habit = habit, busy = habit.key in current.busy, onStop = { viewModel.stopHabit(habit) })
         }
+    }
 
-        if (current.roughHours.isNotEmpty()) {
-            SettingsSubheader(stringResource(R.string.settings_slow_hours))
-            AdaptiveSlowHoursRow(
-                roughHours = current.roughHours,
-                warming = current.cacheWarming,
-                report = current.lastCacheWarm,
-            )
-        }
+    if (current.roughHours.isNotEmpty()) {
+        SettingsSubheader(stringResource(R.string.settings_slow_hours))
+        AdaptiveSlowHoursRow(
+            roughHours = current.roughHours,
+            warming = current.cacheWarming,
+            report = current.lastCacheWarm,
+        )
+    }
 
-        current.sourceAreas.forEach { area ->
-            SettingsSubheader(area.title)
-            area.sources.forEach { source ->
-                AdaptiveSourceRow(
-                    source = source,
-                    busy = source.key in current.busy,
-                    onKeepOn = { viewModel.restoreSource(source, keepOn = true) },
-                    onLetInamiDecide = { viewModel.restoreSource(source, keepOn = false) },
-                )
-            }
-        }
-        if (current.sourceAreas.isNotEmpty()) {
-            SettingsExplainer(
-                stringResource(R.string.settings_a_source_that_keeps_coming_back_empty),
+    current.sourceAreas.forEach { area ->
+        SettingsSubheader(area.title)
+        area.sources.forEach { source ->
+            AdaptiveSourceRow(
+                source = source,
+                busy = source.key in current.busy,
+                onKeepOn = { viewModel.restoreSource(source, keepOn = true) },
+                onLetInamiDecide = { viewModel.restoreSource(source, keepOn = false) },
             )
         }
+    }
+    if (current.sourceAreas.isNotEmpty()) {
+        SettingsExplainer(
+            stringResource(R.string.settings_a_source_that_keeps_coming_back_empty),
+        )
     }
 }
 

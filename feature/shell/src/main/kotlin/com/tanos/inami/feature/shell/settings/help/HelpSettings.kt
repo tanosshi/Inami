@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -33,7 +32,6 @@ import com.tanos.inami.common.timeAgo
 import com.tanos.inami.feature.shell.BuildConfig
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.ActivityDemoSettings
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
@@ -139,58 +137,45 @@ private fun ForDevelopers(tools: DeveloperTools) {
     val analysis = LocalProviders.current.supports(ProviderCapability.RECOMMENDATIONS)
     val testing = TestersBuild.enabled
     val debugging = BuildConfig.DEBUG || testing
-    SettingsAdvancedSection(
-        stateKey = "developers",
-        titles = buildSet {
-            add(stringResource(R.string.settings_look_inside_a_songs_info))
-            if (analysis) add(stringResource(R.string.settings_recommendation_analysis))
-            if (ProfiledDiagnostics.available) add(stringResource(R.string.settings_profiled_diagnostics))
-            if (testing) add(stringResource(R.string.settings_performance_lab))
-            if (debugging) add(stringResource(R.string.settings_debug))
-        },
-        title = stringResource(R.string.settings_for_developers),
-        subtitle = stringResource(R.string.settings_how_inami_decides_things_on_the_inside),
-        icon = Icons.Rounded.Code,
-    ) {
+    SettingsSubheader(stringResource(R.string.settings_for_developers))
+    SettingsNavigationRow(
+        icon = Icons.AutoMirrored.Filled.ManageSearch,
+        title = stringResource(R.string.settings_look_inside_a_songs_info),
+        subtitle = stringResource(R.string.settings_every_field_and_where_it_came_from),
+        onClick = tools.openMetadataInspector,
+    )
+    if (analysis) {
         SettingsNavigationRow(
-            icon = Icons.AutoMirrored.Filled.ManageSearch,
-            title = stringResource(R.string.settings_look_inside_a_songs_info),
-            subtitle = stringResource(R.string.settings_every_field_and_where_it_came_from),
-            onClick = tools.openMetadataInspector,
+            icon = Icons.Filled.Insights,
+            title = stringResource(R.string.settings_recommendation_analysis),
+            subtitle = stringResource(R.string.settings_how_related_songs_are_scored_and_picked),
+            onClick = tools.openRecommendationAnalysis,
         )
-        if (analysis) {
-            SettingsNavigationRow(
-                icon = Icons.Filled.Insights,
-                title = stringResource(R.string.settings_recommendation_analysis),
-                subtitle = stringResource(R.string.settings_how_related_songs_are_scored_and_picked),
-                onClick = tools.openRecommendationAnalysis,
-            )
-        }
-        if (ProfiledDiagnostics.available) {
-            SettingsNavigationRow(
-                icon = Icons.Filled.MonitorHeart,
-                title = stringResource(R.string.settings_profiled_diagnostics),
-                subtitle = stringResource(R.string.settings_recording_session_sampling_and_zip_export),
-                onClick = { ProfiledDiagnostics.openScreen() },
-            )
-        }
-        if (testing) {
-            SettingsNavigationRow(
-                icon = Icons.Filled.Science,
-                title = stringResource(R.string.settings_performance_lab),
-                subtitle = stringResource(R.string.settings_fake_10_000_song_libraries_query),
-                onClick = tools.openPerformanceLab,
-            )
-        }
-        if (debugging) {
-            SettingsNavigationRow(
-                icon = Icons.Filled.BugReport,
-                title = stringResource(R.string.settings_debug),
-                subtitle = stringResource(R.string.settings_internal_state_and_developer_tools),
-                onClick = tools.openDebug,
-            )
-            ActivityDemoSettings()
-        }
+    }
+    if (ProfiledDiagnostics.available) {
+        SettingsNavigationRow(
+            icon = Icons.Filled.MonitorHeart,
+            title = stringResource(R.string.settings_profiled_diagnostics),
+            subtitle = stringResource(R.string.settings_recording_session_sampling_and_zip_export),
+            onClick = { ProfiledDiagnostics.openScreen() },
+        )
+    }
+    if (testing) {
+        SettingsNavigationRow(
+            icon = Icons.Filled.Science,
+            title = stringResource(R.string.settings_performance_lab),
+            subtitle = stringResource(R.string.settings_fake_10_000_song_libraries_query),
+            onClick = tools.openPerformanceLab,
+        )
+    }
+    if (debugging) {
+        SettingsNavigationRow(
+            icon = Icons.Filled.BugReport,
+            title = stringResource(R.string.settings_debug),
+            subtitle = stringResource(R.string.settings_internal_state_and_developer_tools),
+            onClick = tools.openDebug,
+        )
+        ActivityDemoSettings()
     }
 }
 

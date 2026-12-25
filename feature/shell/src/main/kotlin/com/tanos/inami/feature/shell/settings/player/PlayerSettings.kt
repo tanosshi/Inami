@@ -1,14 +1,20 @@
 package com.tanos.inami.feature.shell.settings.player
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +46,7 @@ import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.activeLook
 import com.tanos.inami.feature.shell.settings.displayName
 import com.tanos.inami.feature.shell.settings.name
+import com.tanos.inami.feature.shell.settings.playerReferenceSize
 import com.tanos.inami.feature.shell.settings.readableTreeUri
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 import com.tanos.inami.feature.shell.settings.settingsCategoryIcon
@@ -142,49 +148,58 @@ private fun CurrentLookCard(
     val palette by appearance.samplePalette.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     val look = remember(settings) { settings.toPlayerLook() }
-    val name = remember(settings) { settings.activeLook().name() }
+    val active = remember(settings) { settings.activeLook() }
+    val name = active.name()
+    val frame = playerReferenceSize()
+    val interactionSource = remember { MutableInteractionSource() }
+    val open = {
+        haptic.quickClick()
+        onOpen()
+    }
     val shape = MaterialTheme.shapes.extraLarge
     Surface(
+        onClick = open,
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().then(searchTargetModifier(LOOK_TITLE, shape, onCard = true)),
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(searchTargetModifier(LOOK_TITLE, shape, onCard = true))
+            .semantics { contentDescription = "$LOOK_TITLE, $name" },
     ) {
-        Box {
-            Row(
-                Modifier.padding(16.dp).clearAndSetSemantics {},
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LookPreview(
-                    look = look,
-                    settings = settings,
-                    artworkUri = artwork,
-                    palette = palette,
-                    playing = false,
-                    modifier = Modifier.weight(1f).height(PREVIEW_HEIGHT),
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BoxWithConstraints(Modifier.padding(16.dp).clearAndSetSemantics {}) {
+            val aspect = frame.width / frame.height
+            val previewWidth = minOf(maxWidth * PREVIEW_SHARE, PreviewMaxHeight * aspect)
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(previewWidth, previewWidth / aspect)) {
+                    LookPreview(
+                        look = look,
+                        settings = settings,
+                        artworkUri = artwork,
+                        palette = palette,
+                        playing = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // The sample player answers to touch, which belongs to the card.
+                    Box(Modifier.matchParentSize().clickable(interactionSource, indication = null, onClick = open))
+                }
+                Column(Modifier.weight(1f)) {
                     Text(LOOK_TITLE, style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
-                    Text(name, style = MaterialTheme.typography.headlineMediumEmphasized)
+                    Text(name, style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(top = 4.dp))
                     Text(
-                        stringResource(R.string.settings_tap_to_change_the_style_the_layout),
+                        text = active.preset?.description ?: stringResource(R.string.settings_your_own_mix),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
+                    FilledTonalButton(onClick = open, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 16.dp)) {
+                        Text(stringResource(R.string.settings_change))
+                    }
                 }
             }
-            // The sample player answers to touch, so the button of this card lies on top of it.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .clickable(onClickLabel = stringResource(R.string.settings_change_the_player_look), role = Role.Button) {
-                        haptic.quickClick()
-                        onOpen()
-                    }
-                    .semantics { contentDescription = "$LOOK_TITLE, $name" },
-            )
         }
     }
 }
 
-private val PREVIEW_HEIGHT = 300.dp
+private val PreviewMaxHeight = 380.dp
+private const val PREVIEW_SHARE = 0.52f

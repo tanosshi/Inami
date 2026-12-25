@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.UsbOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -28,12 +27,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.externalaudio.DacSupportProfile
@@ -44,7 +45,7 @@ import com.tanos.inami.externalaudio.UsbAudioDeviceInfo
 import com.tanos.inami.externalaudio.UsbAudioSupportLevel
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.audio.AudioTermsRow
-import com.tanos.inami.feature.shell.settings.audio.HiFiCard
+import com.tanos.inami.feature.shell.settings.audio.HiFiRow
 import com.tanos.inami.feature.shell.settings.audio.SignalPathPanel
 import com.tanos.inami.model.DsdPcmRate
 import com.tanos.inami.model.ExternalAudioFailurePolicy
@@ -57,7 +58,6 @@ import com.tanos.inami.model.UsbSampleRateMode
 import com.tanos.inami.model.UsbVolumeMode
 import com.tanos.inami.playback.audio.AndroidOutputKind
 import com.tanos.inami.playback.audio.AudioLevels
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 
 
@@ -105,6 +105,7 @@ internal fun ExternalAudioSettingsSection(
     state: ExternalAudioUiState,
     actions: ExternalAudioActions,
     levels: StateFlow<AudioLevels>,
+    onOpen: (SettingsCategory) -> Unit,
 ) {
     val levelState = levels.collectAsStateWithLifecycle()
     val settings = state.settings
@@ -115,27 +116,36 @@ internal fun ExternalAudioSettingsSection(
     val driverPlaying = androidPlaying && state.live.diagnostics.androidUsbDriver
     val fallbackPlaying = androidPlaying && !driverPlaying && state.live.diagnostics.fallbackReason != null
 
-    val signalFromUsb = directMode && !fallbackPlaying && !driverPlaying
-    // What plays right now decides which settings are open; the others wait in a fold.
-    val dacInUse = directMode && selected != null && !fallbackPlaying
-
     OutputHeroCard(
         outputSummary(state, selected, fallbackPlaying || driverPlaying),
         level = { levelState.value.loudness() },
     )
-    SignalPathPanel(state, selected, signalFromUsb, levelState, actions)
-    HiFiCard(
-        settings = settings,
-        unavailableReason = state.profile.directUnavailableReason,
-        dacName = selected?.displayName,
-        onTurnOn = actions::turnOnHiFi,
-        onTurnOff = actions::turnOffHiFi,
+    OutputChoice(state, actions)
+    SignalPathPanel(state, selected, directMode && !fallbackPlaying && !driverPlaying, levelState, actions)
+    SettingsNavigationRow(
+        icon = settingsCategoryIcon(SettingsCategory.DEVICE_CAPABILITIES),
+        title = stringResource(R.string.shell_device_capabilities),
+        subtitle = stringResource(R.string.settings_formats_outputs_and_hi_res_readiness_on),
+        onClick = { onOpen(SettingsCategory.DEVICE_CAPABILITIES) },
+    )
+    SettingsNavigationRow(
+        icon = settingsCategoryIcon(SettingsCategory.HEAD_GESTURES),
+        title = stringResource(R.string.shell_head_gestures),
+        subtitle = stringResource(R.string.settings_nod_or_tilt_with_galaxy_buds_to),
+        onClick = { onOpen(SettingsCategory.HEAD_GESTURES) },
     )
 
-    OutputChoice(state, actions)
-    if (directMode) {
+    // The DAC settings do nothing for phone audio, so they come with the choice above, or when a search leads to one of them.
+    val target = LocalSettingsSearchTargetTitle.current
+    val dacSearched = remember(target) { DacTitles.any { it.equals(target, ignoreCase = true) } }
+    val dacShown = directMode || dacSearched
+    if (dacShown) {
         SettingsSubheader(stringResource(R.string.shell_usb_dac))
-        DacConnection(state, selected, actions)
+        if (directMode) {
+            DacConnection(state, selected, actions)
+        } else {
+            SettingsNote(stringResource(R.string.settings_used_when_the_output_is_usb_dac))
+        }
         if (fallbackPlaying) {
             SettingsNote(
                 "Playing through phone audio: ${state.live.diagnostics.fallbackReason}",
@@ -143,39 +153,30 @@ internal fun ExternalAudioSettingsSection(
             )
         }
     }
-    if (dacInUse) UsbDacSettings(state, actions) else PhoneAudioSettings(state, actions)
 
-    val shownTitles = if (dacInUse) UsbTitles + UsbAdvancedTitles else PhoneTitles + PhoneAdvancedTitles
-    SettingsAdvancedSection(
-        stateKey = "otherOutput",
-        titles = (if (dacInUse) PhoneTitles + PhoneAdvancedTitles else UsbTitles + UsbAdvancedTitles) - shownTitles,
-        title = if (dacInUse) stringResource(R.string.settings_speakers_bluetooth) else stringResource(R.string.settings_usb_dac_settings),
-        subtitle = when {
-            dacInUse -> stringResource(R.string.settings_used_while_no_dac_is_connected)
-            directMode -> stringResource(R.string.settings_used_once_the_dac_plays)
-            else -> stringResource(R.string.settings_used_when_the_output_is_usb_dac)
-        },
-        icon = if (dacInUse) Icons.Rounded.Speaker else Icons.Rounded.Usb,
-    ) {
-        if (dacInUse) {
-            PhoneAudioSettings(state, actions, title = null)
-            PhoneAudioAdvancedSettings(state, actions)
-        } else {
-            UsbDacSettings(state, actions)
-            UsbDacAdvancedSettings(state, actions)
-        }
+    SettingsSubheader(stringResource(R.string.settings_sound))
+    HiFiRow(
+        settings = settings,
+        unavailableReason = state.profile.directUnavailableReason,
+        dacName = selected?.displayName,
+        onTurnOn = actions::turnOnHiFi,
+        onTurnOff = actions::turnOffHiFi,
+    )
+    if (dacShown) {
+        UsbDacSettings(state, actions)
+        SettingsSubheader(stringResource(R.string.settings_speakers_bluetooth))
     }
+    PhoneAudioSettings(state, actions)
     AudioTermsRow()
-    SettingsAdvancedSection(stateKey = "audioOutput", titles = if (dacInUse) UsbAdvancedTitles else PhoneAdvancedTitles) {
-        if (dacInUse) UsbDacAdvancedSettings(state, actions) else PhoneAudioAdvancedSettings(state, actions)
-    }
 
-    state.message?.let { message ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = actions::clearMessage, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_dismiss)) }
-        }
+    if (directMode) {
+        SettingsSubheader(stringResource(R.string.settings_advanced_usb_dac))
+        UsbDacAdvancedSettings(state, actions)
+        SettingsSubheader(stringResource(R.string.settings_advanced_speakers_bluetooth))
+    } else {
+        SettingsSubheader(stringResource(R.string.settings_advanced))
     }
+    PhoneAudioAdvancedSettings(state, actions, lossyRow = !directMode)
 }
 
 @Composable
@@ -203,10 +204,8 @@ private fun OutputChoice(state: ExternalAudioUiState, actions: ExternalAudioActi
 private fun PhoneAudioSettings(
     state: ExternalAudioUiState,
     actions: ExternalAudioActions,
-    title: String? = stringResource(R.string.settings_speakers_bluetooth),
 ) {
     val settings = state.settings
-    title?.let { SettingsSubheader(it) }
     SwitchRow(
         title = stringResource(R.string.settings_dolby_atmos_sound_effects),
         subtitle = stringResource(R.string.settings_let_system_effects_process_inami),
@@ -220,23 +219,14 @@ private fun PhoneAudioSettings(
     }
 }
 
-private val PhoneTitles = setOf("Dolby Atmos & sound effects")
-
-private val PhoneAdvancedTitles = setOf(
-    "Match the output's sample rate",
-    "Full-resolution decoding",
-    "Float decoding for lossy formats",
-    "Convert DSD to",
-    "SACD reference level (+6 dB)",
-)
-
+/** Lossy decoding is one switch for every output, so [lossyRow] is off where the DAC rows already have it. */
 @Composable
 private fun PhoneAudioAdvancedSettings(
     state: ExternalAudioUiState,
     actions: ExternalAudioActions,
+    lossyRow: Boolean,
 ) {
     val settings = state.settings
-    SettingsSubheader(stringResource(R.string.settings_phone_audio))
     SwitchRow(
         title = stringResource(R.string.settings_match_the_outputs_sample_rate),
         subtitle = stringResource(R.string.settings_resample_once_to_s_with_libsoxr, state.androidPath.route.name, state.androidPath.route.mixerRateHz.kHzLabel()),
@@ -251,8 +241,8 @@ private fun PhoneAudioAdvancedSettings(
         onFullResolutionChange = actions::setPhoneSoftwareDecoder,
         floatLossy = settings.floatLossyDecoding,
         onFloatLossyChange = actions::setFloatLossyDecoding,
+        lossyRow = lossyRow,
     )
-    SettingsSubheader(stringResource(R.string.settings_dsd))
     DsdConversionRows(
         rate = settings.phoneDsdPcmRate,
         boost = settings.phoneDsdBoost,
@@ -279,7 +269,7 @@ private fun DacConnection(
         SettingsNote(stringResource(R.string.settings_run_the_check_to_see_what_this))
     }
     val diagnostics = state.live.diagnostics
-    if (diagnostics.halBusy) DacOwnershipCard(state, actions)
+    if (diagnostics.halBusy) BusyDacCard(state, actions)
     if (diagnostics.androidUsbDriver) {
         val driver = state.androidDriver
         SettingsNote(
@@ -311,7 +301,6 @@ private fun UsbDacSettings(
         settings.preferredSampleRate.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE },
     )
 
-    SettingsSubheader(stringResource(R.string.settings_sound))
     SwitchRow(
         title = stringResource(R.string.settings_bit_perfect_playback),
         subtitle = stringResource(R.string.settings_samples_reach_the_dac_unchanged),
@@ -358,7 +347,6 @@ private fun UsbDacSettings(
             }
         },
     )
-    SettingsSubheader(stringResource(R.string.settings_dsd))
     val dopRates = DacSupportProfile.DOP_DSD_RATES.filter(profile::dopAvailable)
     SwitchRow(
         title = stringResource(R.string.settings_native_dsd_dop),
@@ -420,25 +408,10 @@ private fun UsbDacSettings(
     }
 }
 
-private val UsbTitles = setOf("Bit-perfect playback", "Volume", "Native DSD (DoP)")
+/** What settings search can point at while the DAC settings are hidden. */
+private val DacTitles = setOf("USB DAC", "Bit-perfect playback", "Native DSD (DoP)")
 
-private val UsbAdvancedTitles = setOf(
-    "Output method",
-    "Sample rate",
-    "Highest rate",
-    "Resample rates the DAC can't play",
-    "Resampler quality",
-    "Full-resolution decoding",
-    "Float decoding for lossy formats",
-    "Convert DSD to",
-    "SACD reference level (+6 dB)",
-    "Buffer",
-    "Stay connected while paused",
-    "If the DAC stops working",
-    "Formats the DAC can't play",
-)
-
-/** USB DAC tuning that most people never touch; the safety rows and warnings stay outside the fold. */
+/** USB DAC tuning that most people never touch; the safety rows and warnings are further up. */
 @Composable
 private fun UsbDacAdvancedSettings(
     state: ExternalAudioUiState,
@@ -450,7 +423,6 @@ private fun UsbDacAdvancedSettings(
     val fixedRate = profile.effectivePreferredRate(
         settings.preferredSampleRate.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE },
     )
-    SettingsSubheader(stringResource(R.string.settings_usb_engine))
     ChoiceRow(
         title = stringResource(R.string.settings_output_method),
         subtitle = when (settings.usbOutputMethod) {
@@ -466,7 +438,6 @@ private fun UsbDacAdvancedSettings(
         label = UsbOutputMethod::label,
         onSelect = actions::setUsbOutputMethod,
     )
-    if (!state.live.diagnostics.halBusy) DacOwnershipCard(state, actions)
     ChoiceRow(
         title = stringResource(R.string.settings_sample_rate),
         subtitle = null,
@@ -537,7 +508,6 @@ private fun UsbDacAdvancedSettings(
         onFloatLossyChange = actions::setFloatLossyDecoding,
     )
 
-    SettingsSubheader(stringResource(R.string.settings_dsd_conversion))
     DsdConversionRows(
         rate = settings.dsdPcmRate,
         boost = settings.dsdBoost,
@@ -547,7 +517,6 @@ private fun UsbDacAdvancedSettings(
         usedInstead = profile.effectiveDsdPcmRate(settings.dsdPcmRate).takeIf { it != settings.dsdPcmRate },
     )
 
-    SettingsSubheader(stringResource(R.string.settings_connection))
     ChoiceRow(
         title = stringResource(R.string.settings_buffer),
         subtitle = stringResource(R.string.settings_larger_is_steadier_smaller_seeks_faster),
@@ -582,6 +551,17 @@ private fun UsbDacAdvancedSettings(
         label = UnsupportedUsbFormatPolicy::label,
         onSelect = actions::setUnsupportedPolicy,
     )
+    val diagnostics = state.live.diagnostics
+    if (!diagnostics.halBusy) {
+        SettingsActionRow(
+            title = stringResource(R.string.settings_dac_ownership),
+            subtitle = stringResource(R.string.settings_see_which_driver_holds_the_dac),
+            actionLabel = stringResource(R.string.settings_check_dac),
+            onClick = actions::checkOwnership,
+            icon = Icons.Rounded.Usb,
+        )
+        listOfNotNull(diagnostics.ownershipReport, diagnostics.halReport).forEach { SettingsNote(it) }
+    }
 }
 
 @Composable
@@ -622,6 +602,7 @@ private fun DecodingRows(
     onFullResolutionChange: (Boolean) -> Unit,
     floatLossy: Boolean,
     onFloatLossyChange: (Boolean) -> Unit,
+    lossyRow: Boolean = true,
 ) {
     SwitchRow(
         title = stringResource(R.string.settings_full_resolution_decoding),
@@ -629,12 +610,14 @@ private fun DecodingRows(
         checked = fullResolution,
         onCheckedChange = onFullResolutionChange,
     )
-    SwitchRow(
-        title = stringResource(R.string.settings_float_decoding_for_lossy_formats),
-        subtitle = stringResource(R.string.settings_decode_mp3_aac_opus_and_vorbis_in),
-        checked = floatLossy,
-        onCheckedChange = onFloatLossyChange,
-    )
+    if (lossyRow) {
+        SwitchRow(
+            title = stringResource(R.string.settings_float_decoding_for_lossy_formats),
+            subtitle = stringResource(R.string.settings_decode_mp3_aac_opus_and_vorbis_in),
+            checked = floatLossy,
+            onCheckedChange = onFloatLossyChange,
+        )
+    }
     if (fullResolution || floatLossy) {
         SettingsExplainer(stringResource(R.string.settings_ffmpeg_replaces_the_phones_codecs_dolby))
     }
@@ -671,7 +654,7 @@ private fun FullLevelWarning(text: String, onConfirm: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DacOwnershipCard(
+private fun BusyDacCard(
     state: ExternalAudioUiState,
     actions: ExternalAudioActions,
 ) {
@@ -692,22 +675,20 @@ private fun DacOwnershipCard(
             shapes = ButtonDefaults.shapes(),
         ) { Text(stringResource(R.string.settings_use_androids_driver)) }
     }
-    if (diagnostics.halBusy) {
-        SettingsNote(
-            stringResource(R.string.settings_androids_usb_audio_is_using_the_dac),
-            MaterialTheme.colorScheme.error,
-        )
-        TextButton(
-            onClick = {
-                runCatching {
-                    context.startActivity(
-                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
-                    )
-                }
-            },
-            shapes = ButtonDefaults.shapes(),
-        ) { Text(stringResource(R.string.settings_open_developer_options)) }
-    }
+    SettingsNote(
+        stringResource(R.string.settings_androids_usb_audio_is_using_the_dac),
+        MaterialTheme.colorScheme.error,
+    )
+    TextButton(
+        onClick = {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+                )
+            }
+        },
+        shapes = ButtonDefaults.shapes(),
+    ) { Text(stringResource(R.string.settings_open_developer_options)) }
     diagnostics.halReport?.let { SettingsNote(it) }
 }
 

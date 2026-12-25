@@ -14,7 +14,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
@@ -116,36 +115,33 @@ internal fun SongInfoSettings(
         onClick = { onOpen(SongInfoDestination.FILES) },
     )
 
-    SettingsAdvancedSection(stateKey = "songInfo", titles = AdvancedTitles) {
-        val hasSources = remember(settings) { settings.songInfoKinds().isNotEmpty() }
+    SettingsSubheader(stringResource(R.string.settings_advanced))
+    val hasSources = remember(settings) { settings.songInfoKinds().isNotEmpty() }
+    SettingsNavigationRow(
+        icon = Icons.Rounded.NetworkCheck,
+        title = stringResource(R.string.settings_test_sources),
+        subtitle = if (hasSources) stringResource(R.string.settings_check_that_each_source_answers) else stringResource(R.string.settings_choose_a_source_first),
+        onClick = { onOpen(SongInfoDestination.TEST_SOURCES) },
+        enabled = hasSources,
+    )
+    SettingsNavigationRow(
+        icon = Icons.Rounded.Search,
+        title = stringResource(R.string.settings_look_inside_a_songs_info),
+        subtitle = stringResource(R.string.settings_every_field_and_where_it_came_from),
+        onClick = onOpenInspector,
+    )
+    // Typed-in sources, scraping included, belong to the GitHub build.
+    if (providers.channel == DistributionChannel.FULL) {
+        val own = settings.customMetadataProviders.count { it.isOwn }
         SettingsNavigationRow(
-            icon = Icons.Rounded.NetworkCheck,
-            title = stringResource(R.string.settings_test_sources),
-            subtitle = if (hasSources) stringResource(R.string.settings_check_that_each_source_answers) else stringResource(R.string.settings_choose_a_source_first),
-            onClick = { onOpen(SongInfoDestination.TEST_SOURCES) },
-            enabled = hasSources,
+            icon = Icons.Rounded.Code,
+            title = stringResource(R.string.settings_your_own_sources),
+            subtitle = if (own == 0) stringResource(R.string.settings_connect_a_web_address_yourself) else "$own added",
+            onClick = { onOpen(SongInfoDestination.OWN_SOURCES) },
         )
-        SettingsNavigationRow(
-            icon = Icons.Rounded.Search,
-            title = stringResource(R.string.settings_look_inside_a_songs_info),
-            subtitle = stringResource(R.string.settings_every_field_and_where_it_came_from),
-            onClick = onOpenInspector,
-        )
-        // Typed-in sources, scraping included, belong to the GitHub build.
-        if (providers.channel == DistributionChannel.FULL) {
-            val own = settings.customMetadataProviders.count { it.isOwn }
-            SettingsNavigationRow(
-                icon = Icons.Rounded.Code,
-                title = stringResource(R.string.settings_your_own_sources),
-                subtitle = if (own == 0) stringResource(R.string.settings_connect_a_web_address_yourself) else "$own added",
-                onClick = { onOpen(SongInfoDestination.OWN_SOURCES) },
-            )
-        }
     }
 
     EnrichSheet(viewModel)
     WholeLibraryQuestion(viewModel)
     SourcePickerSheet(viewModel.picker)
 }
-
-private val AdvancedTitles = setOf("Test sources", "Look inside a song's info", "Your own sources")

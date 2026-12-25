@@ -95,7 +95,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -130,15 +129,6 @@ private val WideBreakpoint = 600.dp
 private val WidePanelMax = 480.dp
 private const val WidePanelShare = 0.52f
 private val ShortHeight = 700.dp
-
-/** The player always fills the window, so previews are laid out at this device's own window size and orientation. */
-@Composable
-internal fun playerReferenceSize(): DpSize {
-    val configuration = LocalConfiguration.current
-    return DpSize(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
-}
-
-internal val DpSize.isLandscape: Boolean get() = width > height
 
 private val PreviewMinHeight = 160.dp
 private val PreviewMaxWidth = 280.dp

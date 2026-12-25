@@ -30,7 +30,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsNote
 import com.tanos.inami.feature.shell.settings.SettingsRowText
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
@@ -58,22 +57,16 @@ internal fun LookupMomentsScreen(
             if (current.autoEnrichEnabled) stringResource(R.string.settings_songs_you_add_to_this_phone_are)
             else stringResource(R.string.settings_songs_you_add_to_this_phone_wait),
         )
-        SettingsAdvancedSection(
-            stateKey = "lookupMoments",
-            titles = EnrichmentContext.entries.mapTo(HashSet()) { it.label },
-            title = stringResource(R.string.settings_customise),
-            subtitle = stringResource(R.string.settings_of_moments_on, current.enricherBehavior.contexts.size, EnrichmentContext.entries.size),
-        ) {
-            EnrichmentContext.entries.forEach { moment ->
-                key(moment) {
-                    SwitchRow(
-                        title = moment.label,
-                        subtitle = moment.description,
-                        checked = current.enricherBehavior.allows(moment),
-                        onCheckedChange = { viewModel.setMoment(moment, it) },
-                        icon = moment.icon,
-                    )
-                }
+        SettingsSubheader(stringResource(R.string.settings_customise))
+        EnrichmentContext.entries.forEach { moment ->
+            key(moment) {
+                SwitchRow(
+                    title = moment.label,
+                    subtitle = moment.description,
+                    checked = current.enricherBehavior.allows(moment),
+                    onCheckedChange = { viewModel.setMoment(moment, it) },
+                    icon = moment.icon,
+                )
             }
         }
     }
