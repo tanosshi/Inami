@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.shell.settings.audio.AUDIO_TERMS_TITLE
+import com.tanos.inami.feature.shell.settings.audio.HI_FI_TITLE
+import com.tanos.inami.feature.shell.settings.audio.SIGNAL_PATH_TITLE
 import com.tanos.inami.feature.shell.settings.backup.CREATE_BACKUP_TITLE
 import com.tanos.inami.feature.shell.settings.backup.IMPORT_TITLE
 import com.tanos.inami.feature.shell.settings.backup.RESTORE_BACKUP_TITLE
@@ -105,6 +108,9 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.PLAYBACK, "Sleep timer", "Stop the music after a while", "fall asleep stop music bedtime"),
     row(SettingsCategory.PLAYBACK, "Crossfade duration", "How long songs overlap", "fade length seconds", target = TRANSITION_TITLE),
     row(SettingsCategory.LIBRARY, "Audio analysis", "Tempo, energy and mood of your songs", "bpm analyse songs index"),
+    row(SettingsCategory.EXTERNAL_AUDIO, HI_FI_TITLE, "One button for direct, bit-perfect sound", "hifi hi-fi preset audiophile lossless hires dac one tap"),
+    row(SettingsCategory.EXTERNAL_AUDIO, SIGNAL_PATH_TITLE, "Every step from the file to your ears", "proof bit perfect resampled sample rate what is playing"),
+    row(SettingsCategory.EXTERNAL_AUDIO, AUDIO_TERMS_TITLE, "Bit-perfect, DoP, DSD rate, SACD level", "glossary explain meaning help audio words"),
     row(SettingsCategory.EXTERNAL_AUDIO, "Bit-perfect playback", "Send the file to the DAC unchanged", "hires hi-res lossless exclusive"),
     row(SettingsCategory.EXTERNAL_AUDIO, "Dolby Atmos & sound effects", "Your phone's own sound effects", "system equalizer surround spatial"),
     row(SettingsCategory.EXTERNAL_AUDIO, "Native DSD (DoP)", "Send DSD files to the DAC as they are", "dsf dff sacd"),

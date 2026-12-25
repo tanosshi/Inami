@@ -23,6 +23,9 @@ import com.tanos.inami.model.UsbOutputMethod
 import com.tanos.inami.model.UsbResamplerQuality
 import com.tanos.inami.model.UsbSampleRateMode
 import com.tanos.inami.model.UsbVolumeMode
+import com.tanos.inami.model.isHiFi
+import com.tanos.inami.model.withHiFi
+import com.tanos.inami.model.withoutHiFi
 import com.tanos.inami.playback.audio.AndroidAudioPath
 import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.audio.AudioLevels
@@ -137,6 +140,17 @@ class ExternalAudioSettingsViewModel @Inject constructor(
     override fun setVolumeMode(value: UsbVolumeMode) = updateSettings { it.copy(volumeMode = value) }
 
     override fun acceptFixedOutput() = updateSettings { it.copy(fixedOutputWarningAccepted = true) }
+
+    /** The settings before Hi-Fi, so that switching it off again takes nobody's own choices away. */
+    private var beforeHiFi: ExternalAudioSettings? = null
+
+    /** Only called after the person confirmed that the amplifier is turned down. */
+    override fun turnOnHiFi() = updateSettings {
+        if (!it.isHiFi) beforeHiFi = it
+        it.withHiFi().copy(fixedOutputWarningAccepted = true)
+    }
+
+    override fun turnOffHiFi() = updateSettings { it.withoutHiFi(beforeHiFi) }
 
     override fun setKeepConnectionWhilePaused(value: Boolean) =
         updateSettings { it.copy(keepConnectionWhilePaused = value) }

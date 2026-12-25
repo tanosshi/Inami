@@ -122,18 +122,19 @@ private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
     )
     is Compatibility.PermissionMissing -> CompatibilityCopy(
         Icons.Filled.Bluetooth,
-        "Inami needs Nearby devices to read your buds.",
-        if (permanentlyDenied) {
-            "Android won't ask again. Allow Nearby devices for Inami in app settings."
-        } else {
-            "It's only used to talk to buds you've already paired."
-        },
-        tone = Tone.ERROR,
+        "Got Galaxy Buds with head tracking?",
+        "Inami reads head movement from those only. Other earbuds, such as AirPods, Sony or Bose, don't work here. " +
+            if (permanentlyDenied) {
+                "Android won't ask again, so allow Nearby devices for Inami in app settings."
+            } else {
+                "Android asks for Nearby devices next. It's only used to talk to buds you've already paired."
+            },
+        tone = Tone.NEUTRAL,
     )
     Compatibility.NoBuds -> CompatibilityCopy(
         Icons.Filled.Headphones,
         "Put your buds in.",
-        "Put your buds in and I'll find your head. They need to be paired and connected.",
+        "Put your Galaxy Buds in and I'll find your head. They need to be paired and connected.",
         tone = Tone.NEUTRAL,
     )
     is Compatibility.NotConnected -> CompatibilityCopy(
@@ -151,7 +152,8 @@ private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
     is Compatibility.Unsupported -> CompatibilityCopy(
         Icons.Filled.SpatialAudioOff,
         "These earbuds don't share head tracking.",
-        "${device.name} didn't answer on Samsung's head-tracking line. Device info can be out of date, so refresh it first.",
+        "${device.name} didn't answer on Samsung's head-tracking line, the only one Inami can read. " +
+            "If they are Galaxy Buds, refresh the device info first.",
         tone = Tone.ERROR,
     )
     is Compatibility.Busy -> CompatibilityCopy(
@@ -330,18 +332,22 @@ private fun CompatibilityButtons(compatibility: Compatibility, actions: Compatib
             Compatibility.NoHardware, is Compatibility.Live, is Compatibility.Connecting, is Compatibility.OneBud -> Unit
             is Compatibility.NotConnected -> PrimaryAction("Connect", tap(actions.connect))
             Compatibility.BluetoothOff -> PrimaryAction("Turn on", tap(actions.enableBluetooth))
-            is Compatibility.PermissionMissing -> if (compatibility.permanentlyDenied) {
-                PrimaryAction("Open app settings", tap(actions.openAppSettings))
-            } else {
-                PrimaryAction("Allow", tap(actions.requestPermission))
+            is Compatibility.PermissionMissing -> {
+                if (compatibility.permanentlyDenied) {
+                    PrimaryAction("Open app settings", tap(actions.openAppSettings))
+                } else {
+                    PrimaryAction("Allow", tap(actions.requestPermission))
+                }
+                ModelsAction(tap(actions.showCompatibleModels))
             }
-            Compatibility.NoBuds -> PrimaryAction("Open Bluetooth settings", tap(actions.openBluetoothSettings))
+            Compatibility.NoBuds -> {
+                PrimaryAction("Bluetooth settings", tap(actions.openBluetoothSettings))
+                ModelsAction(tap(actions.showCompatibleModels))
+            }
             is Compatibility.Unsupported -> {
                 PrimaryAction("Fix it for me", tap(actions.fixIt))
                 SecondaryAction("Refresh device info", tap(actions.refreshDeviceInfo))
-                TextButton(onClick = tap(actions.showCompatibleModels), shapes = ButtonDefaults.shapes()) {
-                    Text("Compatible buds")
-                }
+                ModelsAction(tap(actions.showCompatibleModels))
             }
             is Compatibility.Busy -> {
                 PrimaryAction("Fix it for me", tap(actions.fixIt))
@@ -353,6 +359,11 @@ private fun CompatibilityButtons(compatibility: Compatibility, actions: Compatib
             }
         }
     }
+}
+
+@Composable
+private fun ModelsAction(onClick: () -> Unit) {
+    TextButton(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text("Which buds work") }
 }
 
 @Composable

@@ -1,8 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
@@ -13,33 +11,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.automirrored.rounded.CallMerge
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speaker
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.UsbOff
-import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,7 +41,9 @@ import com.tanos.inami.externalaudio.ExternalAudioConnectionState
 import com.tanos.inami.externalaudio.ExternalAudioError
 import com.tanos.inami.externalaudio.UsbAudioDeviceInfo
 import com.tanos.inami.externalaudio.UsbAudioSupportLevel
-import com.tanos.inami.externalaudio.UsbOutputPlan
+import com.tanos.inami.feature.shell.settings.audio.AudioTermsRow
+import com.tanos.inami.feature.shell.settings.audio.HiFiCard
+import com.tanos.inami.feature.shell.settings.audio.SignalPathPanel
 import com.tanos.inami.model.DsdPcmRate
 import com.tanos.inami.model.ExternalAudioFailurePolicy
 import com.tanos.inami.model.ExternalAudioMode
@@ -68,7 +56,6 @@ import com.tanos.inami.model.UsbVolumeMode
 import com.tanos.inami.playback.audio.AndroidOutputKind
 import com.tanos.inami.playback.audio.AudioLevels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 
@@ -90,6 +77,8 @@ interface ExternalAudioActions {
     fun setBufferProfile(value: UsbBufferProfile)
     fun setVolumeMode(value: UsbVolumeMode)
     fun acceptFixedOutput()
+    fun turnOnHiFi()
+    fun turnOffHiFi()
     fun setKeepConnectionWhilePaused(value: Boolean)
     fun setSoftwareDecoder(value: Boolean)
     fun setResampleUnsupportedRates(value: Boolean)
@@ -124,26 +113,59 @@ internal fun ExternalAudioSettingsSection(
     val driverPlaying = androidPlaying && state.live.diagnostics.androidUsbDriver
     val fallbackPlaying = androidPlaying && !driverPlaying && state.live.diagnostics.fallbackReason != null
 
+    val signalFromUsb = directMode && !fallbackPlaying && !driverPlaying
+    // What plays right now decides which settings are open; the others wait in a fold.
+    val dacInUse = directMode && selected != null && !fallbackPlaying
+
     OutputHeroCard(
         outputSummary(state, selected, fallbackPlaying || driverPlaying),
         level = { levelState.value.loudness() },
     )
+    SignalPathPanel(state, selected, signalFromUsb, levelState, actions)
+    HiFiCard(
+        settings = settings,
+        unavailableReason = state.profile.directUnavailableReason,
+        dacName = selected?.displayName,
+        onTurnOn = actions::turnOnHiFi,
+        onTurnOff = actions::turnOffHiFi,
+    )
 
-    ExternalAudioOutputSettings(state, selected, directMode, fallbackPlaying, actions)
+    OutputChoice(state, actions)
+    if (directMode) {
+        SettingsSubheader("USB DAC")
+        DacConnection(state, selected, actions)
+        if (fallbackPlaying) {
+            SettingsNote(
+                "Playing through phone audio: ${state.live.diagnostics.fallbackReason}",
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+    if (dacInUse) UsbDacSettings(state, actions) else PhoneAudioSettings(state, actions)
 
-    val phoneRowsShown = !directMode || fallbackPlaying
+    val shownTitles = if (dacInUse) UsbTitles + UsbAdvancedTitles else PhoneTitles + PhoneAdvancedTitles
     SettingsAdvancedSection(
-        stateKey = "audioOutput",
-        titles = buildSet {
-            if (directMode) addAll(UsbAdvancedTitles)
-            if (phoneRowsShown) addAll(PhoneAdvancedTitles)
-            add("Signal path")
+        stateKey = "otherOutput",
+        titles = (if (dacInUse) PhoneTitles + PhoneAdvancedTitles else UsbTitles + UsbAdvancedTitles) - shownTitles,
+        title = if (dacInUse) "Speakers & Bluetooth" else "USB DAC settings",
+        subtitle = when {
+            dacInUse -> "Used while no DAC is connected"
+            directMode -> "Used once the DAC plays"
+            else -> "Used when the output is USB DAC"
         },
+        icon = if (dacInUse) Icons.Rounded.Speaker else Icons.Rounded.Usb,
     ) {
-        if (directMode) UsbDacAdvancedSettings(state, actions)
-        if (phoneRowsShown) PhoneAudioAdvancedSettings(state, actions)
-        SettingsSubheader("Diagnostics")
-        DiagnosticsPanel(state, selected, directMode && !fallbackPlaying && !driverPlaying, levelState, actions)
+        if (dacInUse) {
+            PhoneAudioSettings(state, actions, title = null)
+            PhoneAudioAdvancedSettings(state, actions)
+        } else {
+            UsbDacSettings(state, actions)
+            UsbDacAdvancedSettings(state, actions)
+        }
+    }
+    AudioTermsRow()
+    SettingsAdvancedSection(stateKey = "audioOutput", titles = if (dacInUse) UsbAdvancedTitles else PhoneAdvancedTitles) {
+        if (dacInUse) UsbDacAdvancedSettings(state, actions) else PhoneAudioAdvancedSettings(state, actions)
     }
 
     state.message?.let { message ->
@@ -155,15 +177,8 @@ internal fun ExternalAudioSettingsSection(
 }
 
 @Composable
-private fun ExternalAudioOutputSettings(
-    state: ExternalAudioUiState,
-    selected: UsbAudioDeviceInfo?,
-    directMode: Boolean,
-    fallbackPlaying: Boolean,
-    actions: ExternalAudioActions,
-) {
+private fun OutputChoice(state: ExternalAudioUiState, actions: ExternalAudioActions) {
     val settings = state.settings
-    val profile = state.profile
     ChoiceRow(
         title = "Output",
         subtitle = when (settings.mode) {
@@ -177,32 +192,19 @@ private fun ExternalAudioOutputSettings(
         label = ExternalAudioMode::label,
         onSelect = actions::setMode,
         disabledReason = { mode ->
-            profile.directUnavailableReason.takeIf { mode != ExternalAudioMode.ANDROID_AUDIO && mode != settings.mode }
+            state.profile.directUnavailableReason.takeIf { mode != ExternalAudioMode.ANDROID_AUDIO && mode != settings.mode }
         },
     )
-
-    if (directMode) {
-        UsbDacSettings(state, selected, actions)
-        if (fallbackPlaying) {
-            SettingsNote(
-                "Playing through phone audio: ${state.live.diagnostics.fallbackReason}",
-                color = MaterialTheme.colorScheme.error,
-            )
-            PhoneAudioSettings(state, actions, title = "Phone audio while the DAC is unavailable")
-        }
-    } else {
-        PhoneAudioSettings(state, actions)
-    }
 }
 
 @Composable
 private fun PhoneAudioSettings(
     state: ExternalAudioUiState,
     actions: ExternalAudioActions,
-    title: String = "Speakers & Bluetooth",
+    title: String? = "Speakers & Bluetooth",
 ) {
     val settings = state.settings
-    SettingsSubheader(title)
+    title?.let { SettingsSubheader(it) }
     SwitchRow(
         title = "Dolby Atmos & sound effects",
         subtitle = "Let system effects process Inami",
@@ -215,6 +217,8 @@ private fun PhoneAudioSettings(
         )
     }
 }
+
+private val PhoneTitles = setOf("Dolby Atmos & sound effects")
 
 private val PhoneAdvancedTitles = setOf(
     "Match the output's sample rate",
@@ -257,32 +261,23 @@ private fun PhoneAudioAdvancedSettings(
 
 private enum class FullLevelRequest { BIT_PERFECT, FIXED_VOLUME, NATIVE_DSD }
 
+/** Always in sight while the DAC is the chosen output: without access or a check nothing else on the page matters. */
 @Composable
-private fun UsbDacSettings(
+private fun DacConnection(
     state: ExternalAudioUiState,
     selected: UsbAudioDeviceInfo?,
     actions: ExternalAudioActions,
 ) {
-    val settings = state.settings
     val profile = state.profile
-    val name = profile.deviceName
-    var fullLevelRequest by rememberSaveable { mutableStateOf<FullLevelRequest?>(null) }
-    val volumeMode = if (settings.volumeMode == UsbVolumeMode.HARDWARE) UsbVolumeMode.SOFTWARE else settings.volumeMode
-    val fullLevel = volumeMode == UsbVolumeMode.FIXED || (settings.bitPerfectEnabled && volumeMode == UsbVolumeMode.AUTO)
-    val fixedRate = profile.effectivePreferredRate(
-        settings.preferredSampleRate.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE },
-    )
-
-    SettingsSubheader("USB DAC")
     DacDeviceRow(state, selected, actions)
     if (state.live.devices.size > 1) {
         DacPicker(state.live.devices, state.live.selectedDeviceId, actions::selectDevice)
     }
-    if (!profile.checked) {
-        SettingsNote("Connect the DAC to check what it supports")
+    if (selected != null && !profile.checked) {
+        SettingsNote("Run the check to see what this DAC supports")
     }
-    DacOwnershipCard(state, actions)
     val diagnostics = state.live.diagnostics
+    if (diagnostics.halBusy) DacOwnershipCard(state, actions)
     if (diagnostics.androidUsbDriver) {
         val driver = state.androidDriver
         SettingsNote(
@@ -297,6 +292,22 @@ private fun UsbDacSettings(
             },
         )
     }
+}
+
+@Composable
+private fun UsbDacSettings(
+    state: ExternalAudioUiState,
+    actions: ExternalAudioActions,
+) {
+    val settings = state.settings
+    val profile = state.profile
+    val name = profile.deviceName
+    var fullLevelRequest by rememberSaveable { mutableStateOf<FullLevelRequest?>(null) }
+    val volumeMode = if (settings.volumeMode == UsbVolumeMode.HARDWARE) UsbVolumeMode.SOFTWARE else settings.volumeMode
+    val fullLevel = volumeMode == UsbVolumeMode.FIXED || (settings.bitPerfectEnabled && volumeMode == UsbVolumeMode.AUTO)
+    val fixedRate = profile.effectivePreferredRate(
+        settings.preferredSampleRate.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE },
+    )
 
     SettingsSubheader("Sound")
     SwitchRow(
@@ -366,12 +377,6 @@ private fun UsbDacSettings(
         },
         enabled = profile.dopUnavailableReason == null,
     )
-    if (profile.dopUnavailableReason == null) {
-        SettingsExplainer(
-            "DoP sends DSD untouched so the DAC decodes it itself, always at full level. " +
-                "DSD64, DSD128 and DSD256 need 176.4, 352.8 and 705.6 kHz; other DSD is converted to PCM.",
-        )
-    }
     if (settings.dsdNativeDop && !settings.fixedOutputWarningAccepted && profile.dopUnavailableReason == null) {
         FullLevelWarning(
             text = "Native DSD has no volume control, so DSD is converted to PCM until full-level output is confirmed.",
@@ -412,6 +417,8 @@ private fun UsbDacSettings(
         )
     }
 }
+
+private val UsbTitles = setOf("Bit-perfect playback", "Volume", "Native DSD (DoP)")
 
 private val UsbAdvancedTitles = setOf(
     "Output method",
@@ -457,6 +464,7 @@ private fun UsbDacAdvancedSettings(
         label = UsbOutputMethod::label,
         onSelect = actions::setUsbOutputMethod,
     )
+    if (!state.live.diagnostics.halBusy) DacOwnershipCard(state, actions)
     ChoiceRow(
         title = "Sample rate",
         subtitle = null,
@@ -626,10 +634,7 @@ private fun DecodingRows(
         onCheckedChange = onFloatLossyChange,
     )
     if (fullResolution || floatLossy) {
-        SettingsExplainer(
-            "FFmpeg replaces the phone's codecs; Dolby Atmos and DTS always use the phone's licensed decoders. " +
-                "Float decoding eases peaks above full scale down instead of clipping into crackles.",
-        )
+        SettingsExplainer("FFmpeg replaces the phone's codecs. Dolby Atmos and DTS always use the phone's licensed decoders.")
     }
 }
 
@@ -771,336 +776,6 @@ private fun DacPicker(devices: List<UsbAudioDeviceInfo>, selectedId: String?, on
     }
 }
 
-@Composable
-private fun DiagnosticsPanel(
-    state: ExternalAudioUiState,
-    selected: UsbAudioDeviceInfo?,
-    directMode: Boolean,
-    levels: State<AudioLevels>,
-    actions: ExternalAudioActions,
-) {
-    val haptic = LocalHapticController.current
-    var expanded by rememberSaveable { mutableStateOf(true) }
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        uri?.let(actions::exportDiagnostics)
-    }
-    val playing = if (directMode) state.live.diagnostics.directPcmActive else state.androidPath.sourceRateHz != null
-    SettingsNavigationRow(
-        icon = Icons.Rounded.Insights,
-        title = "Signal path",
-        subtitle = if (playing) "Live · every stage from file to ${if (directMode) "DAC" else "output"}" else "Play something to watch it live",
-        onClick = {
-            if (expanded) haptic.sectionClose() else haptic.sectionOpen()
-            expanded = !expanded
-        },
-        trailing = {
-            Icon(
-                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "Hide signal path" else "Show signal path",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-    )
-    AnimatedVisibility(expanded) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (directMode) {
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        actions.pollStreamStats()
-                        delay(STATS_POLL_MS)
-                    }
-                }
-            }
-            LiveLevelMeter(levels, playing)
-            SignalChain(signalStages(state, selected, directMode))
-            if (directMode) selected?.let { DacCapabilities(it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { export.launch("inami-audio-diagnostics.txt") }, shapes = ButtonDefaults.shapes()) { Text("Export report") }
-                if (directMode && selected != null) {
-                    TextButton(onClick = actions::resetDeviceSelection, shapes = ButtonDefaults.shapes()) { Text("Forget DAC") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DacCapabilities(device: UsbAudioDeviceInfo) {
-    val capabilities = device.capabilities ?: return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("DAC capabilities", style = MaterialTheme.typography.titleSmallEmphasized)
-        DiagnosticLine(
-            "USB Audio Class",
-            capabilities.usbAudioClassVersion?.let { "%x.%02x".format(it ushr 8, it and 0xff) } ?: "Unknown",
-        )
-        if (capabilities.clockSourceRates.isNotEmpty()) {
-            DiagnosticLine(
-                "Clocks",
-                capabilities.clockSourceRates.entries.sortedBy { it.key }.joinToString("\n") { (id, rates) ->
-                    "#$id · ${rates.sorted().joinToString { (it / 1_000.0).toString() }} kHz"
-                },
-            )
-            DiagnosticLine(
-                "Rate families",
-                if (capabilities.hasDualClockFamilies) "Separate 44.1 and 48 kHz oscillators" else "Single oscillator",
-            )
-        }
-        capabilities.highSpeed?.let { DiagnosticLine("USB bus", if (it) "High speed" else "Full speed") }
-        DiagnosticLine(
-            "Formats",
-            capabilities.formats.joinToString("\n") { format ->
-                val probes = capabilities.alternateProbes.filter {
-                    it.interfaceNumber == format.interfaceNumber && it.alternateSetting == format.alternateSetting
-                }
-                val verdict = when {
-                    probes.isEmpty() -> ""
-                    probes.all { it.passed } -> " · verified"
-                    probes.any { it.passed } -> " · verified at ${probes.filter { it.passed }.joinToString { it.sampleRateHz.kHzLabel() }}"
-                    else -> " · failed its check"
-                }
-                "${format.bitDepth}-bit · ${format.channelCount} ch · alt ${format.alternateSetting}$verdict"
-            },
-        )
-        if (capabilities.nonPcmAlternates.isNotEmpty()) {
-            DiagnosticLine(
-                "Not used for PCM",
-                capabilities.nonPcmAlternates.joinToString("\n") { "${it.kind.label} · alt ${it.alternateSetting}" },
-            )
-        }
-    }
-}
-
-private fun signalStages(
-    state: ExternalAudioUiState,
-    selected: UsbAudioDeviceInfo?,
-    directMode: Boolean,
-): List<SignalStage> {
-    val pipeline = state.pipeline
-    val path = state.androidPath
-    val diagnostics = state.live.diagnostics
-    val playing = if (directMode) diagnostics.directPcmActive else path.sourceRateHz != null
-    val source = pipeline.source
-    val stages = mutableListOf<SignalStage>()
-
-    stages += SignalStage(
-        icon = Icons.Rounded.AudioFile,
-        title = "Source",
-        value = if (playing && source.codec != null) {
-            listOfNotNull(
-                source.codec,
-                source.dsdRateHz?.let(Dsd::megahertz) ?: source.sampleRateHz?.kHzLabel(),
-                source.bitsPerSample?.let { "$it-bit" },
-            )
-                .joinToString(" · ")
-        } else {
-            "Nothing playing"
-        },
-        detail = if (playing) {
-            listOfNotNull(
-                source.channelCount?.let { channelsLabel(it) },
-                source.bitrate?.let { "${it / 1_000} kbps" },
-            ).joinToString(" · ").ifBlank { null }
-        } else {
-            null
-        },
-        state = if (playing) StageState.ACTIVE else StageState.IDLE,
-    )
-
-    val decoder = pipeline.decoder
-    stages += SignalStage(
-        icon = Icons.Rounded.Memory,
-        title = "Decoder",
-        value = decoder.name ?: "Waiting for a track",
-        detail = decoder.outputEncoding?.let {
-            "Outputs $it · ${if (decoder.software) "software" else "hardware codec"}"
-        },
-        state = if (playing && decoder.name != null) StageState.ACTIVE else StageState.IDLE,
-    )
-
-    val dsp = pipeline.dsp
-    stages += SignalStage(
-        icon = Icons.Rounded.Tune,
-        title = "Processing",
-        value = if (dsp.transparent) {
-            "Bypassed"
-        } else {
-            buildList {
-                if (dsp.gainDb != 0f) add("ReplayGain ${"%+.1f".format(dsp.gainDb)} dB")
-                if (dsp.normalization) add("Normalization")
-                if (dsp.peakGuard) add("Peak guard")
-                if (dsp.equalizer) add("Equalizer")
-            }.joinToString(" · ")
-        },
-        detail = when {
-            diagnostics.sourceFormat?.dop == true && directMode -> "Bypassed · DoP carries DSD that must stay untouched"
-            dsp.transparent -> "Samples pass through untouched"
-            else -> "Recalculated in floating point with TPDF dither"
-        },
-        state = when {
-            !playing -> StageState.IDLE
-            dsp.transparent -> StageState.UNTOUCHED
-            else -> StageState.PROCESSING
-        },
-    )
-
-    if (directMode) {
-        val plan = diagnostics.outputPlan
-        val stats = diagnostics.streamStats
-        stages += SignalStage(
-            icon = Icons.Rounded.Waves,
-            title = "Resampler",
-            value = when {
-                plan == null -> "Not running"
-                plan.resampling -> "libsoxr · ${state.settings.resamplerQuality.label()}"
-                else -> "Not needed"
-            },
-            detail = plan?.let {
-                if (it.resampling) {
-                    "${it.sourceRateHz.kHzLabel()} → ${it.outputRateHz.kHzLabel()} ${resampleCause(state, it)}"
-                } else {
-                    "The DAC runs ${it.outputRateHz.kHzLabel()} natively"
-                }
-            },
-            state = when {
-                plan == null || !playing -> StageState.IDLE
-                plan.resampling -> StageState.PROCESSING
-                else -> StageState.UNTOUCHED
-            },
-        )
-        val bufferedMs = plan?.let { stats.bufferedFrames * 1_000 / it.outputRateHz }
-        stages += SignalStage(
-            icon = Icons.Rounded.Usb,
-            title = "Inami USB engine",
-            value = plan?.let {
-                "${it.outputRateHz.kHzLabel()} · ${it.format.bitDepth}-bit in ${it.format.subslotSizeBytes * 8}-bit slot"
-            } ?: "Idle",
-            detail = plan?.let {
-                "Buffered $bufferedMs ms · ${stats.underrunCount} underruns · ${stats.packetErrorCount} packet errors"
-            },
-            state = when {
-                !playing -> StageState.IDLE
-                stats.underrunCount > 0 || stats.packetErrorCount > 0 -> StageState.WARNING
-                else -> StageState.ACTIVE
-            },
-        )
-        stages += SignalStage(
-            icon = Icons.Rounded.Schedule,
-            title = "Hardware clock",
-            value = plan?.let(::clockLabel) ?: "Not configured",
-            detail = listOfNotNull(
-                stats.feedbackMode.label.takeIf { plan != null },
-                if (stats.measuredRateMilliHz > 0) {
-                    "Measured ${"%.3f".format(stats.measuredRateMilliHz / 1_000.0)} Hz · ${stats.driftPpm} ppm"
-                } else {
-                    null
-                },
-            ).joinToString(" · ").ifBlank { null },
-            state = if (playing) StageState.ACTIVE else StageState.IDLE,
-        )
-        stages += SignalStage(
-            icon = Icons.Rounded.Speaker,
-            title = if (diagnostics.exclusiveActive) "This phone's output" else "DAC",
-            value = when {
-                diagnostics.exclusiveActive -> "AAudio exclusive"
-                else -> selected?.displayName ?: "Not connected"
-            },
-            detail = when {
-                !playing -> null
-                diagnostics.exclusiveActive && diagnostics.bitPerfectActive ->
-                    "Bit-perfect · every sample verified unchanged"
-                diagnostics.exclusiveActive -> diagnostics.bitPerfectInactiveReason
-                diagnostics.bitPerfectActive && stats.inexactSampleCount == 0L -> "Bit-perfect · every sample verified unchanged"
-                stats.inexactSampleCount > 0 -> "${stats.inexactSampleCount} samples altered on the way"
-                else -> diagnostics.bitPerfectInactiveReason
-            },
-            state = when {
-                !playing -> StageState.IDLE
-                diagnostics.bitPerfectActive && stats.inexactSampleCount == 0L -> StageState.ACTIVE
-                else -> StageState.UNTOUCHED
-            },
-        )
-        return stages
-    }
-
-    val delivered = path.deliveredRateHz
-    val mixer = pipeline.mixer
-    stages += SignalStage(
-        icon = Icons.Rounded.Waves,
-        title = "Resampler",
-        value = when {
-            !playing -> "Waiting"
-            path.resampling -> "libsoxr · ${state.settings.phoneResamplerQuality.label()}"
-            delivered == path.route.mixerRateHz -> "Not needed"
-            else -> "Off"
-        },
-        detail = when {
-            !playing || delivered == null -> null
-            path.resampling -> "${path.sourceRateHz?.kHzLabel()} → ${delivered.kHzLabel()}, peak-limited"
-            delivered == path.route.mixerRateHz -> "Source already matches the output"
-            else -> "Android's mixer converts ${delivered.kHzLabel()} → ${path.route.mixerRateHz.kHzLabel()}"
-        },
-        state = when {
-            !playing -> StageState.IDLE
-            path.resampling -> StageState.PROCESSING
-            delivered == path.route.mixerRateHz -> StageState.UNTOUCHED
-            else -> StageState.WARNING
-        },
-    )
-    stages += SignalStage(
-        icon = Icons.AutoMirrored.Rounded.CallMerge,
-        title = "Android mixer",
-        value = listOfNotNull(mixer.encoding, mixer.sampleRateHz?.kHzLabel()).joinToString(" · ").ifBlank { "Idle" },
-        detail = listOfNotNull(
-            mixer.bufferMs?.let { "Buffer $it ms" },
-            "${mixer.underruns} underruns",
-            if (state.settings.systemAudioEffects) "system effects may attach" else "system effects off",
-        ).joinToString(" · "),
-        state = when {
-            !playing -> StageState.IDLE
-            mixer.underruns > 0 -> StageState.WARNING
-            else -> StageState.ACTIVE
-        },
-    )
-    stages += SignalStage(
-        icon = outputIcon(
-            when (path.route.kind) {
-                AndroidOutputKind.BLUETOOTH -> OutputIconKind.BLUETOOTH
-                AndroidOutputKind.WIRED -> OutputIconKind.WIRED
-                AndroidOutputKind.SPEAKER -> OutputIconKind.SPEAKER
-                AndroidOutputKind.USB -> OutputIconKind.USB
-                AndroidOutputKind.OTHER -> OutputIconKind.OTHER
-            },
-        ),
-        title = "Output",
-        value = path.route.name,
-        detail = "${path.route.kind.label().replaceFirstChar(Char::uppercase)} · runs at ${path.route.mixerRateHz.kHzLabel()}" +
-            if (path.route.kind == AndroidOutputKind.BLUETOOTH) " · re-encoded by the Bluetooth codec" else "",
-        state = if (playing) StageState.ACTIVE else StageState.IDLE,
-    )
-    return stages
-}
-
-private fun resampleCause(state: ExternalAudioUiState, plan: UsbOutputPlan): String {
-    val settings = state.settings
-    val fixed = state.profile.effectivePreferredRate(
-        settings.preferredSampleRate.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE },
-    )
-    val cap = settings.maxSampleRateHz
-    return when {
-        fixed != null && plan.outputRateHz == fixed -> "to the fixed rate you chose"
-        cap != null && plan.sourceRateHz > cap -> "to stay at or under your ${cap.kHzLabel()} limit"
-        else -> "because the DAC can't run the source rate"
-    }
-}
-
-private fun channelsLabel(count: Int): String = when (count) {
-    1 -> "Mono"
-    2 -> "Stereo"
-    6 -> "5.1 surround"
-    8 -> "7.1 surround"
-    else -> "$count channels"
-}
-
 internal fun AudioLevels.loudness(): Float {
     val loudest = rms.maxOrNull() ?: 0f
     if (loudest <= 0f) return 0f
@@ -1214,23 +889,6 @@ private fun deviceStatus(device: UsbAudioDeviceInfo?, connection: ExternalAudioC
     }
 }
 
-private fun clockLabel(plan: UsbOutputPlan): String {
-    val path = plan.clockPath ?: return if ((plan.format.usbAudioClassVersion ?: 0) >= 0x0200) "Fixed clock" else "Endpoint control (UAC1)"
-    return if (path.selectorId > 0) {
-        "Source #${path.clockSourceId} via selector #${path.selectorId}, input ${path.selectorPin}"
-    } else {
-        "Source #${path.clockSourceId}"
-    }
-}
-
-private fun AndroidOutputKind.label(): String = when (this) {
-    AndroidOutputKind.SPEAKER -> "built-in"
-    AndroidOutputKind.BLUETOOTH -> "Bluetooth"
-    AndroidOutputKind.WIRED -> "wired"
-    AndroidOutputKind.USB -> "USB through Android"
-    AndroidOutputKind.OTHER -> "other"
-}
-
 internal fun UsbResamplerQuality.label(): String = when (this) {
     UsbResamplerQuality.HIGH -> "High"
     UsbResamplerQuality.VERY_HIGH -> "Very high"
@@ -1305,8 +963,6 @@ private val VERIFIED_LEVELS = setOf(
     UsbAudioSupportLevel.DIRECT_PCM_VALIDATED,
     UsbAudioSupportLevel.HARDWARE_VOLUME_VALIDATED,
 )
-
-private const val STATS_POLL_MS = 400L
 
 private val FIXED_RATES = listOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000)
 
