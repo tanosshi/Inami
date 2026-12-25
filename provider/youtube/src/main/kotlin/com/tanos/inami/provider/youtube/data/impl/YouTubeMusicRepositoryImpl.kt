@@ -1,8 +1,5 @@
 package com.tanos.inami.provider.youtube.data.impl
 
-import com.tanos.inami.common.movesTo
-import com.tanos.inami.common.ListMove
-import com.tanos.inami.common.reorderedLike
 import android.content.Context
 import android.util.Log
 import android.webkit.CookieManager
@@ -32,11 +29,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.security.MessageDigest
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -59,10 +52,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -75,7 +66,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpResult
-
 
 @Singleton
 internal class YouTubeMusicRepositoryImpl @Inject constructor(
@@ -1291,16 +1281,6 @@ private data class CachedRadioPage(
     val page: RadioPage,
 )
 
-internal fun youtubeMusicAccountKey(cookieText: String, authUser: String): String {
-    val authCookie = requireNotNull(authCookieValue(cookieText)) {
-        "YouTube Music account key requires an authenticated cookie."
-    }
-    return MessageDigest.getInstance("SHA-256")
-        .digest("${authUser.trim()}:$authCookie".toByteArray())
-        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-        .take(24)
-}
-
 internal fun YouTubeMusicLibrary.requireCompleteLibrary(): YouTubeMusicLibrary {
     require(playlists.isNotEmpty()) { "YouTube Music returned an incomplete empty playlist list." }
     require(playlists.all { it.id.isNotBlank() && it.title.isNotBlank() }) {
@@ -1320,230 +1300,7 @@ internal fun isYouTubeMusicLibraryCacheFresh(cachedAtMs: Long, nowMs: Long): Boo
 private fun Throwable.logSummary(): String =
     "${javaClass.simpleName}(${ProviderDiagnostics.redact(message.orEmpty())})"
 
-internal fun isYouTubeMusicAuthenticationFailure(error: Throwable): Boolean {
-    val message = generateSequence(error) { it.cause }
-        .mapNotNull(Throwable::message)
-        .joinToString(" ")
-        .lowercase()
-    return listOf(
-        "http 401",
-        "http 403",
-        "unauthorized",
-        "forbidden",
-        "login required",
-        "sign in",
-        "session expired",
-    ).any(message::contains)
-}
-
-fun normalizeCookies(input: String): String {
-    val trimmed = input.trim()
-    if (trimmed.isBlank()) return ""
-    val withoutPrefix = trimmed.removePrefix("Cookie:").trim()
-    if ('\t' !in withoutPrefix && '=' in withoutPrefix && '\n' !in withoutPrefix) {
-        return withoutPrefix.trimEnd(';')
-    }
-    if (withoutPrefix.startsWith("[") || withoutPrefix.startsWith("{")) {
-        val root = runCatchingCancellable { ytmJson.parseToJsonElement(withoutPrefix) }.getOrNull()
-        if (root != null) {
-            with(YouTubeMusicParser) {
-                (root as? JsonObject)?.entries?.firstOrNull { it.key.equals("cookie", ignoreCase = true) }
-                    ?.value?.stringValue()?.takeIf(String::isNotBlank)?.let { return it.trimEnd(';') }
-                val cookies = mutableListOf<Pair<String, String>>()
-                root.walkObjects { obj ->
-                    val name = obj["name"]?.stringValue()
-                    val value = obj["value"]?.stringValue()
-                    val domain = obj["domain"]?.stringValue().orEmpty()
-                    if (name != null && value != null && (domain.isBlank() || "youtube.com" in domain)) {
-                        cookies += name to value
-                    }
-                }
-                if (cookies.isNotEmpty()) return cookies.distinctBy { it.first }.joinToString("; ") { "${it.first}=${it.second}" }
-            }
-        }
-    }
-    return withoutPrefix.lineSequence()
-        .map(String::trim)
-        .filter { it.isNotBlank() && (!it.startsWith("#") || it.startsWith("#HttpOnly_")) }
-        .mapNotNull { line ->
-            val actualLine = line.removePrefix("#HttpOnly_").trimStart()
-            val columns = actualLine.split('\t')
-            if (columns.size >= 7 && "youtube.com" in columns[0]) {
-                columns[5] to columns[6]
-            } else {
-                actualLine.takeIf { '=' in it }?.substringBefore(';')?.let { cookie ->
-                    cookie.substringBefore('=').trim() to cookie.substringAfter('=').trim()
-                }
-            }
-        }
-        .distinctBy { it.first }
-        .joinToString("; ") { "${it.first}=${it.second}" }
-}
-
-fun extractAuthUser(input: String): String {
-    val trimmed = input.trim()
-    if (trimmed.startsWith("{")) {
-        val root = runCatchingCancellable { ytmJson.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
-        with(YouTubeMusicParser) {
-            root?.entries?.firstOrNull { it.key.equals("x-goog-authuser", ignoreCase = true) }
-                ?.value?.stringValue()?.takeIf(String::isNotBlank)?.let { return it }
-        }
-    }
-    return trimmed.lineSequence()
-        .map(String::trim)
-        .firstOrNull { it.startsWith("x-goog-authuser:", ignoreCase = true) }
-        ?.substringAfter(':')?.trim()?.takeIf(String::isNotBlank)
-        ?: "0"
-}
-
-private const val MAX_PLAYLIST_TITLE = 150
-
-/** The "params" value picks one kind of result: the catalogue's songs, or videos. */
-internal fun buildSearchBody(query: String, videos: Boolean = false): JsonObject = buildJsonObject {
-    put("query", query)
-    put("params", if (videos) "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D" else "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
-}
-
-internal fun buildTrackLookupBody(videoId: String): JsonObject = buildJsonObject {
-    put("videoId", videoId)
-}
-
-internal fun radioPlaylistId(videoId: String): String = "RDAMVM$videoId"
-
-internal fun buildRadioBody(videoId: String): JsonObject = buildJsonObject {
-    put("videoId", videoId)
-    put("playlistId", radioPlaylistId(videoId))
-    put("params", "wAEB")
-}
-
-internal fun buildContinuationBody(continuation: String): JsonObject = buildJsonObject {
-    put("continuation", continuation)
-}
-
-internal fun buildPlaylistSearchBody(query: String): JsonObject = buildJsonObject {
-    put("query", query)
-    put("params", "EgWKAQIoAWoKEAkQChAFEAMQBA%3D%3D")
-}
-
-internal fun buildCreatePlaylistBody(title: String): JsonObject = buildJsonObject {
-    put("title", title)
-    put("privacyStatus", "PRIVATE")
-}
-
-internal fun buildDeletePlaylistBody(playlistId: String): JsonObject = buildJsonObject {
-    put("playlistId", playlistId)
-}
-
-internal fun buildEditPlaylistAddBody(playlistId: String, trackIds: List<String>): JsonObject = buildJsonObject {
-    put("playlistId", playlistId)
-    put("actions", buildJsonArray {
-        trackIds.forEach { videoId ->
-            add(buildJsonObject {
-                put("action", "ACTION_ADD_VIDEO")
-                put("addedVideoId", videoId)
-                put("dedupeOption", "DEDUPE_OPTION_SKIP")
-            })
-        }
-    })
-}
-
-internal fun buildEditPlaylistRemoveBody(
-    playlistId: String,
-    entries: List<PlaylistEntryId>,
-): JsonObject = buildJsonObject {
-    put("playlistId", playlistId)
-    put("actions", buildJsonArray {
-        entries.forEach { (videoId, setVideoId) ->
-            add(buildJsonObject {
-                put("action", "ACTION_REMOVE_VIDEO")
-                put("removedVideoId", videoId)
-                put("setVideoId", setVideoId)
-            })
-        }
-    })
-}
-
-internal data class PlaylistEntryId(val videoId: String, val setVideoId: String)
-
-/** Moves [entry] right in front of [before], or to the end of the playlist. */
-internal fun buildEditPlaylistMoveBody(playlistId: String, moves: List<ListMove<PlaylistEntryId>>): JsonObject = buildJsonObject {
-    put("playlistId", playlistId)
-    put("actions", buildJsonArray {
-        moves.forEach { (entry, before) ->
-            add(buildJsonObject {
-                put("action", "ACTION_MOVE_VIDEO_BEFORE")
-                put("setVideoId", entry.setVideoId)
-                before?.let { put("movedSetVideoIdSuccessor", it.setVideoId) }
-            })
-        }
-    })
-}
-
-internal fun buildEditPlaylistNameBody(playlistId: String, name: String): JsonObject = buildJsonObject {
-    put("playlistId", playlistId)
-    put("actions", buildJsonArray {
-        add(buildJsonObject {
-            put("action", "ACTION_SET_PLAYLIST_NAME")
-            put("playlistName", name)
-        })
-    })
-}
-
-/** The moves that bring [entries] into the order of [trackIds], in the order they have to be made. */
-internal fun planPlaylistMoves(entries: List<PlaylistEntryId>, trackIds: List<String>): List<ListMove<PlaylistEntryId>> {
-    val firstEntry = HashMap<String, PlaylistEntryId>()
-    entries.forEach { firstEntry.putIfAbsent(it.videoId, it) }
-    return entries.movesTo(entries.reorderedLike(trackIds.mapNotNull(firstEntry::get)))
-}
-
-internal fun parsePlaylistEntryIds(root: JsonElement): Set<PlaylistEntryId> {
-    val entries = LinkedHashSet<PlaylistEntryId>()
-    with(YouTubeMusicParser) {
-        root.walkObjects { obj ->
-            val setVideoId = (obj["playlistSetVideoId"] ?: obj["setVideoId"])?.stringValue()
-            val videoId = (obj["videoId"] ?: obj["removedVideoId"])?.stringValue()
-            if (setVideoId != null && videoId != null) entries += PlaylistEntryId(videoId, setVideoId)
-        }
-    }
-    return entries
-}
-
-internal suspend fun fetchPlaylistTrackPages(
-    firstPage: suspend () -> JsonElement,
-    nextPage: suspend (String) -> JsonElement?,
-): List<RemoteTrack> {
-    val tracks = LinkedHashMap<String, RemoteTrack>()
-    val seenTokens = HashSet<String>()
-    var root: JsonElement? = firstPage()
-    var continuationPages = 0
-    while (continuationPages < MAX_PLAYLIST_CONTINUATION_PAGES) {
-        val page = root ?: break
-        YouTubeMusicParser.parseTracks(page).forEach { track ->
-            if (track.sourceId !in tracks) tracks[track.sourceId] = track
-        }
-        val token = page.findPlaylistContinuationToken()
-            ?.takeIf { it.isNotBlank() && seenTokens.add(it) }
-            ?: break
-        root = nextPage(token) ?: break
-        continuationPages++
-    }
-    return tracks.values.toList()
-}
-
-private const val MAX_PLAYLIST_CONTINUATION_PAGES = 100
 private const val MAX_PLAYLIST_EDITS = 50
-
-internal fun parseSetVideoIds(root: JsonElement): Map<String, String> {
-    val map = LinkedHashMap<String, String>()
-    with(YouTubeMusicParser) {
-        root.walkObjects { obj ->
-            val setVideoId = obj["setVideoId"]?.stringValue()
-            val videoId = obj["videoId"]?.stringValue()
-            if (setVideoId != null && videoId != null) map[videoId] = setVideoId
-        }
-    }
-    return map
-}
 
 @Serializable
 private data class CachedPlaylistTracks(
@@ -1561,49 +1318,6 @@ private data class CachedPlaylistTrack(
     val durationMs: Long = 0L,
     val thumbnailUrl: String? = null,
 )
-
-fun mergeSetCookies(existing: String, setCookieHeaders: List<String>): String {
-    if (setCookieHeaders.isEmpty()) return existing
-    val jar = LinkedHashMap<String, String>()
-    cookiePairs(existing).forEach { (name, value) -> jar[name] = value }
-    setCookieHeaders.forEach { header ->
-        val pair = header.substringBefore(';')
-        val name = pair.substringBefore('=').trim()
-        if (name.isEmpty() || !pair.contains('=')) return@forEach
-        val value = pair.substringAfter('=').trim()
-        val attributes = header.substringAfter(';', "").lowercase()
-        val deleted = value.isEmpty() ||
-            attributes.contains("max-age=0") ||
-            attributes.contains("expires=thu, 01 jan 1970")
-        if (deleted) jar.remove(name) else jar[name] = value
-    }
-    return jar.entries.joinToString("; ") { (name, value) -> "$name=$value" }
-}
-
-fun buildSapisidAuthorization(
-    sapisid: String,
-    nowEpochSec: Long = System.currentTimeMillis() / 1_000L,
-): String {
-    val input = "$nowEpochSec $sapisid https://music.youtube.com"
-    val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray())
-        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-    return "SAPISIDHASH ${nowEpochSec}_$digest"
-}
-
-private fun cookiePairs(header: String): List<Pair<String, String>> =
-    header.split(';').mapNotNull { part ->
-        val name = part.substringBefore('=', "").trim()
-        val value = part.substringAfter('=', "").trim()
-        if (name.isBlank() || value.isBlank()) null else name to value
-    }
-
-private fun authCookieValue(header: String): String? {
-    val cookies = cookiePairs(header).associate { it.first to it.second }
-    return cookies["__Secure-3PAPISID"] ?: cookies["SAPISID"]
-}
-
-internal fun webRemixVersion(): String =
-    "1.${LocalDate.now(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE)}.01.00"
 
 private fun Throwable.toRecommendationFailure(authenticated: Boolean): RecommendationFailure {
     if (authenticated && isYouTubeMusicAuthenticationFailure(this)) {
@@ -1637,7 +1351,7 @@ internal inline fun <T> Result<T>.preserveCachedValue(
     return Result.success(cached)
 }
 
-private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
+internal inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
     Result.success(block())
 } catch (cancel: CancellationException) {
     throw cancel
@@ -1645,9 +1359,6 @@ private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
     Result.failure(error)
 }
 
-private fun JsonObject.string(key: String): String =
-    this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
-
-private val ytmJson = Json { ignoreUnknownKeys = true }
+internal val ytmJson = Json { ignoreUnknownKeys = true }
 private val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 internal const val YOUTUBE_MUSIC_INNERTUBE_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
