@@ -69,7 +69,7 @@ enum class SettingsCategory(
     ),
     PROVIDERS(
         title = "Accounts & sources",
-        description = "Online music, playlists and what you share",
+        description = "Services you connect and what you share",
     ),
     REMOTE(
         title = "Remote",
@@ -99,7 +99,7 @@ enum class SettingsCategory(
     // From here on: pages another page leads to, without a row in the directory.
     TRANSLATION(
         title = "Translation",
-        description = "Lyrics and comments, engines and language",
+        description = "What gets translated, by whom and into which language",
     ),
     YOUTUBE_MUSIC(
         title = "YouTube",

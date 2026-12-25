@@ -78,6 +78,8 @@ import com.tanos.inami.model.TransportShape
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.model.LyricLinePosition
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 
 private val Defaults = PlayerLookSnapshot()
 
@@ -490,7 +492,7 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
                     }
                 },
             )
-            LookSwitch(
+            if (LocalProviders.current.supports(ProviderCapability.STREAM)) LookSwitch(
                 title = stringResource(R.string.settings_show_where_it_streams_from),
                 supporting = stringResource(R.string.settings_online_songs_name_their_source_in_the),
                 checked = style.qualityBadgeSource,
@@ -890,8 +892,11 @@ private fun ActionsBoard(editor: LookEditor) {
     var hovered by remember { mutableStateOf<PlayerActionPosition?>(null) }
     var menuFor by remember { mutableStateOf<PlayerCustomAction?>(null) }
 
+    val hasComments = LocalProviders.current.supports(ProviderCapability.COMMENTS)
+
     fun slotActions(slot: PlayerActionPosition): List<PlayerCustomAction> = look.playerActionOrder.filter { action ->
-        action != PlayerCustomAction.AMBIENCE && look.effectivePositionOf(action).boardSlot() == slot
+        action != PlayerCustomAction.AMBIENCE && (hasComments || action != PlayerCustomAction.COMMENTS) &&
+            look.effectivePositionOf(action).boardSlot() == slot
     }
 
     fun endDrag() {

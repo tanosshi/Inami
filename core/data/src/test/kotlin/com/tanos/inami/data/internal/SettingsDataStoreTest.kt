@@ -115,6 +115,23 @@ class SettingsDataStoreTest {
     }
 
     @Test
+    fun `a restored backup can't switch on what the build doesn't have`() = runTest {
+        val file = File(createTempDirectory("inami-local-build").toFile(), "settings.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
+        SettingsDataStore(dataStore).edit {
+            it.setStreamingEnabled(true)
+            it.setSoundCloudSearchEnabled(true)
+            it.setPlayerCommentButton(true)
+            it.setAutoTranslateComments(true)
+        }
+
+        val settings = SettingsDataStore(dataStore, onlineMusic = false).settings.first()
+        assertEquals(false, settings.hasPlayableOnlineSource)
+        assertEquals(false, settings.playerCommentButtonEnabled)
+        assertEquals(false, settings.autoTranslateComments)
+    }
+
+    @Test
     fun `head gesture sync survives a restart`() = runTest {
         val file = File(createTempDirectory("inami-head-gestures").toFile(), "settings.preferences_pb")
         val synced = HeadGestureSettings(

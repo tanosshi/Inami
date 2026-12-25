@@ -1127,6 +1127,7 @@
     <string name="settings_your_flags_are_replaced_with_the_defaults">Your flags are replaced with the defaults: %1$s</string>
     <string name="settings_all_optional_your_own_music_plays_without">All optional. Your own music plays without any of them.</string>
     <string name="settings_find_and_play_music">Find and play music</string>
+    <string name="settings_music_on_your_other_devices">Music on your other devices</string>
     <string name="settings_youtube">YouTube</string>
     <string name="settings_spotify">Spotify</string>
     <string name="settings_starts_in">Starts in %1$s</string>

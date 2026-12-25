@@ -41,6 +41,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.effectiveTranslationProviders
+import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 
 internal const val TARGET_LANGUAGE_TITLE = "Language to translate to"
@@ -72,13 +73,15 @@ internal fun TranslationSettings(settings: AppSettings, viewModel: SettingsViewM
         onCheckedChange = viewModel::setAutoTranslateLyrics,
         feature = FeatureId.AUTO_TRANSLATE,
     )
-    SwitchRow(
-        title = stringResource(R.string.settings_automatically_translate_comments),
-        subtitle = stringResource(R.string.settings_as_soon_as_you_open_them),
-        checked = settings.autoTranslateComments,
-        onCheckedChange = viewModel::setAutoTranslateComments,
-        feature = FeatureId.AUTO_TRANSLATE_COMMENTS,
-    )
+    if (LocalProviders.current.supports(ProviderCapability.COMMENTS)) {
+        SwitchRow(
+            title = stringResource(R.string.settings_automatically_translate_comments),
+            subtitle = stringResource(R.string.settings_as_soon_as_you_open_them),
+            checked = settings.autoTranslateComments,
+            onCheckedChange = viewModel::setAutoTranslateComments,
+            feature = FeatureId.AUTO_TRANSLATE_COMMENTS,
+        )
+    }
     LibraryTranslationRows(settings.autoSaveTranslations)
 
     SettingsSubheader(stringResource(R.string.settings_in_the_player))

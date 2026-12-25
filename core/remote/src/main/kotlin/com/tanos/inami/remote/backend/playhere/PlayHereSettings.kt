@@ -61,7 +61,7 @@ class StoredPlayHereSettings(
 
     override fun update(settings: PlayHereSettings) {
         save(json.encodeToString(PlayHereSettings.serializer(), settings))
-        current.value = settings
+        current.value = settings.possible()
     }
 
     override suspend fun savedAudioBytes(): Long = savedCopies?.usedBytes() ?: 0L
@@ -71,7 +71,9 @@ class StoredPlayHereSettings(
     }
 
     private fun read(): PlayHereSettings =
-        load()?.let { runCatching { json.decodeFromString(PlayHereSettings.serializer(), it) }.getOrNull() } ?: PlayHereSettings()
+        (load()?.let { runCatching { json.decodeFromString(PlayHereSettings.serializer(), it) }.getOrNull() } ?: PlayHereSettings()).possible()
+
+    private fun PlayHereSettings.possible() = if (supportsOnline) this else copy(onlineMatching = false)
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }

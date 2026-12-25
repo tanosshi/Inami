@@ -639,13 +639,13 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.OFFLINE_MODE,
         SettingsCategory.NETWORKING,
         "Offline mode",
-        "Block all network access. Local and downloaded music stay available.",
+        "Uses no internet at all. The music on this phone keeps playing.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.DATA_SAVER,
         SettingsCategory.NETWORKING,
         DATA_SAVER_TITLE,
-        "Covers wait for Wi-Fi, nothing loads ahead and streams are smaller on mobile data.",
+        "Uses far less mobile data: covers wait for Wi-Fi and nothing loads ahead.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.LASTFM_TRACKING,
@@ -669,7 +669,7 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.ONLINE_TRANSLATIONS,
         SettingsCategory.TRANSLATION,
         "Online translations",
-        "Allow manual and automatic lyric or comment translation requests.",
+        "Lets Inami translate over the internet, by itself or when you ask.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SINGLE_TRANSLATION_ENGINE,
@@ -742,7 +742,7 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.REMOTE_PLAY_HERE,
         SettingsCategory.REMOTE,
         "Playing other libraries here",
-        "Where another device's songs come from: this device's copy, a saved copy, a stream or an online match.",
+        "Where another device's songs come from: this device's copy, a saved copy or a stream.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.REMOTE_SAVED_SONGS,

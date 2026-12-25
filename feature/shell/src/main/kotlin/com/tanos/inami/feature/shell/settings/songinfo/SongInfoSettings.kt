@@ -23,6 +23,7 @@ import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.settingsCategoryIcon
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.provider.DistributionChannel
@@ -58,6 +59,7 @@ internal fun SongInfoSettings(
     SettingsSubheader(stringResource(R.string.settings_where_it_comes_from))
     SongInfoDestination.entries.forEach { page ->
         val kind = page.kind ?: return@forEach
+        if (kind == CustomProviderCategory.COMMENTS && !providers.supports(ProviderCapability.COMMENTS)) return@forEach
         key(kind) {
             SettingsNavigationRow(
                 icon = kind.icon,

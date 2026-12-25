@@ -113,6 +113,8 @@ import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.PlayerTitleSize
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 
 private val LookCardWidth = 140.dp
 private val LookCardMaxWidth = 320.dp
@@ -871,7 +873,8 @@ internal fun ExtrasTopic(
 ) {
     val haptic = LocalHapticController.current
     val health = LocalFeatureHealth.current
-    val rows = remember(look) { extraRows(look) }
+    val hasComments = LocalProviders.current.supports(ProviderCapability.COMMENTS)
+    val rows = remember(look, hasComments) { extraRows(look).filter { hasComments || it.feature != FeatureId.COMMENTS } }
     val groups = remember(rows) { rows.groupBy { it.group }.toList() }
     val rowHeight = if (compact) 52.dp else 60.dp
     Column(

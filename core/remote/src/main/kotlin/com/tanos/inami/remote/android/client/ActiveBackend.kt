@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.DistributionFeatures
 import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LyricsRepository
@@ -70,6 +71,7 @@ class ActiveBackend @Inject constructor(
     private val streaming: StreamingRepository,
     @param:ApplicationScope private val scope: CoroutineScope,
     private val hostSettings: Lazy<RemoteSettingsStore>,
+    private val features: DistributionFeatures,
 ) {
     val local = LocalBackendServices(BackendKey.Local(LOCAL_KEY), player, music, playlists, favorites, lyrics,
         PlayStatsHomeStats(playStats, scope))
@@ -109,7 +111,7 @@ class ActiveBackend @Inject constructor(
             save = { value -> preferences.edit().putString(PLAY_HERE, value).apply() },
             savedCopies = savedCopies,
             defaultSavedAudioBytes = SAVED_AUDIO_MAX_BYTES,
-            supportsOnline = true,
+            supportsOnline = features.onlineMusic,
         )
         val manager = DefaultInamiSessionManager(
             local = local,

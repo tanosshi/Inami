@@ -262,7 +262,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
     ),
     SettingsSearchId.PLAYER_LOOK to listOf(
         "now playing controls buttons lyrics layout progress artwork",
-        "spotify youtube music samsung music player style preset",
+        "player style preset theme",
         "make the player look like another music app",
         "change player buttons",
         "customize music player",
@@ -1030,7 +1030,6 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
     ),
     SettingsSearchId.PLAYER_LOOK to listOf(
         "comments comment button show hide comments player comments",
-        "spotify player youtube music player samsung music player one ui",
         "queue queue button show hide queue action",
         "shuffle shuffle button repeat repeat button playback controls",
         "like favorite heart button share button download button",

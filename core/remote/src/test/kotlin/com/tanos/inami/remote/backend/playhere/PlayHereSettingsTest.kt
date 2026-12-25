@@ -16,7 +16,8 @@ class PlayHereSettingsTest {
         override suspend fun usedBytes(): Long = 42
     }
 
-    private fun settings() = StoredPlayHereSettings({ stored }, { stored = it }, copies, defaultSavedAudioBytes = 10L shl 30, supportsOnline = true)
+    private fun settings(supportsOnline: Boolean = true) =
+        StoredPlayHereSettings({ stored }, { stored = it }, copies, defaultSavedAudioBytes = 10L shl 30, supportsOnline = supportsOnline)
 
     @Test fun choicesAreKeptAcrossRestartsAndDamagedValuesFallBackToDefaults() = runBlocking<Unit> {
         assertEquals(PlayHereSettings(), settings().settings.value)
@@ -47,5 +48,13 @@ class PlayHereSettingsTest {
         val off = PlayHereSettings(priority = order, onlineMatching = false)
         assertEquals(listOf(PlaybackSource.STREAM_FROM_DEVICE), off.activeSources)
         assertEquals(order, off.copy(onlineMatching = true).activeSources)
+    }
+
+    @Test fun aDeviceWithoutOnlineSearchNeverTriesIt() {
+        val settings = settings(supportsOnline = false)
+        assertFalse(PlaybackSource.ONLINE in settings.settings.value.activeSources)
+
+        settings.update(PlayHereSettings(priority = listOf(PlaybackSource.ONLINE, PlaybackSource.STREAM_FROM_DEVICE)))
+        assertEquals(listOf(PlaybackSource.STREAM_FROM_DEVICE), settings.settings.value.activeSources)
     }
 }

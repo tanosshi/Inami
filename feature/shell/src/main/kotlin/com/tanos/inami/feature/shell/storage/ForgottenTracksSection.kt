@@ -79,6 +79,8 @@ import com.tanos.inami.model.ForgottenReason
 import com.tanos.inami.model.ForgottenSort
 import com.tanos.inami.model.ForgottenTrack
 import com.tanos.inami.model.ForgottenWindow
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 
 internal enum class ForgottenAction { RECYCLE, DELETE }
 
@@ -194,13 +196,15 @@ private fun ForgottenHeader(
                 leadingIcon = checkIcon(state.query.includePlaylistTracks),
                 shape = MaterialTheme.shapes.extraLargeIncreased,
             )
-            FilterChip(
-                selected = state.query.onlyDownloadedByInami,
-                onClick = { haptic.toggleSwitch(); onOnlyDownloaded(!state.query.onlyDownloadedByInami) },
-                label = { Text(stringResource(R.string.storage_only_inami_downloads)) },
-                leadingIcon = checkIcon(state.query.onlyDownloadedByInami),
-                shape = MaterialTheme.shapes.extraLargeIncreased,
-            )
+            if (LocalProviders.current.supports(ProviderCapability.DOWNLOAD)) {
+                FilterChip(
+                    selected = state.query.onlyDownloadedByInami,
+                    onClick = { haptic.toggleSwitch(); onOnlyDownloaded(!state.query.onlyDownloadedByInami) },
+                    label = { Text(stringResource(R.string.storage_only_inami_downloads)) },
+                    leadingIcon = checkIcon(state.query.onlyDownloadedByInami),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                )
+            }
         }
         if (result != null) {
             SignalSources(lastFm = result.lastFmLinked, lastFmPartial = result.lastFmPartial, telemetry = result.telemetryUsed)

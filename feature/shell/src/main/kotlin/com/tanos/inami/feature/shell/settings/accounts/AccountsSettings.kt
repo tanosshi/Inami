@@ -66,7 +66,7 @@ internal fun AccountsSettings(
 
     SettingsNote(stringResource(R.string.settings_all_optional_your_own_music_plays_without))
 
-    SettingsSubheader(stringResource(R.string.settings_find_and_play_music))
+    SettingsSubheader(stringResource(if (providers.hasProviders) R.string.settings_find_and_play_music else R.string.settings_music_on_your_other_devices))
     if (providers.has(ProviderIds.YOUTUBE)) {
         ServiceRow(
             status = youTubeState(settings.streamingEnabled, youTube).status(stringResource(R.string.settings_youtube), YouTubeLogo) { next ->

@@ -14,10 +14,12 @@ internal fun SettingsSearchEntry.isAvailable(providers: ProviderEnvironment): Bo
         SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY,
         SettingsSearchId.ONLINE_SONG_PRELOADING,
         SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
+        SettingsSearchId.REMOTE_ONLINE_MATCHES,
         -> providers.supports(ProviderCapability.STREAM)
         SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
         SettingsSearchId.COMMENT_PROFILE_PICTURES,
         -> providers.supports(ProviderCapability.COMMENTS)
+        SettingsSearchId.SOUNDCLOUD -> providers.has(ProviderIds.SOUNDCLOUD)
         SettingsSearchId.SOULSEEK,
         SettingsSearchId.SOULSEEK_SEARCH_RESULTS,
         SettingsSearchId.SOULSEEK_STREAMING,

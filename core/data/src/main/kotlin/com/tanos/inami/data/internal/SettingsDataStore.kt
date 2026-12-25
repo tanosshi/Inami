@@ -100,6 +100,7 @@ internal class SettingsDataStore(
     /** A restored backup or an older install can't switch online music on in a build without it. */
     private fun AppSettings.withoutOnlineMusic(): AppSettings = copy(
         streamingEnabled = false,
+        soundCloudSearchEnabled = false,
         soulseekSearchEnabled = false,
         soulseekStreamingEnabled = false,
         networking = networking.copy(onlineSongPreloadingEnabled = false),
@@ -107,6 +108,8 @@ internal class SettingsDataStore(
         youtubeMusicAutoDownloadPlaylists = false,
         youtubeMusicAutoDownloadLiked = false,
         playerShowDownload = false,
+        playerCommentButtonEnabled = false,
+        autoTranslateComments = false,
         autoEnrichOnlineOnly = false,
         homeLayout = homeLayout.copy(
             dataSources = homeLayout.dataSources - com.tanos.inami.model.HomeDataSource.STREAMED -
