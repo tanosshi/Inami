@@ -6,13 +6,29 @@ The complete list of libraries in a given build, with versions and licences, is 
 under Settings > About > Open-source licences. This file summarises what ships in the app.
 
 -------------------------------------------------------------------------------
-Code adapted from other GPL-3.0 projects
+Code adapted from other projects
 -------------------------------------------------------------------------------
 
 - LastWave (https://github.com/Clash-Projects/LastWave-native), GPL-3.0, by Duxtami and Ajisth:
   the Glass player look, its flowing artwork background, liquid-glass controls and theme swatches.
-- BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0, by Kushagra Singh:
-  the Frosted, Spotlight and Gradient card player looks, their backdrops and player glyphs.
+- BitChord (https://github.com/TeamBitChord/BitChord), GPL-3.0, by Kushagra Singh:
+  the Frosted and Spotlight player looks, their backdrops and player glyphs.
+- GalaxyBudsClient (https://github.com/timschneeb/GalaxyBudsClient), GPL-3.0, by Tim Schneeberger:
+  the Galaxy Buds message format and status decoding used by the head gestures.
+- Linux snd-usb-audio (https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/sound/usb),
+  GPL-2.0-or-later, by the Linux sound developers: the USB DAC workarounds.
+- BgUtils (https://github.com/LuanRT/BgUtils), MIT, by LuanRT: the YouTube token generator in the full build
+  is modelled on it. Its licence:
+
+    MIT License
+
+    Copyright (c) 2024 LuanRT
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The copyright in that code stays with its authors. Because of this code, no additional permission
 under GPL section 7 is granted for Inami as a whole.
@@ -25,12 +41,20 @@ Libraries that are not under the Apache License 2.0
   Contains FFmpeg (https://ffmpeg.org), GNU LGPL 2.1 or later. Compiled decoders: FLAC, ALAC,
   PCM mu-law/A-law, MP3, AAC, AC-3, E-AC-3, DTS, MLP and TrueHD.
   Source: https://github.com/jellyfin/jellyfin-androidx-media
+- libsoxr 0.1.3 (https://github.com/chirlu/soxr), GNU LGPL 2.1 or later, built as its own shared library
+- libogg, libvorbis and libopus (https://xiph.org), BSD 3-Clause
 - jaudiotagger (com.github.Adonai), GNU LGPL 2.1
 - colormath (com.github.ajalt.colormath), MIT
 - material-color-utilities and material-kolor (com.materialkolor), MIT
 - checker-qual (org.checkerframework), MIT
 - slf4j-api (org.slf4j), MIT
 - glance-appwidget-external-protobuf (androidx.glance), BSD 3-Clause
+
+Only in the full (GitHub) build:
+
+- NewPipeExtractor (https://github.com/TeamNewPipe/NewPipeExtractor), GNU GPL 3.0
+- youtubedl-android (https://github.com/JunkFood02/youtubedl-android), GNU GPL 3.0, with its FFmpeg build
+- yt-dlp (https://github.com/yt-dlp/yt-dlp), Unlicense
 
 -------------------------------------------------------------------------------
 Libraries under the Apache License 2.0
@@ -43,6 +67,7 @@ J2ObjC annotations, Accompanist and JSR-305 (com.google.*); OkHttp, Okio and Ret
 (com.squareup.*); Coil 3 (io.coil-kt.coil3); Backdrop by Kyant (io.github.kyant0); Ktor
 (io.ktor); Poko (dev.drewhamilton.poko); Typesafe Config (com.typesafe); Jansi
 (org.fusesource.jansi); JSpecify (org.jspecify); jakarta.inject and javax.inject.
+The full build adds ZXing and zxing-android-embedded (com.google.zxing, com.journeyapps).
 
 The Google Play build contains no proprietary libraries.
 
