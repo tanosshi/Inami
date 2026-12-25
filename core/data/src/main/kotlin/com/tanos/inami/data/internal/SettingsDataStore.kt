@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CoverTint
 import com.tanos.inami.model.LikeAction
@@ -383,6 +384,10 @@ internal class SettingsDataStore(
             setStreamingFallbacks(transform(current))
         }
         fun setRecycleBinRetentionDays(days: Int) { prefs[Keys.RECYCLE_RETENTION_DAYS] = days }
+        fun setCacheLimits(limits: CacheLimits) {
+            prefs[Keys.COVER_CACHE_LIMIT_MB] = limits.coversMb
+            prefs[Keys.STREAM_CACHE_LIMIT_MB] = limits.streamsMb
+        }
         fun updateListeningHabits(transform: (ListeningHabitsSettings) -> ListeningHabitsSettings) {
             val current = prefs[Keys.LISTENING_HABITS_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<ListeningHabitsSettings>(encoded) }.getOrNull() }
@@ -764,6 +769,8 @@ internal class SettingsDataStore(
         val LISTENING_HABITS_SETTINGS = stringPreferencesKey("listening_habits_settings")
         val LIBRARY_DISPLAY_SETTINGS = stringPreferencesKey("library_display_settings")
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
+        val COVER_CACHE_LIMIT_MB = intPreferencesKey("cover_cache_limit_mb")
+        val STREAM_CACHE_LIMIT_MB = intPreferencesKey("stream_cache_limit_mb")
         val PLAYLIST_SHOW_COVERS = androidx.datastore.preferences.core.booleanPreferencesKey("playlist_show_covers")
         val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
         val CROSS_SYNC_TRIGGER = stringPreferencesKey("cross_sync_trigger")
@@ -1032,6 +1039,10 @@ internal class SettingsDataStore(
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<ListeningHabitsSettings>(encoded) }.getOrNull() }
                 ?: defaults.listeningHabits,
             recycleBinRetentionDays = this[Keys.RECYCLE_RETENTION_DAYS] ?: defaults.recycleBinRetentionDays,
+            cacheLimits = CacheLimits(
+                coversMb = this[Keys.COVER_CACHE_LIMIT_MB] ?: defaults.cacheLimits.coversMb,
+                streamsMb = this[Keys.STREAM_CACHE_LIMIT_MB] ?: defaults.cacheLimits.streamsMb,
+            ),
             playlistShowCovers = this[Keys.PLAYLIST_SHOW_COVERS] ?: defaults.playlistShowCovers,
             libraryDisplay = this[Keys.LIBRARY_DISPLAY_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<LibraryDisplaySettings>(encoded) }.getOrNull() }

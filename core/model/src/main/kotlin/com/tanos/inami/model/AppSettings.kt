@@ -21,10 +21,22 @@ data class NetworkingSettings(
     val translationsEnabled: Boolean = true,
     val singleTranslationEngine: Boolean = false,
     val onlineSongPreloadingEnabled: Boolean = true,
+    /** Spends as little as possible on networks that cost money: see [savingData]. */
+    val dataSaver: Boolean = false,
     /** Live device connectivity, never stored. */
     @Transient val connected: Boolean = true,
+    @Transient val metered: Boolean = false,
 ) {
     val isOffline: Boolean get() = offlineMode || !connected
+
+    /** Data saver is on and this network counts data. */
+    val savingData: Boolean get() = dataSaver && metered
+    val preloadsOnlineSongs: Boolean get() = onlineSongPreloadingEnabled && !savingData
+    val fetchesCommentsAhead: Boolean get() = automaticCommentFetchEnabled && !savingData && !isOffline
+    val showsCommentPictures: Boolean get() = commentProfilePicturesEnabled && !savingData && !isOffline
+
+    /** Covers come from the phone only; one that isn't there yet waits. */
+    val coversWait: Boolean get() = savingData || isOffline
 }
 
 /**
@@ -240,6 +252,7 @@ data class AppSettings(
     val engagePublishEnabled: Boolean = false,
     val appFunctionsEnabled: Boolean = false,
     val recycleBinRetentionDays: Int = 3,
+    val cacheLimits: CacheLimits = CacheLimits(),
     val playlistShowCovers: Boolean = false,
     val libraryDisplay: LibraryDisplaySettings = LibraryDisplaySettings(),
     val crossSyncEnabled: Boolean = true,
@@ -253,6 +266,10 @@ data class AppSettings(
 
     val soulseekStreamingActive: Boolean
         get() = soulseekStreamingEnabled && soulseekStreamingCatalogAvailable
+
+    /** Peers send whole, often lossless files, so none are streamed while data is saved. */
+    val streamsFromPeers: Boolean
+        get() = soulseekStreamingActive && !networking.savingData
 
     val soulseekEnabled: Boolean
         get() = soulseekSearchEnabled || soulseekStreamingEnabled

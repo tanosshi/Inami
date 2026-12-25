@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell
 import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.data.work.FileWriteWorker
+import com.tanos.inami.designsystem.component.LocalCoversWait
 import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
@@ -205,7 +206,11 @@ fun InamiShell(
 ) {
     val nowPlaying by playerBarViewModel.nowPlaying.collectAsStateWithLifecycle()
     val miniPlayerAnchor = remember { MiniPlayerAnchor() }
-    CompositionLocalProvider(LocalNowPlaying provides nowPlaying, LocalMiniPlayerAnchor provides miniPlayerAnchor) {
+    CompositionLocalProvider(
+        LocalNowPlaying provides nowPlaying,
+        LocalMiniPlayerAnchor provides miniPlayerAnchor,
+        LocalCoversWait provides settings.networking.coversWait,
+    ) {
         InamiShellContent(
             settings = settings,
             modifier = modifier,
@@ -1307,11 +1312,9 @@ private fun InamiShellContent(
                     fluidProgressEnabled = settings.fluidProgressEnabled,
                     showLike = settings.playerShowLike,
                     showComments = settings.playerCommentButtonEnabled,
-                    autoLoadComments = settings.networking.automaticCommentFetchEnabled &&
-                        !settings.networking.isOffline,
+                    autoLoadComments = settings.networking.fetchesCommentsAhead,
                     allowManualCommentFetch = !settings.networking.isOffline,
-                    showCommentProfilePictures = settings.networking.commentProfilePicturesEnabled &&
-                        !settings.networking.isOffline,
+                    showCommentProfilePictures = settings.networking.showsCommentPictures,
                     showShare = settings.playerShowShare,
                     showDownload = settings.playerShowDownload,
                     showShuffle = settings.playerShowShuffle,
@@ -1366,8 +1369,7 @@ private fun InamiShellContent(
             DefaultCommentsOverlay(
                 onBack = closeComments,
                 allowNetworkFetch = !settings.networking.isOffline,
-                showProfilePictures = settings.networking.commentProfilePicturesEnabled &&
-                    !settings.networking.isOffline,
+                showProfilePictures = settings.networking.showsCommentPictures,
             )
         }
     }

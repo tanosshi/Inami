@@ -1,7 +1,6 @@
 package com.tanos.inami.feature.shell.storage
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -89,6 +88,7 @@ import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.feature.shell.LocalOverlayBottomClearance
 import com.tanos.inami.feature.shell.settings.RecyclingBinSettingsBlock
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.CleanRisk
 import com.tanos.inami.model.CleanableItem
 import com.tanos.inami.model.InamiFootprint
@@ -104,6 +104,7 @@ fun StorageRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val binEnabled by viewModel.recycleBinEnabled.collectAsStateWithLifecycle()
+    val cacheLimits by viewModel.cacheLimits.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptic = LocalHapticController.current
     val snackbar = remember { SnackbarHostState() }
@@ -143,6 +144,7 @@ fun StorageRoute(
         StorageScreen(
             state = state,
             binEnabled = binEnabled,
+            cacheLimits = cacheLimits,
             snackbar = snackbar,
             onNavigateUp = onNavigateUp,
             onOpenRecyclingBin = onOpenRecyclingBin,
@@ -155,6 +157,7 @@ fun StorageRoute(
 private fun StorageScreen(
     state: StorageUiState,
     binEnabled: Boolean,
+    cacheLimits: CacheLimits?,
     snackbar: SnackbarHostState,
     onNavigateUp: () -> Unit,
     onOpenRecyclingBin: () -> Unit,
@@ -225,6 +228,9 @@ private fun StorageScreen(
                                 onClean = { confirmTargets = setOf(it) },
                             )
                         }
+                    }
+                    item(key = "limits") {
+                        Box(Modifier.padding(bottom = SectionGap)) { CacheLimitsBlock(cacheLimits, viewModel::setCacheLimits) }
                     }
                     item(key = "footprint") { Box(Modifier.padding(bottom = SectionGap)) { FootprintCard(snapshot.inami) } }
                     item(key = "music") {

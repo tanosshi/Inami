@@ -10,6 +10,8 @@ import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.YouTubeMusicResultInfo
 import com.tanos.inami.model.uploaderArtistOrNull
 import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.network.StreamPick
+import com.tanos.inami.network.lightestStream
 import com.tanos.inami.provider.youtube.network.StreamingFallbackSettingsProvider
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.streamPlaybackHeaders
@@ -98,13 +100,14 @@ class NewPipeStreamExtractor @Inject constructor(
                 .toList()
         }
 
-    override suspend fun resolve(track: RemoteTrack): StreamResult = resolve(track, preferredItag = null)
+    override suspend fun resolve(track: RemoteTrack): StreamResult = resolve(track, StreamPick())
 
-    override suspend fun resolve(track: RemoteTrack, preferredItag: Int?): StreamResult = runInterruptible(ioDispatcher) {
+    override suspend fun resolve(track: RemoteTrack, pick: StreamPick): StreamResult = runInterruptible(ioDispatcher) {
         NewPipeInitializer.ensureInitialized(client)
         val info = StreamInfo.getInfo(youtube, track.sourceUrl)
         val playable = info.audioStreams.filter { !it.content.isNullOrBlank() }
-        val best = playable.firstOrNull { preferredItag != null && it.itag == preferredItag }
+        val best = playable.firstOrNull { pick.itag != null && it.itag == pick.itag }
+            ?: (if (pick.light) playable.lightestStream { it.averageBitrate * 1_000L } else null)
             ?: playable.maxByOrNull { it.averageBitrate.takeIf { b -> b > 0 } ?: 0 }
             ?: error("NewPipe: no audio stream for ${track.sourceUrl}")
 

@@ -6,6 +6,7 @@ import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.network.LIGHT_STREAM_KBPS
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpInfo
 import com.tanos.inami.network.YtDlpPlaylistEntry
@@ -63,7 +64,7 @@ class RealYtDlpEngine @Inject constructor(
         YtDlpResult.Ok(Unit)
     }
 
-    override suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo> =
+    override suspend fun getInfo(sourceUrl: String, light: Boolean): YtDlpResult<YtDlpInfo> =
         withContext(ioDispatcher) {
             offlineError()?.let { return@withContext it }
             Log.i(TAG, "yt-dlp getInfo starting")
@@ -78,7 +79,7 @@ class RealYtDlpEngine @Inject constructor(
                     withYouTubeAuthFallback(sourceUrl, requestOptions, preferCookies = false) { useCookies, poToken ->
                         runCatchingEngine("getInfo") {
                             val request = YoutubeDLRequest(sourceUrl).apply {
-                                addOption("-f", "bestaudio/best")
+                                addOption("-f", if (light) LIGHT_FORMAT else "bestaudio/best")
                                 addOption("--no-playlist")
                                 applyRequestOptions(sourceUrl, requestOptions, useCookies, poToken)
                             }
@@ -428,6 +429,7 @@ class RealYtDlpEngine @Inject constructor(
 
     private companion object {
         const val TAG = "RealYtDlpEngine"
+        const val LIGHT_FORMAT = "bestaudio[abr<=$LIGHT_STREAM_KBPS]/worstaudio/best"
         // youtubedl-android's own SharedPreferences file and the keys its updater writes.
         const val LIBRARY_PREFS = "youtubedl-android"
         const val LIBRARY_VERSION_KEY = "dlpVersion"

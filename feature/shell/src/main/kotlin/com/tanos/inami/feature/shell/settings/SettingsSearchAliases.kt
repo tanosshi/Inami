@@ -146,7 +146,6 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
     ),
     SettingsSearchId.DOWNLOAD_SOURCE to listOf(
         "preferred provider lossless soulseek youtube music save online song",
-        "use less mobile data",
         "where downloads come from",
         "choose service used to fetch audio files provider priority",
         "select youtube or soulseek for offline music",
@@ -1356,6 +1355,16 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "privacy mode prevent outgoing connections",
         "use inami while traveling with no signal",
         "turn networking back on leave offline mode",
+    ),
+    SettingsSearchId.DATA_SAVER to listOf(
+        "use less mobile data",
+        "save mobile data use less internet slow connection",
+        "lite mode reduce traffic while away from wifi",
+        "covers wait for wifi smaller streams",
+        "stop downloading covers images artwork on cellular",
+        "low quality streaming lower bitrate audio quality",
+        "data usage limit roaming expensive metered network",
+        "don't load pictures on mobile data",
     ),
     SettingsSearchId.LASTFM_TRACKING to listOf(
         "disable lastfm startup fetching background refresh scrobbling",

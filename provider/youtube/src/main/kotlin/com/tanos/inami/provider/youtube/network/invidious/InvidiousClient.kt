@@ -5,6 +5,7 @@ import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.network.lightestStream
 import java.io.IOException
 import java.net.URI
 import java.util.concurrent.TimeUnit
@@ -40,7 +41,11 @@ class InvidiousClient @Inject constructor(
     @Volatile private var directory: CachedDirectory? = null
     @Volatile private var lastWorkingInstance: String? = null
 
-    suspend fun resolve(videoId: String, configuredInstances: String): StreamResult = runInterruptible(ioDispatcher) {
+    suspend fun resolve(
+        videoId: String,
+        configuredInstances: String,
+        light: Boolean = false,
+    ): StreamResult = runInterruptible(ioDispatcher) {
         val configured = parseInvidiousInstances(configuredInstances)
         val candidates = configured.ifEmpty { publicInstances() }
         if (candidates.isEmpty()) throw IOException("Invidious: no instances available")
@@ -48,7 +53,7 @@ class InvidiousClient @Inject constructor(
         val failures = mutableListOf<Throwable>()
         for (instance in ordered.distinct().take(MAX_INSTANCES_PER_RESOLVE)) {
             try {
-                return@runInterruptible resolveOn(instance, videoId).also { lastWorkingInstance = instance }
+                return@runInterruptible resolveOn(instance, videoId, light).also { lastWorkingInstance = instance }
             } catch (error: Exception) {
                 if (Thread.currentThread().isInterrupted) throw error
                 failures += error
@@ -60,14 +65,16 @@ class InvidiousClient @Inject constructor(
         ).apply { failures.forEach(::addSuppressed) }
     }
 
-    private fun resolveOn(instance: String, videoId: String): StreamResult {
+    private fun resolveOn(instance: String, videoId: String, light: Boolean): StreamResult {
         val host = URI(instance).host ?: instance
         val video = getJson("$instance/api/v1/videos/$videoId?local=true") as? JsonObject
             ?: throw IOException("Invidious $host: invalid response")
         video.string("error")?.let { throw IOException("Invidious $host: $it") }
         val formats = (video["adaptiveFormats"] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonObject)?.toInvidiousAudioFormat() }
-        val best = formats.maxByOrNull { it.bitrate } ?: throw IOException("Invidious $host: no audio stream")
+        val best = (if (light) formats.lightestStream { it.bitrate } else null)
+            ?: formats.maxByOrNull { it.bitrate }
+            ?: throw IOException("Invidious $host: no audio stream")
         // latest_version re-fetches the format on every request and relays it through the instance.
         val url = "$instance/latest_version?id=$videoId&itag=${best.itag}&local=true"
         requirePlayable(url, host)

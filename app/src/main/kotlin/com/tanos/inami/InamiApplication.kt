@@ -2,6 +2,8 @@ package com.tanos.inami
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -16,12 +18,20 @@ import coil3.memory.MemoryCache
 import coil3.toBitmap
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.data.internal.ChosenHostsTracker
+import com.tanos.inami.data.metadata.ArtworkDiskCache
+import com.tanos.inami.data.metadata.DataSaverImageInterceptor
+import com.tanos.inami.data.storage.CacheLimitKeeper
 import com.tanos.inami.network.http.ChosenHosts
 import com.tanos.inami.network.http.ChosenHostsInterceptor
 import com.tanos.inami.network.http.HostGuardPolicy
 import com.tanos.inami.network.http.HttpClientProvider
+import com.tanos.inami.network.http.NetworkAccessPolicy
+import com.tanos.inami.playback.session.SessionArtworkSchemes
+import com.tanos.inami.remote.backend.RemoteUris
 import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.applyAppLanguage
@@ -113,6 +123,15 @@ class InamiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var hostGuard: Optional<HostGuardPolicy>
 
+    @Inject
+    lateinit var networkAccessPolicy: NetworkAccessPolicy
+
+    @Inject
+    lateinit var artworkDiskCache: Lazy<ArtworkDiskCache>
+
+    @Inject
+    lateinit var cacheLimitKeeper: Lazy<CacheLimitKeeper>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -155,6 +174,7 @@ class InamiApplication : Application(), Configuration.Provider {
                     val client = clientBuilder.build()
                     // One block only: each components {} call replaces the whole registry, not adds to it.
                     components {
+                        add(DataSaverImageInterceptor(networkAccessPolicy))
                         add(RemoteArtworkInterceptor { activeBackend.get().services.value })
                         add(SizedThumbnailInterceptor())
                         add(com.tanos.inami.designsystem.artwork.PlaylistCollageFetcher.Factory())
@@ -162,6 +182,7 @@ class InamiApplication : Application(), Configuration.Provider {
                     }
                     if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("app"))
                 }
+                .diskCache { artworkDiskCache.get() }
                 .memoryCache {
                     MemoryCache.Builder()
                         .maxSizeBytes(APP_IMAGE_MEMORY_CACHE_BYTES)
@@ -170,16 +191,10 @@ class InamiApplication : Application(), Configuration.Provider {
                 .build()
         }
         // The media notification gets another device's covers through the same loader as the app's screens.
-        com.tanos.inami.playback.session.SessionArtworkSchemes.register(com.tanos.inami.remote.backend.RemoteUris.SCHEME) { uri ->
-            kotlinx.coroutines.runBlocking {
-                val request = ImageRequest.Builder(this@InamiApplication)
-                    .data(uri.toString())
-                    .size(SESSION_ARTWORK_PX)
-                    .allowHardware(false)
-                    .build()
-                (SingletonImageLoader.get(this@InamiApplication).execute(request) as? SuccessResult)
-                    ?.image?.toBitmap()
-            }
+        SessionArtworkSchemes.register(RemoteUris.SCHEME, loader = ::sessionCover)
+        // Online covers obey the data saver there too: one that is on the phone shows, a new one isn't fetched.
+        listOf("https", "http").forEach { scheme ->
+            SessionArtworkSchemes.register(scheme, applies = networkAccessPolicy::isSavingData, loader = ::sessionCover)
         }
 
         applicationScope.launch {
@@ -225,6 +240,18 @@ class InamiApplication : Application(), Configuration.Provider {
         }
     }
 
+    /** Called on the session's artwork thread, never on the main one; a stuck device must not block later covers. */
+    private fun sessionCover(uri: Uri): Bitmap? = runBlocking {
+        withTimeoutOrNull(SESSION_ARTWORK_TIMEOUT_MS) {
+            val request = ImageRequest.Builder(this@InamiApplication)
+                .data(uri.toString())
+                .size(SESSION_ARTWORK_PX)
+                .allowHardware(false)
+                .build()
+            (SingletonImageLoader.get(this@InamiApplication).execute(request) as? SuccessResult)?.image?.toBitmap()
+        }
+    }
+
     fun onActivityCreated() {
         activityCreatedElapsedRealtime = SystemClock.elapsedRealtime()
         val processStart = Process.getStartElapsedRealtime()
@@ -259,6 +286,9 @@ class InamiApplication : Application(), Configuration.Provider {
                     runStartupTask("Duplicate upkeep") { duplicateMaintainer.get().attach(applicationScope) }
                     runStartupTask("YouTube Music downloads") { youtubeMusicAutoDownloader.get().start() }
                     runStartupTask("Genre cleanup") { genreCurator.get().attach(applicationScope) }
+                }
+                launch {
+                    runStartupTask("Cache limits") { cacheLimitKeeper.get().run() }
                 }
                 launch {
                     runStartupTask("Crash reports") {
@@ -298,6 +328,7 @@ class InamiApplication : Application(), Configuration.Provider {
     private companion object {
         const val TAG = "InamiApplication"
         const val SESSION_ARTWORK_PX = 1024
+        const val SESSION_ARTWORK_TIMEOUT_MS = 15_000L
         const val APP_IMAGE_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L
     }
 }

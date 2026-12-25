@@ -137,7 +137,7 @@ class SettingsCategoryTest {
     fun `plain language search resolves the expected destinations`() {
         val cases = mapOf(
             "make songs blend together" to SettingsCategory.PLAYBACK,
-            "use less mobile data" to SettingsCategory.DOWNLOADS,
+            "use less mobile data" to SettingsCategory.NETWORKING,
             "change player buttons" to SettingsCategory.PLAYER,
             "hide duplicate songs" to SettingsCategory.LIBRARY,
             "translate lyrics automatically" to SettingsCategory.TRANSLATION,

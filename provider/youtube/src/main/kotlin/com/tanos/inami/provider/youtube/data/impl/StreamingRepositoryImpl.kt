@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.data.impl
 
+import com.tanos.inami.network.StreamPick
 import com.tanos.inami.provider.youtube.data.internal.SpotifySongs
 import com.tanos.inami.model.spotifyUri
 import com.tanos.inami.database.SpotifySongMatchDao
@@ -677,11 +678,17 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     UserFacingException("Turn on $provider in Settings › Accounts & sources to stream."),
                 )
             }
-            val refused = if (forceRefresh) urlCache.invalidateWithAge(track.sourceUrl) else null
+            val light = settings.networking.savingData
+            // The song may have started before the phone left Wi-Fi, so both of its addresses count as refused.
+            val refused = if (forceRefresh) {
+                listOf(light, !light).mapNotNull { urlCache.invalidateWithAge(track.urlKey(it)) }.maxByOrNull { it.storedAtMillis }
+            } else {
+                null
+            }
             refused?.let { refuseLaneThatServed(track, it.stream, it.storedAtMillis) }
-            val pinnedItag = refused?.stream?.url?.let(::streamItagOf)
+            val pick = StreamPick(itag = refused?.stream?.url?.let(::streamItagOf), light = light)
             if (!forceRefresh) {
-                urlCache.get(track.sourceUrl, playForMs = track.durationMs)?.let {
+                urlCache.get(track.urlKey(light), playForMs = track.durationMs)?.let {
                     Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
                     return@withContext InamiResult.Success(it)
                 }
@@ -694,7 +701,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val fallbackFailures: MutableList<StreamFailure> = java.util.Collections.synchronizedList(mutableListOf())
             if (mode == ResolveMode.PREFETCH) {
                 if (quickLanes.isEmpty()) return@withContext noEngineError()
-                val own = if (knownProtected) null else runCatchingResolve { quickResolve(track, quickLanes, pinnedItag) }
+                val own = if (knownProtected) null else runCatchingResolve { quickResolve(track, quickLanes, pick) }
                 // A SoundCloud song SoundCloud cannot stream is played from YouTube; a play waiting on this prefetch
                 // must get that stand-in, not a failure.
                 if (own is InamiResult.Success || !canFallBack || track.sourceUrl !in protectedSoundCloudUrls) {
@@ -707,10 +714,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     standInOutcomes,
                     quickOnly = true,
                     failures = fallbackFailures,
+                    light = light,
                 ).also { streamGate.report(standInOutcomes) }
                     ?: return@withContext own?.let { withFallbackFailures(it, fallbackFailures) }
                         ?: InamiResult.Error(StreamFailuresException(fallbackFailures.toList()))
-                urlCache.put(track.sourceUrl, standIn)
+                urlCache.put(track.urlKey(light), standIn)
                 return@withContext InamiResult.Success(standIn)
             }
             var primaryResult: InamiResult<StreamResult> = InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
@@ -723,7 +731,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 null
             }
             val outcomes = StreamFallbackGate.newOutcomes()
-            val stages = fallbackStages(track, fallbacks, canFallBack, outcomes, fallbackFailures) {
+            val stages = fallbackStages(track, fallbacks, canFallBack, outcomes, fallbackFailures, light) {
                 soundCloudHeadStart?.await() ?: soundCloudStandInFor(track)
             }
             val outcome = try {
@@ -732,7 +740,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                         if (knownProtected) {
                             null
                         } else {
-                            resolveWithEngines(track, quickLanes, pinnedItag)
+                            resolveWithEngines(track, quickLanes, pick)
                                 .also { primaryResult = it }
                                 .let { (it as? InamiResult.Success)?.data }
                         }
@@ -767,7 +775,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 else -> {
                     Log.i(TAG, "Playing a fallback for ${track.sourceId}: ${outcome.first.sourceUrl ?: "Invidious"}")
                     // Cached under the song's own URL so replays skip the sources that just failed.
-                    urlCache.put(track.sourceUrl, outcome.first)
+                    urlCache.put(track.urlKey(light), outcome.first)
                     InamiResult.Success(outcome.first)
                 }
             }
@@ -842,7 +850,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private suspend fun resolveWithEngines(
         track: RemoteTrack,
         quickLanes: List<ResolveLane>,
-        pinnedItag: Int?,
+        pick: StreamPick,
     ): InamiResult<StreamResult> {
         val stages = buildList {
             if (quickLanes.isNotEmpty()) add(HedgedTask(EngineStage.QUICK, 0L))
@@ -858,10 +866,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
             tasks = stages,
             run = { stage ->
                 when (stage) {
-                    EngineStage.QUICK -> quickResolve(track, quickLanes, pinnedItag)
+                    EngineStage.QUICK -> quickResolve(track, quickLanes, pick)
                     EngineStage.YT_DLP -> {
                         check(track.sourceUrl !in protectedSoundCloudUrls) { "SoundCloud cannot stream this song" }
-                        ytDlpResolves.join(track.sourceUrl) { runLane(ResolveLane.YT_DLP, track, pinnedItag) }
+                        ytDlpResolves.join(track.urlKey(pick.light)) { runLane(ResolveLane.YT_DLP, track, pick) }
                     }
                 }
             },
@@ -880,20 +888,20 @@ internal class StreamingRepositoryImpl @Inject constructor(
         else -> laneHealth.scheduleEndMs(laneHealth.schedule(quickLanes))
     }
 
-    private suspend fun quickResolve(track: RemoteTrack, lanes: List<ResolveLane>, pinnedItag: Int?): StreamResult =
-        quickResolves.join(track.sourceUrl) {
+    private suspend fun quickResolve(track: RemoteTrack, lanes: List<ResolveLane>, pick: StreamPick): StreamResult =
+        quickResolves.join(track.urlKey(pick.light)) {
             val (winner, failures) = raceHedged(
                 scope = applicationScope,
                 tasks = laneHealth.schedule(lanes),
-                run = { lane -> runLane(lane, track, pinnedItag) },
+                run = { lane -> runLane(lane, track, pick) },
             )
             winner ?: throw LaneFailures(failures)
         }
 
-    private suspend fun runLane(lane: ResolveLane, track: RemoteTrack, pinnedItag: Int?): StreamResult {
+    private suspend fun runLane(lane: ResolveLane, track: RemoteTrack, pick: StreamPick): StreamResult {
         val startedAtNanos = System.nanoTime()
         val stream = try {
-            withTimeoutOrNull(lane.timeoutMs) { resolveOn(lane, track, pinnedItag).requirePlayableUrl() }
+            withTimeoutOrNull(lane.timeoutMs) { resolveOn(lane, track, pick).requirePlayableUrl() }
                 ?: throw IOException("${lane.name} timed out after ${lane.timeoutMs / 1_000} s")
         } catch (cancel: CancellationException) {
             throw cancel
@@ -918,7 +926,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             streamGate.report(StreamFallbackSource.ALTERNATE_CLIENT, SourceOutcome.USEFUL)
         }
         laneOfUrl[stream.url] = lane
-        urlCache.put(track.sourceUrl, stream)
+        urlCache.put(track.urlKey(pick.light), stream)
         Log.i(
             TAG,
             "Resolved ${track.sourceId} via ${lane.name} in ${elapsedMs} ms: " +
@@ -929,17 +937,20 @@ internal class StreamingRepositoryImpl @Inject constructor(
         return stream
     }
 
-    private suspend fun resolveOn(lane: ResolveLane, track: RemoteTrack, pinnedItag: Int?): StreamResult = when (lane) {
+    private suspend fun resolveOn(lane: ResolveLane, track: RemoteTrack, pick: StreamPick): StreamResult = when (lane) {
         ResolveLane.DIRECT ->
-            directClient.resolve(track.youTubeVideoId() ?: error("No YouTube video ID in ${track.sourceUrl}"), pinnedItag)
+            directClient.resolve(track.youTubeVideoId() ?: error("No YouTube video ID in ${track.sourceUrl}"), pick)
         // alone, so a hung direct call cannot spend the whole budget.
-        ResolveLane.SC_DIRECT -> soundCloudExtractor().resolve(track, pinnedItag)
+        ResolveLane.SC_DIRECT -> soundCloudExtractor().resolve(track, pick)
         ResolveLane.SC_NEWPIPE -> soundCloudExtractor().resolveFallback(track)
-        else -> (extractorByBackend[lane.backend] ?: error("${lane.name} is not available")).resolve(track, pinnedItag)
+        else -> (extractorByBackend[lane.backend] ?: error("${lane.name} is not available")).resolve(track, pick)
     }
 
     private fun soundCloudExtractor(): StreamExtractor =
         extractorByBackend[StreamSource.SOUNDCLOUD] ?: error("SoundCloud is not available")
+
+    /** Small and best formats live apart, so back on Wi-Fi a song isn't stuck with its small one. */
+    private fun RemoteTrack.urlKey(light: Boolean): String = if (light) "$sourceUrl#light" else sourceUrl
 
     private fun RemoteTrack.youTubeVideoId(): String? = youtubeInfo?.videoId ?: youtubeVideoIdOf(sourceUrl)
 
@@ -997,12 +1008,13 @@ internal class StreamingRepositoryImpl @Inject constructor(
         fallbacks: StreamingFallbackSettings,
         soundCloudToYouTube: Boolean,
         outcomes: MutableMap<String, SourceOutcome>,
-        failures: MutableList<StreamFailure>? = null,
+        failures: MutableList<StreamFailure>?,
+        light: Boolean,
         soundCloudStage: (suspend () -> StreamResult?)? = null,
     ): List<Pair<String, suspend () -> StreamResult?>> = when {
         soundCloudToYouTube -> listOf(
             StreamFallbackSource.YOUTUBE to stage(StreamFallbackSource.YOUTUBE, outcomes) {
-                youTubeStandInFor(track, fallbacks, outcomes, failures = failures)
+                youTubeStandInFor(track, fallbacks, outcomes, failures = failures, light = light)
             },
         )
         track.backend.isYouTube() -> {
@@ -1012,7 +1024,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     add(
                         StreamFallbackSource.INVIDIOUS to stage(StreamFallbackSource.INVIDIOUS, outcomes) {
                             withTimeout(INVIDIOUS_FALLBACK_TIMEOUT_MS) {
-                                invidiousClient.resolve(videoId, fallbacks.invidiousInstances).requirePlayableUrl()
+                                invidiousClient.resolve(videoId, fallbacks.invidiousInstances, light).requirePlayableUrl()
                             }
                         },
                     )
@@ -1046,6 +1058,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         outcomes: MutableMap<String, SourceOutcome>,
         quickOnly: Boolean = false,
         failures: MutableList<StreamFailure>? = null,
+        light: Boolean,
     ): StreamResult? {
         val searchQuery = standInQuery(track) ?: return null
         Log.i(
@@ -1070,9 +1083,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
         val youTubeLanes = quickLanesFor(youTubeTrack, fallbacks)
         val result = if (quickOnly) {
-            runCatchingResolve { quickResolve(youTubeTrack, youTubeLanes, pinnedItag = null) }
+            runCatchingResolve { quickResolve(youTubeTrack, youTubeLanes, StreamPick(light = light)) }
         } else {
-            resolveWithEngines(youTubeTrack, youTubeLanes, pinnedItag = null)
+            resolveWithEngines(youTubeTrack, youTubeLanes, StreamPick(light = light))
         }
         val resolved = when (result) {
             is InamiResult.Success -> result.data
@@ -1081,7 +1094,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 result.throwable.streamFailures().forEach { failure ->
                     failures?.add(StreamFailure("YouTube/${failure.source}", failure.reason))
                 }
-                if (quickOnly) null else youTubeFallbacks(youTubeTrack, fallbacks, allowSoundCloud = false, outcomes = outcomes)
+                if (quickOnly) null else youTubeFallbacks(youTubeTrack, fallbacks, allowSoundCloud = false, outcomes = outcomes, light = light)
             }
             InamiResult.Loading -> null
         } ?: return null
@@ -1102,6 +1115,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         fallbacks: StreamingFallbackSettings,
         allowSoundCloud: Boolean,
         outcomes: MutableMap<String, SourceOutcome>,
+        light: Boolean,
     ): StreamResult? {
         val videoId = track.youtubeInfo?.videoId ?: youtubeVideoIdOf(track.sourceUrl)
         val stages = buildList<Pair<String, suspend () -> StreamResult?>> {
@@ -1109,7 +1123,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 add(
                     StreamFallbackSource.INVIDIOUS to stage(StreamFallbackSource.INVIDIOUS, outcomes) {
                         withTimeout(INVIDIOUS_FALLBACK_TIMEOUT_MS) {
-                            invidiousClient.resolve(videoId, fallbacks.invidiousInstances).requirePlayableUrl()
+                            invidiousClient.resolve(videoId, fallbacks.invidiousInstances, light).requirePlayableUrl()
                         }
                     },
                 )
@@ -1215,7 +1229,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         if (track.backend == StreamSource.SOULSEEK || track.sourceUrl.isBlank()) return null
         val engine = soulseekEngine.orElse(null)?.get() ?: return null
         val settings = settingsRepository.observeSettings().first()
-        if (!settings.soulseekStreamingActive || settings.networking.isOffline) return null
+        if (!settings.streamsFromPeers || settings.networking.isOffline) return null
         return engine
     }
 

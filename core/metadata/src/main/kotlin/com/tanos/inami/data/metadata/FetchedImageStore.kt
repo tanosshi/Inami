@@ -52,6 +52,7 @@ class FetchedImageStore @Inject constructor(
             .data(url)
             .diskCacheKey(url)
             .size(LIST_ARTWORK_PREFETCH_PX)
+            .evenWhenSavingData()
             .build()
         if (imageLoader.execute(request) !is SuccessResult) return null
         val cache = imageLoader.diskCache ?: return null

@@ -15,11 +15,12 @@ import java.util.TreeSet
  */
 @UnstableApi
 class HeadProtectingCacheEvictor(
-    private val maxBytes: Long,
+    maxBytes: Long,
     private val headBytes: Long = DEFAULT_HEAD_BYTES,
     private val headBudgetBytes: Long = DEFAULT_HEAD_BUDGET_BYTES,
 ) : CacheEvictor {
 
+    private var maxBytes = maxBytes
     private val lru = TreeSet(SPAN_ORDER)
     private val heads = TreeSet(SPAN_ORDER)
     private var headsSize = 0L
@@ -54,6 +55,12 @@ class HeadProtectingCacheEvictor(
     override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
         onSpanRemoved(cache, oldSpan)
         onSpanAdded(cache, newSpan)
+    }
+
+    /** [cache] calls its evictor under its own lock, so a new limit takes the same one. */
+    fun limit(cache: Cache, bytes: Long) = synchronized(cache) {
+        maxBytes = bytes
+        evict(cache, 0L)
     }
 
     private fun evict(cache: Cache, requiredSpace: Long) {

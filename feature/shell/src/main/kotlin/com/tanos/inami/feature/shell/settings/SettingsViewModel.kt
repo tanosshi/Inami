@@ -492,6 +492,8 @@ class SettingsViewModel @Inject constructor(
 
     fun setOfflineMode(enabled: Boolean) = updateNetworking { copy(offlineMode = enabled) }
 
+    fun setDataSaver(enabled: Boolean) = updateNetworking { copy(dataSaver = enabled) }
+
     fun setLastFmTrackingEnabled(enabled: Boolean) =
         updateNetworking { copy(lastFmTrackingEnabled = enabled) }
 

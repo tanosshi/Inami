@@ -10,6 +10,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.network.streamContentLengthOf
 import com.tanos.inami.network.youtubeVideoIdOf
@@ -30,13 +31,15 @@ class StreamMediaCache @Inject constructor(
     @param:ApplicationContext private val context: Context,
     @param:PlaybackHttpClient private val okHttpClient: OkHttpClient,
 ) {
+    // Nothing is evicted before the user's limit is known, or a larger cache would lose songs on every start.
+    private val evictor = HeadProtectingCacheEvictor(CacheLimits.NO_LIMIT_BYTES)
+
     val cache: SimpleCache by lazy {
-        SimpleCache(
-            context.cacheDir.resolve("media_stream_cache"),
-            HeadProtectingCacheEvictor(STREAM_CACHE_BYTES),
-            StandaloneDatabaseProvider(context),
-        )
+        SimpleCache(context.cacheDir.resolve("media_stream_cache"), evictor, StandaloneDatabaseProvider(context))
     }
+
+    /** Blocking disk work when songs have to go. */
+    fun limitTo(bytes: Long) = evictor.limit(cache, bytes)
 
     private val headWrites = Semaphore(HEAD_WRITES_AT_ONCE)
     private val headsInFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -135,7 +138,6 @@ class StreamMediaCache @Inject constructor(
     }
 
     companion object {
-        const val STREAM_CACHE_BYTES = 512L * 1024L * 1024L
         private const val HEAD_SECONDS = 12
         private const val HEAD_WRITES_AT_ONCE = 2
         private const val CACHE_ONLY_HOST = "cached.googlevideo.com"

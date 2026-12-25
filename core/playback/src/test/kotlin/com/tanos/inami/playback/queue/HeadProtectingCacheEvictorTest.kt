@@ -9,6 +9,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.test.utils.FakeDataSet
 import androidx.media3.test.utils.FakeDataSource
 import androidx.test.core.app.ApplicationProvider
+import com.tanos.inami.model.CacheLimits
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +71,19 @@ class HeadProtectingCacheEvictorTest {
 
         assertTrue(cache.cacheSpace <= 1_500)
         assertTrue(cache.isCached("e", 0, HEAD_BYTES.toLong()))
+    }
+
+    @Test
+    fun `a smaller limit applies right away to what is already kept`() {
+        val evictor = HeadProtectingCacheEvictor(maxBytes = CacheLimits.NO_LIMIT_BYTES, headBytes = 1_000, headBudgetBytes = 1_000)
+        open(evictor)
+        songs.forEach(::playWithPreloadedHead)
+        assertTrue(cache.cacheSpace == songs.size * SONG_BYTES.toLong())
+
+        evictor.limit(cache, 4_000)
+
+        assertTrue(cache.cacheSpace <= 4_000)
+        assertTrue(cache.isCached("e", HEAD_BYTES.toLong(), (SONG_BYTES - HEAD_BYTES).toLong()))
     }
 
     private fun open(evictor: HeadProtectingCacheEvictor) {

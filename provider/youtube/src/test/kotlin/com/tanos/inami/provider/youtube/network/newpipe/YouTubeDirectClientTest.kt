@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.network.newpipe
 
+import com.tanos.inami.network.StreamPick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -32,15 +33,38 @@ class YouTubeDirectClientTest {
     fun `a refresh keeps the format that was playing`() {
         val formats = listOf(format("opus", bitrate = 160_000, itag = 251), format("aac", bitrate = 128_000, itag = 140))
 
-        assertEquals(140, selectDirectAudioFormat(formats, preferredItag = 140)?.itag)
+        assertEquals(140, selectDirectAudioFormat(formats, StreamPick(itag = 140))?.itag)
     }
 
     @Test
     fun `a pinned format no longer offered falls back to the best one`() {
         val formats = listOf(format("opus", bitrate = 160_000, itag = 251), format("drc", bitrate = 170_000, itag = 140, isDrc = true))
 
-        assertEquals(251, selectDirectAudioFormat(formats, preferredItag = 140)?.itag)
-        assertEquals(251, selectDirectAudioFormat(formats, preferredItag = 18)?.itag)
+        assertEquals(251, selectDirectAudioFormat(formats, StreamPick(itag = 140))?.itag)
+        assertEquals(251, selectDirectAudioFormat(formats, StreamPick(itag = 18))?.itag)
+    }
+
+    @Test
+    fun `saving data picks the best small format, never a dubbed or flattened one`() {
+        val formats = listOf(
+            format("best", bitrate = 150_000, itag = 251),
+            format("small", bitrate = 66_000, itag = 250),
+            format("smallest", bitrate = 49_000, itag = 249),
+            format("dub", bitrate = 70_000, itag = 250, isDefaultTrack = false),
+            format("drc", bitrate = 72_000, itag = 250, isDrc = true),
+        )
+
+        assertEquals("https://rr.googlevideo.com/small", selectDirectAudioFormat(formats, StreamPick(light = true))?.url)
+        assertEquals("a refresh keeps what plays", 251, selectDirectAudioFormat(formats, StreamPick(itag = 251, light = true))?.itag)
+    }
+
+    @Test
+    fun `saving data takes the smallest when every format is large, and the best when no size is known`() {
+        val large = listOf(format("a", bitrate = 256_000, itag = 141), format("b", bitrate = 128_000, itag = 140))
+        assertEquals(140, selectDirectAudioFormat(large, StreamPick(light = true))?.itag)
+
+        val unknown = listOf(format("a", bitrate = 0, itag = 251))
+        assertEquals(251, selectDirectAudioFormat(unknown, StreamPick(light = true))?.itag)
     }
 
     @Test

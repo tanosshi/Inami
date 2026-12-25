@@ -7,6 +7,7 @@ import com.tanos.inami.data.DeviceDeleteResult
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StorageSenseRepository
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.ForgottenQuery
 import com.tanos.inami.model.ForgottenSort
 import com.tanos.inami.model.ForgottenTracksResult
@@ -18,6 +19,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -63,7 +65,7 @@ class StorageViewModel @Inject constructor(
     private val repository: StorageSenseRepository,
     private val recyclingBin: RecyclingBinRepository,
     private val deviceDelete: DeviceDeleteRequests,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(StorageUiState())
     val state: StateFlow<StorageUiState> = mutableState.asStateFlow()
@@ -75,6 +77,20 @@ class StorageViewModel @Inject constructor(
         .map { it.libraryDisplay.recycleBinEnabled }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val cacheLimits: StateFlow<CacheLimits?> = settingsRepository.observeSettings()
+        .map { it.cacheLimits }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setCacheLimits(limits: CacheLimits) {
+        viewModelScope.launch {
+            settingsRepository.setCacheLimits(limits)
+            // The caches shrink in the background; measured right away the page would still show the old size.
+            delay(SHRINK_SETTLE_MS)
+            refresh()
+        }
+    }
 
     private var measureJob: Job? = null
     private var forgottenJob: Job? = null
@@ -244,5 +260,9 @@ class StorageViewModel @Inject constructor(
 
     private fun updateForgotten(transform: ForgottenUiState.() -> ForgottenUiState) {
         mutableState.update { it.copy(forgotten = it.forgotten.transform()) }
+    }
+
+    private companion object {
+        const val SHRINK_SETTLE_MS = 1_500L
     }
 }

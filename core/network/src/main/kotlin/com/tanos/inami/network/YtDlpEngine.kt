@@ -6,7 +6,8 @@ interface YtDlpEngine {
     /** Idempotent, off-main-thread init of the yt-dlp/FFmpeg native runtime. */
     suspend fun init(): YtDlpResult<Unit>
 
-    suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo>
+    /** [light] asks for a small audio format instead of the best one. */
+    suspend fun getInfo(sourceUrl: String, light: Boolean = false): YtDlpResult<YtDlpInfo>
 
     /** Loads playlist metadata without resolving or downloading each entry. */
     suspend fun getFlatPlaylist(

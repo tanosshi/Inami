@@ -167,7 +167,13 @@ internal class SettingsDirectoryViewModel @Inject constructor(
             )
         }.flowOn(ioDispatcher),
         SettingsCategory.NOTIFICATIONS to flowOf(null),
-        SettingsCategory.NETWORKING to settings.map { if (it.networking.offlineMode) "Offline mode is on" else "Offline mode is off" },
+        SettingsCategory.NETWORKING to settings.map {
+            when {
+                it.networking.offlineMode -> "Offline mode is on"
+                it.networking.dataSaver -> "Data saver is on"
+                else -> "Offline mode is off"
+            }
+        },
         SettingsCategory.BACKUP_SYNC to phone.lastBackupAtMs.map { at -> if (at == null) "No backup yet" else "Last backup ${timeAgo(at)}" },
         SettingsCategory.DIAGNOSTICS to flow {
             val crash = CrashReports.list(context).firstOrNull()

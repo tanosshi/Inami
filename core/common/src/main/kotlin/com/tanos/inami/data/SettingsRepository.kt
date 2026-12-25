@@ -1,6 +1,7 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CoverTint
 import com.tanos.inami.model.LikeAction
@@ -149,6 +150,7 @@ interface SettingsRepository {
     suspend fun updateStreamingFallbacks(transform: (StreamingFallbackSettings) -> StreamingFallbackSettings) =
         setStreamingFallbacks(transform(observeSettings().first().streamingFallbacks))
     suspend fun setRecycleBinRetentionDays(days: Int)
+    suspend fun setCacheLimits(limits: CacheLimits)
 
     suspend fun updateListeningHabits(transform: (ListeningHabitsSettings) -> ListeningHabitsSettings)
 

@@ -6,6 +6,7 @@ import com.tanos.inami.data.internal.CustomProviderSecretStore
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.withoutStoredHeaders
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CoverTint
 import com.tanos.inami.model.GoalDefaults
@@ -86,9 +87,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
             networkAccessPolicy.setOffline(current.networking.offlineMode)
             secureCustomProviderHeaders(current)
         }
-        .combine(connectivityMonitor.isConnected) { current, connected ->
-            if (current.networking.connected == connected) current
-            else current.copy(networking = current.networking.copy(connected = connected))
+        .combine(combine(connectivityMonitor.isConnected, connectivityMonitor.isUnmetered, ::Pair)) { current, (connected, unmetered) ->
+            val networking = current.networking.copy(connected = connected, metered = !unmetered)
+            networkAccessPolicy.isSavingData = networking.savingData
+            if (networking == current.networking) current else current.copy(networking = networking)
         }
         .distinctUntilChanged()
         .shareIn(
@@ -243,6 +245,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun updateStreamingFallbacks(
         transform: (StreamingFallbackSettings) -> StreamingFallbackSettings,
     ) = store.edit { it.updateStreamingFallbacks(transform) }
+    override suspend fun setCacheLimits(limits: CacheLimits) = store.edit { it.setCacheLimits(limits) }
     override suspend fun setRecycleBinRetentionDays(days: Int) =
         store.edit { it.setRecycleBinRetentionDays(days) }
     override suspend fun updateListeningHabits(transform: (ListeningHabitsSettings) -> ListeningHabitsSettings) =

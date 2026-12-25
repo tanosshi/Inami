@@ -4,8 +4,10 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.network.StreamPick
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.http.HttpOriginTag
+import com.tanos.inami.network.lightestStream
 import com.tanos.inami.network.streamContentLengthOf
 import com.tanos.inami.provider.youtube.network.potoken.BotGuardProtocol
 import com.tanos.inami.provider.youtube.network.potoken.PoTokenMinter
@@ -58,7 +60,7 @@ class YouTubeDirectClient @Inject constructor(
 
     suspend fun currentVisitorData(): String = visitors.current()
 
-    suspend fun resolve(videoId: String, preferredItag: Int? = null): StreamResult = withContext(ioDispatcher) {
+    suspend fun resolve(videoId: String, pick: StreamPick = StreamPick()): StreamResult = withContext(ioDispatcher) {
         // The token already in hand costs nothing; minting one is left for the retry so the first pass stays fast.
         var token = poTokenMinter.cachedToken()
         var lastFailure: Throwable? = null
@@ -79,7 +81,7 @@ class YouTubeDirectClient @Inject constructor(
                     continue
                 }
                 val stream = runCatching {
-                    response.toStreamResult(videoId, clientKind, response.userAgent, preferredItag)
+                    response.toStreamResult(videoId, clientKind, response.userAgent, pick)
                 }.getOrElse { error ->
                     lastFailure = error
                     Log.i(TAG, "${clientKind.clientName} returned no audio for $videoId: ${error.message}")
@@ -209,7 +211,7 @@ class YouTubeDirectClient @Inject constructor(
         videoId: String,
         clientKind: InnertubeClient,
         userAgent: String,
-        preferredItag: Int?,
+        pick: StreamPick,
     ): StreamResult {
         val playability = root.obj("playabilityStatus")
         val status = playability?.string("status")
@@ -223,7 +225,7 @@ class YouTubeDirectClient @Inject constructor(
             if (streamingData?.string("serverAbrStreamingUrl") != null) throw SabrOnlyException(clientKind.clientName)
             error("YouTube ${clientKind.clientName}: no audio stream for $videoId")
         }
-        val best = selectDirectAudioFormat(formats, preferredItag)
+        val best = selectDirectAudioFormat(formats, pick)
             ?: error("YouTube ${clientKind.clientName}: no audio stream for $videoId")
         val url = "${best.url}&cpn=$cpn"
         val details = root.obj("videoDetails")
@@ -372,11 +374,13 @@ internal fun mediaProbeRange(url: String): String {
 private const val PROBE_BYTES = 2048L
 private const val PROBE_OFFSET = 2L * 1024L * 1024L
 
-internal fun selectDirectAudioFormat(formats: List<DirectAudioFormat>, preferredItag: Int? = null): DirectAudioFormat? {
+internal fun selectDirectAudioFormat(formats: List<DirectAudioFormat>, pick: StreamPick = StreamPick()): DirectAudioFormat? {
     val ranked = formats.sortedWith(
         compareByDescending<DirectAudioFormat> { !it.isDrc }.thenByDescending { it.isDefaultTrack }.thenByDescending { it.bitrate },
     )
-    return ranked.firstOrNull { preferredItag != null && it.itag == preferredItag && !it.isDrc && it.isDefaultTrack }
+    val usual = ranked.filter { !it.isDrc && it.isDefaultTrack }
+    return usual.firstOrNull { pick.itag != null && it.itag == pick.itag }
+        ?: (if (pick.light) usual.lightestStream { it.bitrate } else null)
         ?: ranked.firstOrNull()
 }
 

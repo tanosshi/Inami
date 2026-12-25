@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.ForgottenQuery
 import com.tanos.inami.model.ForgottenTracksResult
 import com.tanos.inami.model.LibraryFormatUsage
@@ -43,4 +44,7 @@ interface StorageCleaner {
 
     /** Clears what is safe to clear right now and returns the bytes freed. */
     suspend fun clean(): Long
+
+    /** Keeps this cache within the user's [limits], also when it is above them now. */
+    suspend fun limitTo(limits: CacheLimits) = Unit
 }

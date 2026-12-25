@@ -10,7 +10,7 @@ interface StreamExtractor {
 
     suspend fun resolve(track: RemoteTrack): StreamResult
 
-    suspend fun resolve(track: RemoteTrack, preferredItag: Int?): StreamResult = resolve(track)
+    suspend fun resolve(track: RemoteTrack, pick: StreamPick): StreamResult = resolve(track)
 
     /** The extractor's own slower path, raced separately when its primary call can hang. */
     suspend fun resolveFallback(track: RemoteTrack): StreamResult = resolve(track)

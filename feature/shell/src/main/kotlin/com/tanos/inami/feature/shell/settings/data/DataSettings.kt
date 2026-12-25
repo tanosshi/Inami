@@ -1,6 +1,11 @@
 package com.tanos.inami.feature.shell.settings.data
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,16 +31,22 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.feature.shell.settings.SettingsExplainer
+import com.tanos.inami.feature.shell.settings.SettingsItemRole
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SettingsViewModel
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
+import com.tanos.inami.feature.shell.settings.settingsRole
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
 
 private const val OFFLINE_TITLE = "Offline mode"
+internal const val DATA_SAVER_TITLE = "Data saver"
+private const val PAUSED_BY_SAVER = "Paused by Data saver until you're on Wi-Fi"
 
 @Composable
 internal fun DataSettings(settings: AppSettings, viewModel: SettingsViewModel) {
@@ -43,14 +54,40 @@ internal fun DataSettings(settings: AppSettings, viewModel: SettingsViewModel) {
     val hasStreaming = providers.supports(ProviderCapability.STREAM)
     val hasComments = providers.supports(ProviderCapability.COMMENTS)
 
-    SettingsPlainItem { OfflineCard(settings.networking.offlineMode, viewModel::setOfflineMode) }
+    val networking = settings.networking
+
+    SettingsPlainItem { OfflineCard(networking.offlineMode, viewModel::setOfflineMode) }
+    SwitchRow(
+        title = DATA_SAVER_TITLE,
+        subtitle = when {
+            !networking.dataSaver -> "Uses far less mobile data"
+            networking.savingData && !networking.isOffline -> "Saving data now"
+            else -> "Starts by itself when you leave Wi-Fi"
+        },
+        checked = networking.dataSaver,
+        onCheckedChange = viewModel::setDataSaver,
+    )
+    AnimatedVisibility(
+        visible = networking.dataSaver,
+        enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+        exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.spatial()),
+        modifier = Modifier.settingsRole(SettingsItemRole.ATTACHED),
+    ) {
+        SettingsExplainer(
+            dataSaverSummary(
+                streams = hasStreaming,
+                youTube = providers.has(ProviderIds.YOUTUBE),
+                soulseek = settings.soulseekStreamingEnabled,
+            ),
+        )
+    }
 
     if (hasStreaming || hasComments) SettingsSubheader("What Inami loads by itself")
     if (hasStreaming) {
         SwitchRow(
             title = "Preload upcoming online songs",
-            subtitle = "The next song starts without a wait. Uses data for songs you may skip.",
-            checked = settings.networking.onlineSongPreloadingEnabled,
+            subtitle = if (networking.savingData) PAUSED_BY_SAVER else "The next song starts without a wait. Uses data for songs you may skip.",
+            checked = networking.onlineSongPreloadingEnabled,
             onCheckedChange = viewModel::setOnlineSongPreloadingEnabled,
         )
         SwitchRow(
@@ -63,18 +100,30 @@ internal fun DataSettings(settings: AppSettings, viewModel: SettingsViewModel) {
     if (hasComments) {
         SwitchRow(
             title = "Automatic comment fetching",
-            subtitle = "Comments are there as soon as an online song starts",
-            checked = settings.networking.automaticCommentFetchEnabled,
+            subtitle = if (networking.savingData) PAUSED_BY_SAVER else "Comments are there as soon as an online song starts",
+            checked = networking.automaticCommentFetchEnabled,
             onCheckedChange = viewModel::setAutomaticCommentFetchEnabled,
         )
         SwitchRow(
             title = "Comment profile pictures",
-            subtitle = if (settings.networking.commentProfilePicturesEnabled) "Pictures next to comments" else "Initials instead of pictures",
-            checked = settings.networking.commentProfilePicturesEnabled,
+            subtitle = when {
+                networking.savingData -> PAUSED_BY_SAVER
+                networking.commentProfilePicturesEnabled -> "Pictures next to comments"
+                else -> "Initials instead of pictures"
+            },
+            checked = networking.commentProfilePicturesEnabled,
             onCheckedChange = viewModel::setCommentProfilePicturesEnabled,
         )
     }
 }
+
+/** What the saver really does with the sources that are installed, one sentence each. */
+internal fun dataSaverSummary(streams: Boolean, youTube: Boolean, soulseek: Boolean): String = listOfNotNull(
+    "On mobile data, covers you haven't seen yet wait for Wi-Fi.",
+    "Songs you already streamed play from your phone, and nothing loads ahead.".takeIf { streams },
+    "YouTube songs come in a smaller size.".takeIf { youTube },
+    "Nothing streams from Soulseek.".takeIf { soulseek },
+).joinToString(" ")
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

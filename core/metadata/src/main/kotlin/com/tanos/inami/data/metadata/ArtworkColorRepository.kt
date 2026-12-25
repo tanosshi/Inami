@@ -33,7 +33,7 @@ class ArtworkColorRepository @Inject constructor(
             if (colors.containsKey(key)) return colors[key]
         }
         val extracted = extractColor(key)
-        synchronized(colors) { colors[key] = extracted }
+        if (extracted != null || !key.isOnline()) synchronized(colors) { colors[key] = extracted }
         return extracted
     }
 
@@ -43,9 +43,12 @@ class ArtworkColorRepository @Inject constructor(
             if (palettes.containsKey(key)) return palettes[key]
         }
         val extracted = extractPalette(key)
-        synchronized(palettes) { palettes[key] = extracted }
+        if (extracted != null || !key.isOnline()) synchronized(palettes) { palettes[key] = extracted }
         return extracted
     }
+
+    /** A missing online cover may only be waiting for a connection, so it is asked for again. */
+    private fun String.isOnline(): Boolean = startsWith("http", ignoreCase = true)
 
     private suspend fun extractColor(artworkUri: String): Long? = withContext(dispatcher) {
         runCatching {

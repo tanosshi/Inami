@@ -6,6 +6,7 @@ import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicResultInfo
 import com.tanos.inami.model.uploaderArtistOrNull
 import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.network.StreamPick
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpInfo
 import com.tanos.inami.network.YtDlpPlaylistEntry
@@ -46,8 +47,10 @@ class YtDlpStreamExtractor @Inject constructor(
         )
     }
 
-    override suspend fun resolve(track: RemoteTrack): StreamResult =
-        when (val r = engine.getInfo(track.sourceUrl)) {
+    override suspend fun resolve(track: RemoteTrack): StreamResult = resolve(track, StreamPick())
+
+    override suspend fun resolve(track: RemoteTrack, pick: StreamPick): StreamResult =
+        when (val r = engine.getInfo(track.sourceUrl, pick.light)) {
             is YtDlpResult.Ok -> r.value.toStreamResult()
             is YtDlpResult.Err ->
                 throw IllegalStateException("yt-dlp resolve failed: ${r.message}", r.cause)

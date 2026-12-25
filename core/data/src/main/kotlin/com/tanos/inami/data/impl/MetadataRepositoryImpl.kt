@@ -28,6 +28,7 @@ import com.tanos.inami.data.SongInfoState
 import com.tanos.inami.data.EnrichmentRunCodec
 import com.tanos.inami.data.EnrichmentRunSnapshot
 import com.tanos.inami.data.EnrichmentRunState
+import com.tanos.inami.data.metadata.evenWhenSavingData
 import com.tanos.inami.data.newEnrichmentRun
 import com.tanos.inami.data.LyricsExportSummary
 import com.tanos.inami.data.LyricsIndexController
@@ -1040,6 +1041,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 .data(url)
                 .diskCacheKey(url)
                 .size(com.tanos.inami.data.metadata.LIST_ARTWORK_PREFETCH_PX)
+                .evenWhenSavingData()
                 .build()
             imageLoader.execute(request)
         }

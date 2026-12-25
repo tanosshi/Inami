@@ -13,6 +13,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.os.SystemClock
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import coil3.ImageLoader
@@ -44,7 +45,8 @@ class WidgetArtwork @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
     private val bases = LruCache<String, Bitmap>(BASE_CACHE_ENTRIES)
-    private val failed = LruCache<String, Boolean>(BASE_CACHE_ENTRIES * 4)
+    /** When a cover that failed may be tried again; an online one can come back with the connection. */
+    private val retryAt = LruCache<String, Long>(BASE_CACHE_ENTRIES * 4)
     private val derived = object : LruCache<String, Bitmap>(DERIVED_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
@@ -61,12 +63,19 @@ class WidgetArtwork @Inject constructor(
 
     fun peek(uri: String?): Bitmap? = if (uri.isNullOrBlank()) null else bases[uri]
 
-    fun isMissing(uri: String?): Boolean = uri.isNullOrBlank() || failed[uri] == true
+    fun isMissing(uri: String?): Boolean = uri.isNullOrBlank() || failedLately(uri)
+
+    private fun failedLately(uri: String): Boolean = retryAt[uri]?.let { SystemClock.elapsedRealtime() < it } == true
+
+    private fun markFailed(uri: String) {
+        val online = uri.startsWith("http", ignoreCase = true)
+        retryAt.put(uri, if (online) SystemClock.elapsedRealtime() + ONLINE_RETRY_MS else Long.MAX_VALUE)
+    }
 
     suspend fun load(uri: String?): Bitmap? {
         if (uri.isNullOrBlank()) return null
         bases[uri]?.let { return it }
-        if (failed[uri] == true) return null
+        if (failedLately(uri)) return null
         return withContext(ioDispatcher) {
             try {
                 val request = ImageRequest.Builder(context)
@@ -76,12 +85,12 @@ class WidgetArtwork @Inject constructor(
                     .build()
                 val bitmap = (imageLoader.execute(request) as? SuccessResult)?.image?.toBitmap()
                     ?.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
-                if (bitmap == null) failed.put(uri, true) else bases.put(uri, bitmap)
+                if (bitmap == null) markFailed(uri) else bases.put(uri, bitmap)
                 bitmap
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                failed.put(uri, true)
+                markFailed(uri)
                 null
             }
         }
@@ -300,6 +309,7 @@ class WidgetArtwork @Inject constructor(
         private const val BASE_PX = 512
         private const val BLUR_PX = 40
         private const val SAMPLE_PX = 256
+        private const val ONLINE_RETRY_MS = 10 * 60_000L
         private const val GRADIENT_PX = 64
         private const val WAVE_STEPS = 300
         private const val BASE_CACHE_ENTRIES = 6

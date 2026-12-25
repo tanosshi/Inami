@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BedtimeOff
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.Equalizer
@@ -247,6 +248,10 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
             this, "Skip non-music parts", "SponsorBlock cuts intros and talking from videos", Icons.Rounded.FastForward,
             row(SettingsCategory.YOUTUBE_MUSIC, "Skip non-music parts"), requires = provider(ProviderIds.YOUTUBE),
         ) { on(it.settings.sponsorBlock.enabled && it.settings.streamingEnabled) }
+        feature(
+            this, "Data saver", "Stream and browse with far less mobile data", Icons.Rounded.DataSaverOn,
+            setting(SettingsCategory.NETWORKING, SettingsSearchId.DATA_SAVER), requires = capability(ProviderCapability.STREAM),
+        ) { on(it.settings.networking.dataSaver) }
         feature(
             this, "New releases", "New music from artists you play, on Home", Icons.Rounded.NewReleases,
             row(SettingsCategory.HOME, "New releases"),

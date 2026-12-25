@@ -17,17 +17,21 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Covers the session can't fetch by address itself, such as another Inami device's artwork (`inami-remote:`).
- * The app registers a loader for them; it runs on the session's artwork thread and may block.
+ * Covers the session shouldn't fetch by address itself, such as another Inami device's artwork (`inami-remote:`) or
+ * online ones while data is saved. The app registers a loader for them; it runs on the session's artwork thread and
+ * may block.
  */
 object SessionArtworkSchemes {
-    @Volatile private var loaders: Map<String, (Uri) -> Bitmap?> = emptyMap()
+    private class Entry(val applies: () -> Boolean, val load: (Uri) -> Bitmap?)
 
-    fun register(scheme: String, loader: (Uri) -> Bitmap?) {
-        loaders = loaders + (scheme to loader)
+    @Volatile private var entries: Map<String, Entry> = emptyMap()
+
+    @Synchronized
+    fun register(scheme: String, applies: () -> Boolean = { true }, loader: (Uri) -> Bitmap?) {
+        entries = entries + (scheme to Entry(applies, loader))
     }
 
-    internal fun loaderFor(uri: Uri): ((Uri) -> Bitmap?)? = uri.scheme?.let { loaders[it] }
+    internal fun loaderFor(uri: Uri): ((Uri) -> Bitmap?)? = uri.scheme?.let { entries[it] }?.takeIf { it.applies() }?.load
 }
 
 // Every session update parcels this bitmap to system_server on main: scaled to [MAX_DIMENSION_PX], ashmem-shared.

@@ -18,6 +18,10 @@ class NetworkAccessPolicy @Inject constructor() {
         offline.set(enabled)
     }
 
+    /** Data saver is on and the network counts data: only what the user asked for is fetched. */
+    @Volatile
+    var isSavingData: Boolean = false
+
     fun requireOnline() {
         if (isOffline) throw IOException(OFFLINE_MESSAGE)
     }

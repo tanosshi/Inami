@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.StorageCleaner
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.StorageCleanTarget
 import com.tanos.inami.playback.analysis.WaveformRepositoryImpl
 import com.tanos.inami.playback.queue.StreamMediaCache
@@ -42,6 +43,8 @@ class StreamCacheCleaner @Inject constructor(
         replayDir.listFiles()?.forEach { runCatching { it.delete() } }
         (before - sizeBytes()).coerceAtLeast(0L)
     }
+
+    override suspend fun limitTo(limits: CacheLimits) = withContext(io) { streamMediaCache.limitTo(limits.streamBytes) }
 
     private fun staleFiles(dir: File): List<File> {
         val cutoff = System.currentTimeMillis() - ACTIVE_WINDOW_MS

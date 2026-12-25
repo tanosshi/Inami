@@ -163,6 +163,7 @@ class PlayerControllerImpl @Inject constructor(
     @Volatile private var onlineSongPreloadingEnabled: Boolean = true
     @Volatile private var earlyStreamPreload: Boolean = false
     @Volatile private var offlineMode: Boolean = false
+    @Volatile private var savingData: Boolean = false
     @Volatile private var soulseekStreaming: Boolean = false
     @Volatile private var skipUnplayableStreams: Boolean = true
     private var skippedToMediaId: String? = null
@@ -226,9 +227,10 @@ class PlayerControllerImpl @Inject constructor(
                 minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled
                 autoEnrichMetadataEnabled = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.STREAMING)
                 smartShuffleEnabled = settings.smartShuffleEnabled
-                onlineSongPreloadingEnabled = settings.networking.onlineSongPreloadingEnabled
+                onlineSongPreloadingEnabled = settings.networking.preloadsOnlineSongs
                 offlineMode = settings.networking.isOffline
-                soulseekStreaming = settings.soulseekStreamingActive
+                savingData = settings.networking.savingData
+                soulseekStreaming = settings.streamsFromPeers
                 skipUnplayableStreams = settings.streamingFallbacks.skipUnplayable
                 autoplaySimilarSongs = settings.autoplaySimilarSongs
                 freshMixSuggestions = settings.freshMixSuggestions
@@ -1268,8 +1270,8 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     /**
-     * Every resolver failed (offline, YouTube refusing): a song already complete in the media cache still plays,
-     * with a notice saying it is the saved copy. Partial copies never play, since they would stop mid-song.
+     * A song already complete in the media cache: played with a [notice] when every resolver failed (offline, YouTube
+     * refusing), and without one to save data. Partial copies never play, since they would stop mid-song.
      */
     private suspend fun playCachedCopy(
         index: Int,
@@ -1277,6 +1279,7 @@ class PlayerControllerImpl @Inject constructor(
         sourceUrl: String,
         positionMs: Long,
         playAfter: Boolean,
+        notice: Boolean = true,
     ): Boolean {
         val copy = withContext(ioDispatcher) { runCatching { streamMediaCache.cachedCopy(sourceUrl) }.getOrNull() }
             ?: return false
@@ -1304,7 +1307,9 @@ class PlayerControllerImpl @Inject constructor(
         _state.value = _state.value.copy(
             playbackError = null,
             streamErrors = emptyList(),
-            playbackNotice = if (title.isNotBlank()) {
+            playbackNotice = if (!notice) {
+                _state.value.playbackNotice
+            } else if (title.isNotBlank()) {
                 "Playing the saved copy of \u201c$title\u201d: its stream couldn't load."
             } else {
                 "Playing a saved copy: the stream couldn't load."
@@ -1332,6 +1337,9 @@ class PlayerControllerImpl @Inject constructor(
             streamResolveMediaId = item.mediaId
             streamResolveJob = scope.launch {
                 try {
+                    if (savingData && !forceRefresh && playCachedCopy(index, item, sourceUrl, positionMs, playAfter, notice = false)) {
+                        return@launch
+                    }
                     val rawTrack = RemoteTrack(
                         sourceId = item.mediaId,
                         sourceUrl = sourceUrl,

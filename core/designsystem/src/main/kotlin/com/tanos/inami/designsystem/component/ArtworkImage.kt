@@ -11,7 +11,9 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +37,9 @@ import coil3.size.SizeResolver
 import coil3.size.pxOrElse
 import coil3.toBitmap
 
+/** True while covers come from the phone only (Data saver on mobile data, or no connection). */
+val LocalCoversWait = compositionLocalOf { false }
+
 @Composable
 fun ArtworkImage(
     model: Any?,
@@ -44,11 +49,14 @@ fun ArtworkImage(
     contentScale: ContentScale = ContentScale.Crop,
     crossfade: Boolean = true,
     requestSizePx: Int? = null,
-    fallbackIcon: @Composable () -> Unit = { DefaultArtworkFallback() },
+    fallbackIcon: (@Composable () -> Unit)? = null,
     fallbackModel: Any? = null,
     retainPreviousCover: Boolean = false,
 ) {
-    var primaryFailed by remember(model) { mutableStateOf(false) }
+    val coversWait = LocalCoversWait.current
+    // Set once a cover couldn't be fetched because covers wait; it is asked for again when they stop waiting.
+    var heldBack by remember(model) { mutableStateOf(false) }
+    var primaryFailed by remember(model, coversWait) { mutableStateOf(false) }
     val usable = remember(model, fallbackModel, primaryFailed) {
         when {
             model != null && !primaryFailed && !ArtworkDecodeFailures.isKnownFailure(model) -> model
@@ -64,8 +72,11 @@ fun ArtworkImage(
     val retained = remember { RetainedArtwork() }
     Box(modifier = modifier.clip(artworkShape), contentAlignment = Alignment.Center) {
         val model = usable
+        val placeholder = fallbackIcon ?: {
+            if (model != null && (coversWait || heldBack) && model.isOnline()) WaitingCover(model) else DefaultArtworkFallback()
+        }
         if (model == null || (remoteUri && !allowArtwork)) {
-            fallbackIcon()
+            placeholder()
         } else {
             val context = LocalPlatformContext.current
             val layoutSize = rememberConstraintsSizeResolver()
@@ -77,12 +88,13 @@ fun ArtworkImage(
                     .size(BucketedArtworkSize(layoutSize, requestSizePx))
                     .build()
             }
-            var loaded by remember(model) { mutableStateOf(false) }
+            val again = heldBack && !coversWait
+            var loaded by remember(model, again) { mutableStateOf(false) }
             if (!loaded) {
                 // A cover another slot already decoded for this exact model is the best frame to show.
                 val cover = RecentArtwork.bitmapFor(model) ?: if (retainPreviousCover) retained.bitmap else null
                 if (cover == null) {
-                    fallbackIcon()
+                    placeholder()
                 } else {
                     Image(
                         painter = remember(cover) { BitmapPainter(cover.asImageBitmap()) },
@@ -95,31 +107,50 @@ fun ArtworkImage(
                     )
                 }
             }
-            AsyncImage(
-                model = request,
-                contentDescription = contentDescription,
-                contentScale = contentScale,
-                onState = { state ->
-                    loaded = state is AsyncImagePainter.State.Success
-                    if (state is AsyncImagePainter.State.Success) {
-                        val cover = state.result.image.toBitmap()
-                        if (retainPreviousCover) retained.bitmap = cover
-                        RecentArtwork.remember(model, cover)
-                    }
-                    if (state is AsyncImagePainter.State.Error) {
-                        retained.bitmap = null
-                        ArtworkDecodeFailures.record(model, state.result.throwable)
-                        if (fallbackModel != null && model !== fallbackModel) primaryFailed = true
-                    }
-                },
-                // The image owns its rounded shape too: while a decode or crossfade draws the picture on its own
-                // layer, the parent clip alone can be skipped for a frame and the corner shows up square.
-                modifier = Modifier.fillMaxSize().then(layoutSize).graphicsLayer {
-                    this.shape = artworkShape
-                    clip = true
-                },
-            )
+            key(again) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = contentDescription,
+                    contentScale = contentScale,
+                    onState = { state ->
+                        loaded = state is AsyncImagePainter.State.Success
+                        if (state is AsyncImagePainter.State.Success) {
+                            val cover = state.result.image.toBitmap()
+                            if (retainPreviousCover) retained.bitmap = cover
+                            RecentArtwork.remember(model, cover)
+                        }
+                        if (state is AsyncImagePainter.State.Error) {
+                            retained.bitmap = null
+                            ArtworkDecodeFailures.record(model, state.result.throwable)
+                            if (coversWait) heldBack = true
+                            if (fallbackModel != null && model !== fallbackModel) primaryFailed = true
+                        }
+                    },
+                    // The image owns its rounded shape too: while a decode or crossfade draws the picture on its own
+                    // layer, the parent clip alone can be skipped for a frame and the corner shows up square.
+                    modifier = Modifier.fillMaxSize().then(layoutSize).graphicsLayer {
+                        this.shape = artworkShape
+                        clip = true
+                    },
+                )
+            }
         }
+    }
+}
+
+private fun Any.isOnline(): Boolean = this is String && (startsWith("http", ignoreCase = true) || startsWith("//"))
+
+/** Stands in for a cover that waits: each song keeps its own of three colours, so a list stays easy to scan. */
+@Composable
+private fun WaitingCover(model: Any) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when (Math.floorMod(model.hashCode(), 3)) {
+        0 -> colors.primaryContainer to colors.onPrimaryContainer
+        1 -> colors.secondaryContainer to colors.onSecondaryContainer
+        else -> colors.tertiaryContainer to colors.onTertiaryContainer
+    }
+    Box(Modifier.fillMaxSize().background(container), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.MusicNote, contentDescription = null, modifier = Modifier.fillMaxSize(0.4f), tint = content)
     }
 }
 

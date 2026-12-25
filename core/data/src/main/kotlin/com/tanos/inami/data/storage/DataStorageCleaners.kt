@@ -1,12 +1,13 @@
 package com.tanos.inami.data.storage
 
 import android.content.Context
-import coil3.ImageLoader
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.diagnostics.CrashReports
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.StorageCleaner
+import com.tanos.inami.data.metadata.ArtworkDiskCache
+import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.StorageCleanTarget
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -16,10 +17,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-/** Coil's on-disk artwork cache; covers come back from their files or the network as they scroll into view. */
+/** The on-disk artwork cache; covers come back from their files or the network as they scroll into view. */
 internal class ArtworkCacheCleaner @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val imageLoader: Lazy<ImageLoader>,
+    private val covers: Lazy<ArtworkDiskCache>,
     @param:Dispatcher(InamiDispatcher.IO) private val io: CoroutineDispatcher,
 ) : StorageCleaner {
     override val target = StorageCleanTarget.ARTWORK_CACHE
@@ -28,9 +29,11 @@ internal class ArtworkCacheCleaner @Inject constructor(
 
     override suspend fun clean(): Long = withContext(io) {
         val before = sizeBytes()
-        imageLoader.get().diskCache?.clear()
+        covers.get().clear()
         (before - sizeBytes()).coerceAtLeast(0L)
     }
+
+    override suspend fun limitTo(limits: CacheLimits) = withContext(io) { covers.get().resize(limits.coverBytes) }
 }
 
 /**

@@ -13,6 +13,8 @@ import com.tanos.inami.feature.shell.settings.playback.TRANSITION_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TARGET_LANGUAGE_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TRANSLATORS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.WHOLE_LIBRARY_TITLE
+import com.tanos.inami.feature.shell.storage.COVER_LIMIT_TITLE
+import com.tanos.inami.feature.shell.storage.STREAM_LIMIT_TITLE
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.ProviderEnvironment
@@ -159,6 +161,11 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.LAST_FM, "Bring Last.fm favourites into your library", "Loved and most played songs", "import loved tracks top songs"),
     row(SettingsCategory.LAST_FM, "Import history", "Your old plays from Last.fm", "download scrobbles listening history"),
     row(SettingsCategory.LAST_FM, "API key", "Use your own Last.fm key", "last.fm key secret"),
+    row(SettingsCategory.STORAGE, COVER_LIMIT_TITLE, "How many covers stay on the phone", "image cache size limit artwork cache storage"),
+    row(
+        SettingsCategory.STORAGE, STREAM_LIMIT_TITLE, "How much streamed music stays on the phone", "stream cache size limit song cache offline replay",
+        requires = needs(ProviderCapability.STREAM),
+    ),
     row(SettingsCategory.STORAGE, "Recycling bin", "Deleted songs stay restorable for a while", "trash restore deleted songs undelete"),
     row(SettingsCategory.BACKUP_SYNC, CREATE_BACKUP_TITLE, "Settings, playlists and stats in one file", "export save back up settings"),
     row(SettingsCategory.BACKUP_SYNC, RESTORE_BACKUP_TITLE, "Bring settings and playlists back", "import load backup recover"),

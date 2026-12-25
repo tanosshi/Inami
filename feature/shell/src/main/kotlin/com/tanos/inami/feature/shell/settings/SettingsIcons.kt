@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Devices
@@ -116,6 +117,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.tanos.inami.feature.shell.settings.data.DATA_SAVER_TITLE
 import com.tanos.inami.feature.shell.settings.downloads.DOWNLOAD_SOURCE_TITLE
 import com.tanos.inami.feature.shell.settings.downloads.IMPORTED_PLAYLISTS_TITLE
 import com.tanos.inami.feature.shell.settings.look.COLOURS_FROM_TITLE
@@ -126,6 +128,8 @@ import com.tanos.inami.feature.shell.settings.playback.TRANSITION_TITLE
 import com.tanos.inami.feature.shell.settings.translation.ASK_OTHERS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TARGET_LANGUAGE_TITLE
 import com.tanos.inami.feature.shell.settings.translation.WHOLE_LIBRARY_TITLE
+import com.tanos.inami.feature.shell.storage.COVER_LIMIT_TITLE
+import com.tanos.inami.feature.shell.storage.STREAM_LIMIT_TITLE
 
 internal fun settingsIconFor(title: String): ImageVector = SettingsIcons[title]?.invoke() ?: Icons.Filled.Tune
 
@@ -207,6 +211,9 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "SoundCloud" to { SoundCloudLogo },
     "Soulseek" to { SoulseekLogo },
     "Offline mode" to { Icons.Filled.AirplanemodeActive },
+    DATA_SAVER_TITLE to { Icons.Filled.DataSaverOn },
+    COVER_LIMIT_TITLE to { Icons.Filled.Image },
+    STREAM_LIMIT_TITLE to { Icons.Filled.Stream },
     "Show missing album songs" to { Icons.Filled.LibraryAddCheck },
     "Automatic comment fetching" to { Icons.Filled.Forum },
     "Comment profile pictures" to { Icons.Filled.AccountCircle },

@@ -28,6 +28,7 @@ class ArtworkRepository @Inject constructor(
                 .data(artworkUrl)
                 .diskCacheKey(artworkUrl)
                 .size(LIST_ARTWORK_PREFETCH_PX)
+                .evenWhenSavingData()
                 .build()
             val result = runCatching { imageLoader.execute(request) }.getOrNull()
             if (result !is SuccessResult) return@withContext null

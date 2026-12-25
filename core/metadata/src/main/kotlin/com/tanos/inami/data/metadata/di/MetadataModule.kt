@@ -1,6 +1,9 @@
 package com.tanos.inami.data.metadata.di
 
+import com.tanos.inami.data.metadata.ArtworkDiskCache
+import com.tanos.inami.data.metadata.DataSaverImageInterceptor
 import com.tanos.inami.network.comments.OnlineCommentSource
+import com.tanos.inami.network.http.NetworkAccessPolicy
 import dagger.multibindings.Multibinds
 import dagger.BindsOptionalOf
 import com.tanos.inami.data.metadata.sources.AlbumCoverSource
@@ -16,14 +19,10 @@ import kotlin.jvm.optionals.getOrNull
 import android.content.Context
 import coil3.ImageLoader
 import coil3.PlatformContext
-import coil3.disk.DiskCache
-import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
-import com.tanos.inami.data.metadata.EnrichmentSettings
-import com.tanos.inami.data.metadata.EnrichmentSongSource
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
 import com.tanos.inami.data.metadata.StreamArtworkMatcher
@@ -182,18 +181,16 @@ object MetadataModule {
     fun provideImageLoader(
         @ApplicationContext context: Context,
         @MetadataHttpClient client: OkHttpClient,
+        networkAccessPolicy: NetworkAccessPolicy,
+        artworkDiskCache: ArtworkDiskCache,
     ): ImageLoader {
         val platformContext: PlatformContext = context
         return ImageLoader.Builder(platformContext)
             .components {
+                add(DataSaverImageInterceptor(networkAccessPolicy))
                 add(OkHttpNetworkFetcherFactory(callFactory = HttpClientProvider.originTaggedCallFactory(client, "image:metadata")))
             }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(context.cacheDir.resolve(ARTWORK_CACHE_DIR))
-                    .maxSizePercent(0.05)
-                    .build()
-            }
+            .diskCache(artworkDiskCache)
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizeBytes(DESKTOP_SAFE_ARTWORK_MEMORY_CACHE_BYTES)
@@ -212,7 +209,6 @@ object MetadataModule {
     @Singleton
     fun provideLyricsLanguageDetector(): LyricsLanguageDetector = DefaultLyricsLanguageDetector()
 
-    private const val ARTWORK_CACHE_DIR = "inami_artwork_cache"
     private const val DESKTOP_SAFE_ARTWORK_MEMORY_CACHE_BYTES = 20L * 1024L * 1024L
 }
 

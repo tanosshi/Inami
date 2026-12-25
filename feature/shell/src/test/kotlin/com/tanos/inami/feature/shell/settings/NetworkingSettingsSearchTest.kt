@@ -10,6 +10,7 @@ class NetworkingSettingsSearchTest {
     fun `networking controls have searchable category destinations`() {
         val expectedIds = setOf(
             SettingsSearchId.OFFLINE_MODE,
+            SettingsSearchId.DATA_SAVER,
             SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
             SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
             SettingsSearchId.COMMENT_PROFILE_PICTURES,
@@ -26,6 +27,8 @@ class NetworkingSettingsSearchTest {
     fun `networking intents resolve to their controls`() {
         val cases = mapOf(
             "airplane mode local only" to SettingsSearchId.OFFLINE_MODE,
+            "data saver" to SettingsSearchId.DATA_SAVER,
+            "use less mobile data" to SettingsSearchId.DATA_SAVER,
             "disable missing album checks" to SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
             "stop delayed comment preload" to SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
             "hide comment avatars" to SettingsSearchId.COMMENT_PROFILE_PICTURES,

@@ -204,6 +204,7 @@ class LyricsViewModelTest {
         override suspend fun setSmartShuffleEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
         override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
+        override suspend fun setCacheLimits(limits: com.tanos.inami.model.CacheLimits) = Unit
         override suspend fun updateListeningHabits(
             transform: (com.tanos.inami.model.ListeningHabitsSettings) -> com.tanos.inami.model.ListeningHabitsSettings,
         ) = Unit

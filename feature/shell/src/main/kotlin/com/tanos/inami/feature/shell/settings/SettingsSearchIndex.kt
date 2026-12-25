@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.shell.settings.data.DATA_SAVER_TITLE
 import com.tanos.inami.feature.shell.settings.downloads.IMPORTED_PLAYLISTS_TITLE
 import com.tanos.inami.feature.shell.settings.look.COLOURS_FROM_TITLE
 import com.tanos.inami.feature.shell.settings.look.COVER_TINT_TITLE
@@ -73,6 +74,7 @@ internal enum class SettingsSearchId {
     LASTFM_SCROBBLING,
     REPLACE_SETTINGS_WITH_PROFILE,
     OFFLINE_MODE,
+    DATA_SAVER,
     LASTFM_TRACKING,
     AUTOMATIC_COMMENT_FETCH,
     COMMENT_PROFILE_PICTURES,
@@ -624,6 +626,12 @@ private val namedSettingsEntries = listOf(
         SettingsCategory.NETWORKING,
         "Offline mode",
         "Block all network access. Local and downloaded music stay available.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DATA_SAVER,
+        SettingsCategory.NETWORKING,
+        DATA_SAVER_TITLE,
+        "Covers wait for Wi-Fi, nothing loads ahead and streams are smaller on mobile data.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.LASTFM_TRACKING,

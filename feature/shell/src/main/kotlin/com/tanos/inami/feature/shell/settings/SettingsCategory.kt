@@ -81,7 +81,7 @@ enum class SettingsCategory(
     ),
     NETWORKING(
         title = "Data & offline",
-        description = "Offline mode, comments and preloading",
+        description = "Offline mode, data saver and preloading",
     ),
     BACKUP_SYNC(
         title = "Backup & import",

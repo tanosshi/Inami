@@ -59,8 +59,7 @@ class PlayerBarViewModel @Inject constructor(
             val commentsEnabled = settingsRepository.observeSettings()
                 .map { settings ->
                     settings.playerCommentButtonEnabled &&
-                        settings.networking.automaticCommentFetchEnabled &&
-                        !settings.networking.isOffline &&
+                        settings.networking.fetchesCommentsAhead &&
                         (
                             settings.metadataEnricherOptions.any {
                                 it.name.startsWith("COMMENTS_")

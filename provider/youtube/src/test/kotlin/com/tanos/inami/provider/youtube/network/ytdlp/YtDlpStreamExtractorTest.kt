@@ -42,7 +42,7 @@ class YtDlpStreamExtractorTest {
     private class FakeEngine(private val flat: YtDlpResult<List<YtDlpPlaylistEntry>>) : YtDlpEngine {
         override val isInitialized = true
         override suspend fun init() = YtDlpResult.Ok(Unit)
-        override suspend fun getInfo(sourceUrl: String) =
+        override suspend fun getInfo(sourceUrl: String, light: Boolean) =
             YtDlpResult.Ok(YtDlpInfo("https://youtu.be/dQw4w9WgXcQ", "Single", null, null, null, null, null))
         override suspend fun getFlatPlaylist(sourceUrl: String, cookieHeader: String?) = flat
         override suspend fun download(
