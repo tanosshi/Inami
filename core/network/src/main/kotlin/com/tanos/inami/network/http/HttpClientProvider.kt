@@ -41,6 +41,7 @@ object HttpClientProvider {
             .retryOnConnectionFailure(false)
             .apply { if (dns != null) dns(dns) }
             .addInterceptor(UserAgentInterceptor(InamiConstants.USER_AGENT))
+            .addNetworkInterceptor(SecureRedirects)
 
         extraInterceptors.forEach(builder::addInterceptor)
         builder.addInterceptor(
