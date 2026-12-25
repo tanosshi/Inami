@@ -70,6 +70,7 @@ import javax.inject.Inject
 internal class SoulseekUi @Inject constructor() : ProviderUi {
     override val providerId = ProviderIds.SOULSEEK
     override val order = 30
+    override val hasSetupCard = true
 
     @Composable
     override fun Overlay() {

@@ -67,6 +67,7 @@ internal class SoundCloudSettingsViewModel @Inject constructor(
 internal class SoundCloudUi @Inject constructor() : ProviderUi {
     override val providerId = ProviderIds.SOUNDCLOUD
     override val order = 20
+    override val hasSetupCard = true
 
     @Composable
     override fun serviceStatus(): ServiceStatus {

@@ -27,7 +27,7 @@ internal fun SetupSourcesPage(
     val motion = InamiMotion.current
     val installed = LocalProviders.current.uis
     val providers = remember(installed, soulseekHasOwnPage) {
-        if (soulseekHasOwnPage) installed.filter { it.providerId != ProviderIds.SOULSEEK } else installed
+        installed.filter { it.hasSetupCard && !(soulseekHasOwnPage && it.providerId == ProviderIds.SOULSEEK) }
     }
 
     SetupPageLayout(

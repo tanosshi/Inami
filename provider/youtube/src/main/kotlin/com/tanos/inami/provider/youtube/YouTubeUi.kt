@@ -62,6 +62,7 @@ internal class YouTubeEngineViewModel @Inject constructor(
 internal class YouTubeUi @Inject constructor() : ProviderUi {
     override val providerId = ProviderIds.YOUTUBE
     override val order = 10
+    override val hasSetupCard = true
 
     @Composable
     override fun AccountLoginSheet(onDismiss: () -> Unit, onLoggedIn: (String) -> Unit) {

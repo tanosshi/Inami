@@ -105,6 +105,9 @@ interface ProviderUi {
     @Composable
     fun profileBadgeCount(): Int = 0
 
+    /** Whether [SetupCard] draws anything. The page needs the real number of cards to round the last one. */
+    val hasSetupCard: Boolean get() = false
+
     /** One card on the setup guide's Engines page, at [index] of [count] stacked cards. */
     @Composable
     fun SetupCard(index: Int, count: Int) = Unit
