@@ -104,7 +104,6 @@ import com.tanos.inami.designsystem.theme.partTopShape
 import com.tanos.inami.feature.library.browse.ArtistPickerHost
 import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
-import com.tanos.inami.feature.library.insight.SignedOutProfile
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.player.PlayerScreen
 import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
@@ -776,15 +775,11 @@ private fun InamiShellContent(
         )
     }
 
-    if (showProfileSheet) {
-        val profileSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val profileSheetScope = rememberCoroutineScope()
-        var profileActionInProgress by remember { mutableStateOf(false) }
+    // After a restart the open sheet waits for the stored account.
+    if (showProfileSheet && showProfileAction) {
         ModalBottomSheet(
-            onDismissRequest = {
-                if (!profileActionInProgress) showProfileSheet = false
-            },
-            sheetState = profileSheetState,
+            onDismissRequest = { showProfileSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             ProfileSheetContent(
                 state = profileState,
@@ -811,21 +806,6 @@ private fun InamiShellContent(
                 onConfigure = {
                     showProfileSheet = false
                     showSettings = true
-                },
-                signedOut = {
-                    SignedOutProfile(
-                        onSignIn = {
-                            if (!profileActionInProgress) {
-                                profileActionInProgress = true
-                                haptic.screenTransition()
-                                profileSheetScope.launch {
-                                    profileSheetState.hide()
-                                    showProfileSheet = false
-                                    showLastFmConnect = true
-                                }
-                            }
-                        },
-                    )
                 },
             )
         }

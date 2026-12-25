@@ -38,18 +38,20 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.ProfileUiState
 
+/** The signed-in account. Without one there is no way here: the top bar shows the settings button instead. */
 @Composable
 fun ProfileSheetContent(
     state: ProfileUiState,
     modifier: Modifier = Modifier,
     onConfigure: () -> Unit = {},
-    signedOut: @Composable () -> Unit = {},
     onOpenLastFm: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
     lastFmEnabled: Boolean = true,
     additionalContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
+    // Nothing was ever read, so zeros would be made up.
+    val countsKnown = state.lastUpdatedEpochMillis > 0L
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -58,7 +60,7 @@ fun ProfileSheetContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (state.isLoggedIn) ArtworkImage(
+        ArtworkImage(
             model = state.avatarUrl?.takeUnless { it.isEmpty() },
             contentDescription = "Avatar",
             modifier = Modifier
@@ -78,23 +80,23 @@ fun ProfileSheetContent(
             },
         )
 
-        if (state.isLoggedIn) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = state.username,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            if (state.realName.isNotBlank() && !state.realName.equals(state.username, ignoreCase = true)) {
                 Text(
-                    text = state.username,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.titleLarge,
+                    text = state.realName,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
                 )
-                if (state.realName.isNotBlank() && !state.realName.equals(state.username, ignoreCase = true)) {
-                    Text(
-                        text = state.realName,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+            }
+            if (countsKnown) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Filled.CalendarMonth,
@@ -108,7 +110,9 @@ fun ProfileSheetContent(
                     )
                 }
             }
+        }
 
+        if (countsKnown) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -119,8 +123,6 @@ fun ProfileSheetContent(
                 StatCell(Icons.Filled.Album, formatCount(state.albumCount.toLong()))
                 StatCell(Icons.Filled.MusicNote, formatCount(state.trackCount.toLong()))
             }
-        } else {
-            signedOut()
         }
 
         additionalContent()
@@ -152,7 +154,7 @@ fun ProfileSheetContent(
             }
         }
 
-        if (lastFmEnabled && state.isLoggedIn) {
+        if (lastFmEnabled) {
             PoweredByAudioscrobbler(
                 url = LastFmLinks.user(state.username) ?: LastFmLinks.HOME,
                 contentPadding = PaddingValues(start = 12.dp, end = 22.dp, top = 6.dp, bottom = 6.dp),
@@ -186,6 +188,7 @@ private fun ProfileSheetLoggedInPreview() {
                 artistCount = 1_204,
                 albumCount = 3_011,
                 trackCount = 9_877,
+                lastUpdatedEpochMillis = 1L,
                 isLoggedIn = true,
             ),
         )
