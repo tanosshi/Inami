@@ -46,6 +46,7 @@ import com.tanos.inami.playback.external.AndroidUsbDriver
 import com.tanos.inami.playback.external.ExternalAudioRouteDecision
 import com.tanos.inami.playback.external.InamiAudioOutputProvider
 import com.tanos.inami.playback.external.UsbSystemVolume
+import com.tanos.inami.playback.external.RouteLossRecovery
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import com.tanos.inami.playback.queue.StreamMediaCache
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -331,6 +332,7 @@ class InamiPlayerFactory @Inject constructor(
 
         val playerLabel = if (handleAudioFocus) "primary" else "crossfade"
         if (handleAudioFocus) exoPlayer.addAnalyticsListener(pipelineMonitor.analyticsListener)
+        if (handleAudioFocus) exoPlayer.addListener(RouteLossRecovery(exoPlayer, externalAudioOutputCoordinator::routeSignature))
         exoPlayer.addAnalyticsListener(GaplessPlaybackLogger(playerLabel = playerLabel))
         var appliedWakeMode = C.WAKE_MODE_LOCAL
         if (PerfDiagnostics.enabled) {

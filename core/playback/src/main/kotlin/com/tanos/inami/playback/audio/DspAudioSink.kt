@@ -114,7 +114,8 @@ internal class DspAudioSink(
         presentationTimeUs: Long,
         encodedAccessUnitCount: Int,
     ): Boolean {
-        if (rerouteIfNeeded()) return false
+        // Never halfway through a buffer: the delegate insists on getting that one again.
+        if (pendingOutput == null && rerouteIfNeeded()) return false
         if (!processingEnabled) {
             return super.handleBuffer(buffer, silence.sinkTimeUs(presentationTimeUs), encodedAccessUnitCount)
         }

@@ -22,6 +22,8 @@ class AaudioExclusiveStream internal constructor(
     override val bytesPerFrame: Int get() = encoding.bytesPerSample * grant.channelCount
     override val bufferSizeInFrames: Long get() = grant.bufferCapacityFrames.toLong()
 
+    override val isReleased: Boolean get() = released.get()
+
     override fun play() {
         if (!released.get()) Native.play(handle)
     }

@@ -107,7 +107,10 @@ interface ExternalAudioStream {
     val channelCount: Int
     val bytesPerFrame: Int
     val bufferSizeInFrames: Long
+    /** Also true when the manager closed the stream because its device went away. */
+    val isReleased: Boolean
 
+    @Throws(ExternalAudioStreamException::class)
     fun play()
     fun pause()
     fun write(buffer: ByteBuffer): Int

@@ -1,6 +1,7 @@
 package com.tanos.inami.playback.external
 
 import android.media.AudioDeviceInfo
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
@@ -29,7 +30,9 @@ internal class UsbDirectAudioOutput(
     private var positionAdvancingReported = false
     private var lastUnderrunCount = 0L
     @Volatile private var abandoned = false
-    @Volatile private var detachedAtMs = 0L
+    @Volatile private var lostAtMs = NOT_LOST
+    @Volatile private var writtenFrames = 0L
+    @Volatile private var lastPositionUs = 0L
     @Volatile private var playerVolume = 1f
     @Volatile private var mediaVolume = systemGain?.value ?: 1f
     private val gainJob = systemGain?.takeIf { softwareVolume }?.let { gain ->
@@ -41,6 +44,10 @@ internal class UsbDirectAudioOutput(
         }
     }
 
+    /** Nothing written from here on can be heard, so the sink has to be able to leave this output. */
+    private val isDead: Boolean
+        get() = abandoned || (lostAtMs != NOT_LOST && SystemClock.elapsedRealtime() - lostAtMs > LOSS_GRACE_MS)
+
     init {
         applyVolume()
     }
@@ -48,7 +55,26 @@ internal class UsbDirectAudioOutput(
     override fun play() {
         if (released) return
         playing = true
-        stream.play()
+        try {
+            if (stream.isReleased) loseAtOnce() else stream.play()
+        } catch (_: ExternalAudioStreamException) {
+            // Released while paused and not there any more.
+            loseAtOnce()
+        }
+    }
+
+    /** Someone pressed play knowing the DAC is gone, so there is nothing to wait for. */
+    private fun loseAtOnce() {
+        lostAtMs = SystemClock.elapsedRealtime() - LOSS_GRACE_MS - 1
+    }
+
+    /**
+     * An unplugged DAC is not an engine fault. The audio is held for a moment, so Android can pause first if it wants
+     * to; only then does playback move on to wherever it should go next.
+     */
+    private fun noticeLoss(): Boolean {
+        if (lostAtMs == NOT_LOST && stream.isReleased) lostAtMs = SystemClock.elapsedRealtime()
+        return lostAtMs != NOT_LOST
     }
 
     override fun pause() {
@@ -63,32 +89,36 @@ internal class UsbDirectAudioOutput(
         presentationTimeUs: Long,
     ): Boolean {
         if (released) throw AudioOutput.WriteException(ERROR_RELEASED, false)
-        if (abandoned) {
-            buffer.position(buffer.limit())
-            return true
-        }
-        if (detachedAtMs != 0L) return false
+        if (isDead) return drop(buffer)
+        if (noticeLoss()) return false
+        val offered = buffer.remaining()
         try {
             stream.write(buffer)
         } catch (error: Exception) {
             if ((error as? ExternalAudioStreamException)?.error == ExternalAudioError.DeviceDetached) {
-                // An unplugged DAC is not an engine fault. Hold the audio briefly so "Pause when disconnected"
-                // pauses first; only then is the output rebuilt for wherever playback should go next.
-                detachedAtMs = System.currentTimeMillis()
+                lostAtMs = SystemClock.elapsedRealtime()
                 return false
             }
             abandoned = onEngineFailure("the engine stopped (${error.message})")
             if (!abandoned) throw AudioOutput.WriteException(ERROR_NATIVE_WRITE, true)
-            buffer.position(buffer.limit())
-            return true
+            return drop(buffer)
         }
+        writtenFrames += (offered - buffer.remaining()) / stream.bytesPerFrame
         reportRuntimeEvents()
         return !buffer.hasRemaining()
+    }
+
+    private fun drop(buffer: ByteBuffer): Boolean {
+        writtenFrames += buffer.remaining() / stream.bytesPerFrame
+        buffer.position(buffer.limit())
+        return true
     }
 
     override fun flush() {
         positionAdvancingReported = false
         lastUnderrunCount = 0
+        writtenFrames = 0
+        lastPositionUs = 0
         if (!released) stream.flush()
     }
 
@@ -122,17 +152,28 @@ internal class UsbDirectAudioOutput(
 
     override fun getAudioSessionId(): Int = C.AUDIO_SESSION_ID_UNSET
 
-    override fun getSampleRate(): Int = stream.outputSampleRateHz
+    /** The rate of what is written here; the sink counts in it, whatever rate the DAC runs at. */
+    override fun getSampleRate(): Int = stream.sampleRateHz
 
     override fun getBufferSizeInFrames(): Long = stream.bufferSizeInFrames
 
-    override fun getPositionUs(): Long = stream.positionUs()
+    /**
+     * The sink only leaves an output once everything it wrote has played. A dead one never gets there, so it counts
+     * the rest as played.
+     */
+    override fun getPositionUs(): Long {
+        val lost = noticeLoss()
+        return when {
+            isDead -> maxOf(lastPositionUs, writtenFrames * C.MICROS_PER_SECOND / stream.sampleRateHz)
+            lost -> lastPositionUs
+            else -> stream.positionUs().also { lastPositionUs = it }
+        }
+    }
 
     override fun getPlaybackParameters(): PlaybackParameters = PlaybackParameters.DEFAULT
 
     override fun isStalled(): Boolean {
-        if (abandoned) return true
-        if (detachedAtMs != 0L) return System.currentTimeMillis() - detachedAtMs > DETACH_GRACE_MS
+        if (noticeLoss() || abandoned) return isDead
         if (!stream.isStalled()) return false
         abandoned = onEngineFailure("the DAC stopped accepting audio")
         return true
@@ -178,6 +219,7 @@ internal class UsbDirectAudioOutput(
         const val ERROR_RELEASED = -20_001
         const val ERROR_NATIVE_WRITE = -20_002
         const val MAX_PACKET_ERRORS = 64L
-        const val DETACH_GRACE_MS = 1_500L
+        const val LOSS_GRACE_MS = 1_500L
+        const val NOT_LOST = Long.MIN_VALUE
     }
 }

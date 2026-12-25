@@ -49,6 +49,8 @@ internal class NativeUsbAudioStream(
     override val bufferSizeInFrames: Long =
         ringBufferFrames.toLong() * request.plan.sourceRateHz / request.plan.outputRateHz
 
+    override val isReleased: Boolean get() = released.get()
+
     override fun play() {
         if (released.get()) return
         playing = true
