@@ -144,6 +144,16 @@ internal class SyncRepositoryImpl @Inject constructor(
         destDocumentUri: String,
         selection: BackupExportSelection,
     ): InamiResult<Unit> = io {
+        writeText(destDocumentUri, encodeBackup(selection))
+        backupReminder.backupWritten()
+        InamiResult.Success(Unit)
+    }
+
+    override suspend fun backupText(selection: BackupExportSelection): InamiResult<String> = io {
+        InamiResult.Success(encodeBackup(selection))
+    }
+
+    private suspend fun encodeBackup(selection: BackupExportSelection): String {
         val songById = songDao.observeAll().first().associateBy { it.id }
 
         val storedGroups = selection.settingsGroups - BackupSettingsGroup.CUSTOM_PROVIDERS
@@ -256,9 +266,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             metadataFields = selection.metadataFields,
             songs = songRefs.takeIf { it.isNotEmpty() },
         )
-        writeText(destDocumentUri, json.encodeToString(LibraryBackup.serializer(), backup))
-        backupReminder.backupWritten()
-        InamiResult.Success(Unit)
+        return json.encodeToString(LibraryBackup.serializer(), backup)
     }
 
     override suspend fun inspectBackup(srcDocumentUri: String): InamiResult<BackupPreview> = io {

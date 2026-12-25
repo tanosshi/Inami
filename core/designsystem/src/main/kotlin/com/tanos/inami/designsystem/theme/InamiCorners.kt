@@ -3,6 +3,7 @@ package com.tanos.inami.designsystem.theme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -227,6 +228,15 @@ fun groupRowShape(first: Boolean, last: Boolean, inner: Dp = groupInnerCorner(),
     val top = if (first) outer else inner
     val bottom = if (last) outer else inner
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** This card as one of two that belong together: a little sharper on the side of the other one, never rounder. */
+@Composable
+@ReadOnlyComposable
+fun CornerBasedShape.joined(above: Boolean = false, below: Boolean = false): CornerBasedShape {
+    val inner = CornerSize(minOf(groupInnerCorner(standard = 12.dp), radius()))
+    val top = copy(topStart = if (above) inner else topStart, topEnd = if (above) inner else topEnd)
+    return if (below) top.copy(bottomStart = inner, bottomEnd = inner) else top
 }
 
 private fun CornerPart.shapeOf(radius: Int): CornerBasedShape =

@@ -1,22 +1,47 @@
 package com.tanos.inami.feature.shell.settings.backup
 
+import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.MoveToInbox
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -24,12 +49,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.timeAgo
+import com.tanos.inami.data.OnlineCopy
 import com.tanos.inami.data.PhoneMemory
 import com.tanos.inami.data.toggle
 import com.tanos.inami.data.work.BackupReminder
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.RevealColumn
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.joined
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LoginTransferSettings
 import com.tanos.inami.feature.shell.settings.SettingsFeatureLine
@@ -50,6 +80,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -76,6 +107,7 @@ internal fun BackupSettings(
     settingsViewModel: SettingsViewModel,
     viewModel: BackupSettingsViewModel = hiltViewModel(),
     importer: SetupImportViewModel = hiltViewModel(),
+    online: OnlineCopyViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheetOpen by settingsViewModel.showBackupSheet.collectAsStateWithLifecycle()
@@ -100,6 +132,38 @@ internal fun BackupSettings(
         )
     }
 
+    val onlineStep by online.step.collectAsStateWithLifecycle()
+    val onlineCopy by online.sent.collectAsStateWithLifecycle()
+    var restoringOnlineCopy by rememberSaveable { mutableStateOf(false) }
+    onlineStep?.let { step ->
+        LaunchedEffect(Unit) { haptic.sectionOpen() }
+        OnlineCopySheet(
+            step = step,
+            password = online.password,
+            link = online.link,
+            onDismiss = online::close,
+            onChoose = online::choose,
+            onKeepFor = online::keepFor,
+            onMakePassword = online::makePassword,
+            onSend = online::send,
+            onReceive = online::receive,
+        )
+    }
+    LaunchedEffect(onlineStep) {
+        val received = onlineStep as? OnlineCopyStep.Received ?: return@LaunchedEffect
+        settingsViewModel.inspectBackup(received.uri)
+        restoringOnlineCopy = true
+        online.close()
+    }
+    // The unlocked copy is only needed until it was restored or put aside.
+    LaunchedEffect(restoringOnlineCopy) {
+        if (!restoringOnlineCopy) return@LaunchedEffect
+        // Asked of the view model itself: the state above can still be one frame behind, with the sheet closed.
+        settingsViewModel.showBackupSheet.first { open -> !open }
+        online.discardReceived()
+        restoringOnlineCopy = false
+    }
+
     val importState by importer.state.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importer.inspect(uri)
@@ -107,17 +171,14 @@ internal fun BackupSettings(
     val health = LocalFeatureHealth.current
 
     SettingsPlainItem {
-        BackupCard(
-            state = state,
-            onBackUp = {
-                haptic.quickClick()
-                settingsViewModel.openBackupSheet()
-            },
-            onRestore = {
-                haptic.quickClick()
-                opener.launch(arrayOf(BACKUP_TYPE))
-            },
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            BackupCard(
+                state = state,
+                onBackUp = settingsViewModel::openBackupSheet,
+                onRestore = { opener.launch(arrayOf(BACKUP_TYPE)) },
+            )
+            MoveDataCard(copy = onlineCopy, onSend = online::startSending, onReceive = online::startReceiving)
+        }
     }
     SwitchRow(
         title = stringResource(R.string.settings_remind_me_once_a_month),
@@ -161,13 +222,14 @@ internal fun BackupSettings(
 @Composable
 private fun BackupCard(state: LastBackup?, onBackUp: () -> Unit, onRestore: () -> Unit) {
     val atMs = state?.atMs
+    val shape = cardShapes.extraLarge.joined(below = true)
     Surface(
-        shape = cardShapes.extraLarge,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .then(searchTargetModifier(CREATE_BACKUP_TITLE, cardShapes.extraLarge, onCard = true))
-            .then(searchTargetModifier(RESTORE_BACKUP_TITLE, cardShapes.extraLarge, onCard = true)),
+            .then(searchTargetModifier(CREATE_BACKUP_TITLE, shape, onCard = true))
+            .then(searchTargetModifier(RESTORE_BACKUP_TITLE, shape, onCard = true)),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             StateHeader(
@@ -179,7 +241,60 @@ private fun BackupCard(state: LastBackup?, onBackUp: () -> Unit, onRestore: () -
                 },
                 detail = stringResource(R.string.settings_settings_playlists_and_listening_stats_in),
             )
-            BackupButtonGroup(onBackUp = onBackUp, onRestore = onRestore)
+            BackupButtonGroup(
+                first = CardAction(stringResource(R.string.settings_back_up), Icons.Filled.FileUpload, onBackUp),
+                second = CardAction(stringResource(R.string.settings_restore), Icons.Filled.FileDownload, onRestore),
+            )
+        }
+    }
+}
+
+/** The online way to another phone, joined to the card for backup files. */
+@Composable
+private fun MoveDataCard(copy: OnlineCopy?, onSend: () -> Unit, onReceive: () -> Unit) {
+    val motion = InamiMotion.current
+    val haptic = LocalHapticController.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val shown = rememberLastShown(copy)
+    val shape = cardShapes.extraLarge.joined(above = true)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().then(searchTargetModifier(MOVE_DATA_TITLE, shape, onCard = true)),
+    ) {
+        RevealColumn(Modifier.padding(20.dp), spacing = 20.dp) {
+            StateHeader(
+                icon = if (copy == null) Icons.Rounded.CloudSync else Icons.Rounded.CloudDone,
+                title = stringResource(R.string.settings_move_my_data),
+                detail = if (copy == null) {
+                    stringResource(R.string.settings_move_this_one_goes_online)
+                } else {
+                    stringResource(R.string.settings_move_your_copy_is_online_until, expiryText(copy.expiresAtMs))
+                },
+            )
+            BackupButtonGroup(
+                first = CardAction(stringResource(R.string.settings_move_send), Icons.AutoMirrored.Rounded.Send, onSend),
+                second = CardAction(stringResource(R.string.settings_move_receive), Icons.Rounded.MoveToInbox, onReceive),
+                quiet = true,
+            )
+            AnimatedVisibility(
+                visible = copy != null,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            ) {
+                val label = stringResource(R.string.settings_move_copy_link_again)
+                TextButton(
+                    onClick = {
+                        haptic.quickClick()
+                        shown?.let { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, it.link))) } }
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Text(label, Modifier.padding(start = ButtonDefaults.IconSpacing))
+                }
+            }
         }
     }
 }
@@ -187,4 +302,5 @@ private fun BackupCard(state: LastBackup?, onBackUp: () -> Unit, onRestore: () -
 private const val BACKUP_TYPE = "application/json"
 internal const val CREATE_BACKUP_TITLE = "Create a backup"
 internal const val RESTORE_BACKUP_TITLE = "Restore a backup"
+internal const val MOVE_DATA_TITLE = "Move my data"
 internal const val IMPORT_TITLE = "Import from another app"

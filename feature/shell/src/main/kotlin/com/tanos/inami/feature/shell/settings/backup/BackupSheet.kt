@@ -127,10 +127,13 @@ private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
 }
 
 @Composable
-private fun ExportBackupContent(
+internal fun ExportBackupContent(
     catalog: BackupCatalog,
     onExport: (BackupExportSelection) -> Unit,
     onDismiss: () -> Unit,
+    title: String = stringResource(R.string.settings_create_a_backup),
+    subtitle: String = stringResource(R.string.settings_pick_exactly_what_travels_with_this_file),
+    action: String = stringResource(R.string.settings_back_up),
 ) {
     val haptic = LocalHapticController.current
     val availableSettings = remember(catalog) {
@@ -149,9 +152,9 @@ private fun ExportBackupContent(
 
     BackupSheetFrame(
         icon = Icons.Filled.Backup,
-        title = stringResource(R.string.settings_create_a_backup),
-        subtitle = stringResource(R.string.settings_pick_exactly_what_travels_with_this_file),
-        action = "Back up",
+        title = title,
+        subtitle = subtitle,
+        action = action,
         actionEnabled = any,
         onAction = {
             haptic.quickClick()

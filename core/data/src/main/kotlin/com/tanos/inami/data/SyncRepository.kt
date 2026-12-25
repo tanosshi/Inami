@@ -16,6 +16,9 @@ interface SyncRepository {
         selection: BackupExportSelection,
     ): InamiResult<Unit>
 
+    /** What [exportBackup] would write, for a copy that isn't a file of the person's own. */
+    suspend fun backupText(selection: BackupExportSelection): InamiResult<String>
+
     suspend fun inspectBackup(srcDocumentUri: String): InamiResult<BackupPreview>
 
     suspend fun importBackup(

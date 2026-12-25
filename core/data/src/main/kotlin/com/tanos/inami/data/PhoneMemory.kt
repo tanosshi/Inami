@@ -39,6 +39,10 @@ class PhoneMemory @Inject constructor(
 
     val backupReminder: Flow<Boolean> = remembered { getBoolean(BACKUP_REMINDER, false) }
 
+    /** The latest backup sent online from here, also after it expired. */
+    val onlineCopy: Flow<OnlineCopy?> =
+        remembered { getString(ONLINE_COPY, null)?.let { link -> OnlineCopy(link, getLong(ONLINE_COPY_EXPIRES, 0L)) } }
+
     val asked: Flow<Set<PhoneQuestion>> =
         remembered { PhoneQuestion.entries.filterTo(mutableSetOf()) { getBoolean(ASKED + it.name, false) } }
 
@@ -51,6 +55,11 @@ class PhoneMemory @Inject constructor(
     fun markAsked(question: PhoneQuestion) = write { putBoolean(ASKED + question.name, true) }
 
     fun wroteBackup(atMs: Long = System.currentTimeMillis()) = write { putLong(LAST_BACKUP, atMs) }
+
+    fun sentOnlineCopy(copy: OnlineCopy) = write {
+        putString(ONLINE_COPY, copy.link)
+        putLong(ONLINE_COPY_EXPIRES, copy.expiresAtMs)
+    }
 
     fun scannedLibrary(atMs: Long = System.currentTimeMillis()) = write { putLong(LAST_SCAN, atMs) }
 
@@ -69,6 +78,8 @@ class PhoneMemory @Inject constructor(
     private companion object {
         const val PREFERENCES = "this_phone"
         const val LAST_BACKUP = "last_backup_at"
+        const val ONLINE_COPY = "online_copy"
+        const val ONLINE_COPY_EXPIRES = "online_copy_expires_at"
         const val LAST_SCAN = "last_scan_at"
         const val BACKUP_REMINDER = "backup_reminder"
         const val GALAXY_BUDS = "galaxy_buds_seen"

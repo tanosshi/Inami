@@ -5,6 +5,7 @@ import com.tanos.inami.feature.shell.settings.audio.HI_FI_TITLE
 import com.tanos.inami.feature.shell.settings.audio.SIGNAL_PATH_TITLE
 import com.tanos.inami.feature.shell.settings.backup.CREATE_BACKUP_TITLE
 import com.tanos.inami.feature.shell.settings.backup.IMPORT_TITLE
+import com.tanos.inami.feature.shell.settings.backup.MOVE_DATA_TITLE
 import com.tanos.inami.feature.shell.settings.backup.RESTORE_BACKUP_TITLE
 import com.tanos.inami.feature.shell.settings.explore.exploreFeatures
 import com.tanos.inami.feature.shell.settings.help.REPORT_TITLE
@@ -182,6 +183,10 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.STORAGE, "Recycling bin", "Deleted songs stay restorable for a while", "trash restore deleted songs undelete"),
     row(SettingsCategory.BACKUP_SYNC, CREATE_BACKUP_TITLE, "Settings, playlists and stats in one file", "export save back up now settings"),
     row(SettingsCategory.BACKUP_SYNC, RESTORE_BACKUP_TITLE, "Bring settings and playlists back", "import load backup recover"),
+    row(
+        SettingsCategory.BACKUP_SYNC, MOVE_DATA_TITLE, "To another phone, online and locked with a password",
+        "send receive transfer data new phone online cloud upload link temporary password",
+    ),
     row(SettingsCategory.BACKUP_SYNC, "Remind me once a month", "A notification when the last backup gets old", "backup reminder notification"),
     row(
         SettingsCategory.BACKUP_SYNC, IMPORT_TITLE, "Playlists, equalizer presets and stats",

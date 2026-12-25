@@ -82,7 +82,9 @@ import com.tanos.inami.data.SmartShuffleRepository
 
 import com.tanos.inami.data.SongRepository
 
+import com.tanos.inami.data.OnlineCopyRepository
 import com.tanos.inami.data.SyncRepository
+import com.tanos.inami.data.onlinecopy.OnlineCopyRepositoryImpl
 
 import com.tanos.inami.data.TagEditRepository
 
@@ -526,6 +528,9 @@ internal interface DataModule {
     @Binds @Singleton
 
     fun bindSyncRepository(impl: SyncRepositoryImpl): SyncRepository
+
+    @Binds @Singleton
+    fun bindOnlineCopyRepository(impl: OnlineCopyRepositoryImpl): OnlineCopyRepository
 
 
 
