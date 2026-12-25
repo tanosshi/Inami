@@ -16,6 +16,12 @@ interface StorageSenseRepository {
     /** Walks app folders and queries the library; IO-bound, call off the main thread. */
     suspend fun measure(): StorageSnapshot
 
+    /** Measures unless [latest] is younger than [maxAgeMs]; callers that ask at the same time share one walk. */
+    suspend fun measureIfOlderThan(maxAgeMs: Long)
+
+    /** What Inami's own files took at the last [measure], also one of an earlier app run; null before the first. */
+    suspend fun lastKnownBytes(): Long?
+
     /** Runs each target in order and returns the bytes freed (database-only targets count as 0). */
     suspend fun clean(targets: Set<StorageCleanTarget>): Long
 

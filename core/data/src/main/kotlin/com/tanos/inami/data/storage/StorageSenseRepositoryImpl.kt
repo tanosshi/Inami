@@ -72,6 +72,7 @@ internal class StorageSenseRepositoryImpl @Inject constructor(
 
     /** One clean at a time; a second tap while files are being deleted waits instead of racing it. */
     private val cleanLock = Mutex()
+    private val measureLock = Mutex()
 
     private val _latest = MutableStateFlow<StorageSnapshot?>(null)
     override val latest: StateFlow<StorageSnapshot?> = _latest.asStateFlow()
@@ -86,7 +87,19 @@ internal class StorageSenseRepositoryImpl @Inject constructor(
                 music = music.await(),
                 measuredAtMs = System.currentTimeMillis(),
             )
-        }.also { _latest.value = it }
+        }.also { snapshot ->
+            _latest.value = snapshot
+            preferences.edit().putLong(LAST_BYTES_KEY, snapshot.inami.totalBytes).apply()
+        }
+    }
+
+    override suspend fun measureIfOlderThan(maxAgeMs: Long) = measureLock.withLock {
+        val last = _latest.value
+        if (last == null || System.currentTimeMillis() - last.measuredAtMs >= maxAgeMs) measure()
+    }
+
+    override suspend fun lastKnownBytes(): Long? = withContext(io) {
+        preferences.getLong(LAST_BYTES_KEY, -1L).takeIf { it >= 0L }
     }
 
     override suspend fun clean(targets: Set<StorageCleanTarget>): Long = cleanLock.withLock {
@@ -360,6 +373,7 @@ internal class StorageSenseRepositoryImpl @Inject constructor(
     private companion object {
         const val PREFERENCES = "storage_sense"
         const val KEPT_KEY = "kept_song_ids"
+        const val LAST_BYTES_KEY = "last_bytes"
         const val SECONDS_PER_DAY = 86_400L
         const val MIN_STARTS_FOR_SKIP_REASON = 3
     }

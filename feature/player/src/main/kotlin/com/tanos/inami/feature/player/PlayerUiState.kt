@@ -36,6 +36,11 @@ data class PlayerUiState(
     val smartShuffleEnabled: Boolean get() = playback.smartShuffleEnabled
     val smartQueuePreparing: Boolean get() = playback.smartQueuePreparing
     val onlineRadioShuffle: Boolean get() = playback.onlineRadioShuffle && playback.shuffleEnabled
+
+    /** What holding a shuffle button does; null while holding it has nothing to offer. */
+    fun holdForRadio(start: () -> Unit): (() -> Unit)? =
+        start.takeIf { playback.onlineRadioOnHold && !onlineRadioShuffle }
+
     val canRetryRadio: Boolean
         get() = when (val radio = playback.songRadioState) {
             is SongRadioState.Failed -> radio.canRetry
@@ -102,3 +107,6 @@ fun SleepTimerState.remainingLabel(): String? = when (this) {
     is SleepTimerState.Running -> formatTime(remainingMs.coerceAtLeast(0L))
     is SleepTimerState.Paused -> "Paused · ${formatTime(remainingMs.coerceAtLeast(0L))}"
 }
+
+/** Read out by TalkBack for holding a shuffle button. */
+const val HOLD_SHUFFLE_LABEL = "Start Radio"

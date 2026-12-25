@@ -16,6 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -32,7 +35,6 @@ fun RelaxingSoundsRow(
     viewModel: AmbienceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val motion = InamiMotion.current
     val available = !state.blockedByDirectOutput
     Column(modifier) {
@@ -49,13 +51,17 @@ fun RelaxingSoundsRow(
                 )
             }
         }
+        // A lit, turning tile already says what plays; words are only for a sound that stays silent.
+        val silence = state.silenceReason()?.takeIf { state.isOn || !available }
+        var shownReason by remember { mutableStateOf("") }
+        if (silence != null) shownReason = silence
         AnimatedVisibility(
-            visible = state.isOn || !available,
+            visible = silence != null,
             enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
             exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
         ) {
             Text(
-                ambienceStatusText(state, settings),
+                shownReason,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(contentPadding).padding(top = 8.dp),

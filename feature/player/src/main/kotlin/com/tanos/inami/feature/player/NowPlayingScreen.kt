@@ -6,7 +6,6 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,7 +19,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.LocalConfiguration
 import com.tanos.inami.feature.player.style.LocalGlassBackdrop
 import com.tanos.inami.feature.player.style.LocalPlayerTint
 import com.tanos.inami.feature.player.style.PlayerTint
@@ -48,7 +46,6 @@ import com.tanos.inami.feature.player.style.TitleActionsRow
 import com.tanos.inami.feature.player.style.StyledIconButton
 import com.tanos.inami.feature.player.style.StyledTrackInfo
 import com.tanos.inami.feature.player.style.StyledTransportControls
-import com.tanos.inami.feature.player.style.glass
 import com.tanos.inami.feature.player.style.icon
 import com.tanos.inami.feature.player.style.rememberBackdropColors
 import com.tanos.inami.model.LyricLinePosition
@@ -76,7 +73,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -91,7 +87,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -118,17 +113,13 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 
 import androidx.compose.runtime.Composable
@@ -144,8 +135,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -164,10 +153,8 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.expandedPlayerArtwork
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.component.InamiTransportControls
-import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
 import com.tanos.inami.designsystem.component.SongSwipeContainer
 import com.tanos.inami.designsystem.component.SwipeSkipDirection
-import com.tanos.inami.designsystem.component.TaggedTitle
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LyricsLook
@@ -317,13 +304,9 @@ fun NowPlayingScreen(
             PlayerCustomAction.AMBIENCE -> onOpenAmbience()
         }
     }
-    val shuffleLongPress: (() -> Unit)? = if (state.playback.onlineRadioOnHold && !state.onlineRadioShuffle) {
-        {
-            haptic.successPulse()
-            onHoldShuffle()
-        }
-    } else {
-        null
+    val shuffleLongPress = state.holdForRadio {
+        haptic.successPulse()
+        onHoldShuffle()
     }
     var showLyricsSources by remember { mutableStateOf(false) }
     val artworkPlaybackScale by animateFloatAsState(

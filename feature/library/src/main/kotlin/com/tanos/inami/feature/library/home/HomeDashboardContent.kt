@@ -1,9 +1,6 @@
 package com.tanos.inami.feature.library.home
 
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -84,7 +81,6 @@ class HomeDashboardActions(
     val onOpenArtistByName: (String) -> Unit = {},
     val onOpenAmbience: () -> Unit = {},
     /** Set until the page that lists every feature was opened once. */
-    val onExplore: (() -> Unit)? = null,
     /** Null where Home can't be changed. */
     val arrange: HomeArrangeActions? = null,
 )
@@ -256,10 +252,8 @@ fun HomeDashboardContent(
                 }
                 else -> {
                     val items = HomeItems(shownSections, arranger, actions.arrange)
-                    if (shownSections.isEmpty()) actions.onExplore?.let { explore -> exploreChip(explore) }
-                    shownSections.forEachIndexed { index, section ->
+                    shownSections.forEach { section ->
                         homeSection(section, items, state, actions, lastFm, lastFmActions, localMemories, relaxingSounds)
-                        if (index == 0) actions.onExplore?.let { explore -> exploreChip(explore) }
                     }
                 }
             }
@@ -277,23 +271,6 @@ fun HomeDashboardContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = contentPadding.calculateBottomPadding()),
-            )
-        }
-    }
-}
-
-private fun LazyListScope.exploreChip(onExplore: () -> Unit) {
-    item(key = "home-explore") {
-        val haptic = LocalHapticController.current
-        Box(Modifier.homeSection(this).fillMaxWidth().padding(horizontal = HomeEdgePadding)) {
-            AssistChip(
-                onClick = {
-                    haptic.quickClick()
-                    onExplore()
-                },
-                label = { Text("See what Inami can do") },
-                leadingIcon = { Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-                shape = MaterialTheme.shapes.extraLargeIncreased,
             )
         }
     }

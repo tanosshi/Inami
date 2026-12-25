@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.component.holdAction
+import com.tanos.inami.feature.player.HOLD_SHUFFLE_LABEL
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.feature.player.PlayerUiState
@@ -515,6 +517,7 @@ internal fun ClassicTransport(
     showRepeat: Boolean,
     enabled: Boolean,
     onToggleShuffle: () -> Unit,
+    onHoldShuffle: () -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -548,6 +551,10 @@ internal fun ClassicTransport(
                             palette = palette,
                             active = state.shuffleEnabled,
                             enabled = enabled,
+                            onHold = state.holdForRadio {
+                                haptic.successPulse()
+                                onHoldShuffle()
+                            },
                         ) { haptic.raindropSplashClean(); onToggleShuffle() }
                     }
                     ClassicPillIcon(
@@ -632,6 +639,7 @@ private fun ClassicPillIcon(
     palette: ClassicPalette,
     enabled: Boolean,
     active: Boolean = false,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val motion = InamiMotion.current
@@ -645,7 +653,11 @@ private fun ClassicPillIcon(
         label = "classicPillTint",
     )
     val dot by animateFloatAsState(if (active && enabled) 1f else 0f, motion.fastSpatial(), label = "classicPillDot")
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.width(42.dp).height(ClassicPillHeight)) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.width(42.dp).height(ClassicPillHeight).holdAction(HOLD_SHUFFLE_LABEL, onHold.takeIf { enabled }),
+    ) {
         Icon(
             painter,
             contentDescription = description,

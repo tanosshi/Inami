@@ -82,13 +82,18 @@ fun AmbienceSound.icon(): ImageVector = when (this) {
     AmbienceSound.BROWN_NOISE -> Icons.Rounded.Grain
 }
 
+/** Why a sound that was picked can't be heard; null while nothing stands in its way. */
+internal fun AmbienceState.silenceReason(): String? = when {
+    blockedByDirectOutput -> "Unavailable while USB DAC direct output is in use"
+    holdReason == AmbienceHoldReason.CALL -> "Paused during a call"
+    holdReason == AmbienceHoldReason.MEDIA -> "Paused while media plays"
+    else -> null
+}
+
 @Composable
 fun ambienceStatusText(state: AmbienceState, settings: AmbienceSettings): String {
     val context = LocalContext.current
-    val base = when {
-        state.blockedByDirectOutput -> "Unavailable while USB DAC direct output is in use"
-        state.holdReason == AmbienceHoldReason.CALL -> "Paused during a call"
-        state.holdReason == AmbienceHoldReason.MEDIA -> "Paused while media plays"
+    val base = state.silenceReason() ?: when {
         state.status == AmbienceStatus.PAUSED -> "Paused"
         state.status == AmbienceStatus.STOPPED -> "Off"
         state.withMedia -> "Playing under your music at ${settings.volumeWithMediaPercent}%"

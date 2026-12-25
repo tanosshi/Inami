@@ -22,6 +22,7 @@ import com.tanos.inami.data.internal.ChosenHostsTracker
 import com.tanos.inami.data.metadata.ArtworkDiskCache
 import com.tanos.inami.data.metadata.DataSaverImageInterceptor
 import com.tanos.inami.data.storage.CacheLimitKeeper
+import com.tanos.inami.data.storage.StorageWarmup
 import com.tanos.inami.network.http.ChosenHosts
 import com.tanos.inami.network.http.ChosenHostsInterceptor
 import com.tanos.inami.network.http.HostGuardPolicy
@@ -136,6 +137,9 @@ class InamiApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var cacheLimitKeeper: Lazy<CacheLimitKeeper>
+
+    @Inject
+    lateinit var storageWarmup: Lazy<StorageWarmup>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -299,6 +303,9 @@ class InamiApplication : Application(), Configuration.Provider {
                 }
                 launch {
                     runStartupTask("Cache limits") { cacheLimitKeeper.get().run() }
+                }
+                launch {
+                    runStartupTask("Storage size") { storageWarmup.get().run() }
                 }
                 launch {
                     runStartupTask("Crash reports") {

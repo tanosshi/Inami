@@ -36,7 +36,6 @@ fun HomeDashboardScreen(
     onOpenAlbum: (Long) -> Unit = {},
     onOpenSongProperties: ((Long) -> Unit)? = null,
     onOpenAmbience: () -> Unit = {},
-    onExplore: (() -> Unit)? = null,
     onEditHome: () -> Unit = {},
     emptyLibrary: @Composable (Modifier) -> Unit = {},
     relaxingSounds: @Composable (PaddingValues) -> Unit = {},
@@ -126,7 +125,6 @@ fun HomeDashboardScreen(
         onDismissReleases = viewModel::dismissNewReleases,
         onOpenArtistByName = onOpenArtistByName,
         onOpenAmbience = onOpenAmbience,
-        onExplore = onExplore,
         arrange = remember(viewModel) {
             HomeArrangeActions(viewModel::moveSection, viewModel::hideSection, onEditHome = { currentOnEditHome() })
         },

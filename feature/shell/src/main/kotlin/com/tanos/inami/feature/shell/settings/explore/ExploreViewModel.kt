@@ -10,7 +10,6 @@ import com.tanos.inami.data.AdaptiveRepository
 import com.tanos.inami.data.DiscordPresenceRepository
 import com.tanos.inami.data.FeatureHealth
 import com.tanos.inami.data.LastFmRepository
-import com.tanos.inami.data.PhoneMemory
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.TaildriveRepository
 import com.tanos.inami.feature.widget.glance.WidgetReceivers
@@ -46,7 +45,6 @@ internal class ExploreViewModel @Inject constructor(
     remoteHost: Lazy<RemoteHostController>,
     taildrive: TaildriveRepository,
     buds: GalaxyBudsSeen,
-    memory: PhoneMemory,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -79,10 +77,6 @@ internal class ExploreViewModel @Inject constructor(
             galaxyBudsSeen = budsSeen,
         )
     }.flowOn(ioDispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    init {
-        memory.openedExplore()
-    }
 
     /** One broken account store must not empty the page. */
     private fun Flow<Array<Boolean>>.orAllOff(): Flow<Array<Boolean>> = catch { emit(Array(ANSWERS) { false }) }

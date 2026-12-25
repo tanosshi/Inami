@@ -103,6 +103,8 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.holdAction
+import com.tanos.inami.feature.player.HOLD_SHUFFLE_LABEL
 
 
 
@@ -120,6 +122,7 @@ internal fun PresetQueueSheet(state: PlayerUiState, viewModel: PlayerViewModel, 
         onRetryRadio = viewModel::retrySongRadio,
         onKeepPlaying = viewModel::dismissSongRadio,
         onToggleShuffle = viewModel::toggleShuffle,
+        onHoldShuffle = viewModel::startOnlineRadioShuffle,
         onCycleRepeat = viewModel::cycleRepeatMode,
         saveState = queueSaveState,
         onSaveQueue = viewModel::saveQueueAsPlaylist,
@@ -161,6 +164,7 @@ fun DiscodPlayerSheet(
             onToggleLike = viewModel::toggleLike,
             onSeekFraction = viewModel::seekToFraction,
             onToggleShuffle = viewModel::toggleShuffle,
+            onHoldShuffle = viewModel::startOnlineRadioShuffle,
             onSkipToPrevious = viewModel::skipToPrevious,
             onPlayPause = viewModel::playPause,
             onSkipToNext = viewModel::skipToNext,
@@ -195,6 +199,7 @@ fun DiscodPlayerSheetContent(
     onToggleLike: () -> Unit,
     onSeekFraction: (Float) -> Unit,
     onToggleShuffle: () -> Unit,
+    onHoldShuffle: () -> Unit = {},
     onSkipToPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipToNext: () -> Unit,
@@ -556,7 +561,16 @@ fun DiscodPlayerSheetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showShuffle) {
-                IconButton(onClick = { haptic.raindropSplashClean(); onToggleShuffle() }) {
+                IconButton(
+                    onClick = { haptic.raindropSplashClean(); onToggleShuffle() },
+                    modifier = Modifier.holdAction(
+                        HOLD_SHUFFLE_LABEL,
+                        state.holdForRadio {
+                            haptic.successPulse()
+                            onHoldShuffle()
+                        },
+                    ),
+                ) {
                     Icon(
                         imageVector = if (state.shuffleEnabled) Icons.Rounded.ShuffleOn else Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",

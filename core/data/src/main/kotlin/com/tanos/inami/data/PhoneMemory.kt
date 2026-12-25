@@ -42,8 +42,6 @@ class PhoneMemory @Inject constructor(
     val asked: Flow<Set<PhoneQuestion>> =
         remembered { PhoneQuestion.entries.filterTo(mutableSetOf()) { getBoolean(ASKED + it.name, false) } }
 
-    val exploreOpened: Flow<Boolean> = remembered { getBoolean(EXPLORE_OPENED, false) }
-
     /** Remembers the first call as the moment Inami was first used. */
     suspend fun firstUsedAtMs(): Long = withContext(ioDispatcher) {
         prefs.getLong(FIRST_USED, 0L).takeIf { it > 0L }
@@ -51,8 +49,6 @@ class PhoneMemory @Inject constructor(
     }
 
     fun markAsked(question: PhoneQuestion) = write { putBoolean(ASKED + question.name, true) }
-
-    fun openedExplore() = write { putBoolean(EXPLORE_OPENED, true) }
 
     fun wroteBackup(atMs: Long = System.currentTimeMillis()) = write { putLong(LAST_BACKUP, atMs) }
 
@@ -77,7 +73,6 @@ class PhoneMemory @Inject constructor(
         const val BACKUP_REMINDER = "backup_reminder"
         const val GALAXY_BUDS = "galaxy_buds_seen"
         const val ASKED = "asked_"
-        const val EXPLORE_OPENED = "explore_opened"
         const val FIRST_USED = "first_used_at"
     }
 }

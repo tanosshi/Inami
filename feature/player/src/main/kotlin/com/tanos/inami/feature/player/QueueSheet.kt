@@ -76,6 +76,7 @@ import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.model.PlaybackErrorSummary
 import com.tanos.inami.model.Song
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.holdAction
 
 private val QUEUE_ROW_HEIGHT = 64.dp
 private const val PLAYED_ALPHA = 0.6f
@@ -99,6 +100,7 @@ fun QueueSheet(
     onRetryRadio: () -> Unit = {},
     onKeepPlaying: () -> Unit = {},
     onToggleShuffle: (() -> Unit)? = null,
+    onHoldShuffle: () -> Unit = {},
     onCycleRepeat: (() -> Unit)? = null,
     saveState: QueueSaveState = QueueSaveState.Idle,
     onSaveQueue: ((String) -> Unit)? = null,
@@ -155,6 +157,13 @@ fun QueueSheet(
                     androidx.compose.material3.FilledTonalIconToggleButton(
                         checked = state.shuffleEnabled,
                         onCheckedChange = { haptic.toggleSwitch(); onToggleShuffle() },
+                        modifier = Modifier.holdAction(
+                            HOLD_SHUFFLE_LABEL,
+                            state.holdForRadio {
+                                haptic.successPulse()
+                                onHoldShuffle()
+                            },
+                        ),
                         shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
                     ) {
                         androidx.compose.material3.Icon(

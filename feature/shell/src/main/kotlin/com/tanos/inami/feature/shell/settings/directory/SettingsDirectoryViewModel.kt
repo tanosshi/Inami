@@ -126,9 +126,11 @@ internal class SettingsDirectoryViewModel @Inject constructor(
             settings.map { it.downloadTreeUri }.distinctUntilChanged(),
         ) { active, folder -> downloadsLine(active, folder?.let(::readableTreeUri)) },
         SettingsCategory.STORAGE to merge(
-            storage.latest.filterNotNull().map { "Inami uses ${formatBytes(context, it.inami.totalBytes)}" },
+            // Last run's size stands in until this run has measured.
+            flow { if (storage.latest.value == null) storage.lastKnownBytes()?.let { emit(it) } },
+            storage.latest.filterNotNull().map { it.inami.totalBytes },
             flow { measureStorage() },
-        ),
+        ).map { bytes -> "Inami uses ${formatBytes(context, bytes)}" },
         SettingsCategory.PLAYBACK to combine(settings, sleepTimer.state.map(::sleepTimerLine).distinctUntilChanged(), ::playbackLine),
         SettingsCategory.EXTERNAL_AUDIO to outputs.path.map { outputLine(it.route) },
         SettingsCategory.HEAD_GESTURES to settings.map { if (it.headGestures.enabled) "On" else "Off" },
@@ -206,10 +208,8 @@ internal class SettingsDirectoryViewModel @Inject constructor(
 
     /** Walks Inami's folders, so it waits until the page has settled and an old answer has grown stale. */
     private suspend fun measureStorage() {
-        val last = storage.latest.value
-        if (last != null && System.currentTimeMillis() - last.measuredAtMs < STORAGE_STALE_MS) return
-        if (last == null) delay(SETTLE_MS)
-        storage.measure()
+        if (storage.latest.value == null) delay(SETTLE_MS)
+        storage.measureIfOlderThan(STORAGE_STALE_MS)
     }
 
     private companion object {
