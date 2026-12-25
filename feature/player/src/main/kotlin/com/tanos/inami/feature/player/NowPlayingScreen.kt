@@ -1,22 +1,15 @@
 package com.tanos.inami.feature.player
 
-import com.tanos.inami.designsystem.component.ReportScrub
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalWindowInfo
 import com.tanos.inami.feature.player.style.LocalGlassBackdrop
@@ -31,7 +24,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import kotlin.math.abs
-import com.tanos.inami.feature.player.style.LocalPlayerStyle
 import com.tanos.inami.feature.player.style.OutputDevice
 import com.tanos.inami.feature.player.style.OutputDeviceCaption
 import com.tanos.inami.feature.player.style.outputCaptionUnderBottomRow
@@ -61,18 +53,12 @@ import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.TransportIconStyle
 import com.tanos.inami.model.TransportShape
 import com.tanos.inami.playback.audio.AndroidOutputRoute
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -90,29 +76,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.MoreVert
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
-import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -131,18 +99,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,7 +114,6 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.HERO_ARTWORK_REQUEST_PX
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.expandedPlayerArtwork
-import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.component.InamiTransportControls
 import com.tanos.inami.designsystem.component.SongSwipeContainer
 import com.tanos.inami.designsystem.component.SwipeSkipDirection
@@ -166,14 +128,12 @@ import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
-import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
 import com.tanos.inami.playback.analysis.WaveformData
 import kotlinx.coroutines.delay
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1252,347 +1212,13 @@ fun NowPlayingScreen(
     }
 }
 
-/** The singing line, rolling up as each line starts; long lines shrink a little before they wrap. */
-@Composable
-private fun OneLineLyricText(
-    line: com.tanos.inami.model.LyricLine?,
-    fontSizeSp: Float,
-    lineHeightSp: Float,
-    maxLines: Int,
-    ellipsize: Boolean,
-    motion: InamiMotion,
-    scaleSpec: FiniteAnimationSpec<Float>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedContent(
-        targetState = line,
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        transitionSpec = {
-            (slideInVertically(motion.spatial()) { height -> height } + fadeIn(motion.effects())) togetherWith
-                (slideOutVertically(motion.spatial()) { height -> -height } + fadeOut(motion.fastEffects()))
-        },
-        contentKey = { it?.startMs },
-        label = "oneLineLyric",
-    ) { shown ->
-        val lyric = shown?.text.orEmpty()
-        val lyricScale by animateFloatAsState(
-            targetValue = if (lyric.length > 40) (1f - (lyric.length - 40) * 0.006f).coerceIn(0.82f, 1f) else 1f,
-            animationSpec = scaleSpec,
-            label = "oneLineLyricScale",
-        )
-        val renderedFontSizeSp = maxOf(14f, fontSizeSp * lyricScale)
-        Text(
-            text = lyric,
-            style = MaterialTheme.typography.titleMedium,
-            fontSize = renderedFontSizeSp.sp,
-            lineHeight = maxOf(renderedFontSizeSp + 2f, lineHeightSp).sp,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = maxLines,
-            overflow = if (ellipsize) TextOverflow.Ellipsis else TextOverflow.Clip,
-        )
-    }
-}
-
-@Composable
-private fun SeekBar(
-    positionMs: Long,
-    durationMs: Long,
-    onSeekFraction: (Float) -> Unit,
-    style: ProgressBarStyle,
-    stateStyles: ProgressBarStateStyles,
-    isPlaying: Boolean,
-    fluid: Boolean,
-    modifier: Modifier = Modifier,
-    waveform: WaveformData? = null,
-    remainingTime: Boolean = false,
-    microTransitions: Boolean = false,
-    centerContent: @Composable () -> Unit = {},
-) {
-    var scrubFraction by remember { mutableStateOf<Float?>(null) }
-    ReportScrub(scrubFraction)
-    val livePositionMs = livePlaybackPositionMs(positionMs)
-    val sliderValue = scrubFraction ?: playbackFraction(livePositionMs, durationMs)
-    val shownPositionMs = if (scrubFraction != null && durationMs > 0L) {
-        (durationMs * sliderValue).toLong()
-    } else {
-        livePositionMs
-    }
-
-    Column(modifier = modifier.fillMaxWidth().blocksPlayerDrag()) {
-        PlaybackProgressBar(
-            progress = sliderValue,
-            waveform = waveform,
-            onProgressChange = { scrubFraction = it },
-            onProgressChangeFinished = {
-                onSeekFraction(it)
-                scrubFraction = null
-            },
-            style = style,
-            stateStyles = stateStyles,
-            isPlaying = isPlaying,
-            fluid = fluid,
-            isScrubbing = scrubFraction != null,
-            microTransitions = microTransitions,
-            activeColor = MaterialTheme.colorScheme.primary,
-            inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
-            canvasHeight = if (
-                style == ProgressBarStyle.SPLIT_MARKER ||
-                (stateStyles.draggingEnabled && stateStyles.draggingStyle == ProgressBarStyle.SPLIT_MARKER) ||
-                (stateStyles.pausedEnabled && stateStyles.pausedStyle == ProgressBarStyle.SPLIT_MARKER)
-            ) 44.dp else 36.dp,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val timeStyle = MaterialTheme.typography.labelMedium.tabularFigures()
-            val scrubbing = scrubFraction != null
-            ProgressTimeText(
-                text = formatTime(shownPositionMs),
-                style = if (scrubbing) {
-                    MaterialTheme.typography.labelMediumEmphasized.tabularFigures()
-                } else {
-                    timeStyle
-                },
-                color = if (scrubbing) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animate = microTransitions,
-            )
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { centerContent() }
-            ProgressTimeText(
-                text = if (remainingTime) "\u2212" + formatTime((durationMs - shownPositionMs).coerceAtLeast(0L)) else formatTime(durationMs),
-                style = timeStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                animate = microTransitions,
-            )
-        }
-    }
-}
-
-private fun PlayerCustomAction.icon(state: PlayerUiState): ImageVector = when (this) {
-    PlayerCustomAction.LIKE -> state.suggestionAdd?.let { if (it.added) Icons.Filled.Check else Icons.Filled.Add }
-        ?: if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
-    PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
-    PlayerCustomAction.LYRICS -> Icons.Filled.Lyrics
-    PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
-    PlayerCustomAction.SHUFFLE -> if (state.onlineRadioShuffle) Icons.Filled.Radio else Icons.Filled.Shuffle
-    PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
-    PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
-    PlayerCustomAction.AMBIENCE -> Icons.Filled.Waves
-}
-
-internal fun PlayerCustomAction.isActive(state: PlayerUiState, lyricsShown: Boolean): Boolean = when (this) {
-    PlayerCustomAction.LIKE -> state.suggestionAdd?.added ?: state.isLiked
-    PlayerCustomAction.SLEEP_TIMER -> state.sleepTimerActive
-    PlayerCustomAction.AMBIENCE -> state.ambienceOn
-    PlayerCustomAction.LYRICS -> lyricsShown
-    PlayerCustomAction.SHUFFLE -> state.shuffleEnabled
-    PlayerCustomAction.REPEAT -> state.repeatMode != RepeatMode.OFF
-    else -> false
-}
-
-internal fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: Boolean): String = when (this) {
-    PlayerCustomAction.LIKE -> state.suggestionAdd?.let { add ->
-        if (add.added) "In ${add.playlistName}" else "Add to ${add.playlistName}"
-    } ?: if (state.isLiked) "Unlike" else "Like"
-    PlayerCustomAction.SLEEP_TIMER -> "Sleep timer"
-    PlayerCustomAction.LYRICS -> if (lyricsShown) "Hide lyrics" else "Show lyrics"
-    PlayerCustomAction.QUEUE -> "Queue"
-    PlayerCustomAction.SHUFFLE -> when {
-        state.onlineRadioShuffle -> "Online radio shuffle on"
-        state.smartShuffleEnabled && state.shuffleEnabled -> "Smart shuffle on"
-        state.smartShuffleEnabled -> "Smart shuffle off"
-        state.shuffleEnabled -> "Shuffle on"
-        else -> "Shuffle off"
-    }
-    PlayerCustomAction.REPEAT -> "Repeat"
-    PlayerCustomAction.COMMENTS -> "Comments"
-    PlayerCustomAction.AMBIENCE -> if (state.ambienceOn) "Ambience on" else "Ambience"
-}
-
-@Composable
-private fun LyricsSourcesDialog(
-    report: com.tanos.inami.model.LyricsSourceReport?,
-    onDismiss: () -> Unit,
-) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") }
-        },
-        title = { Text("Lyric sources") },
-        text = {
-            if (report == null || report.attempts.isEmpty()) {
-                Text("No lyric sources have been checked for this song yet.")
-            } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    report.chosen?.let {
-                        Text("Using $it", style = MaterialTheme.typography.labelLarge)
-                    }
-                    report.attempts.forEach { attempt ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = if (attempt.matched) "✓ ${attempt.source}" else attempt.source,
-                                color = if (attempt.matched) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            Text("${attempt.accuracyPercent}%")
-                        }
-                    }
-                }
-            }
-        },
-    )
-}
-
-internal enum class ActionButtonVariant { ICON, DISC, PILL }
-
-@Composable
-internal fun PlayerActionButton(
-    action: PlayerCustomAction,
-    state: PlayerUiState,
-    lyricsShown: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    variant: ActionButtonVariant = ActionButtonVariant.ICON,
-) {
-    val controlStyle = LocalPlayerStyle.current.controlStyle
-    val active = action.isActive(state, lyricsShown)
-    val scheme = MaterialTheme.colorScheme
-    val iconTint by animateColorAsState(
-        targetValue = when {
-            !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
-            controlStyle != PlayerControlStyle.MATERIAL && active -> scheme.onSurface
-            controlStyle == PlayerControlStyle.GLASS -> scheme.onSurface.copy(alpha = 0.85f)
-            active -> scheme.onSecondaryContainer
-            else -> scheme.onSurfaceVariant
-        },
-        animationSpec = InamiMotion.current.fastEffects(),
-        label = "playerActionTint",
-    )
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            controlStyle == PlayerControlStyle.GLASS -> scheme.onSurface.copy(alpha = if (active && enabled) 0.26f else 0.10f)
-            controlStyle == PlayerControlStyle.PLAIN && variant == ActionButtonVariant.DISC -> scheme.onSurface.copy(alpha = if (active) 0.24f else 0.12f)
-            controlStyle == PlayerControlStyle.PLAIN -> scheme.onSurface.copy(alpha = 0f)
-            active && enabled -> scheme.secondaryContainer
-            else -> scheme.secondaryContainer.copy(alpha = 0f)
-        },
-        animationSpec = InamiMotion.current.fastEffects(),
-        label = "playerActionContainer",
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val cornerPercent by animateIntAsState(
-        targetValue = if (controlStyle == PlayerControlStyle.MATERIAL && (active || pressed)) ActiveActionCornerPercent else 50,
-        animationSpec = InamiMotion.current.fastSpatial(),
-        label = "playerActionCorner",
-    )
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && controlStyle != PlayerControlStyle.MATERIAL) 0.88f else 1f,
-        animationSpec = InamiMotion.current.fastSpatial(),
-        label = "playerActionPress",
-    )
-    val shape = RoundedCornerShape(cornerPercent.coerceIn(0, 50))
-    val sizing = when {
-        variant == ActionButtonVariant.PILL -> Modifier.height(48.dp).widthIn(min = 64.dp)
-        controlStyle == PlayerControlStyle.GLASS -> Modifier.size(48.dp).padding(3.dp)
-        variant == ActionButtonVariant.DISC -> Modifier.size(44.dp).padding(4.dp)
-        else -> Modifier.size(48.dp).padding(2.dp)
-    }
-    val edge = if (controlStyle == PlayerControlStyle.GLASS) {
-        Modifier.border(
-            1.dp,
-            Brush.verticalGradient(listOf(scheme.onSurface.copy(alpha = 0.30f), scheme.onSurface.copy(alpha = 0.06f))),
-            shape,
-        )
-    } else {
-        Modifier
-    }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .then(sizing)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(shape)
-            .drawBehind { drawRect(containerColor) }
-            .then(edge)
-            .semantics { this.selected = active }
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            ),
-    ) {
-        val label = action.displayLabel(state, lyricsShown)
-        Crossfade(targetState = action.icon(state), animationSpec = InamiMotion.current.fastEffects(), label = "actionIcon") { icon ->
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconTint,
-                modifier = if (variant == ActionButtonVariant.DISC) Modifier.size(20.dp) else Modifier,
-            )
-        }
-    }
-}
-
 private const val PausedArtworkScale = 0.88f
 private val CenterTopBarWithDeviceHeight = 88.dp
-private const val ActiveActionCornerPercent = 30
 private const val ArtworkRegionTopPaddingDp = 28f
 private const val LyricSlotTopPaddingDp = 5f
 private const val MinLyricSlotHeightDp = 25f
 private val LandscapeLyricMinHeight = 440.dp
-
 private val TopBarSlot = 48.dp
 private val TopBarNavReserve = 64.dp
 private val TopBarTitleHalf = 64.dp
 private val TopBarSleepLabel = 56.dp
-
-@Composable
-private fun TopActionsMoreButton(
-    actions: List<PlayerCustomAction>,
-    state: PlayerUiState,
-    lyricsShown: Boolean,
-    onAction: (PlayerCustomAction) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        StyledIconButton(Icons.Filled.MoreVert, "More actions", { open = true })
-        InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            actions.forEach { action ->
-                InamiDropdownMenuItem(
-                    text = action.displayLabel(state, lyricsShown),
-                    leadingIcon = { Icon(action.icon(state), contentDescription = null) },
-                    onClick = {
-                        open = false
-                        onAction(action)
-                    },
-                )
-            }
-        }
-    }
-}
