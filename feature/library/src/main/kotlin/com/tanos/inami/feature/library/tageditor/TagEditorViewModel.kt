@@ -12,6 +12,7 @@ import com.tanos.inami.data.TagWriteResult
 import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.data.metadata.diffFrom
 import com.tanos.inami.model.EditedField
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -70,13 +71,13 @@ class TagEditorViewModel @Inject constructor(
                 durationMs = song.durationMs,
                 sourceUrl = song.streamSourceUrl,
             )
-            runCatching { metadataRepository.enrich(song.id, input) }
-                .onSuccess { (result, diff) ->
+            runCatching { metadataRepository.lookUp(song.id, input).result }
+                .onSuccess { result ->
                     _state.update {
                         it.copy(
                             phase = TagEditorPhase.Confirming,
                             enriched = result,
-                            diff = diff,
+                            diff = result.diffFrom(input),
                         )
                     }
                 }

@@ -36,6 +36,7 @@ import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MetadataInspectorSummary
 import com.tanos.inami.data.SkipEnrichmentException
+import com.tanos.inami.data.SongLookup
 import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.data.internal.applyCommentTranslations
 import com.tanos.inami.data.internal.commentTranslationLines
@@ -64,6 +65,7 @@ import com.tanos.inami.data.metadata.diffFrom
 import com.tanos.inami.data.metadata.encodeComments
 import com.tanos.inami.data.metadata.toResult
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.MetadataInspectorSummaryEntity
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.ProviderCommentsDao
@@ -225,25 +227,61 @@ internal class MetadataRepositoryImpl @Inject constructor(
         onProgress: (Song, String) -> Unit,
     ): Pair<MetadataResult, List<MetadataDiff>> = withContext(ioDispatcher) {
         val sources = options ?: settingsRepository.observeSettings().first().metadataEnricherOptions
-        val result = skippable(
-            songId = songId,
-            onStep = { lookup ->
-                // A run owns the shared status; a single lookup only borrows it while no run does.
-                if (_enrichmentRun.value?.isActive != true) {
-                    _enrichmentStatus.value = EnrichmentStatus.Processing(lookup.song, lookup.step)
-                }
-                onProgress(lookup.song, lookup.step)
-            },
-            onEnd = {
-                _enrichmentStatus.update { status ->
-                    if (status is EnrichmentStatus.Processing && status.runId == null) EnrichmentStatus.Idle else status
-                }
-            },
-        ) { report ->
+        val result = singleLookup(songId, onProgress) { report ->
             lookUpSong(songId, input, sources, customProviderCategories, refetch, onStep = report)
         }
         result to result.diffFrom(input)
     }
+
+    override suspend fun lookUp(
+        songId: Long,
+        input: MetadataInput,
+        options: Set<MetadataEnricherOption>?,
+        onProgress: (Song, String) -> Unit,
+    ): SongLookup = withContext(ioDispatcher) {
+        val settings = settingsRepository.observeSettings().first()
+        val sources = SourceChoice(settings, options ?: settings.metadataEnricherOptions, customKinds = null)
+        singleLookup(songId, onProgress) { report ->
+            val found = fetchInfo(songId, input, sources, emptySet(), waitForSources = true, onStep = report)
+            val ownLyricsStay = dao.get(songId)?.ownLyricsOver(found.lyrics) != null
+            SongLookup(songId, input, if (ownLyricsStay) found.copy(lyrics = null) else found, sources.kinds)
+        }
+    }
+
+    override suspend fun keep(lookup: SongLookup, kept: MetadataResult) {
+        withContext(ioDispatcher) { store(lookup.songId, lookup.result, lookup.kinds, kept, tagsIntoLibrary = false) }
+        // Translating asks the internet again, which nobody has to wait for.
+        appScope.launch(ioDispatcher) {
+            try {
+                persistEnrichmentTranslations(lookup.songId, lookup.input, kept, settingsRepository.observeSettings().first())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(SOURCES_TAG, "translating the saved info failed", error)
+            }
+        }
+    }
+
+    private suspend fun <T> singleLookup(
+        songId: Long,
+        onProgress: (Song, String) -> Unit,
+        block: suspend ((String) -> Unit) -> T,
+    ): T = skippable(
+        songId = songId,
+        onStep = { lookup ->
+            // A run owns the shared status; a single lookup only borrows it while no run does.
+            if (_enrichmentRun.value?.isActive != true) {
+                _enrichmentStatus.value = EnrichmentStatus.Processing(lookup.song, lookup.step)
+            }
+            onProgress(lookup.song, lookup.step)
+        },
+        onEnd = {
+            _enrichmentStatus.update { status ->
+                if (status is EnrichmentStatus.Processing && status.runId == null) EnrichmentStatus.Idle else status
+            }
+        },
+        block = block,
+    )
 
     override suspend fun enrichQuietly(
         songId: Long,
@@ -344,11 +382,9 @@ internal class MetadataRepositoryImpl @Inject constructor(
         onStep: (String) -> Unit,
     ): MetadataResult {
         val appSettings = settingsRepository.observeSettings().first()
-        val customProviders = appSettings.customMetadataProviders
-            .filter { it.enabled && (customKinds == null || it.category in customKinds) }
-        val kinds = options.mapTo(HashSet()) { it.providerCategory }.apply { customProviders.mapTo(this) { it.category } }
+        val sources = SourceChoice(appSettings, options, customKinds)
         val result = try {
-            fetchAndStore(songId, input, options, customProviders, kinds, refetch, waitForSources, onStep)
+            store(songId, fetchInfo(songId, input, sources, refetch, waitForSources, onStep), sources.kinds)
         } catch (error: CancellationException) {
             throw error
         } catch (error: MetadataNetworkException) {
@@ -358,7 +394,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         } catch (error: Exception) {
             val now = System.currentTimeMillis()
             songInfoDao.upsert(
-                kinds.map { SongInfoStateEntity(songId, it.name, SongInfoStateEntity.FAILED, now, error.javaClass.simpleName) },
+                sources.kinds.map { SongInfoStateEntity(songId, it.name, SongInfoStateEntity.FAILED, now, error.javaClass.simpleName) },
             )
             throw error
         }
@@ -366,18 +402,28 @@ internal class MetadataRepositoryImpl @Inject constructor(
         return result
     }
 
-    private suspend fun fetchAndStore(
+    /** The sources one lookup asks, and the [kinds] of info they are asked for. */
+    private class SourceChoice(
+        settings: AppSettings,
+        val options: Set<MetadataEnricherOption>,
+        customKinds: Set<CustomProviderCategory>?,
+    ) {
+        val customProviders = settings.customMetadataProviders
+            .filter { it.enabled && (customKinds == null || it.category in customKinds) }
+        val kinds: Set<CustomProviderCategory> =
+            options.mapTo(HashSet()) { it.providerCategory }.apply { customProviders.mapTo(this) { it.category } }
+    }
+
+    private suspend fun fetchInfo(
         songId: Long,
         input: MetadataInput,
-        options: Set<MetadataEnricherOption>,
-        customProviders: List<CustomMetadataProvider>,
-        kinds: Set<CustomProviderCategory>,
+        sources: SourceChoice,
         refetch: Set<CustomProviderCategory>,
         waitForSources: Boolean,
         onStep: (String) -> Unit,
     ): MetadataResult {
-        if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options ||
-            MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
+        if (MetadataEnricherOption.TAGS_MUSICBRAINZ in sources.options ||
+            MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in sources.options
         ) {
             rateLimiter.awaitSlot()
         }
@@ -388,43 +434,59 @@ internal class MetadataRepositoryImpl @Inject constructor(
             existing = existing?.toResult()?.copy(commentGroups = storedComments)?.forgetting(refetch),
             onRetry = { retryLabel -> onStep("Looking again as $retryLabel") },
         ) { retryInput, retryExisting ->
-            fetcher.fetch(retryInput, retryExisting, options, customProviders, onStep)
+            fetcher.fetch(retryInput, retryExisting, sources.options, sources.customProviders, onStep)
         }
-        val answered = !result.unanswered.containsAll(kinds)
-        if (waitForSources && !answered) {
+        if (waitForSources && result.unanswered.containsAll(sources.kinds)) {
             if (!connectivity.isConnected.value) throw MetadataNetworkException()
             result.busySources.firstOrNull()?.let { throw MetadataOverloadedException(it) }
         }
+        return result
+    }
 
-        val localLyrics = existing?.lyrics?.takeIf { existing.lyricsOrigin == "LOCAL" && it.isNotBlank() }
-        val localIsSynced = LrcParser.parse(localLyrics) is Lyrics.Synced
-        val fetchedIsSynced = LrcParser.parse(result.lyrics) is Lyrics.Synced
-        val keepLocalLyrics = localLyrics != null && (localIsSynced || !fetchedIsSynced)
-        val finalResult = if (keepLocalLyrics) result.copy(lyrics = localLyrics) else result
-        val localCover = fetchedImages.keep(finalResult.artworkUrl)
-        val localArtistImage = fetchedImages.keep(finalResult.artistImageUrl)
-
-        val merged = com.tanos.inami.data.metadata.mergeEnrichedMetadata(songId, existing, finalResult)
-            .let { if (keepLocalLyrics) it.copy(lyricsOrigin = "LOCAL") else it }
-            // Nobody answered, so for the next automatic run this is still a new song.
-            .let { if (answered) it else it.copy(enriched = existing?.enriched == true) }
+    /** Stores what a person kept of [found], or all of it, and returns what the song has now. */
+    private suspend fun store(
+        songId: Long,
+        found: MetadataResult,
+        kinds: Set<CustomProviderCategory>,
+        kept: MetadataResult = found,
+        tagsIntoLibrary: Boolean = true,
+    ): MetadataResult {
+        val localCover = fetchedImages.keep(kept.artworkUrl)
+        val localArtistImage = fetchedImages.keep(kept.artistImageUrl)
+        var result = kept
         // Stopping between these writes would leave a song that counts as looked up without its data.
-        withContext(NonCancellable) {
+        val lyricsChanged = withContext(NonCancellable) {
+            // Read here and not before the lookup, which takes long enough for the person to edit the song meanwhile.
+            val existing = dao.get(songId)
+            val ownLyrics = existing?.ownLyricsOver(kept.lyrics)
+            if (ownLyrics != null) result = kept.copy(lyrics = ownLyrics)
+            val merged = com.tanos.inami.data.metadata.mergeEnrichedMetadata(songId, existing, result)
+                .let { if (ownLyrics != null) it.copy(lyricsOrigin = "LOCAL") else it }
+                // Nobody answered, so for the next automatic run this is still a new song.
+                .let { if (found.unanswered.containsAll(kinds)) it.copy(enriched = existing?.enriched == true) else it }
             dao.upsert(merged)
+            val inLibrary = result.copy(artworkUrl = localCover, artistImageUrl = localArtistImage)
             applyEnrichedLibraryMetadata(
                 songId,
-                finalResult.copy(artworkUrl = localCover, artistImageUrl = localArtistImage)
-                    .withoutEdited(EditedField.decode(merged.editedFields)),
+                inLibrary.withoutEdited(if (tagsIntoLibrary) EditedField.decode(merged.editedFields) else EditedField.entries.toSet()),
             )
-            persistProviderComments(songId, finalResult.commentGroups)
+            persistProviderComments(songId, result.commentGroups)
             attachFetchedArtwork(songId, localCover)
-            val hasComments = (finalResult.commentGroups.values + storedComments.values).any { it.isNotEmpty() }
-            songInfoDao.upsert(songInfoRows(merged, hasComments, kinds, finalResult.unanswered, System.currentTimeMillis()))
+            val hasComments = result.commentGroups.values.any { it.isNotEmpty() } ||
+                providerCommentsDao.getForSong(songId).any { it.commentsJson.decodeComments().isNotEmpty() }
+            // Something the person turned down was still found, so no later run has to look for it again.
+            val known = if (kept === found) merged else com.tanos.inami.data.metadata.mergeEnrichedMetadata(songId, existing, found)
+            songInfoDao.upsert(songInfoRows(known, hasComments, kinds, found.unanswered, System.currentTimeMillis()))
+            merged.lyrics != existing?.lyrics && !merged.lyrics.isNullOrBlank()
         }
-        if (merged.lyrics != existing?.lyrics && !merged.lyrics.isNullOrBlank()) {
-            runCatching { lyricsIndexController.onLyricsChanged(songId) }
-        }
-        return finalResult
+        if (lyricsChanged) runCatching { lyricsIndexController.onLyricsChanged(songId) }
+        return result
+    }
+
+    /** The song's own lyrics, if they are better than [found]: those give way only to synced ones, and only if not synced. */
+    private fun MetadataCacheEntity.ownLyricsOver(found: String?): String? {
+        val own = lyrics?.takeIf { lyricsOrigin == "LOCAL" && it.isNotBlank() } ?: return null
+        return own.takeIf { LrcParser.parse(own) is Lyrics.Synced || LrcParser.parse(found) !is Lyrics.Synced }
     }
 
     private suspend fun applyEnrichedLibraryMetadata(songId: Long, result: MetadataResult) {

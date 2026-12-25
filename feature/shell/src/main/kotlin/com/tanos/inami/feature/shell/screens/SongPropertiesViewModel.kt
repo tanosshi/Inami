@@ -15,6 +15,7 @@ import com.tanos.inami.data.FileWriteAccess
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SongLookup
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.TagEditRequest
@@ -35,6 +36,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,12 +106,19 @@ data class SongTagEditorState(
     val draft: SongTagDraft,
     val original: SongTagDraft,
     val originalCover: Any?,
+    val fileBacked: Boolean = true,
     val pendingCover: PendingCover? = null,
     val suggestedCover: PendingCover? = null,
     val fetchedLyrics: String? = null,
     val embedLyrics: Boolean = true,
+    val lyricsKnown: Boolean = false,
     val enrichedFields: Set<SongTagField> = emptySet(),
-    val enrichedThisSession: Boolean = false,
+    /** Found, but not stored before the person saves. */
+    val lookup: SongLookup? = null,
+    /** Whether the found cover can be seen and turned down here. */
+    val coverOffered: Boolean = false,
+    /** What else saving brings along, without a field of its own. */
+    val foundMore: List<FoundInfo> = emptyList(),
     val enriching: Boolean = false,
     val enrichStep: String? = null,
     val saving: Boolean = false,
@@ -120,14 +129,28 @@ data class SongTagEditorState(
     val trackError: Boolean get() = draft.trackNumber.isNotEmpty() && draft.trackNumber.toInt() == 0
     val titleError: Boolean get() = draft.title.isBlank()
     val busy: Boolean get() = enriching || saving || preparingCover
-    val hasChanges: Boolean
-        get() = draft != original || pendingCover != null || (fetchedLyrics != null && embedLyrics)
+    val hasChanges: Boolean get() = changesTags || changesLyrics || foundMore.isNotEmpty()
+
+    /** Whether saving has to touch the file, or the names in the library if there is none. */
+    val changesTags: Boolean
+        get() = draft != original || pendingCover != null || (fileBacked && fetchedLyrics != null && embedLyrics)
+
+    private val changesLyrics: Boolean get() = !lyricsKnown && keptLyrics != null
+
+    /** Without a file the switch decides about the lyrics themselves, not only about embedding them. */
+    val keptLyrics: String? get() = fetchedLyrics?.takeIf { embedLyrics || fileBacked }
     val canSave: Boolean get() = hasChanges && !busy && !titleError && !yearError && !trackError
     fun isChanged(field: SongTagField): Boolean = draft[field] != original[field]
 
     /** Changed by the person, not filled in by a lookup. */
     val typedFields: Set<EditedField>
         get() = SongTagField.entries.filter { isChanged(it) && it !in enrichedFields }.mapNotNullTo(HashSet()) { it.edited }
+}
+
+enum class FoundInfo(val label: String) {
+    Cover("Cover"),
+    ArtistPicture("Picture of the artist"),
+    Comments("Comments"),
 }
 
 data class PropertyEntry(val label: String, val value: String, val copyable: Boolean = false)
@@ -177,6 +200,7 @@ class SongPropertiesViewModel @Inject constructor(
     val events: Flow<SongPropertiesEvent> = _events.receiveAsFlow()
 
     private var currentSong: Song? = null
+    private var knownInfo: MetadataResult? = null
     private var loadedKey: Any? = null
     private var loadJob: Job? = null
     private var enrichJob: Job? = null
@@ -195,6 +219,7 @@ class SongPropertiesViewModel @Inject constructor(
             }
                 .collect { (song, metadata) ->
                     currentSong = song
+                    knownInfo = metadata
                     if (song == null) {
                         _state.update { it.copy(loading = false, notFound = true, editor = null) }
                         return@collect
@@ -283,7 +308,14 @@ class SongPropertiesViewModel @Inject constructor(
         if (_state.value.editor == null) {
             val draft = song.toDraft()
             _state.update {
-                it.copy(editor = SongTagEditorState(draft = draft, original = draft, originalCover = it.artworkModel))
+                it.copy(
+                    editor = SongTagEditorState(
+                        draft = draft,
+                        original = draft,
+                        originalCover = it.artworkModel,
+                        fileBacked = song.isFileBacked,
+                    ),
+                )
             }
         }
         if (enrichNow) enrich()
@@ -321,6 +353,9 @@ class SongPropertiesViewModel @Inject constructor(
                 suggestedCover = null,
                 fetchedLyrics = null,
                 enrichedFields = emptySet(),
+                lookup = null,
+                coverOffered = false,
+                foundMore = emptyList(),
                 enriching = false,
                 enrichStep = null,
                 preparingCover = false,
@@ -383,7 +418,7 @@ class SongPropertiesViewModel @Inject constructor(
             updateEditor { it.copy(enriching = true, enrichStep = "Preparing…") }
             try {
                 val draft = _state.value.editor?.draft ?: return@launch
-                val (result, _) = metadataRepository.enrich(
+                val lookup = metadataRepository.lookUp(
                     songId = song.id,
                     input = MetadataInput(
                         title = draft.title.ifBlank { song.title },
@@ -395,6 +430,8 @@ class SongPropertiesViewModel @Inject constructor(
                     options = options,
                     onProgress = { _, step -> updateEditor { it.copy(enrichStep = step) } },
                 )
+                val result = lookup.result
+                val known = knownInfo
                 val fetchedCover = if (song.isFileBacked) {
                     result.artworkUrl?.takeIf(String::isNotBlank)?.let { url ->
                         metadataRepository.cachedArtworkUri(url)?.let { path -> PendingCover(url, path) }
@@ -406,24 +443,34 @@ class SongPropertiesViewModel @Inject constructor(
                 updateEditor { current ->
                     val merged = current.draft.mergedWith(result)
                     val changed = SongTagField.entries.filterTo(mutableSetOf()) { merged[it] != current.draft[it] }
-                    val lyrics = result.lyrics?.takeIf(String::isNotBlank)
+                    val lyricsKnown = result.lyrics == known?.lyrics
+                    val lyrics = result.lyrics?.takeIf { it.isNotBlank() && (current.fileBacked || !lyricsKnown) }
                     val adoptCover = fetchedCover != null && current.pendingCover == null && !song.hasOwnCover
-                    updates = changed.size + (if (lyrics != null) 1 else 0) + (if (fetchedCover != null) 1 else 0)
+                    val more = result.foundMore(known, coverOffered = fetchedCover != null)
+                    updates = changed.size + more.size +
+                        (if (lyrics != null) 1 else 0) + (if (fetchedCover != null) 1 else 0)
                     current.copy(
                         draft = merged,
                         enrichedFields = current.enrichedFields + changed,
                         fetchedLyrics = lyrics ?: current.fetchedLyrics,
+                        lyricsKnown = if (lyrics != null) lyricsKnown else current.lyricsKnown,
                         pendingCover = if (adoptCover) fetchedCover else current.pendingCover,
                         suggestedCover = if (fetchedCover != null && !adoptCover) fetchedCover else current.suggestedCover,
-                        enrichedThisSession = true,
+                        lookup = lookup,
+                        coverOffered = fetchedCover != null,
+                        foundMore = more,
                         enriching = false,
                         enrichStep = null,
                     )
                 }
                 _events.send(
-                    SongPropertiesEvent.Message(
-                        if (updates == 0) "Nothing new found" else "Found $updates ${if (updates == 1) "update" else "updates"}. Review, then save",
-                    ),
+                    when {
+                        updates > 0 -> SongPropertiesEvent.Message(
+                            "Found $updates ${if (updates == 1) "update" else "updates"}. Review, then save",
+                        )
+                        lookup.unanswered -> SongPropertiesEvent.Message("No source answered. Try again later", error = true)
+                        else -> SongPropertiesEvent.Message("Nothing new found")
+                    },
                 )
             } catch (error: CancellationException) {
                 updateEditor { it.copy(enriching = false, enrichStep = null) }
@@ -450,32 +497,15 @@ class SongPropertiesViewModel @Inject constructor(
         if (!editor.canSave) return
         updateEditor { it.copy(saving = true) }
         viewModelScope.launch {
-            val draft = editor.draft
-            val request = TagEditRequest(
-                songId = song.id,
-                newTitle = draft.title.trim().takeIf(String::isNotEmpty),
-                newArtist = draft.artist.trim().takeIf(String::isNotEmpty),
-                newAlbum = draft.album.trim().takeIf(String::isNotEmpty),
-                newGenre = draft.genre.trim().takeIf(String::isNotEmpty),
-                newYear = draft.year.toIntOrNull()?.takeIf { it > 0 },
-                newTrackNumber = draft.trackNumber.toIntOrNull()?.takeIf { it > 0 },
-                newLyrics = editor.fetchedLyrics?.takeIf { editor.embedLyrics },
-                newArtworkPath = editor.pendingCover?.path,
-                userEdit = true,
-                typedFields = editor.typedFields,
-            )
-            val result = try {
-                tagEditRepository.write(request)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                TagWriteResult.Failed(error.userMessage?.takeIf(String::isNotBlank) ?: "Couldn't save the tags")
+            // Leaving the screen must not end this half-way, with new tags in the file and old ones in the library.
+            val result = withContext(NonCancellable) {
+                store(song, editor).also { if (it == TagWriteResult.Success) discardPickedCover() }
             }
             when (result) {
                 TagWriteResult.Success -> {
-                    discardPickedCover()
                     _state.update { it.copy(editor = null) }
-                    _events.send(SongPropertiesEvent.Saved(if (song.isFileBacked) "Saved to the file" else "Saved"))
+                    val inFile = song.isFileBacked && editor.changesTags
+                    _events.send(SongPropertiesEvent.Saved(if (inFile) "Saved to the file" else "Saved"))
                 }
 
                 is TagWriteResult.NeedsSafGrant -> {
@@ -498,6 +528,17 @@ class SongPropertiesViewModel @Inject constructor(
         }
     }
 
+    private suspend fun store(song: Song, editor: SongTagEditorState): TagWriteResult = try {
+        val written = if (editor.changesTags) tagEditRepository.write(editor.toRequest(song.id)) else TagWriteResult.Success
+        val lookup = editor.lookup
+        if (written == TagWriteResult.Success && lookup != null) metadataRepository.keep(lookup, editor.kept(lookup))
+        written
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        TagWriteResult.Failed(error.userMessage?.takeIf(String::isNotBlank) ?: "Couldn't save the tags")
+    }
+
     // Cleared on launch so a rotation while the system dialog is up doesn't open it twice.
     fun storageAccessLaunched() = _state.update { it.copy(storageAccess = null) }
 
@@ -513,7 +554,8 @@ class SongPropertiesViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        discardPickedCover()
+        // A save that is still running reads the picked cover.
+        if (_state.value.editor?.saving != true) discardPickedCover()
         super.onCleared()
     }
 
@@ -588,6 +630,58 @@ private fun Song.toDraft() = SongTagDraft(
     year = year.takeIf { it > 0 }?.toString().orEmpty(),
     trackNumber = trackNumber.takeIf { it > 0 }?.toString().orEmpty(),
 )
+
+private fun SongTagEditorState.toRequest(songId: Long) = TagEditRequest(
+    songId = songId,
+    newTitle = draft.title.trim().takeIf(String::isNotEmpty),
+    newArtist = draft.artist.trim().takeIf(String::isNotEmpty),
+    newAlbum = draft.album.trim().takeIf(String::isNotEmpty),
+    newGenre = draft.genre.trim().takeIf(String::isNotEmpty),
+    newYear = draft.year.toIntOrNull()?.takeIf { it > 0 },
+    newTrackNumber = draft.trackNumber.toIntOrNull()?.takeIf { it > 0 },
+    // Without a file they are part of the song info, which stores them.
+    newLyrics = fetchedLyrics?.takeIf { fileBacked && embedLyrics },
+    newArtworkPath = pendingCover?.path,
+    userEdit = true,
+    typedFields = typedFields,
+)
+
+/** What is left of [lookup] after the person looked it over: fields as they stand now, without what was turned down. */
+private fun SongTagEditorState.kept(lookup: SongLookup): MetadataResult {
+    val found = lookup.result
+    val artist = draft.artist.trim()
+    val aboutThisArtist = artist.equals(found.artist?.trim(), ignoreCase = true) ||
+        artist.equals(lookup.input.artist.trim(), ignoreCase = true)
+    val tags = found.copy(
+        title = draft.title.trim(),
+        artist = artist,
+        album = draft.album.trim(),
+        genres = draft.genre.split(',', ';').map(String::trim).filter(String::isNotEmpty),
+        releaseDate = found.releaseDate?.takeIf { it.take(4) == draft.year } ?: draft.year.takeIf(String::isNotEmpty),
+        lyrics = keptLyrics,
+        artworkUrl = found.artworkUrl?.takeIf { !coverOffered || pendingCover?.model == it },
+    )
+    return if (aboutThisArtist) {
+        tags
+    } else {
+        tags.copy(
+            artistMbid = null,
+            artistCountry = null,
+            artistImageUrl = null,
+            artistImageSource = null,
+            wikidataId = null,
+            tumblrUrl = null,
+            bandcampUrl = null,
+        )
+    }
+}
+
+private fun MetadataResult.foundMore(known: MetadataResult?, coverOffered: Boolean): List<FoundInfo> = buildList {
+    fun isNew(found: String?, stored: String?) = !found.isNullOrBlank() && found != stored
+    if (!coverOffered && isNew(artworkUrl, known?.artworkUrl)) add(FoundInfo.Cover)
+    if (isNew(artistImageUrl, known?.artistImageUrl)) add(FoundInfo.ArtistPicture)
+    if (comments.isNotEmpty() && known?.comments.isNullOrEmpty()) add(FoundInfo.Comments)
+}
 
 private fun SongTagDraft.mergedWith(result: MetadataResult) = copy(
     title = result.title?.trim()?.takeIf(String::isNotEmpty) ?: title,

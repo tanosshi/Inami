@@ -32,6 +32,20 @@ interface MetadataRepository {
         onProgress: (Song, String) -> Unit = { _, _ -> },
     ): Pair<MetadataResult, List<MetadataDiff>>
 
+    /** Looks up one song like [enrich], but stores nothing. What the person takes over goes to [keep]. */
+    suspend fun lookUp(
+        songId: Long,
+        input: MetadataInput,
+        options: Set<MetadataEnricherOption>? = null,
+        onProgress: (Song, String) -> Unit = { _, _ -> },
+    ): SongLookup
+
+    /**
+     * Stores [kept], which is what is left of [lookup] after the person looked it over. Its title, artist, album, year
+     * and genres only go into the song info: [TagEditRepository.write] brings those into the library.
+     */
+    suspend fun keep(lookup: SongLookup, kept: MetadataResult)
+
     /**
      * One song of a run: only the kinds it asks for, and what became of each. Unless this is the [lastTry], a song
      * nobody answered for throws a `MetadataNetworkException` or `MetadataOverloadedException`.
@@ -160,6 +174,17 @@ interface MetadataRepository {
     fun updateEnrichmentStatus(status: EnrichmentStatus)
 
     suspend fun exportCachedSyncedLyrics(destinationTreeUri: String): LyricsExportSummary
+}
+
+/** What a lookup found for one song and hasn't stored. */
+class SongLookup(
+    val songId: Long,
+    val input: MetadataInput,
+    val result: MetadataResult,
+    /** Everything it asked for, also what no source had. */
+    val kinds: Set<CustomProviderCategory>,
+) {
+    val unanswered: Boolean get() = result.unanswered.containsAll(kinds)
 }
 
 data class LyricsExportSummary(

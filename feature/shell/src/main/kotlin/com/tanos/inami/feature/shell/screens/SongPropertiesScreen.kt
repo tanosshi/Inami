@@ -150,7 +150,7 @@ fun SongPropertiesScreen(
             viewModel.cancelEditing()
         }
     }
-    BackHandler(enabled = editor != null && !editor.saving) { leaveEditing() }
+    BackHandler(enabled = editor != null) { if (editor?.saving == false) leaveEditing() }
 
     val askForWriteAccess = rememberFileWriteAccessLauncher(viewModel::onStorageAccessResult)
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -297,8 +297,8 @@ fun SongPropertiesScreen(
             title = { Text("Discard changes?") },
             text = {
                 Text(
-                    if (editor?.enrichedThisSession == true) {
-                        "The file stays as it is. What Inami found is already in your library."
+                    if (editor?.lookup != null) {
+                        "Your edits and what Inami found won't be saved."
                     } else {
                         "Your edits won't be saved."
                     },

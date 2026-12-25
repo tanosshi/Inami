@@ -25,10 +25,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
@@ -133,10 +137,17 @@ internal fun SongTagEditorContent(
             item(key = "lyrics") {
                 LyricsToggle(
                     lyrics = lyrics,
+                    intoFile = editor.fileBacked,
                     embed = editor.embedLyrics,
                     enabled = fieldsEnabled,
                     onEmbedChange = onEmbedLyricsChange,
                 )
+            }
+        }
+        if (editor.foundMore.isNotEmpty()) {
+            item(key = "more-header") { SegmentedListHeader("Also found") }
+            itemsIndexed(editor.foundMore, key = { _, info -> "more-${info.name}" }) { index, info ->
+                FoundInfoRow(info, index, editor.foundMore.size)
             }
         }
         item(key = "footnote") {
@@ -390,7 +401,36 @@ private fun fieldError(field: SongTagField): String = when (field) {
 }
 
 @Composable
-private fun LyricsToggle(lyrics: String, embed: Boolean, enabled: Boolean, onEmbedChange: (Boolean) -> Unit) {
+private fun FoundInfoRow(info: FoundInfo, index: Int, count: Int) {
+    SegmentedListItem(index = index, count = count) {
+        Icon(
+            when (info) {
+                FoundInfo.Cover -> Icons.Outlined.Album
+                FoundInfo.ArtistPicture -> Icons.Outlined.AccountCircle
+                FoundInfo.Comments -> Icons.Outlined.Forum
+            },
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.tertiary,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(info.label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Kept in Inami when you save",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsToggle(
+    lyrics: String,
+    intoFile: Boolean,
+    embed: Boolean,
+    enabled: Boolean,
+    onEmbedChange: (Boolean) -> Unit,
+) {
     val haptic = LocalHapticController.current
     val synced = remember(lyrics) { SyncedLineRegex.containsMatchIn(lyrics) }
     val lines = remember(lyrics) { lyrics.lineSequence().count(String::isNotBlank) }
@@ -402,13 +442,20 @@ private fun LyricsToggle(lyrics: String, embed: Boolean, enabled: Boolean, onEmb
             haptic.toggleSwitch()
             onEmbedChange(!embed)
         },
-        onClickLabel = if (embed) "Don't embed lyrics" else "Embed lyrics",
+        onClickLabel = when {
+            intoFile -> if (embed) "Don't embed lyrics" else "Embed lyrics"
+            else -> if (embed) "Leave lyrics out" else "Save lyrics"
+        },
     ) {
         Icon(Icons.Outlined.Lyrics, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f)) {
-            Text("Embed found lyrics", style = MaterialTheme.typography.bodyLarge)
+            Text(if (intoFile) "Embed found lyrics" else "Save found lyrics", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "${if (synced) "Synced" else "Plain"} · $lines lines",
+                buildString {
+                    append(if (synced) "Synced" else "Plain")
+                    append(" · $lines lines")
+                    if (intoFile && !embed) append(" · Only in Inami, not in the file")
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -192,6 +192,62 @@ class MetadataRepositoryRunTest {
     }
 
     @Test
+    fun `a single lookup stores nothing until it is kept, and then only what was kept`() = runBlocking<Unit> {
+        val item = song("Mine")
+        val before = db.songDao().getById(item.songId)
+        coEvery { fetcher.fetch(any(), any(), any(), any(), any()) } returns
+            result("Theirs", lyrics = "la la").copy(artworkUrl = "https://example.org/cover.jpg", releaseDate = "2001-02-03")
+
+        val lookup = repository.lookUp(item.songId, item.input)
+        assertEquals("Theirs", lookup.result.title)
+        assertEquals(null, db.metadataCacheDao().get(item.songId))
+        assertEquals(before, db.songDao().getById(item.songId))
+        assertEquals(SongInfoCode.UNKNOWN, db.songInfoDao().codes(item.songId)?.lyrics)
+
+        repository.keep(lookup, lookup.result.copy(title = "Mine", lyrics = null, artworkUrl = null))
+        val stored = requireNotNull(db.metadataCacheDao().get(item.songId))
+        assertEquals("Mine", stored.title)
+        assertEquals("2001-02-03", stored.releaseDate)
+        assertEquals(null, stored.lyrics)
+        assertEquals(null, stored.artworkUrl)
+        // Names reach the library by saving the tags, and lyrics nobody wanted were found all the same.
+        assertEquals("Mine", db.songDao().getById(item.songId)?.title)
+        assertEquals(SongInfoCode.FOUND, db.songInfoDao().codes(item.songId)?.lyrics)
+    }
+
+    @Test
+    fun `the song's own lyrics are not offered again`() = runBlocking<Unit> {
+        val item = song("Mine")
+        db.metadataCacheDao().upsert(
+            MetadataCacheEntity(songId = item.songId, lyrics = "[00:01.00]mine", lyricsOrigin = "LOCAL", enriched = false),
+        )
+        coEvery { fetcher.fetch(any(), any(), any(), any(), any()) } returns result("Mine", lyrics = "[00:01.00]theirs")
+
+        val lookup = repository.lookUp(item.songId, item.input)
+        assertEquals(null, lookup.result.lyrics)
+        repository.keep(lookup, lookup.result)
+        assertEquals("[00:01.00]mine", db.metadataCacheDao().get(item.songId)?.lyrics)
+        assertEquals("LOCAL", db.metadataCacheDao().get(item.songId)?.lyricsOrigin)
+    }
+
+    @Test
+    fun `an edit saved while a lookup runs is not overwritten`() = runBlocking<Unit> {
+        val item = song("Old")
+        coEvery { fetcher.fetch(any(), any(), any(), any(), any()) } coAnswers {
+            db.metadataCacheDao().upsert(
+                MetadataCacheEntity(songId = item.songId, title = "Typed", editedFields = EditedField.TITLE.name, enriched = false),
+            )
+            result("Theirs", lyrics = "la la")
+        }
+
+        lookUp(item)
+
+        assertEquals("Typed", db.metadataCacheDao().get(item.songId)?.title)
+        assertEquals(EditedField.TITLE.name, db.metadataCacheDao().get(item.songId)?.editedFields)
+        assertEquals("Old", db.songDao().getById(item.songId)?.title)
+    }
+
+    @Test
     fun `going on after a pause asks for the same as before`() = runBlocking<Unit> {
         repository.enrichMissing(setOf(LYRICS, TAGS))
         val started = requireNotNull(repository.observeEnrichmentRun().first())
