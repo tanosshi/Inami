@@ -93,10 +93,10 @@ internal object SettingsBackupKeys {
 
         val services = BackupSettingsGroup.SERVICES
         add(services, Kind.STRING, "networking_settings", "streaming_fallback_settings", "soulseek_username",
-            "soulseek_hidden_uploaders", "lastfm_preferences")
+            "soulseek_hidden_uploaders", "lastfm_preferences", "youtube_dns")
         add(services, Kind.BOOLEAN, "soulseek_search_enabled", "soulseek_streaming_enabled", "soundcloud_search_enabled",
             "streaming_enabled",
-            "lastfm_recommendation_improvement", "strict_youtube_search_enabled", "youtube_dns", "ensure_youtube_music_results",
+            "lastfm_recommendation_improvement", "strict_youtube_search_enabled", "ensure_youtube_music_results",
             "show_extra_search_information", "deezer_artist_search_enabled",
             "find_missing_album_songs", "scrobbling_enabled", "replace_settings_with_profile", "telemetry_enabled",
             "automatic_update_check")
