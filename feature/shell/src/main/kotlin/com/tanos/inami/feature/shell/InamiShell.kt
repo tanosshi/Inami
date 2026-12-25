@@ -40,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -87,16 +86,20 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.LocalCoversWait
+import com.tanos.inami.designsystem.component.LocalMiniPlayerStretch
 import com.tanos.inami.designsystem.component.LocalNowPlaying
 import com.tanos.inami.designsystem.component.LocalPlayerSharedTransition
 import com.tanos.inami.designsystem.component.MiniPlayerBar
+import com.tanos.inami.designsystem.component.MiniPlayerStretchState
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.PlayerArtworkTheme
 import com.tanos.inami.designsystem.component.PlayerSharedTransition
 import com.tanos.inami.designsystem.component.ProfileSheetContent
 import com.tanos.inami.designsystem.component.abovePlayerArtwork
+import com.tanos.inami.designsystem.component.makeWayForMiniPlayer
 import com.tanos.inami.designsystem.component.miniPlayerBarHeight
 import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.theme.cardShapes
@@ -1145,11 +1148,13 @@ private fun InamiShellContent(
     }
 
     val openArtistByName: (String) -> Unit = remember(backStack) { { name -> backStack.add(artistByName(name)) } }
+    val miniPlayerStretch = remember { MiniPlayerStretchState() }
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalOpenProviderRoute provides openProviderRoute,
             LocalSettingsLinks provides settingsLinks,
             LocalOpenArtistByName provides openArtistByName,
+            LocalMiniPlayerStretch provides miniPlayerStretch,
             LocalPlayerSharedTransition provides if (inWindowPlayer) {
                 PlayerSharedTransition(scope = this, expanded = showFullPlayer)
             } else {
@@ -1161,6 +1166,7 @@ private fun InamiShellContent(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .makeWayForMiniPlayer(miniPlayerStretch)
                         .padding(bottom = overlayChromeHeight)
                         .consumeWindowInsets(PaddingValues(bottom = overlayChromeHeight)),
                 ) {

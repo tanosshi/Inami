@@ -362,6 +362,7 @@ private fun FloatingNavBar(
                 shape = barShape,
                 base = colors.surfaceContainerHigh,
                 blurRadius = 20.dp,
+                followsPull = false,
             )
             Row(
                 modifier = Modifier

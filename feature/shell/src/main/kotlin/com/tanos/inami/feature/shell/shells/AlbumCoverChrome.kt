@@ -102,7 +102,8 @@ internal fun AlbumCoverTheme(
 
 /**
  * The blurred cover of [cover] behind [content], rounded to [shape] and tinted towards [base];
- * surfaces drawn transparent show it through. A null cover leaves the plain theme in place.
+ * surfaces drawn transparent show it through. A null cover leaves the plain theme in place. With
+ * [followsPull] the cover grows while the mini player on it is pulled up.
  */
 @Composable
 internal fun AlbumCoverSurface(
@@ -111,6 +112,7 @@ internal fun AlbumCoverSurface(
     shape: Shape = ChromeShape,
     base: Color = MaterialTheme.colorScheme.surfaceContainer,
     blurRadius: Dp = 28.dp,
+    followsPull: Boolean = true,
     content: @Composable () -> Unit = {},
 ) {
     Box(modifier) {
@@ -118,11 +120,12 @@ internal fun AlbumCoverSurface(
             // Only the backdrop takes the rounded outline; content may draw past the chrome's top
             // edge, which the mini player does while its swipe-up stretch is held. The backdrop
             // grows with that pull, so the cover stays the surface the bar is drawn on.
-            val pullUp = LocalMiniPlayerStretch.current?.pullUpPx ?: 0f
+            val stretch = LocalMiniPlayerStretch.current.takeIf { followsPull }
             Box(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer {
+                        val pullUp = stretch?.pullUpPx ?: 0f
                         if (pullUp > 0f && size.height > 0f) {
                             scaleY = (size.height + pullUp) / size.height
                             transformOrigin = TransformOrigin(0.5f, 1f)

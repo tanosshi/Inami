@@ -45,20 +45,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -67,12 +67,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -88,33 +91,22 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private val MiniPlayerContentHeight = 83.dp
 
 /** Title line plus subtitle line. */
 private val MiniPlayerText = 40.sp
-private val SwipeOpenDistance = 56.dp
 private val SwipeOpenVelocity = 900.dp
 private const val SwipeResistance = 0.5f
-private const val MaxStretchFactor = 1.5f
 private val MiniPlayerTopCorner = 16.dp
-
-/** Pulled up, the bar rounds off towards the player it opens. */
-private val StretchedCornerGain = 12.dp
 
 val MiniPlayerArtworkInset = 14.dp
 
 private val MiniPlayerArtworkSize = 52.dp
 
 private val CoverUnfoldSpan = 44.dp
-
-/** How far the bar has been pulled up, in px; the cover backdrop follows it. */
-@Stable
-class MiniPlayerStretchState {
-    var pullUpPx by mutableFloatStateOf(0f)
-}
-
-val LocalMiniPlayerStretch = staticCompositionLocalOf<MiniPlayerStretchState?> { null }
 
 /** Height the bar takes, including the nav inset when the bar draws over it. */
 @Composable
@@ -167,8 +159,14 @@ fun MiniPlayerBar(
     val latestOnClick by rememberUpdatedState(onClick)
     val maxStretch = openDistance * MaxStretchFactor
     val openThreshold = openDistance * SwipeResistance
-    val stretchedCornerPx = with(density) { (topCornerRadius + StretchedCornerGain).toPx() }
-    val restingCornerPx = with(density) { topCornerRadius.toPx() }
+    val onCover = containerColor.alpha == 0f
+    if (stretchState != null) {
+        SideEffect {
+            stretchState.restingCorner = topCornerRadius
+            stretchState.onCover = onCover
+        }
+    }
+    var settling by remember { mutableStateOf<Job?>(null) }
     val containerPath = remember { Path() }
     // Upward drag stretches the container from its anchored bottom edge; all reads happen in
     // draw/layer phases so following the finger never recomposes the bar.
@@ -185,13 +183,13 @@ fun MiniPlayerBar(
             .height(fontScaledHeight(MiniPlayerContentHeight, MiniPlayerText) + navigationBarHeight)
             // Like Surface: swallow taps on empty areas so they never reach the list underneath.
             .pointerInput(Unit) {}
+            .onGloballyPositioned { stretchState?.restingBounds = Rect(it.positionInWindow(), it.size.toSize()) }
             // A transparent bar sits on the album cover, which stretches with the pull; only a
             // solid bar needs a plate of its own to cover what the stretch reveals.
             .drawBehind {
-                if (containerColor.alpha > 0f) {
+                if (!onCover) {
                     val stretch = -swipeOffset
-                    val progress = (stretch / maxStretch).coerceIn(0f, 1f)
-                    val corner = lerp(restingCornerPx, stretchedCornerPx, progress)
+                    val corner = pulledCorner(topCornerRadius, stretch)
                     containerPath.reset()
                     containerPath.addRoundRect(
                         RoundRect(
@@ -199,8 +197,8 @@ fun MiniPlayerBar(
                             top = -stretch,
                             right = size.width,
                             bottom = size.height,
-                            topLeftCornerRadius = CornerRadius(corner),
-                            topRightCornerRadius = CornerRadius(corner),
+                            topLeftCornerRadius = corner,
+                            topRightCornerRadius = corner,
                         ),
                     )
                     drawPath(containerPath, containerColor)
@@ -209,13 +207,17 @@ fun MiniPlayerBar(
             .draggable(
                 state = swipeState,
                 orientation = Orientation.Vertical,
+                // Caught again on its way back, the bar follows the finger, not the spring.
+                onDragStarted = { settling?.cancel() },
                 onDragStopped = { velocity ->
                     if (swipeOffset <= -openThreshold || velocity <= -openVelocity) {
                         latestOnClick()
                     }
-                    animate(swipeOffset, 0f, velocity * SwipeResistance, settleSpec) { value, _ ->
-                        swipeOffset = value
-                        stretchState?.pullUpPx = -value
+                    settling = launch {
+                        animate(swipeOffset, 0f, velocity * SwipeResistance, settleSpec) { value, _ ->
+                            swipeOffset = value
+                            stretchState?.pullUpPx = -value
+                        }
                     }
                 },
             ),
@@ -284,7 +286,6 @@ fun MiniPlayerBar(
                             .align(Alignment.CenterEnd)
                             .onSizeChanged { actionsWidthPx = it.width },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                     val playContainer by animateColorAsState(
                         if (playButtonFilled) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
@@ -344,7 +345,8 @@ fun MiniPlayerBar(
                                 },
                                 enabled = playbackEnabled && nextSong != null,
                                 shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(48.dp),
+                                // Inside the shrinking part, so the gap closes with it.
+                                modifier = Modifier.padding(start = 12.dp).size(48.dp),
                             ) {
                                 Icon(
                                     Icons.Filled.SkipNext,

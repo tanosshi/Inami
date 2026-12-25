@@ -56,7 +56,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -74,8 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
-import com.tanos.inami.designsystem.component.LocalMiniPlayerStretch
-import com.tanos.inami.designsystem.component.MiniPlayerStretchState
 import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
@@ -240,7 +237,6 @@ fun TopNavShell(
 
     val useNavigationRail = supportsTwoPane()
     val bottomNav = navMode == NavMode.BOTTOM && !useNavigationRail
-    val miniPlayerStretch = remember { MiniPlayerStretchState() }
     // Bottom navigation switches tabs with a fade through instead of sliding past every page in between.
     val tabEntrance = remember { Animatable(1f) }
 
@@ -450,29 +446,27 @@ fun TopNavShell(
                 }
             },
             bottomBar = {
-                CompositionLocalProvider(LocalMiniPlayerStretch provides miniPlayerStretch) {
-                    if (bottomNav) {
-                        BottomNavChrome(
-                            style = bottomBarStyle,
-                            tabs = visibleTabs,
-                            pagerState = pagerState,
-                            selectedIndex = pendingBottomTab.takeIf { it in visibleTabs.indices } ?: selectedIndex,
-                            enabled = !selectionActive,
-                            miniPlayerActive = miniPlayerActive,
-                            chromeCovered = chromeCovered,
-                            labels = bottomBarLabels,
-                            albumBackdrop = bottomBarAlbumBackdrop,
-                            onSelect = selectBottomTab,
-                            miniPlayer = miniPlayer,
-                        )
-                    } else {
-                        // Top tabs (and the rail) leave the mini player standing alone, so it takes the
-                        // cover by itself: artwork colours plus its own cover-backed sheet.
-                        AlbumCoverTheme(enabled = bottomBarAlbumBackdrop) { cover ->
-                            WideMiniPlayerHost {
-                                AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
-                                    miniPlayer(true, cover != null)
-                                }
+                if (bottomNav) {
+                    BottomNavChrome(
+                        style = bottomBarStyle,
+                        tabs = visibleTabs,
+                        pagerState = pagerState,
+                        selectedIndex = pendingBottomTab.takeIf { it in visibleTabs.indices } ?: selectedIndex,
+                        enabled = !selectionActive,
+                        miniPlayerActive = miniPlayerActive,
+                        chromeCovered = chromeCovered,
+                        labels = bottomBarLabels,
+                        albumBackdrop = bottomBarAlbumBackdrop,
+                        onSelect = selectBottomTab,
+                        miniPlayer = miniPlayer,
+                    )
+                } else {
+                    // Top tabs (and the rail) leave the mini player standing alone, so it takes the
+                    // cover by itself: artwork colours plus its own cover-backed sheet.
+                    AlbumCoverTheme(enabled = bottomBarAlbumBackdrop) { cover ->
+                        WideMiniPlayerHost {
+                            AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
+                                miniPlayer(true, cover != null)
                             }
                         }
                     }
