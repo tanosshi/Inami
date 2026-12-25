@@ -16,6 +16,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxScope
+import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.SongSource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -142,10 +143,14 @@ fun homeSectionAvailability(
     )
     HomeSection.LAST_FM -> when {
         lastFm == null || !lastFm.enabled -> HomeSectionAvailability(false, "Last.fm on Home is turned off in Last.fm settings.")
-        !lastFm.connected -> HomeSectionAvailability(true, "Shows a card to connect your Last.fm account.")
+        !lastFm.connected -> HomeSectionAvailability(false, "Connect Last.fm and your charts show up here.")
+        !lastFm.feed.hasSections -> HomeSectionAvailability(false, "Fills up once Last.fm has a few of your plays.")
         else -> HomeSectionAvailability(true, "Your scrobbles, weekly charts and discoveries.")
     }
 }
+
+private val LastFmHomeFeed.hasSections: Boolean
+    get() = weeklyTracks.isNotEmpty() || weeklyArtists.isNotEmpty() || discover.isNotEmpty() || lovedTracks.isNotEmpty()
 
 internal val HomeSection.icon: ImageVector
     get() = when (this) {

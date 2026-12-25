@@ -159,6 +159,14 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.YOUTUBE_MUSIC, "yt-dlp flags", "Extra options for downloads", "custom arguments command line", requires = youTube),
     row(SettingsCategory.YOUTUBE_MUSIC, "Songs prepared ahead", "Search and playlist songs made ready before you tap one", "newpipe resolve amount preload", requires = youTube),
     row(SettingsCategory.LAST_FM, "Bring Last.fm favourites into your library", "Loved and most played songs", "import loved tracks top songs"),
+    row(
+        SettingsCategory.LAST_FM, SCROBBLE_RULES_TITLE, "After half the song or 4 minutes, or by limits of your own",
+        "scrobble rule percentage minimum length minutes standard custom limit",
+    ),
+    row(
+        SettingsCategory.NOTIFICATIONS, ALL_NOTIFICATIONS_TITLE, "Turn kinds of notifications on or off",
+        "turn off disable stop silence mute alerts sound downloads song info soulseek backup reminder channels",
+    ),
     row(SettingsCategory.LAST_FM, "Import history", "Your old plays from Last.fm", "download scrobbles listening history"),
     row(SettingsCategory.LAST_FM, "API key", "Use your own Last.fm key", "last.fm key secret"),
     row(SettingsCategory.STORAGE, COVER_LIMIT_TITLE, "How many covers stay on the phone", "image cache size limit artwork cache storage"),
@@ -167,7 +175,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
         requires = needs(ProviderCapability.STREAM),
     ),
     row(SettingsCategory.STORAGE, "Recycling bin", "Deleted songs stay restorable for a while", "trash restore deleted songs undelete"),
-    row(SettingsCategory.BACKUP_SYNC, CREATE_BACKUP_TITLE, "Settings, playlists and stats in one file", "export save back up settings"),
+    row(SettingsCategory.BACKUP_SYNC, CREATE_BACKUP_TITLE, "Settings, playlists and stats in one file", "export save back up now settings"),
     row(SettingsCategory.BACKUP_SYNC, RESTORE_BACKUP_TITLE, "Bring settings and playlists back", "import load backup recover"),
     row(SettingsCategory.BACKUP_SYNC, "Remind me once a month", "A notification when the last backup gets old", "backup reminder notification"),
     row(

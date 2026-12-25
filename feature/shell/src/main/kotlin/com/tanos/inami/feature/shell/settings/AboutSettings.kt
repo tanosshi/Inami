@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BugReport
@@ -230,7 +229,6 @@ class AboutViewModel @Inject constructor(
 
 @Composable
 internal fun AboutSettings(
-    onRunSetupAgain: () -> Unit,
     onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
     viewModel: AboutViewModel = hiltViewModel(),
 ) {
@@ -243,13 +241,6 @@ internal fun AboutSettings(
     val providers = LocalProviders.current
 
     AboutHero(state.driver)
-
-    SettingsNavigationRow(
-        icon = Icons.Filled.RestartAlt,
-        title = "Setup guide",
-        subtitle = "Run the welcome setup again",
-        onClick = onRunSetupAgain,
-    )
 
     SettingsSubheader("Highlights")
     ExpressiveHighlights()

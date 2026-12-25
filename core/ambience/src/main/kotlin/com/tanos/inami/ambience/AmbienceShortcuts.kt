@@ -14,11 +14,18 @@ import javax.inject.Singleton
  * which also lets Android start the playback service from a cold process.
  */
 @Singleton
-internal class AmbienceShortcuts @Inject constructor(
+class AmbienceShortcuts @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 
-    fun record(sound: AmbienceSound) {
+    /** Rain waits on the launcher from the first start on, so the sounds can be found before one was ever played. */
+    fun offerFirst() {
+        runCatching {
+            if (published().isEmpty()) ShortcutManagerCompat.addDynamicShortcuts(context, listOf(shortcut(0, AmbienceSound.RAIN)))
+        }
+    }
+
+    internal fun record(sound: AmbienceSound) {
         runCatching {
             val current = published()
             if (current.firstOrNull() != sound) {

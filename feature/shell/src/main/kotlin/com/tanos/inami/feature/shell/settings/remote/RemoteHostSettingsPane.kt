@@ -53,6 +53,7 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsItemRole
 import com.tanos.inami.feature.shell.settings.SettingsNote
@@ -216,36 +217,37 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
         }
     }
 
-    SettingsSubheader("Advanced")
-    SwitchRow(
-        title = "Show on the local network",
-        subtitle = "Nearby devices find this one without typing an address",
-        checked = settings.discoveryEnabled,
-        onCheckedChange = { on -> update { it.copy(discoveryEnabled = on) } },
-        icon = Icons.Filled.Radar,
-    )
-    SwitchRow(
-        title = "Start automatically",
-        subtitle = "Turn Remote access on when Inami starts",
-        checked = settings.startAutomatically,
-        onCheckedChange = { on -> update { it.copy(startAutomatically = on) } },
-        icon = Icons.Filled.PowerSettingsNew,
-    )
-    if (state.supportsBackgroundAvailability) {
+    SettingsAdvancedSection(stateKey = "remoteHost", titles = HostAdvancedTitles) {
         SwitchRow(
-            title = "Keep available in background",
-            subtitle = "Stay reachable while Inami is closed. Uses more battery",
-            checked = settings.keepAvailableInBackground,
-            onCheckedChange = { on -> update { it.copy(keepAvailableInBackground = on) } },
-            icon = Icons.Filled.BatteryStd,
+            title = "Show on the local network",
+            subtitle = "Nearby devices find this one without typing an address",
+            checked = settings.discoveryEnabled,
+            onCheckedChange = { on -> update { it.copy(discoveryEnabled = on) } },
+            icon = Icons.Filled.Radar,
+        )
+        SwitchRow(
+            title = "Start automatically",
+            subtitle = "Turn Remote access on when Inami starts",
+            checked = settings.startAutomatically,
+            onCheckedChange = { on -> update { it.copy(startAutomatically = on) } },
+            icon = Icons.Filled.PowerSettingsNew,
+        )
+        if (state.supportsBackgroundAvailability) {
+            SwitchRow(
+                title = "Keep available in background",
+                subtitle = "Stay reachable while Inami is closed. Uses more battery",
+                checked = settings.keepAvailableInBackground,
+                onCheckedChange = { on -> update { it.copy(keepAvailableInBackground = on) } },
+                icon = Icons.Filled.BatteryStd,
+            )
+        }
+        RemoteValueRow(
+            title = "Port",
+            value = settings.port.toString(),
+            icon = Icons.Filled.Router,
+            onClick = { dialog = HostDialog.Port },
         )
     }
-    RemoteValueRow(
-        title = "Port",
-        value = settings.port.toString(),
-        icon = Icons.Filled.Router,
-        onClick = { dialog = HostDialog.Port },
-    )
     if (!state.supportsBackgroundAvailability) SettingsExplainer(RemoteSettingsText.AVAILABLE_WHILE_OPEN)
 
     HostDialogs(
@@ -257,6 +259,8 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
         host = host,
     )
 }
+
+private val HostAdvancedTitles = setOf("Show on the local network", "Start automatically", "Keep available in background", "Port")
 
 /** Where other devices reach this one, or why they can't right now. */
 @Composable

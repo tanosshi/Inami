@@ -37,6 +37,7 @@ fun HomeDashboardScreen(
     onOpenSongProperties: ((Long) -> Unit)? = null,
     onOpenAmbience: () -> Unit = {},
     onExplore: (() -> Unit)? = null,
+    onEditHome: () -> Unit = {},
     emptyLibrary: @Composable (Modifier) -> Unit = {},
     relaxingSounds: @Composable (PaddingValues) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
@@ -70,6 +71,7 @@ fun HomeDashboardScreen(
             }
         }
     }
+    val currentOnEditHome by androidx.compose.runtime.rememberUpdatedState(onEditHome)
     val lastFmActions = androidx.compose.runtime.remember(lastFmViewModel, onOpenArtistByName) {
         LastFmHomeActions(
             onPlay = lastFmViewModel::play,
@@ -91,6 +93,14 @@ fun HomeDashboardScreen(
                         duration = SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreNewReleases(event.catalogIds)
+                }
+                is HomeEvent.SectionHidden -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = "${event.section.label} is hidden",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.showSection(event.section)
                 }
             }
         }
@@ -117,6 +127,9 @@ fun HomeDashboardScreen(
         onOpenArtistByName = onOpenArtistByName,
         onOpenAmbience = onOpenAmbience,
         onExplore = onExplore,
+        arrange = remember(viewModel) {
+            HomeArrangeActions(viewModel::moveSection, viewModel::hideSection, onEditHome = { currentOnEditHome() })
+        },
     )
     val releaseSheet by viewModel.newReleaseSheet.collectAsStateWithLifecycle()
     releaseSheet?.let { sheet ->

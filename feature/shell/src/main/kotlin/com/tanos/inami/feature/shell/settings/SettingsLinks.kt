@@ -23,6 +23,7 @@ internal class SettingsLinks(
     val songInfo: (SongInfoDestination) -> Unit,
     val equalizer: () -> Unit,
     val storage: () -> Unit,
+    val recyclingBin: () -> Unit,
     val deviceCapabilities: () -> Unit,
     val headGestures: (settingId: String?) -> Unit,
     val taildrive: () -> Unit,

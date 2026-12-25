@@ -649,9 +649,9 @@ private fun SchemePreview(scheme: ColorScheme, seedColor: Color, hex: String) {
                             .background(
                                 container,
                                 when (index) {
-                                    0 -> RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp)
-                                    tones.lastIndex -> RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp)
-                                    else -> RoundedCornerShape(6.dp)
+                                    0 -> RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 4.dp, bottomEnd = 4.dp)
+                                    tones.lastIndex -> RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp)
+                                    else -> RoundedCornerShape(4.dp)
                                 },
                             ),
                         contentAlignment = Alignment.Center,

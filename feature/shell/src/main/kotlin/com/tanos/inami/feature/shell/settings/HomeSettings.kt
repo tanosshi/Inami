@@ -136,9 +136,7 @@ class HomeSettingsViewModel @Inject constructor(
         layout.copy(sections = sections)
     }
 
-    fun setVisible(section: HomeSection, visible: Boolean) = edit { layout ->
-        layout.copy(sections = layout.ordered.map { if (it.section == section) it.copy(visible = visible) else it })
-    }
+    fun setVisible(section: HomeSection, visible: Boolean) = edit { it.withVisible(section, visible) }
 
     fun setSourceEnabled(source: HomeDataSource, enabled: Boolean) = edit { layout ->
         layout.copy(dataSources = if (enabled) layout.dataSources + source else layout.dataSources - source)
@@ -158,7 +156,7 @@ class HomeSettingsViewModel @Inject constructor(
     fun reset() = edit { HomeLayout(dataSources = it.dataSources) }
 
     private fun edit(transform: (HomeLayout) -> HomeLayout) {
-        viewModelScope.launch { settingsRepository.setHomeLayout(transform(layout.value)) }
+        viewModelScope.launch { settingsRepository.updateHomeLayout(transform) }
     }
 }
 
@@ -219,7 +217,7 @@ internal fun HomeSettingsContent(
     }
     SettingsSubheader("Where picks come from")
     SettingsNote("Add sources to mix in songs from elsewhere")
-    HomeSourceRow(
+    SwitchRow(
         icon = Icons.Rounded.LibraryMusic,
         title = "Your library",
         subtitle = "Songs on this device",
@@ -234,17 +232,16 @@ internal fun HomeSettingsContent(
             HomeDataSource.LAST_FM -> true
         }
     }.forEach { source ->
-        HomeSourceRow(
+        SwitchRow(
             icon = source.icon,
             title = source.label,
             subtitle = sourceSubtitle(source, context, lastFmState.connected),
             checked = source in layout.dataSources,
-            enabled = true,
             onCheckedChange = { viewModel.setSourceEnabled(source, it) },
         )
     }
     SettingsSubheader("Sections")
-    SettingsNote("Drag to reorder. Tap for details.")
+    SettingsNote("Drag to reorder. Tap for details. On Home itself, hold a section's title to move or hide it.")
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         HomeSectionList(
             sections = sections,
@@ -275,37 +272,6 @@ internal fun HomeSettingsContent(
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
             Text("Reset to the default layout")
         }
-    }
-}
-
-@Composable
-private fun HomeSourceRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        SettingsRowIcon(title = title, icon = icon)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        InamiSwitch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = {
-                haptic.toggleSwitch()
-                onCheckedChange(it)
-            },
-        )
     }
 }
 
@@ -356,8 +322,8 @@ private fun HomeSectionList(
                 label = "homeSectionRow",
             )
             val chevron by animateFloatAsState(if (open) 180f else 0f, motion.fastSpatial(), label = "homeSectionChevron")
-            val top = if (index == 0) 28.dp else 6.dp
-            val bottom = if (index == sections.lastIndex) 28.dp else 6.dp
+            val top = if (index == 0) 28.dp else 4.dp
+            val bottom = if (index == sections.lastIndex) 28.dp else 4.dp
             val range = rangeOf(section)
             Surface(
                 modifier = Modifier

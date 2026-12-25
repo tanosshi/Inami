@@ -72,7 +72,7 @@ internal fun StudioHomeScreen(
     studio: WidgetStudioState,
     installed: Map<Int, WidgetFamily>,
     snapshot: NowPlayingSnapshot,
-    onClose: () -> Unit,
+    onClose: (() -> Unit)?,
 ) {
     val haptic = LocalHapticController.current
     val snackbar = remember { SnackbarHostState() }
@@ -105,7 +105,7 @@ internal fun StudioHomeScreen(
                 title = { Text("Widgets") },
                 subtitle = { Text("Design home screen players") },
                 navigationIcon = {
-                    InamiTooltip("Back") {
+                    if (onClose != null) InamiTooltip("Back") {
                         IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                         }

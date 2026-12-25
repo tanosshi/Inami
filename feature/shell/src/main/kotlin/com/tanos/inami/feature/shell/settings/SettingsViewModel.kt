@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import com.tanos.inami.data.LyricsExportSummary
+import com.tanos.inami.feature.shell.settings.songinfo.songInfoKinds
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CoverTint
 import com.tanos.inami.model.LikeAction
@@ -788,6 +789,18 @@ class SettingsViewModel @Inject constructor(
 
     fun chooseBackupParts(selection: BackupExportSelection) {
         backupSelection = selection
+    }
+
+    /** Runs what a search result offers. Its page opens as well and shows how it goes. */
+    internal fun runSearchAction(action: SettingsSearchAction) {
+        when (action) {
+            SettingsSearchAction.BACK_UP -> openBackupSheet()
+            SettingsSearchAction.ENRICH -> viewModelScope.launch {
+                // A new run would replace the one at work, and without sources there is nothing to run.
+                val busy = metadataRepository.observeEnrichmentRun().first()?.isActive == true
+                if (!busy && settingsRepository.observeSettings().first().songInfoKinds().isNotEmpty()) metadataRepository.enrichMissing()
+            }
+        }
     }
 
     fun openBackupSheet() {

@@ -198,6 +198,7 @@ internal fun HomeScreen(
         },
         onOpenAmbience = { onOpenPage(SettingsCategoryDetail(SettingsCategory.AMBIENCE)) },
         onExplore = { onOpenPage(SettingsCategoryDetail(SettingsCategory.EXPLORE)) }.takeIf { exploreIsNew },
+        onEditHome = { onOpenPage(SettingsCategoryDetail(SettingsCategory.HOME)) },
         emptyLibrary = { startModifier ->
             HomeStart(
                 onSearchOnline = { onOpenPage(Search) },

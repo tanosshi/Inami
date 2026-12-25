@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.home
 
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +25,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -41,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.model.HomeRange
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -81,6 +85,8 @@ class HomeDashboardActions(
     val onOpenAmbience: () -> Unit = {},
     /** Set until the page that lists every feature was opened once. */
     val onExplore: (() -> Unit)? = null,
+    /** Null where Home can't be changed. */
+    val arrange: HomeArrangeActions? = null,
 )
 
 /** On this day; null while another device's library is shown, since the history is this phone's. */
@@ -144,6 +150,20 @@ fun HomeDashboardContent(
         actions.onRefresh()
     }
     val visibleSections = remember(layout) { layout.ordered.filter { it.visible }.map { it.section } }
+    val shownSections = remember(visibleSections, state, lastFm, localMemories) {
+        visibleSections.filter { homeSectionAvailability(it, state, lastFm, localMemories).ready }
+    }
+    val arranger = remember { HomeArranger() }
+    val lastOrder = remember { arrayOf(visibleSections) }
+    SideEffect {
+        // The list follows its top item by key, so moving that one would scroll Home along with it.
+        if (lastOrder[0] != visibleSections) {
+            lastOrder[0] = visibleSections
+            Snapshot.withoutReadObservation {
+                listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            }
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(visibleSections, state) {
         if (!PerfDiagnostics.enabled) return@LaunchedEffect
         PerfDiagnostics.event("home_sections") {
@@ -224,9 +244,23 @@ fun HomeDashboardContent(
                         emptyLibrary(Modifier.homeSection(this).padding(horizontal = HomeEdgePadding))
                     }
                 }
-                else -> visibleSections.forEachIndexed { index, section ->
-                    homeSection(section, state, actions, lastFm, lastFmActions, localMemories, relaxingSounds)
-                    if (index == 0) actions.onExplore?.let { explore -> exploreChip(explore) }
+                visibleSections.isEmpty() -> item(key = "home-all-hidden") {
+                    InamiEmptyState(
+                        message = "Every section is hidden",
+                        hint = "Bring back what you want to see on Home.",
+                        icon = Icons.Rounded.VisibilityOff,
+                        actionLabel = "Choose sections".takeIf { actions.arrange != null },
+                        onAction = actions.arrange?.onEditHome ?: {},
+                        modifier = Modifier.homeSection(this),
+                    )
+                }
+                else -> {
+                    val items = HomeItems(shownSections, arranger, actions.arrange)
+                    if (shownSections.isEmpty()) actions.onExplore?.let { explore -> exploreChip(explore) }
+                    shownSections.forEachIndexed { index, section ->
+                        homeSection(section, items, state, actions, lastFm, lastFmActions, localMemories, relaxingSounds)
+                        if (index == 0) actions.onExplore?.let { explore -> exploreChip(explore) }
+                    }
                 }
             }
             if (state.isLoaded && lastFm != null && lastFm.enabled && lastFm.connected) {
@@ -265,17 +299,34 @@ private fun LazyListScope.exploreChip(onExplore: () -> Unit) {
     }
 }
 
-private fun LazyListScope.shortcuts(actions: HomeDashboardActions) {
-    item(key = "home-shortcuts") {
+/** Adds the items of a section, each with the menu that moves or hides the section. */
+private class HomeItems(
+    private val shown: List<HomeSection>,
+    private val arranger: HomeArranger,
+    private val arrange: HomeArrangeActions?,
+) {
+    fun LazyListScope.sectionItem(
+        key: String,
+        section: HomeSection,
+        modifier: Modifier = Modifier,
+        content: @Composable () -> Unit,
+    ) = item(key = key) {
+        ArrangeableSection(key, section, shown, arranger, arrange, Modifier.homeSection(this).then(modifier), content)
+    }
+}
+
+private fun LazyListScope.shortcuts(items: HomeItems, actions: HomeDashboardActions) = with(items) {
+    sectionItem(
+        key = "home-shortcuts",
+        section = HomeSection.SHORTCUTS,
+        modifier = Modifier.trimSectionSpacing(top = ShortcutSpacingTrimTop, bottom = ShortcutSpacingTrimBottom),
+    ) {
         HomeShortcutRow(
             onOpenRecentlyPlayed = actions.onOpenRecentlyPlayed,
             onOpenRecentlyAdded = actions.onOpenRecentlyAdded,
             onOpenMostPlayed = actions.onOpenMostPlayed,
             onOpenFavourites = actions.onOpenFavourites,
-            modifier = Modifier
-                .homeSection(this)
-                .trimSectionSpacing(top = ShortcutSpacingTrimTop, bottom = ShortcutSpacingTrimBottom)
-                .padding(horizontal = HomeEdgePadding - 4.dp),
+            modifier = Modifier.padding(horizontal = HomeEdgePadding - 4.dp),
         )
     }
 }
@@ -290,6 +341,7 @@ private fun Modifier.trimSectionSpacing(top: Dp, bottom: Dp): Modifier = layout 
 
 private fun LazyListScope.homeSection(
     section: HomeSection,
+    items: HomeItems,
     state: HomeUiState,
     actions: HomeDashboardActions,
     lastFm: LastFmHomeUiState?,
@@ -298,84 +350,84 @@ private fun LazyListScope.homeSection(
     relaxingSounds: @Composable (PaddingValues) -> Unit,
 ) {
     if (section == HomeSection.SHORTCUTS) {
-        shortcuts(actions)
+        shortcuts(items, actions)
         return
     }
     if (section == HomeSection.LAST_FM) {
-        if (lastFm != null && lastFmActions != null && lastFm.enabled) lastFmSections(lastFm, lastFmActions)
+        if (lastFm != null && lastFmActions != null) lastFmSections(items, lastFm, lastFmActions)
         return
     }
-    if (section == HomeSection.ON_THIS_DAY && (memories == null || memories.onThisDay is UiState.Loading)) return
-    if (!homeSectionAvailability(section, state, lastFm, memories).ready) return
-    item(key = "home-${section.name}") {
-        val modifier = Modifier.homeSection(this).settlingFade(section in state.settlingSections)
-        when (section) {
-            HomeSection.MADE_FOR_YOU -> HomeSection(
-                title = "Made for you",
-                subtitle = "Picked from what you play",
-                modifier = modifier,
-            ) { SuggestionCarousel(state.suggestions, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
-            HomeSection.RELAXING_SOUNDS -> HomeSection(
-                title = "Relaxing sounds",
-                subtitle = "On their own or under your music",
-                actionLabel = "More",
-                onAction = actions.onOpenAmbience,
-                modifier = modifier,
-            ) { relaxingSounds(PaddingValues(horizontal = HomeEdgePadding)) }
-            HomeSection.SPEED_DIAL -> HomeSection(
-                title = "Speed dial",
-                subtitle = "Your go-to songs",
-                modifier = modifier,
-            ) { SpeedDialPager(state.speedDial, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
-            HomeSection.QUICK_PLAYLISTS -> HomeSection(title = "Your playlists", modifier = modifier) {
-                QuickPlaylistGrid(state.quickPlaylists, actions.onOpenPlaylist)
-            }
-            HomeSection.TOP_ARTISTS -> HomeSection(
-                title = topArtistsTitle(state.sectionRanges[HomeSection.TOP_ARTISTS]),
-                subtitle = null,
-                modifier = modifier,
-            ) { TopArtistsRow(state.topArtists, actions.onArtistClick) }
-            HomeSection.YOUR_TASTE -> HomeGenreTagCloudSection(
-                tags = state.genreTags,
-                onGenreClick = { tag -> actions.onGenreClick(tag.genreId, tag.name) },
-                onSeeAllClick = actions.onOpenGenres,
-                modifier = modifier,
-            )
-            HomeSection.QUICK_PICKS -> HomeSection(
-                title = "Quick picks",
-                subtitle = "Played recently, ready to go again",
-                actionLabel = "History",
-                onAction = actions.onOpenRecentlyPlayed,
-                modifier = modifier,
-            ) { QuickPicksRow(state.quickPicks, actions.onSongClick) }
-            HomeSection.RECENTLY_ADDED -> HomeSection(
-                title = "Recently added",
-                actionLabel = "See all",
-                onAction = actions.onOpenRecentlyAdded,
-                modifier = modifier,
-            ) { RecentlyAddedRow(state.recentSongs, actions.onSongClick) }
-            HomeSection.ON_THIS_DAY -> (memories?.onThisDay as? UiState.Content)?.data?.let { memory ->
-                OnThisDayCard(
-                    memory = memory,
-                    onOpen = actions.onOpenOnThisDay,
-                    onPlay = { actions.onPlaySongs(memory.songs, null) },
+    with(items) {
+        sectionItem("home-${section.name}", section) {
+            val modifier = Modifier.settlingFade(section in state.settlingSections)
+            when (section) {
+                HomeSection.MADE_FOR_YOU -> HomeSection(
+                    title = "Made for you",
+                    subtitle = "Picked from what you play",
+                    modifier = modifier,
+                ) { SuggestionCarousel(state.suggestions, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
+                HomeSection.RELAXING_SOUNDS -> HomeSection(
+                    title = "Relaxing sounds",
+                    subtitle = "On their own or under your music",
+                    actionLabel = "More",
+                    onAction = actions.onOpenAmbience,
+                    modifier = modifier,
+                ) { relaxingSounds(PaddingValues(horizontal = HomeEdgePadding)) }
+                HomeSection.SPEED_DIAL -> HomeSection(
+                    title = "Speed dial",
+                    subtitle = "Your go-to songs",
+                    modifier = modifier,
+                ) { SpeedDialPager(state.speedDial, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
+                HomeSection.QUICK_PLAYLISTS -> HomeSection(title = "Your playlists", modifier = modifier) {
+                    QuickPlaylistGrid(state.quickPlaylists, actions.onOpenPlaylist)
+                }
+                HomeSection.TOP_ARTISTS -> HomeSection(
+                    title = topArtistsTitle(state.sectionRanges[HomeSection.TOP_ARTISTS]),
+                    subtitle = null,
+                    modifier = modifier,
+                ) { TopArtistsRow(state.topArtists, actions.onArtistClick) }
+                HomeSection.YOUR_TASTE -> HomeGenreTagCloudSection(
+                    tags = state.genreTags,
+                    onGenreClick = { tag -> actions.onGenreClick(tag.genreId, tag.name) },
+                    onSeeAllClick = actions.onOpenGenres,
                     modifier = modifier,
                 )
+                HomeSection.QUICK_PICKS -> HomeSection(
+                    title = "Quick picks",
+                    subtitle = "Played recently, ready to go again",
+                    actionLabel = "History",
+                    onAction = actions.onOpenRecentlyPlayed,
+                    modifier = modifier,
+                ) { QuickPicksRow(state.quickPicks, actions.onSongClick) }
+                HomeSection.RECENTLY_ADDED -> HomeSection(
+                    title = "Recently added",
+                    actionLabel = "See all",
+                    onAction = actions.onOpenRecentlyAdded,
+                    modifier = modifier,
+                ) { RecentlyAddedRow(state.recentSongs, actions.onSongClick) }
+                HomeSection.ON_THIS_DAY -> (memories?.onThisDay as? UiState.Content)?.data?.let { memory ->
+                    OnThisDayCard(
+                        memory = memory,
+                        onOpen = actions.onOpenOnThisDay,
+                        onPlay = { actions.onPlaySongs(memory.songs, null) },
+                        modifier = modifier,
+                    )
+                }
+                HomeSection.NEW_RELEASES -> HomeSection(
+                    title = "New releases",
+                    subtitle = "Fresh from the artists you play the most",
+                    trailing = { NewReleaseDismissButton(actions.onDismissReleases, Modifier.padding(start = 8.dp)) },
+                    modifier = modifier,
+                ) {
+                    NewReleaseSection(
+                        releases = state.newReleases.releases,
+                        onOpenRelease = actions.onOpenRelease,
+                        onOpenArtist = actions.onOpenArtistByName,
+                        resolvingIds = state.resolvingSongIds,
+                    )
+                }
+                HomeSection.SHORTCUTS, HomeSection.LAST_FM -> Unit
             }
-            HomeSection.NEW_RELEASES -> HomeSection(
-                title = "New releases",
-                subtitle = "Fresh from the artists you play the most",
-                trailing = { NewReleaseDismissButton(actions.onDismissReleases, Modifier.padding(start = 8.dp)) },
-                modifier = modifier,
-            ) {
-                NewReleaseSection(
-                    releases = state.newReleases.releases,
-                    onOpenRelease = actions.onOpenRelease,
-                    onOpenArtist = actions.onOpenArtistByName,
-                    resolvingIds = state.resolvingSongIds,
-                )
-            }
-            HomeSection.SHORTCUTS, HomeSection.LAST_FM -> Unit
         }
     }
 }
@@ -384,52 +436,47 @@ private fun LazyListScope.homeSection(
 private fun topArtistsTitle(range: HomeRange?): String =
     if (range == null) "Top artists" else "Top artists ${range.sectionSuffix}"
 
-private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: LastFmHomeActions) {
+private fun LazyListScope.lastFmSections(items: HomeItems, state: LastFmHomeUiState, actions: LastFmHomeActions) = with(items) {
     val feed = state.feed
     val covers = state.localCovers
-    if (!state.connected) return
     if (feed.weeklyTracks.isNotEmpty()) {
-        item(key = "lastfm-week-tracks") {
+        sectionItem("lastfm-week-tracks", HomeSection.LAST_FM) {
             HomeSection(
                 title = "On repeat this week",
                 actionLabel = LAST_FM_LINK_TEXT,
                 onAction = rememberLastFmLink(LastFmLinks.userWeeklyTracks(state.username))?.onClick,
-                modifier = Modifier.homeSection(this),
             ) {
                 LastFmTopTracksRow(feed.weeklyTracks, actions, state.resolvingKeys, ranked = true, covers = covers)
             }
         }
     }
     if (feed.weeklyArtists.isNotEmpty()) {
-        item(key = "lastfm-week-artists") {
+        sectionItem("lastfm-week-artists", HomeSection.LAST_FM) {
             HomeSection(
                 title = "Your week on Last.fm",
                 subtitle = "Most scrobbled artists",
                 titleLink = rememberLastFmLink(LastFmLinks.userWeeklyArtists(state.username)),
-                modifier = Modifier.homeSection(this),
             ) {
                 LastFmArtistsRow(feed.weeklyArtists, actions)
             }
         }
     }
     if (feed.discover.isNotEmpty()) {
-        item(key = "lastfm-discover") {
+        sectionItem("lastfm-discover", HomeSection.LAST_FM) {
             HomeSection(
                 title = "Discover via Last.fm",
                 subtitle = "Similar to what you've been playing",
                 titleLink = rememberLastFmLink(LastFmLinks.RECOMMENDED),
-                modifier = Modifier.homeSection(this),
             ) {
                 LastFmDiscoverRow(feed.discover, actions, state.resolvingKeys, covers)
             }
         }
     }
     if (feed.lovedTracks.isNotEmpty()) {
-        item(key = "lastfm-loved") {
+        sectionItem("lastfm-loved", HomeSection.LAST_FM) {
             HomeSection(
                 title = "Loved on Last.fm",
                 titleLink = rememberLastFmLink(LastFmLinks.userLoved(state.username)),
-                modifier = Modifier.homeSection(this),
             ) {
                 LastFmTopTracksRow(feed.lovedTracks, actions, state.resolvingKeys, ranked = false, covers = covers)
             }

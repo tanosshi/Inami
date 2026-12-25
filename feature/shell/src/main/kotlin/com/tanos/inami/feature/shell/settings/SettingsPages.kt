@@ -102,7 +102,7 @@ internal fun SettingsPage(
                 openDebug = links.debug,
             ),
         )
-        SettingsCategory.ABOUT -> AboutSettings(onRunSetupAgain = viewModel::runSetupAgain, onOpenCategory = onOpen)
+        SettingsCategory.ABOUT -> AboutSettings(onOpenCategory = onOpen)
         SettingsCategory.PLUGINS -> PluginsSettings()
         SettingsCategory.ADAPTIVE -> AdaptiveSettingsSection()
         SettingsCategory.EXPLORE,

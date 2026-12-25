@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -119,6 +120,15 @@ internal fun InsightHero(insight: ListeningInsight, busy: Boolean, modifier: Mod
     }
 }
 
+/** "3 h 12 min" with the units a step smaller than the figures. */
+internal fun durationFigure(ms: Long): AnnotatedString = buildAnnotatedString {
+    InsightFormat.durationParts(ms).forEachIndexed { index, (figure, unit) ->
+        if (index > 0) append(' ')
+        append(figure)
+        withStyle(SpanStyle(fontSize = 0.42.em, letterSpacing = 0.sp)) { append(" $unit") }
+    }
+}
+
 /** The editorial number: figures at display size, units a step down, counting to the new total on the effects spring. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -128,14 +138,7 @@ private fun HeroTime(insight: ListeningInsight) {
     val shown = remember { Animatable(target) }
     LaunchedEffect(target) { shown.animateTo(target, motion.slowEffects()) }
     val style = MaterialTheme.typography.displayLargeEmphasized
-    val parts = InsightFormat.durationParts(shown.value.toLong())
-    val text = buildAnnotatedString {
-        parts.forEachIndexed { index, (figure, unit) ->
-            if (index > 0) append(' ')
-            append(figure)
-            withStyle(SpanStyle(fontSize = 0.42.em, letterSpacing = 0.sp)) { append(" $unit") }
-        }
-    }
+    val text = durationFigure(shown.value.toLong())
     val spoken = "${InsightFormat.duration(insight.totals.listenedMs)} listened, ${insight.range.current.lowercase()}"
     Text(
         text = text,

@@ -13,7 +13,7 @@ enum class SettingsCategory(
 ) {
     EXPLORE(
         title = "Explore Inami",
-        description = "Everything it can do",
+        description = "Everything it can do, and the setup guide",
     ),
     LIBRARY(
         title = "Library",
@@ -77,7 +77,7 @@ enum class SettingsCategory(
     ),
     NOTIFICATIONS(
         title = "Notifications",
-        description = "Status bar icon and notification buttons",
+        description = "What you hear about, player buttons and icon",
     ),
     NETWORKING(
         title = "Data & offline",
@@ -93,7 +93,7 @@ enum class SettingsCategory(
     ),
     ABOUT(
         title = "About",
-        description = "Version, setup guide, updates and source code",
+        description = "Version, updates and source code",
     ),
 
     // From here on: pages another page leads to, without a row in the directory.
@@ -146,6 +146,9 @@ enum class SettingsCategory(
         description = "What Inami changed by itself, and what it suggests",
     ),
     ;
+
+    /** Pages with a top bar and scrolling of their own, which the settings frame would only double. */
+    internal val hasOwnFrame: Boolean get() = this == STORAGE || this == WIDGETS
 
     companion object {
         private val byTitle = entries.associateBy(SettingsCategory::title)

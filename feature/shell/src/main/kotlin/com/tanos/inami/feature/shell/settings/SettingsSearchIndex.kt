@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.shell.settings.backup.CREATE_BACKUP_TITLE
 import com.tanos.inami.feature.shell.settings.data.DATA_SAVER_TITLE
 import com.tanos.inami.feature.shell.settings.downloads.IMPORTED_PLAYLISTS_TITLE
 import com.tanos.inami.feature.shell.settings.look.COLOURS_FROM_TITLE
@@ -145,6 +146,19 @@ internal data class SettingsSearchEntry(
     /** Names the entry in navigation keys, so it has to stay the same between app versions. */
     val key: String get() = id?.name ?: "${category.name}/$title"
 }
+
+/** What the button of a result does, besides opening the page where it shows. */
+internal enum class SettingsSearchAction(val label: String) {
+    ENRICH("Enrich"),
+    BACK_UP("Back up"),
+}
+
+internal val SettingsSearchEntry.action: SettingsSearchAction?
+    get() = when {
+        id == SettingsSearchId.CUSTOMIZE_ENRICHER -> SettingsSearchAction.ENRICH
+        category == SettingsCategory.BACKUP_SYNC && title == CREATE_BACKUP_TITLE -> SettingsSearchAction.BACK_UP
+        else -> null
+    }
 
 private val namedSettingsEntries = listOf(
     SettingsSearchEntry(
@@ -858,9 +872,9 @@ private val namedSettingsEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.SETUP_GUIDE,
-        SettingsCategory.ABOUT,
+        SettingsCategory.EXPLORE,
         "Setup guide",
-        "Run the welcome setup again: library, import, providers, theme, layout and enrichment.",
+        "Pick again what you want to do with Inami.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.MUSIC_INSIGHT,

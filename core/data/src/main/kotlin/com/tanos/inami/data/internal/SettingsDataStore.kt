@@ -656,6 +656,11 @@ internal class SettingsDataStore(
         fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) {
             prefs[Keys.HOME_LAYOUT] = settingsJson.encodeToString(layout)
         }
+        fun updateHomeLayout(transform: (com.tanos.inami.model.HomeLayout) -> com.tanos.inami.model.HomeLayout) {
+            val current = prefs[Keys.HOME_LAYOUT]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.HomeLayout>(encoded) }.getOrNull() }
+            setHomeLayout(transform(current ?: AppSettings().homeLayout))
+        }
         fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) {
             prefs[Keys.DUPLICATE_RULES] = settingsJson.encodeToString(rules)
         }

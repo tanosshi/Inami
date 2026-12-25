@@ -25,7 +25,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.userMessage
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
+import com.tanos.inami.feature.shell.storage.StorageRoute
 import com.tanos.inami.feature.widget.WidgetIntents
+import com.tanos.inami.feature.widget.studio.WidgetStudioPane
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.provider.ui.accountUi
@@ -77,8 +79,10 @@ fun SettingsRoute(
     fun opening(open: (SettingsCategory, String?) -> Unit): (SettingsCategory, String?) -> Unit = { category, settingId ->
         when (category) {
             SettingsCategory.HEAD_GESTURES -> links.headGestures(settingId)
-            SettingsCategory.WIDGETS -> context.startActivity(WidgetIntents.studio(context))
-            SettingsCategory.STORAGE -> links.storage()
+            // Next to the directory these two fit like any other page; on a narrow screen they take all of it.
+            SettingsCategory.WIDGETS ->
+                if (allowTwoPane) open(category, settingId) else context.startActivity(WidgetIntents.studio(context))
+            SettingsCategory.STORAGE -> if (allowTwoPane) open(category, settingId) else links.storage()
             SettingsCategory.DEVICE_CAPABILITIES -> links.deviceCapabilities()
             else -> open(category, settingId)
         }
@@ -99,6 +103,15 @@ fun SettingsRoute(
                     top = maxOf(innerPadding.calculateTopPadding(), contentPadding.calculateTopPadding()),
                     bottom = maxOf(innerPadding.calculateBottomPadding(), contentPadding.calculateBottomPadding()),
                 ),
+                onSearchAction = viewModel::runSearchAction,
+                onRunSetupAgain = viewModel::runSetupAgain,
+                framedPage = { category, onBack ->
+                    if (category == SettingsCategory.WIDGETS) {
+                        WidgetStudioPane(onClose = onBack)
+                    } else {
+                        StorageRoute(onNavigateUp = onBack, onOpenRecyclingBin = links.recyclingBin)
+                    }
+                },
             ) { category ->
                 SettingsPage(
                     category = category,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -42,8 +43,19 @@ import com.tanos.inami.provider.ui.ProviderEnvironment
 internal fun LazyListScope.explorePage(
     providers: ProviderEnvironment,
     onOpenSetting: (SettingsCategory, String?) -> Unit,
+    onRunSetupAgain: () -> Unit,
 ) {
     item(key = "explore-count") { ExploreCount() }
+    item(key = "explore-setup") {
+        SettingsGroupedColumn {
+            SettingsNavigationRow(
+                icon = Icons.Rounded.RestartAlt,
+                title = "Setup guide",
+                subtitle = "Pick again what you want to do with Inami",
+                onClick = onRunSetupAgain,
+            )
+        }
+    }
     ExploreGroup.entries.forEach { group ->
         val features = exploreFeatures.filter { it.group == group && it.requires(providers) }
         if (features.isNotEmpty()) {

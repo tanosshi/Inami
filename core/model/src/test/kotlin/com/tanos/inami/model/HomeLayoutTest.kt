@@ -51,4 +51,32 @@ class HomeLayoutTest {
 
         assertEquals(listOf(HomeSectionSetting(HomeSection.RECENTLY_ADDED, visible = false)), layout.sections)
     }
+
+    @Test
+    fun `a section moves next to the one people see, past what is hidden between them`() {
+        val layout = HomeLayout()
+            .withVisible(HomeSection.TOP_ARTISTS, true)
+            .withVisible(HomeSection.YOUR_TASTE, false)
+        val shown = layout.ordered.filter { it.visible }.map { it.section }
+        val below = shown[shown.indexOf(HomeSection.TOP_ARTISTS) + 1]
+
+        val down = layout.moved(HomeSection.TOP_ARTISTS, below, after = true)
+        val order = down.ordered.map { it.section }
+        assertEquals(order.indexOf(below) + 1, order.indexOf(HomeSection.TOP_ARTISTS))
+        assertEquals(HomeSection.entries.size, order.distinct().size)
+        assertFalse(down.isVisible(HomeSection.YOUR_TASTE))
+
+        val back = down.moved(HomeSection.TOP_ARTISTS, below, after = false).ordered.map { it.section }
+        assertEquals(back.indexOf(below) - 1, back.indexOf(HomeSection.TOP_ARTISTS))
+        assertEquals(layout, layout.moved(HomeSection.TOP_ARTISTS, HomeSection.TOP_ARTISTS, after = true))
+    }
+
+    @Test
+    fun `hiding and showing a section keeps its place`() {
+        val before = HomeLayout().ordered
+
+        val after = HomeLayout().withVisible(HomeSection.SPEED_DIAL, false).withVisible(HomeSection.SPEED_DIAL, true)
+
+        assertEquals(before, after.ordered)
+    }
 }

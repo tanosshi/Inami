@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -72,7 +71,6 @@ import androidx.graphics.shapes.Morph
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.feature.shell.settings.LocalSettingsSearchTargetTitle
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
@@ -100,8 +98,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The Remote settings page (FOCUS §125-126, D13). A status card on top, then one of two panes:
- * "Use other devices" (control or play from them) and "Share this device" (let them control this one).
+ * The Remote settings page (FOCUS §125-126, D13). It asks who is in charge and shows the matching pane: control or play
+ * from other devices, or let them control this one. While a connection or sharing is on, a status card comes first.
  * A side whose controller is null says it is not available instead of pretending.
  */
 @Composable
@@ -119,15 +117,8 @@ fun RemoteSettingsContent(
     LaunchedEffect(searchTarget) { RemotePane.forSearchTarget(searchTarget)?.let { pane = it } }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        RemoteStatusCard(client = client, host = host, onOpenPane = { pane = it })
-        InamiConnectedChoiceGroup(
-            options = RemotePane.entries,
-            selected = pane,
-            onSelect = { pane = it },
-            label = { it.label },
-            icon = { it.icon },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        RemoteStatusCard(client = client, host = host)
+        RemoteQuestion(selected = pane, onSelect = { pane = it })
         AnimatedContent(
             targetState = pane,
             transitionSpec = {
@@ -148,9 +139,9 @@ fun RemoteSettingsContent(
     }
 }
 
-internal enum class RemotePane(val label: String, val icon: ImageVector) {
-    USE("Use other devices", Icons.Filled.SettingsRemote),
-    SHARE("Share this device", Icons.Filled.WifiTethering),
+internal enum class RemotePane(val label: String) {
+    USE("Control another device"),
+    SHARE("Let others control this one"),
     ;
 
     companion object {
@@ -171,12 +162,11 @@ internal enum class RemotePane(val label: String, val icon: ImageVector) {
     }
 }
 
-/** The one hero on this page: what this device is doing right now, with the single most useful next step. */
+/** What this device is connected to or sharing right now; there is no card while nothing of that is going on. */
 @Composable
 private fun RemoteStatusCard(
     client: RemoteClientSettingsController?,
     host: RemoteHostSettingsController?,
-    onOpenPane: (RemotePane) -> Unit,
 ) {
     val session = client?.sessionManager?.activeSession?.collectAsStateWithLifecycle()?.value
     val hostState = host?.state?.collectAsStateWithLifecycle()?.value
@@ -204,6 +194,8 @@ private fun RemoteStatusCard(
     val remote = session as? InamiSession.Remote
     val sharing = hostState?.settings?.enabled == true && hostState.running
     val active = remote is InamiSession.RemoteConnected || sharing
+    // Sharing that is on but didn't start still needs its card: it says what went wrong.
+    if (remote == null && hostState?.settings?.enabled != true && error == null) return
     val colors = MaterialTheme.colorScheme
     val motion = InamiMotion.current
     val container by animateColorAsState(
@@ -255,19 +247,6 @@ private fun RemoteStatusCard(
                     shapes = ButtonDefaults.shapes(),
                 ) { Text("Use this device") }
             }
-            if (host != null && hostState?.settings?.enabled == false) {
-                Button(
-                    onClick = {
-                        haptic.successPulse()
-                        onOpenPane(RemotePane.SHARE)
-                        perform("Couldn't turn on sharing. Try again") {
-                            host.updateSettings(host.state.value.settings.copy(enabled = true))
-                        }
-                    },
-                    enabled = !busy,
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Turn on sharing") }
-            }
         }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
     }
@@ -318,9 +297,10 @@ private fun RemoteClientPane(client: RemoteClientSettingsController, layoutMode:
         connecting = true
     }
 
-    SettingsSubheader("Paired devices")
+    SettingsSubheader("Other devices with Inami")
     if (model.paired.isEmpty()) {
-        SettingsNote("No paired devices yet. Pick one under Nearby, or add it by its address.")
+        SettingsNote("None connected yet. Pick one under Nearby, or add it by its address.")
+        SettingsNote("Works with Inami on other phones and tablets. Inami for PC is coming soon.")
     }
     model.paired.forEach { entry ->
         key(entry.device.id) {

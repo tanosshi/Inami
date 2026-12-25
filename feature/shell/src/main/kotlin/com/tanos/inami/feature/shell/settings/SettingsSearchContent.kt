@@ -1,7 +1,11 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiSearchField
 import com.tanos.inami.provider.ui.LocalProviders
@@ -39,18 +43,24 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.provider.ui.ProviderEnvironment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SettingsSearchActionRow(
     title: String,
     description: String,
     actionLabel: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
+    onOpen: () -> Unit,
+    onAction: () -> Unit = onOpen,
 ) {
     val haptic = LocalHapticController.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { haptic.quickClick(); onOpen() }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -62,10 +72,21 @@ internal fun SettingsSearchActionRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        OutlinedButton(onClick = { haptic.quickClick(); onClick() }, enabled = enabled, shapes = ButtonDefaults.shapes()) {
+        OutlinedButton(onClick = { haptic.quickClick(); onAction() }, shapes = ButtonDefaults.shapes()) {
             Text(actionLabel)
         }
     }
+}
+
+private class SettingsSearchAnswer(val groups: Map<SettingsCategory, List<SettingsSearchEntry>>, val notAvailableYet: String?) {
+    /** Two answers with the same rows are the same answer, whatever was typed to get them. */
+    val key: String = notAvailableYet ?: groups.values.flatten().joinToString(":") { it.key }
+}
+
+private fun answerSettingsSearch(query: String, providers: ProviderEnvironment): SettingsSearchAnswer {
+    val notAvailableYet = settingsFeatureNotAvailableYet(query)
+    val results = if (notAvailableYet != null) emptyList() else searchSettings(query) { it.isAvailable(providers) }
+    return SettingsSearchAnswer(results.groupBy { it.category }, notAvailableYet)
 }
 
 @Composable
@@ -80,11 +101,10 @@ internal fun SettingsSearchContent(
     val motion = InamiMotion.current
     val focusRequester = remember { FocusRequester() }
     val providers = LocalProviders.current
-    val notAvailableYet = remember(query) { settingsFeatureNotAvailableYet(query) }
-    val results = remember(query, notAvailableYet, providers) {
-        if (notAvailableYet != null) emptyList() else searchSettings(query) { it.isAvailable(providers) }
+    // The last answer stays up while the next one is worked out, so typing never blanks the list.
+    val answer by produceState<SettingsSearchAnswer?>(null, query, providers) {
+        value = withContext(Dispatchers.Default) { answerSettingsSearch(query, providers) }
     }
-    val groupedResults = remember(results) { results.groupBy { it.category } }
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -112,19 +132,20 @@ internal fun SettingsSearchContent(
 
         item(key = "settings-search-results") {
             AnimatedContent(
-                targetState = groupedResults,
+                targetState = answer,
                 transitionSpec = {
                     (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 12 })
                         .togetherWith(
                             fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 16 },
                         )
                 },
-                contentKey = { groups ->
-                    groups.values.flatten().joinToString(separator = ":") { it.key }
-                },
+                contentKey = { it?.key },
                 label = "Settings search results",
-            ) { groups ->
-                if (groups.isEmpty()) {
+            ) { shown ->
+                val notAvailableYet = shown?.notAvailableYet
+                if (shown == null) {
+                    Spacer(Modifier.fillMaxWidth())
+                } else if (shown.groups.isEmpty()) {
                     InamiEmptyState(
                         message = notAvailableYet?.let { "$it isn't in Inami yet" } ?: "No settings found",
                         icon = if (notAvailableYet != null) Icons.Outlined.Schedule else Icons.Outlined.SearchOff,
@@ -134,7 +155,7 @@ internal fun SettingsSearchContent(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        groups.forEach { (category, entries) ->
+                        shown.groups.forEach { (category, entries) ->
                             SettingsSearchSection(
                                 title = category.title,
                                 entries = entries,
@@ -180,11 +201,7 @@ private fun SettingsSearchSection(
         ) {
             Column {
                 entries.forEachIndexed { index, entry ->
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    ) {
-                        itemContent(entry)
-                    }
+                    itemContent(entry)
                     if (index != entries.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),

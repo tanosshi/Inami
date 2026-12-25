@@ -83,7 +83,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
@@ -105,7 +104,7 @@ class HomeViewModel @Inject constructor(
     private val habitsRepository: ListeningHabitsRepository,
     playlistRepository: PlaylistRepository,
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
     streamedPlaysRepository: StreamedPlaysRepository,
     private val youTubeMusicRepository: YouTubeMusicRepository,
@@ -647,6 +646,21 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { runCatching { newReleaseRepository.restore(catalogIds) } }
     }
 
+    fun moveSection(section: HomeSection, neighbour: HomeSection, after: Boolean) {
+        viewModelScope.launch { settingsRepository.updateHomeLayout { it.moved(section, neighbour, after) } }
+    }
+
+    fun hideSection(section: HomeSection) {
+        viewModelScope.launch {
+            settingsRepository.updateHomeLayout { it.withVisible(section, false) }
+            events.send(HomeEvent.SectionHidden(section))
+        }
+    }
+
+    fun showSection(section: HomeSection) {
+        viewModelScope.launch { settingsRepository.updateHomeLayout { it.withVisible(section, true) } }
+    }
+
     fun dismissReleaseSheet() {
         releaseSheet.value = null
     }
@@ -926,6 +940,7 @@ sealed interface HomeEvent {
     data class OpenAlbum(val albumId: Long) : HomeEvent
     data class Message(val text: String) : HomeEvent
     data class ReleasesDismissed(val catalogIds: Set<Long>) : HomeEvent
+    data class SectionHidden(val section: HomeSection) : HomeEvent
 }
 
 data class HomeArtist(

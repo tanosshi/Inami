@@ -192,4 +192,24 @@ class SettingsSearchIndexTest {
     private companion object {
         const val MINIMUM_ALIAS_COUNT = 8
     }
+
+    @Test
+    fun `results that can run something say so`() {
+        mapOf(
+            "enrich songs" to SettingsSearchAction.ENRICH,
+            "back up now" to SettingsSearchAction.BACK_UP,
+            "create a backup" to SettingsSearchAction.BACK_UP,
+        ).assertFinds { query, action ->
+            val found = searchSettings(query).take(3)
+            found.any { it.action == action } to found.joinToString { it.key }
+        }
+        assertEquals(2, settingsSearchEntries.count { it.action != null })
+    }
+
+    @Test
+    fun `stopping notifications leads to the notification kinds`() {
+        listOf("turn off notifications", "download notification", "mute notifications").forEach { query ->
+            assertEquals(query, SettingsCategory.NOTIFICATIONS, searchSettings(query).first().category)
+        }
+    }
 }

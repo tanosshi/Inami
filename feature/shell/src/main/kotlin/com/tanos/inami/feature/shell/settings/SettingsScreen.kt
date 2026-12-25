@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -73,7 +74,10 @@ val LocalSettingsSectionTelemetry = staticCompositionLocalOf<(String) -> Unit> {
 /** Title of the row a search result or link points at. That row scrolls into view and flashes. */
 internal val LocalSettingsSearchTargetTitle = staticCompositionLocalOf<String?> { null }
 
-/** The directory, the search and the frame around a page. What a page holds comes from [page]. */
+/**
+ * The directory, the search and the frame around a page. What a page holds comes from [page]; one with a frame of its
+ * own, see [hasOwnFrame], comes from [framedPage] and gets no way back while the directory is next to it.
+ */
 @Composable
 internal fun SettingsScreen(
     selectedCategory: SettingsCategory?,
@@ -86,6 +90,9 @@ internal fun SettingsScreen(
     allowTwoPane: Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onSearchAction: (SettingsSearchAction) -> Unit = {},
+    onRunSetupAgain: () -> Unit = {},
+    framedPage: @Composable (SettingsCategory, onNavigateUp: (() -> Unit)?) -> Unit = { _, _ -> },
     page: @Composable (SettingsCategory) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -100,6 +107,7 @@ internal fun SettingsScreen(
                 contentPadding = contentPadding,
                 onClose = { onSearchActiveChange(false) },
                 onOpenCategory = onOpenCategory,
+                onAction = onSearchAction,
                 modifier = modifier,
             )
             return@AnimatedContent
@@ -118,7 +126,15 @@ internal fun SettingsScreen(
             val target = remember(selectedSettingId) { settingsSearchEntries.firstOrNull { it.key == selectedSettingId }?.target }
             // A page that is sliding away must not jump to the row the next page opens at.
             CompositionLocalProvider(LocalSettingsSearchTargetTitle provides target.takeIf { category == selectedCategory }) {
-                SettingsPagePane(category, showBack, contentPadding, onNavigateUp, onOpenCategory, paneModifier) { page(category) }
+                if (category.hasOwnFrame) {
+                    Box(paneModifier.padding(contentPadding).consumeWindowInsets(contentPadding)) {
+                        framedPage(category, onNavigateUp.takeIf { showBack })
+                    }
+                } else {
+                    SettingsPagePane(category, showBack, contentPadding, onNavigateUp, onOpenCategory, onRunSetupAgain, paneModifier) {
+                        page(category)
+                    }
+                }
             }
         }
         if (allowTwoPane) {
@@ -160,21 +176,28 @@ private fun SettingsSearch(
     contentPadding: PaddingValues,
     onClose: () -> Unit,
     onOpenCategory: (SettingsCategory, String?) -> Unit,
+    onAction: (SettingsSearchAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val openRoute = LocalOpenProviderRoute.current
     SettingsSearchContent(query, onQueryChange, contentPadding, modifier) { entry ->
+        val open = {
+            onClose()
+            when (val place = exploreFeatures.firstOrNull { exploreSearchKey(it) == entry.key }?.place) {
+                is FeaturePlace.Page -> openRoute(place.route)
+                is FeaturePlace.Setting -> onOpenCategory(place.page, place.key)
+                FeaturePlace.SleepSheet, null -> onOpenCategory(entry.category, entry.key)
+            }
+        }
+        val action = entry.action
         SettingsSearchActionRow(
             title = entry.title,
             description = entry.description,
-            actionLabel = "Open",
-            onClick = {
-                onClose()
-                when (val place = exploreFeatures.firstOrNull { exploreSearchKey(it) == entry.key }?.place) {
-                    is FeaturePlace.Page -> openRoute(place.route)
-                    is FeaturePlace.Setting -> onOpenCategory(place.page, place.key)
-                    FeaturePlace.SleepSheet, null -> onOpenCategory(entry.category, entry.key)
-                }
+            actionLabel = action?.label ?: "Open",
+            onOpen = open,
+            onAction = {
+                action?.let(onAction)
+                open()
             },
         )
     }
@@ -245,6 +268,7 @@ private fun SettingsPagePane(
     contentPadding: PaddingValues,
     onNavigateUp: () -> Unit,
     onOpenCategory: (SettingsCategory, String?) -> Unit,
+    onRunSetupAgain: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -263,7 +287,7 @@ private fun SettingsPagePane(
         ) {
             item(key = "category-header-${category.name}") { SettingsCategoryHeader(category, showBack, onNavigateUp) }
             when {
-                category == SettingsCategory.EXPLORE -> explorePage(providers, onOpenSetting = onOpenCategory)
+                category == SettingsCategory.EXPLORE -> explorePage(providers, onOpenCategory, onRunSetupAgain)
                 category.isAvailable(providers) -> item(key = "content-${category.name}") {
                     CompositionLocalProvider(LocalSettingsGroupTint provides category.groupTint()) {
                         SettingsGroupedColumn {

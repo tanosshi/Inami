@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.withAppLanguage
 import com.tanos.inami.data.SettingsRepository
@@ -66,8 +67,12 @@ class WidgetStudioActivity : ComponentActivity() {
     }
 }
 
+/** The studio inside another screen. Without [onClose] it has no way back of its own. */
 @Composable
-private fun StudioApp(viewModel: WidgetStudioViewModel, onFinish: () -> Unit) {
+fun WidgetStudioPane(onClose: (() -> Unit)?, viewModel: WidgetStudioViewModel = hiltViewModel()) = StudioApp(viewModel, onClose)
+
+@Composable
+private fun StudioApp(viewModel: WidgetStudioViewModel, onFinish: (() -> Unit)?) {
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val studio by viewModel.studio.collectAsStateWithLifecycle()
     val editor by viewModel.editor.collectAsStateWithLifecycle()
@@ -88,7 +93,7 @@ private fun StudioApp(viewModel: WidgetStudioViewModel, onFinish: () -> Unit) {
     ) { current ->
         when (current) {
             StudioScreen.Home -> StudioHomeScreen(viewModel, studio, installed, snapshot, onClose = onFinish)
-            is StudioScreen.Chooser -> LayoutChooserScreen(viewModel, current.appWidgetId, studio, snapshot, onDone = onFinish)
+            is StudioScreen.Chooser -> LayoutChooserScreen(viewModel, current.appWidgetId, studio, snapshot, onDone = { onFinish?.invoke() })
             StudioScreen.Editor -> editor?.let { state ->
                 WidgetEditorScreen(viewModel, state, studio, snapshot, onBack = viewModel::closeEditor)
             }

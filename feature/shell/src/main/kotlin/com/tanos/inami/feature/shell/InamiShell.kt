@@ -4,6 +4,7 @@ import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.data.work.FileWriteWorker
 import com.tanos.inami.designsystem.component.LocalCoversWait
+import com.tanos.inami.feature.library.insight.SignedOutProfile
 import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
@@ -499,6 +500,7 @@ private fun InamiShellContent(
             songInfo = { openProviderRoute(SongInfoPage(it)) },
             equalizer = { showEqualizer = true },
             storage = { showStorage = true },
+            recyclingBin = { showRecyclingBin = true },
             deviceCapabilities = { showDeviceCapabilities = true },
             headGestures = { target ->
                 headGesturesTarget = target
@@ -806,16 +808,20 @@ private fun InamiShellContent(
                     showProfileSheet = false
                     showSettings = true
                 },
-                onSignIn = {
-                    if (!profileActionInProgress) {
-                        profileActionInProgress = true
-                        haptic.screenTransition()
-                        profileSheetScope.launch {
-                            profileSheetState.hide()
-                            showProfileSheet = false
-                            showLastFmConnect = true
-                        }
-                    }
+                signedOut = {
+                    SignedOutProfile(
+                        onSignIn = {
+                            if (!profileActionInProgress) {
+                                profileActionInProgress = true
+                                haptic.screenTransition()
+                                profileSheetScope.launch {
+                                    profileSheetState.hide()
+                                    showProfileSheet = false
+                                    showLastFmConnect = true
+                                }
+                            }
+                        },
+                    )
                 },
             )
         }

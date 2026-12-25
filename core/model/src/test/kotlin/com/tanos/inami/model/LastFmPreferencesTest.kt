@@ -53,4 +53,20 @@ class LastFmPreferencesTest {
         assertEquals("Couldn't play this song", remoteCode.title)
         assertEquals(false, "extractor" in remoteCode.message)
     }
+
+    @Test
+    fun standardRulesResetOnlyTheRules() {
+        val custom = LastFmPreferences(
+            minTrackSeconds = 90,
+            scrobblePercent = 80,
+            scrobbleRule = ScrobbleRule.PERCENT_ONLY,
+            hiddenSurfaces = setOf(LastFmSurface.TOP_ARTISTS),
+        )
+
+        assertEquals(false, custom.hasStandardRules)
+        val standard = custom.withStandardRules()
+        assertTrue(standard.hasStandardRules)
+        assertEquals(custom.hiddenSurfaces, standard.hiddenSurfaces)
+        assertTrue(LastFmPreferences(hiddenSurfaces = custom.hiddenSurfaces).hasStandardRules)
+    }
 }

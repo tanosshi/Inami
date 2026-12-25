@@ -98,7 +98,7 @@ import com.tanos.inami.model.StorageSnapshot
 
 @Composable
 fun StorageRoute(
-    onNavigateUp: () -> Unit,
+    onNavigateUp: (() -> Unit)?,
     onOpenRecyclingBin: () -> Unit,
     viewModel: StorageViewModel = hiltViewModel(),
 ) {
@@ -139,7 +139,7 @@ fun StorageRoute(
             snackbar.showSnackbar(text)
         }
     }
-    val backPreview = rememberPredictiveBack(onBack = onNavigateUp)
+    val backPreview = rememberPredictiveBack(enabled = onNavigateUp != null) { onNavigateUp?.invoke() }
     Box(Modifier.predictiveBack(backPreview)) {
         StorageScreen(
             state = state,
@@ -159,7 +159,7 @@ private fun StorageScreen(
     binEnabled: Boolean,
     cacheLimits: CacheLimits?,
     snackbar: SnackbarHostState,
-    onNavigateUp: () -> Unit,
+    onNavigateUp: (() -> Unit)?,
     onOpenRecyclingBin: () -> Unit,
     viewModel: StorageViewModel,
 ) {

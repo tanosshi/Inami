@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -62,9 +61,12 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
@@ -97,8 +99,14 @@ internal fun HomeSectionHeader(
     titleLink: TitleLink? = null,
 ) {
     val haptic = LocalHapticController.current
+    val arrange = LocalArrangeSection.current
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(
+            Modifier.weight(1f).semantics(mergeDescendants = titleLink == null) {
+                heading()
+                if (arrange != null) customActions = listOf(CustomAccessibilityAction(ARRANGE_LABEL) { arrange(); true })
+            },
+        ) {
             if (titleLink == null) {
                 Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
             } else {
@@ -262,6 +270,7 @@ private fun HomeShortcutTile(
     val haptic = LocalHapticController.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val arrange = LocalArrangeSection.current
     val rotation by animateFloatAsState(
         targetValue = if (pressed) shortcut.pressRotation else 0f,
         animationSpec = InamiMotion.current.spatial(),
@@ -270,7 +279,13 @@ private fun HomeShortcutTile(
     Column(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
-            .clickable(interactionSource = interactionSource, indication = null, role = Role.Button) {
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onLongClickLabel = ARRANGE_LABEL.takeIf { arrange != null },
+                onLongClick = arrange,
+            ) {
                 haptic.quickClick()
                 onClick()
             }

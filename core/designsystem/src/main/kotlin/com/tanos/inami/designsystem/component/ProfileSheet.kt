@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -31,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.common.LastFmLinks
@@ -45,7 +43,7 @@ fun ProfileSheetContent(
     state: ProfileUiState,
     modifier: Modifier = Modifier,
     onConfigure: () -> Unit = {},
-    onSignIn: () -> Unit = {},
+    signedOut: @Composable () -> Unit = {},
     onOpenLastFm: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
     lastFmEnabled: Boolean = true,
@@ -60,13 +58,13 @@ fun ProfileSheetContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ArtworkImage(
+        if (state.isLoggedIn) ArtworkImage(
             model = state.avatarUrl?.takeUnless { it.isEmpty() },
             contentDescription = "Avatar",
             modifier = Modifier
                 .size(220.dp)
                 .clickable(
-                    enabled = state.isLoggedIn && state.username.isNotBlank(),
+                    enabled = state.username.isNotBlank(),
                     onClick = { haptic.quickClick(); onOpenLastFm() },
                 ),
             shape = MaterialTheme.shapes.extraLarge,
@@ -122,17 +120,7 @@ fun ProfileSheetContent(
                 StatCell(Icons.Filled.MusicNote, formatCount(state.trackCount.toLong()))
             }
         } else {
-            Text(
-                text = "Not signed in",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = "Connect your Last.fm account to see your listening stats here.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Button(onClick = { haptic.quickClick(); onSignIn() }, shapes = ButtonDefaults.shapes()) { Text("Sign in to Last.fm") }
+            signedOut()
         }
 
         additionalContent()
@@ -201,13 +189,5 @@ private fun ProfileSheetLoggedInPreview() {
                 isLoggedIn = true,
             ),
         )
-    }
-}
-
-@Preview
-@Composable
-private fun ProfileSheetLoggedOutPreview() {
-    InamiTheme(preset = ThemePresets.default, darkTheme = true) {
-        ProfileSheetContent(state = ProfileUiState(isLoggedIn = false))
     }
 }

@@ -311,6 +311,9 @@ interface SettingsRepository {
 
     suspend fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) = Unit
 
+    /** Changes the layout that is saved right now, so quick changes in a row all count. */
+    suspend fun updateHomeLayout(transform: (com.tanos.inami.model.HomeLayout) -> com.tanos.inami.model.HomeLayout) = Unit
+
     suspend fun updateLibraryDisplay(
         transform: (com.tanos.inami.model.LibraryDisplaySettings) -> com.tanos.inami.model.LibraryDisplaySettings,
     ) = Unit

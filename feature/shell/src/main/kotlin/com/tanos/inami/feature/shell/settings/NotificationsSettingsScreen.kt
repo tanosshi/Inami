@@ -80,7 +80,7 @@ fun NotificationsSettingsRoute(
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
                 Text("Notifications", style = MaterialTheme.typography.headlineMediumEmphasized)
                 Text(
-                    "The status bar icon and the buttons on the player card",
+                    "What you hear about, and how the player card looks",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -121,14 +121,15 @@ private fun NotificationsSettingsContent(
     onActionsChange: (List<NotificationPlayerAction>) -> Unit,
 ) {
     SettingsFeatureLine(FeatureId.NOTIFICATIONS)
-    SettingsSubheader("Notification icon")
-    NotificationIconPicker(selected = settings.notificationSmallIcon, onSelect = onIconChange)
+    NotificationKindRows()
     SettingsSubheader("Notification buttons")
     SettingsNote("${settings.notificationPlayerActions.size} of $MAX_ACTIONS · shown around play and pause")
     NotificationButtonsEditor(
         actions = settings.notificationPlayerActions,
         onActionsChange = onActionsChange,
     )
+    SettingsSubheader("Notification icon")
+    NotificationIconPicker(selected = settings.notificationSmallIcon, onSelect = onIconChange)
 }
 
 @Composable

@@ -17,6 +17,7 @@ import coil3.request.allowHardware
 import coil3.memory.MemoryCache
 import coil3.toBitmap
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.tanos.inami.ambience.AmbienceShortcuts
 import com.tanos.inami.data.internal.ChosenHostsTracker
 import com.tanos.inami.data.metadata.ArtworkDiskCache
 import com.tanos.inami.data.metadata.DataSaverImageInterceptor
@@ -113,6 +114,9 @@ class InamiApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var widgetSync: Lazy<WidgetSyncEngine>
+
+    @Inject
+    lateinit var ambienceShortcuts: dagger.Lazy<AmbienceShortcuts>
 
     @Inject
     lateinit var chosenHostsTracker: Lazy<ChosenHostsTracker>
@@ -230,6 +234,9 @@ class InamiApplication : Application(), Configuration.Provider {
                 }
                 launch {
                     runStartupTask("Home screen widgets") { widgetSync.get().start() }
+                }
+                launch {
+                    runStartupTask("Ambience shortcut") { ambienceShortcuts.get().offerFirst() }
                 }
                 launch {
                     runStartupTask("Image disk cache") {

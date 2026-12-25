@@ -12,6 +12,18 @@ data class LastFmPreferences(
     val hiddenSurfaces: Set<LastFmSurface> = emptySet(),
     val libraryImport: LastFmLibraryImport = LastFmLibraryImport(),
 ) {
+    /** Half the song or 4 minutes, and nothing under 30 seconds: what Last.fm itself asks of apps. */
+    val hasStandardRules: Boolean get() = this == withStandardRules()
+
+    fun withStandardRules(): LastFmPreferences = LastFmPreferences().let { standard ->
+        copy(
+            minTrackSeconds = standard.minTrackSeconds,
+            scrobblePercent = standard.scrobblePercent,
+            scrobbleAfterSeconds = standard.scrobbleAfterSeconds,
+            scrobbleRule = standard.scrobbleRule,
+        )
+    }
+
     fun shows(surface: LastFmSurface): Boolean = surface !in hiddenSurfaces
 
     /** How long a track must be heard before it scrobbles; null when it is too short to ever count. */
@@ -37,10 +49,10 @@ data class LastFmPreferences(
 
 @Serializable
 enum class ScrobbleRule(val label: String, val description: String) {
-    WHICHEVER_FIRST("Whichever comes first", "Last.fm's own rule"),
-    WHICHEVER_LONGER("Whichever takes longer", "Only counts real listens"),
-    PERCENT_ONLY("Percentage only", "Ignore the time limit"),
-    TIME_ONLY("Time only", "Ignore the percentage"),
+    WHICHEVER_FIRST("Either one", "Counts once one of the two limits is reached"),
+    WHICHEVER_LONGER("Both", "Counts once both limits are reached"),
+    PERCENT_ONLY("Only the share", "Counts by how much of the song you heard"),
+    TIME_ONLY("Only the time", "Counts by how long you listened"),
 }
 
 /** Places where Last.fm listening data can appear next to this device's own plays. */

@@ -13,12 +13,7 @@ import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,18 +23,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -78,16 +70,15 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LastFmPreferences
 import com.tanos.inami.model.LastFmSurface
 import com.tanos.inami.model.ProfileUiState
-import com.tanos.inami.model.ScrobbleRule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.net.URLEncoder
 import java.text.NumberFormat
 import javax.inject.Inject
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 internal const val SCROBBLE_TITLE = "Scrobble what I play"
 internal const val LASTFM_DATA_TITLE = "Use Last.fm data"
+private const val HISTORY_TITLE = "Import history"
 
 @HiltViewModel
 class LastFmPreferencesViewModel @Inject constructor(
@@ -110,7 +101,6 @@ internal fun LastFmSettings(
     val profile by profiles.profileUiState.collectAsStateWithLifecycle()
     var signingOut by rememberSaveable { mutableStateOf(false) }
     val preferences = settings.lastFm
-    val motion = InamiMotion.current
     val access by accessViewModel.access.collectAsStateWithLifecycle()
     val keySave by accessViewModel.save.collectAsStateWithLifecycle()
     var keySheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -154,54 +144,12 @@ internal fun LastFmSettings(
         connected = profile.isLoggedIn,
         onChange = settingsViewModel::setScrobblingEnabled,
     )
-    LastFmSliderRow(
-        title = "Only scrobble tracks longer than",
-        value = preferences.minTrackSeconds.toFloat(),
-        range = MIN_TRACK_RANGE,
-        steps = 0,
-        label = { formatSeconds(it.roundToInt()) },
-        enabled = settings.scrobblingEnabled,
-        onCommit = { value -> viewModel.update { it.copy(minTrackSeconds = value.roundToInt().snapTo(5)) } },
-    )
-    Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-        ScrobbleRuleChooser(
-            selected = preferences.scrobbleRule,
-            enabled = settings.scrobblingEnabled,
-            onSelect = { rule -> viewModel.update { it.copy(scrobbleRule = rule) } },
-        )
-    }
-    AnimatedVisibility(
-        visible = preferences.scrobbleRule != ScrobbleRule.TIME_ONLY,
-        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
-    ) {
-        LastFmSliderRow(
-            title = "After this much of the song",
-            value = preferences.scrobblePercent.toFloat(),
-            range = 10f..100f,
-            steps = 17,
-            label = { "${it.roundToInt()}%" },
-            enabled = settings.scrobblingEnabled,
-            onCommit = { value -> viewModel.update { it.copy(scrobblePercent = value.roundToInt()) } },
-        )
-    }
-    AnimatedVisibility(
-        visible = preferences.scrobbleRule != ScrobbleRule.PERCENT_ONLY,
-        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
-    ) {
-        LastFmSliderRow(
-            title = "After listening for",
-            value = preferences.scrobbleAfterSeconds.toFloat(),
-            range = SCROBBLE_TIME_RANGE,
-            steps = 0,
-            label = { formatSeconds(it.roundToInt()) },
-            enabled = settings.scrobblingEnabled,
-            onCommit = { value -> viewModel.update { it.copy(scrobbleAfterSeconds = value.roundToInt().snapTo(10)) } },
-        )
-    }
-    SettingsNote(scrobblePreview(preferences))
+    ScrobbleRules(preferences, enabled = settings.scrobblingEnabled, onChange = viewModel::update)
 
+    SettingsSubheader(HISTORY_TITLE)
+    Box(Modifier.settingsRole(SettingsItemRole.PLAIN).then(searchTargetModifier(HISTORY_TITLE, MaterialTheme.shapes.extraLarge))) {
+        LastFmHistorySettings(username = profile.username.takeIf { profile.isLoggedIn }, connected = profile.isLoggedIn)
+    }
     SettingsSubheader("Last.fm in your library")
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         LastFmSurfacesCard(
@@ -230,11 +178,6 @@ internal fun LastFmSettings(
         onCheckedChange = settingsViewModel::setReplaceSettingsWithProfile,
         feature = FeatureId.PROFILE_BUTTON,
     )
-
-    SettingsSubheader("Import history")
-    Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-        LastFmHistorySettings(username = profile.username.takeIf { profile.isLoggedIn }, connected = profile.isLoggedIn)
-    }
 
     SettingsAdvancedSection(stateKey = "lastFm", titles = setOf("API key")) {
         SettingsPlainItem {
@@ -474,103 +417,3 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
         }
     }
 }
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ScrobbleRuleChooser(selected: ScrobbleRule, enabled: Boolean, onSelect: (ScrobbleRule) -> Unit) {
-    val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            "When a song counts",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
-        )
-        ScrobbleRule.entries.forEachIndexed { index, rule ->
-            val active = rule == selected
-            val container by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                motion.effects(),
-                label = "scrobbleRule",
-            )
-            val top = if (index == 0) 20.dp else 6.dp
-            val bottom = if (index == ScrobbleRule.entries.lastIndex) 20.dp else 6.dp
-            Surface(
-                onClick = {
-                    haptic.quickClick()
-                    onSelect(rule)
-                },
-                enabled = enabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        role = Role.RadioButton
-                        this.selected = active
-                    },
-                shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-                color = container,
-            ) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (active) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.size(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(rule.label, style = if (active) MaterialTheme.typography.titleSmallEmphasized else MaterialTheme.typography.titleSmall)
-                        Text(rule.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LastFmSliderRow(
-    title: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    label: (Float) -> String,
-    enabled: Boolean,
-    onCommit: (Float) -> Unit,
-) {
-    SettingsSliderRow(
-        title = title,
-        value = value,
-        valueRange = range,
-        steps = steps,
-        valueLabel = label,
-        onValueCommit = onCommit,
-        enabled = enabled,
-    )
-}
-
-private fun scrobblePreview(preferences: LastFmPreferences): String {
-    val example = EXAMPLE_TRACK_SECONDS * 1_000L
-    val target = preferences.scrobbleTargetMs(example)
-    return if (target == null) {
-        "A ${formatSeconds(EXAMPLE_TRACK_SECONDS)} song is too short to scrobble with these settings."
-    } else {
-        "Example: a ${formatSeconds(EXAMPLE_TRACK_SECONDS)} song scrobbles after ${formatSeconds((target / 1_000L).toInt())} of listening."
-    }
-}
-
-private fun formatSeconds(totalSeconds: Int): String {
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return when {
-        minutes == 0 -> "${seconds}s"
-        seconds == 0 -> "${minutes} min"
-        else -> "$minutes:${seconds.toString().padStart(2, '0')}"
-    }
-}
-
-private fun Int.snapTo(step: Int): Int = ((this + step / 2) / step) * step
-
-private val MIN_TRACK_RANGE = 30f..600f
-private val SCROBBLE_TIME_RANGE = 30f..600f
-private const val EXAMPLE_TRACK_SECONDS = 225

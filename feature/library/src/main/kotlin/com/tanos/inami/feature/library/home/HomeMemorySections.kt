@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import com.tanos.inami.designsystem.component.InamiTooltip
 import android.text.format.DateFormat
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,19 +55,26 @@ internal fun OnThisDayCard(
     val interaction = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     val summary = remember(memory) { onThisDaySummary(memory) }
+    val arrange = LocalArrangeSection.current
     Surface(
-        onClick = {
-            haptic.quickClick()
-            onOpen()
-        },
         modifier = modifier
             .padding(horizontal = HomeEdgePadding)
             .pressScale(interaction, pressedScale = 0.98f)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onLongClickLabel = ARRANGE_LABEL.takeIf { arrange != null },
+                onLongClick = arrange,
+            ) {
+                haptic.quickClick()
+                onOpen()
+            }
             .semantics { contentDescription = "On this day, ${memory.date.format(DayMonth)}. $summary" },
         shape = MaterialTheme.shapes.extraLarge,
         color = colors.tertiaryContainer,
         contentColor = colors.onTertiaryContainer,
-        interactionSource = interaction,
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

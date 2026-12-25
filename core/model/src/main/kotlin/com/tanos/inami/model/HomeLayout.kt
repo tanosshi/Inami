@@ -114,6 +114,17 @@ data class HomeLayout(
 
     fun isVisible(section: HomeSection): Boolean = ordered.firstOrNull { it.section == section }?.visible ?: section.defaultVisible
 
+    fun withVisible(section: HomeSection, visible: Boolean): HomeLayout =
+        copy(sections = ordered.map { if (it.section == section) it.copy(visible = visible) else it })
+
+    /** Puts [section] right before or after [neighbour], past any hidden sections between them. */
+    fun moved(section: HomeSection, neighbour: HomeSection, after: Boolean): HomeLayout {
+        if (section == neighbour) return this
+        val (moving, others) = ordered.partition { it.section == section }
+        val at = others.indexOfFirst { it.section == neighbour } + if (after) 1 else 0
+        return copy(sections = others.take(at) + moving + others.drop(at))
+    }
+
     companion object {
         val DEFAULT_SECTIONS: List<HomeSectionSetting> = listOf(
             HomeSection.SHORTCUTS,
