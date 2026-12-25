@@ -5,7 +5,6 @@ import com.tanos.inami.common.ProviderFailureType
 import com.tanos.inami.common.ProviderUserAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,7 +36,7 @@ class ProviderHealthRegistryTest {
     }
 
     @Test
-    fun `rate limit uses provider cooldown and manual probe bypasses it`() {
+    fun `rate limit uses provider cooldown and only a person gets past it`() {
         registry.recordFailure(
             provider = "provider",
             failure = failure(ProviderFailureType.RATE_LIMITED, retryAfterMillis = 9_000L),
@@ -47,12 +46,12 @@ class ProviderHealthRegistryTest {
         assertFalse(registry.requestPermit("provider").allowed)
         assertEquals(10_000L, registry.snapshot("provider").cooldownUntilMillis)
 
-        registry.manualProbe("provider")
-        assertTrue(registry.requestPermit("provider").allowed)
+        assertTrue(registry.requestPermit("provider", askedByPerson = true).allowed)
+        assertFalse(registry.requestPermit("provider").allowed)
     }
 
     @Test
-    fun `authentication and configuration failures require user action`() {
+    fun `refused requests stop at once and are tried again later`() {
         registry.recordFailure(
             "auth",
             failure(ProviderFailureType.AUTHENTICATION_REQUIRED, retrySafe = false),
@@ -68,7 +67,24 @@ class ProviderHealthRegistryTest {
         assertFalse(registry.requestPermit("custom").allowed)
         assertEquals(ProviderHealthState.AUTHENTICATION_REQUIRED, registry.snapshot("auth").state)
         assertEquals(ProviderHealthState.MISCONFIGURED, registry.snapshot("custom").state)
-        assertNull(registry.snapshot("auth").cooldownUntilMillis)
+
+        now = 6_001L
+        assertTrue(registry.requestPermit("auth").allowed)
+        assertTrue(registry.requestPermit("custom").allowed)
+    }
+
+    @Test
+    fun `a switched off provider stays off for everyone`() {
+        registry.setDisabled("provider", byBuild = true, disabled = true)
+        assertFalse(registry.requestPermit("provider", askedByPerson = true).allowed)
+    }
+
+    @Test
+    fun `going offline doesn't make a cooldown longer`() {
+        repeat(3) { registry.recordFailure("provider", failure(ProviderFailureType.RECOVERABLE_FAILURE), 100L) }
+        now = 5_000L
+        registry.recordFailure("provider", failure(ProviderFailureType.OFFLINE), 20L)
+        assertEquals(6_000L, registry.snapshot("provider").cooldownUntilMillis)
     }
 
     @Test

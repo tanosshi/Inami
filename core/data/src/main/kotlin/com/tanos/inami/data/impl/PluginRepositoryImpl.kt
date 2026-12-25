@@ -1,9 +1,13 @@
 package com.tanos.inami.data.impl
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.data.AtomicFiles
 import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.PluginCatalog
@@ -12,7 +16,11 @@ import com.tanos.inami.data.PluginRepository
 import com.tanos.inami.data.RepositoryState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.sources.MetadataExtensions
+import com.tanos.inami.data.plugins.BundledPlugins
+import com.tanos.inami.data.plugins.PluginProblems
+import com.tanos.inami.data.plugins.PluginProblems.Asked
 import com.tanos.inami.data.plugins.PluginValidation
+import com.tanos.inami.data.plugins.UnexpectedAnswer
 import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.InstalledSources
 import com.tanos.inami.model.MetadataPluginDefinition
@@ -23,24 +31,28 @@ import com.tanos.inami.model.PluginType
 import com.tanos.inami.model.RetainedCredit
 import com.tanos.inami.model.SourcePluginDefinition
 import com.tanos.inami.model.ThemePluginDefinition
+import com.tanos.inami.network.http.ConnectivityMonitor
+import com.tanos.inami.network.http.NetworkAccessPolicy
+import com.tanos.inami.network.http.askedByPerson
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -57,23 +69,36 @@ import okhttp3.Request
 @Singleton
 internal class PluginRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val okHttpClient: OkHttpClient,
+    okHttpClient: OkHttpClient,
     private val settingsRepository: SettingsRepository,
     private val policy: PluginPolicy,
     private val extensions: MetadataExtensions,
+    private val bundled: BundledPlugins,
+    private val connectivity: ConnectivityMonitor,
+    private val networkAccess: NetworkAccessPolicy,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val scope: CoroutineScope,
 ) : PluginRepository {
     private val stateFile get() = File(context.filesDir, "plugins/state.json")
+    private val indexCacheFile get() = File(context.filesDir, "plugins/index-cache.json")
     private val stateJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     // Plugin files are decoded strictly: an unknown field is refused instead of silently dropped.
     private val strictJson = Json { ignoreUnknownKeys = false }
     private val lenientJson = Json { ignoreUnknownKeys = true }
+
+    // Someone is looking at a spinner while these files load, and there is a copy to fall back on.
+    private val client by lazy { okHttpClient.newBuilder().callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).build() }
+
+    /** Guards [loaded], [stored], [indexes], [refreshes] and every write to [_catalog]. */
     private val mutex = Mutex()
     private var loaded = false
     private var stored = StoredPlugins()
-    private val indexCacheFile get() = File(context.filesDir, "plugins/index-cache.json")
-    private val indexes = java.util.concurrent.ConcurrentHashMap<String, PluginRepositoryIndex>()
+    private val indexes = HashMap<String, PluginRepositoryIndex>()
+    private val refreshes = HashMap<String, Refresh>()
+
+    private val refreshing = SingleFlight<Unit>()
+    private val installing = SingleFlight<Result<InstalledPlugin>>()
 
     private val _catalog = MutableStateFlow(PluginCatalog())
     override val catalog: StateFlow<PluginCatalog> = _catalog.asStateFlow()
@@ -82,52 +107,74 @@ internal class PluginRepositoryImpl @Inject constructor(
 
     override suspend fun loadInstalled() = withContext(ioDispatcher) { mutex.withLock { ensureLoaded() } }
 
-    override suspend fun refresh() = withContext(ioDispatcher) {
-        mutex.withLock { ensureLoaded() }
-        val sources = sources()
-        _catalog.update { catalog ->
-            catalog.copy(repositories = sources.map { source ->
-                catalog.repositories.firstOrNull { it.source.url == source.url }?.copy(loading = true, error = null)
-                    ?: RepositoryState(source, loading = true)
-            })
+    override suspend fun refresh() {
+        refreshing.join("") { loadIndexes() }.await()
+    }
+
+    override suspend fun refreshIfNeeded() {
+        val now = SystemClock.elapsedRealtime()
+        val (outdated, nothingToShow) = withContext(ioDispatcher) {
+            mutex.withLock {
+                ensureLoaded()
+                val old = sources().filter { source -> refreshes[source.url]?.isRecent(now) != true }
+                old.isNotEmpty() to old.any { it.url !in indexes }
+            }
         }
-        publish()
+        if (!outdated) return
+        val refresh = refreshing.join("") { loadIndexes() }
+        if (nothingToShow) refresh.await()
+    }
+
+    private suspend fun loadIndexes() {
+        val sources = mutex.withLock {
+            ensureLoaded()
+            sources().also { all ->
+                all.forEach { refreshes[it.url] = (refreshes[it.url] ?: Refresh()).copy(loading = true) }
+                publish()
+            }
+        }
         coroutineScope {
-            sources.map { source -> async { source to fetchIndex(source) } }.awaitAll()
-        }.forEach { (source, result) ->
-            result.onSuccess { index -> indexes[source.url] = index }
-            setRepositoryState(source, error = result.exceptionOrNull()?.let(::describe))
+            sources.forEach { source ->
+                launch {
+                    val result = fetchIndex(source, if (isOfficial(source)) Asked.SOURCE_LIST else Asked.REPOSITORY)
+                    mutex.withLock { onIndexAnswer(source, result) }
+                }
+            }
         }
         mutex.withLock { saveIndexCache() }
+    }
+
+    private fun onIndexAnswer(source: PluginRepositorySource, result: Result<PluginRepositoryIndex>) {
+        if (sources().none { it.url == source.url }) {
+            refreshes.remove(source.url)
+            return
+        }
+        result.onSuccess { index -> indexes[source.url] = index }
+        refreshes[source.url] = Refresh(error = result.exceptionOrNull()?.message, answeredAt = SystemClock.elapsedRealtime())
         publish()
     }
 
     override suspend fun addRepository(url: String): Result<PluginRepositorySource> = withContext(ioDispatcher) {
-        if (!policy.customRepositories) {
-            return@withContext Result.failure(IllegalStateException("This version of Inami uses its own repository only"))
-        }
-        val normalized = PluginValidation.normalizeRepositoryUrl(url)
-            ?: return@withContext Result.failure(IllegalArgumentException("Enter an https:// repository address"))
-        mutex.withLock { ensureLoaded() }
-        if (sources().any { it.url == normalized }) {
-            return@withContext Result.failure(IllegalArgumentException("That repository is already added"))
-        }
-        val provisional = PluginRepositorySource(url = normalized, name = normalized.removePrefix("https://"))
-        fetchIndex(provisional).fold(
-            onSuccess = { index ->
-                val source = provisional.copy(name = index.name.ifBlank { provisional.name })
+        explained(Asked.NEW_REPOSITORY) {
+            if (!policy.customRepositories) refuse(PluginProblems.OWN_LIST_ONLY)
+            val normalized = PluginValidation.normalizeRepositoryUrl(url) ?: refuse("Enter an address that starts with https://")
+            mutex.withLock {
+                ensureLoaded()
+                if (sources().any { it.url == normalized }) refuse("That repository is already in your list.")
+            }
+            val provisional = PluginRepositorySource(url = normalized, name = normalized.removePrefix("https://"))
+            val index = fetchIndex(provisional, Asked.NEW_REPOSITORY).getOrThrow()
+            val source = provisional.copy(name = index.name.ifBlank { provisional.name })
+            mutex.withLock {
                 indexes[source.url] = index
-                mutex.withLock {
-                    stored = stored.copy(repositories = stored.repositories + source)
-                    save()
-                    saveIndexCache()
-                }
-                setRepositoryState(source, error = null)
+                refreshes[source.url] = Refresh(answeredAt = SystemClock.elapsedRealtime())
+                stored = stored.copy(repositories = stored.repositories.filterNot { it.url == source.url } + source)
+                save()
+                saveIndexCache()
                 publish()
-                Result.success(source)
-            },
-            onFailure = { Result.failure(IOException(describe(it), it)) },
-        )
+            }
+            source
+        }
     }
 
     override suspend fun removeRepository(source: PluginRepositorySource) = withContext(ioDispatcher) {
@@ -137,103 +184,117 @@ internal class PluginRepositoryImpl @Inject constructor(
             stored = stored.copy(repositories = stored.repositories.filterNot { it.url == source.url })
             save()
             indexes.remove(source.url)
+            refreshes.remove(source.url)
             saveIndexCache()
+            publish()
         }
-        _catalog.update { catalog -> catalog.copy(repositories = catalog.repositories.filterNot { it.source.url == source.url }) }
-        publish()
     }
 
     override suspend fun previewLink(url: String): Result<AvailablePlugin> = withContext(ioDispatcher) {
-        try {
-            if (!policy.customRepositories) error("This version of Inami installs plugins from its own repository only")
-            val fileUrl = url.trim().takeIf { PluginValidation.hostOf(it) != null }
-                ?: error("Enter the https:// address of a plugin file")
+        explained(Asked.PLUGIN_FILE) {
+            if (!policy.customRepositories) refuse(PluginProblems.OWN_LIST_ONLY)
+            val fileUrl = url.trim()
+            val host = PluginValidation.hostOf(fileUrl) ?: refuse("Enter an address that starts with https://")
             val bytes = download(fileUrl, MAX_PLUGIN_BYTES)
             val text = bytes.decodeToString()
-            val fields = runCatching { lenientJson.parseToJsonElement(text).jsonObject }.getOrNull()
-                ?: error("That link isn't a plugin file")
+            val fields = runCatching { lenientJson.parseToJsonElement(text).jsonObject }.getOrNull() ?: refuse(PluginProblems.NO_PLUGIN)
             val (type, id, name, hosts, accent) = describeLinked(fields, text)
             val entry = PluginIndexEntry(
                 id = id,
                 type = type,
                 name = name,
-                description = "From ${PluginValidation.hostOf(fileUrl)}",
+                description = "From $host",
                 version = 1,
                 hosts = hosts,
                 sha256 = PluginValidation.sha256(bytes),
                 path = "",
                 accent = accent,
             )
-            mutex.withLock { ensureLoaded() }
-            val installed = stored.installed.firstOrNull { it.repositoryUrl == fileUrl && it.id == id }
-            Result.success(AvailablePlugin(PluginRepositorySource(fileUrl, name), entry, installed, compatible = true))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Result.failure(IOException(describe(error), error))
-        }
-    }
-
-    override suspend fun install(plugin: AvailablePlugin): Result<InstalledPlugin> = withContext(ioDispatcher) {
-        try {
-            if (!plugin.compatible) error("This plugin needs a newer version of Inami")
-            val entry = plugin.entry
-            val fileUrl = if (plugin.fromLink) {
-                if (!policy.customRepositories) error("This version of Inami installs plugins from its own repository only")
-                plugin.repository.url
-            } else {
-                PluginValidation.pluginFileUrl(plugin.repository.url, entry.path) ?: error("The plugin's file address isn't valid")
-            }
-            val bytes = download(fileUrl, MAX_PLUGIN_BYTES)
-            if (!PluginValidation.hashMatches(bytes, entry.sha256)) error("The plugin file doesn't match its published hash")
-            val text = bytes.decodeToString()
-            val installed = when (entry.type) {
-                PluginType.METADATA -> installMetadata(plugin.repository, entry, text)
-                PluginType.THEME -> installTheme(plugin.repository, entry, text)
-                PluginType.SOURCE -> installSource(plugin.repository, entry, text)
-            }.copy(credit = entry.credit, icon = entry.icon, accent = entry.accent, updated = entry.updated, tags = entry.tags)
-            mutex.withLock {
+            val installed = mutex.withLock {
                 ensureLoaded()
-                stored = stored.copy(
-                    installed = stored.installed.filterNot { it.repositoryUrl == installed.repositoryUrl && it.id == installed.id } + installed,
-                    retainedCredits = stored.retainedCredits.filterNot { it.id == installed.id },
-                )
-                save()
+                installedCopy(fileUrl, id)
             }
-            installed.source?.let { source ->
-                settingsRepository.applyInstalledSources(
-                    installed = installedSources(),
-                    added = InstalledSources(source.options.toSet(), source.translations.toSet()),
-                )
-            }
-            publish()
-            Result.success(installed)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Result.failure(IOException(describe(error), error))
+            AvailablePlugin(PluginRepositorySource(fileUrl, name), entry, installed, compatible = true)
         }
     }
 
-    override suspend fun uninstall(installed: InstalledPlugin) = withContext(ioDispatcher) {
-        if (installed.type == PluginType.METADATA) {
-            settingsRepository.updateCustomMetadataProviders { providers -> providers.filterNot { it.id == installed.targetId } }
+    override suspend fun install(plugin: AvailablePlugin): Result<InstalledPlugin> =
+        installing.join("${plugin.repository.url} ${plugin.entry.id}") {
+            explained(Asked.PLUGIN_FILE) {
+                if (!plugin.compatible) refuse(PluginProblems.NEEDS_UPDATE)
+                if (plugin.fromLink && !policy.customRepositories) refuse(PluginProblems.OWN_LIST_ONLY)
+                val (entry, bytes) = fileFor(plugin)
+                mutex.withLock {
+                    ensureLoaded()
+                    putInstalled(plugin.repository, entry, bytes.decodeToString())
+                }
+            }
+        }.await()
+
+    /** The settings follow first: Inami can stop at any moment, and [ensureLoaded] takes back what has no plugin. */
+    private suspend fun putInstalled(source: PluginRepositorySource, entry: PluginIndexEntry, text: String): InstalledPlugin {
+        val previous = installedCopy(source.url, entry.id)
+        if (previous != null) {
+            if (previous.type != entry.type) refuse(PluginProblems.OTHER_KIND)
+            if (previous.version > entry.version) return previous
         }
+        val metadata = if (entry.type == PluginType.METADATA) readMetadata(entry, text) else null
+        val installed = InstalledPlugin(
+            repositoryUrl = source.url,
+            id = entry.id,
+            type = entry.type,
+            name = entry.name,
+            version = entry.version,
+            hosts = entry.hosts,
+            sha256 = entry.sha256,
+            targetId = if (metadata == null) entry.id else "plugin:${source.url.removePrefix("https://")}:${entry.id}",
+            theme = if (entry.type == PluginType.THEME) readTheme(entry, text) else null,
+            source = if (entry.type == PluginType.SOURCE) readSource(entry, text) else null,
+            credit = entry.credit,
+            icon = entry.icon,
+            accent = entry.accent,
+            updated = entry.updated,
+            tags = entry.tags,
+        )
+        val all = stored.installed.filterNot { it.isSameAs(installed) } + installed
+        metadata?.let { definition ->
+            settingsRepository.updateCustomMetadataProviders { providers ->
+                val enabled = providers.firstOrNull { it.id == installed.targetId }?.enabled ?: true
+                providers.filterNot { it.id == installed.targetId } +
+                    PluginValidation.toProvider(definition, installed.targetId, enabled)
+            }
+        }
+        installed.source?.let { definition ->
+            settingsRepository.applyInstalledSources(
+                installed = sourcesOf(all),
+                added = InstalledSources(definition.options.toSet(), definition.translations.toSet()),
+            )
+        }
+        stored = stored.copy(installed = all, retainedCredits = stored.retainedCredits.filterNot { it.id == installed.id })
+        save()
+        publish()
+        return installed
+    }
+
+    override suspend fun uninstall(installed: InstalledPlugin) = scope.async(ioDispatcher) {
         mutex.withLock {
             ensureLoaded()
+            if (installed.type == PluginType.METADATA) {
+                settingsRepository.updateCustomMetadataProviders { providers -> providers.filterNot { it.id == installed.targetId } }
+            }
             val retained = installed.credit?.takeIf { installed.type == PluginType.SOURCE }
                 ?.let { RetainedCredit(installed.id, installed.name, it) }
             stored = stored.copy(
-                installed = stored.installed.filterNot { it.repositoryUrl == installed.repositoryUrl && it.id == installed.id },
+                installed = stored.installed.filterNot { it.isSameAs(installed) },
                 retainedCredits = stored.retainedCredits.filterNot { it.id == installed.id } + listOfNotNull(retained),
             )
             save()
+            if (installed.type == PluginType.SOURCE) {
+                settingsRepository.applyInstalledSources(installed = sourcesOf(stored.installed), added = InstalledSources())
+            }
+            publish()
         }
-        if (installed.type == PluginType.SOURCE) {
-            settingsRepository.applyInstalledSources(installed = installedSources(), added = InstalledSources())
-        }
-        publish()
-    }
+    }.await()
 
     override suspend fun applyTheme(installed: InstalledPlugin) {
         val theme = installed.theme ?: return
@@ -243,45 +304,74 @@ internal class PluginRepositoryImpl @Inject constructor(
         theme.cornerRadiusDp?.let { settingsRepository.setCornerRadiusDp(it) }
     }
 
-    private suspend fun installMetadata(source: PluginRepositorySource, entry: PluginIndexEntry, text: String): InstalledPlugin {
+    /** The file to install and the entry it belongs to: from Inami itself when it is there, else from the server. */
+    private suspend fun fileFor(plugin: AvailablePlugin): Pair<PluginIndexEntry, ByteArray> {
+        val entry = plugin.entry
+        val standIn = if (isOfficial(plugin.repository)) bundled.standIn(entry, installed = plugin.installed != null) else null
+        val standInFile = standIn?.let { bundled.file(it.sha256) }
+        if (standIn === entry && standInFile != null) return entry to standInFile
+        val url = if (plugin.fromLink) {
+            plugin.repository.url
+        } else {
+            PluginValidation.pluginFileUrl(plugin.repository.url, entry.path) ?: refuse(PluginProblems.UNREADABLE)
+        }
+        return try {
+            val bytes = download(url, MAX_PLUGIN_BYTES)
+            when {
+                PluginValidation.hashMatches(bytes, entry.sha256) -> entry to bytes
+                plugin.fromLink -> refuse(PluginProblems.LINK_CHANGED)
+                else -> (relisted(plugin, bytes) ?: refuse(PluginProblems.CHANGED)) to bytes
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (standIn == null || standInFile == null) throw error
+            Log.w(TAG, "Installing the ${standIn.id} that comes with Inami instead", error)
+            standIn to standInFile
+        }
+    }
+
+    /** The list on screen can be older than the file: finds the entry [bytes] belong to, if it asks for nothing new. */
+    private suspend fun relisted(plugin: AvailablePlugin, bytes: ByteArray): PluginIndexEntry? {
+        val index = fetchIndex(plugin.repository, Asked.PLUGIN_FILE).getOrNull() ?: return null
+        val shown = plugin.entry
+        val entry = index.plugins.firstOrNull { it.id == shown.id } ?: return null
+        val sameTerms = entry.type == shown.type && entry.version >= shown.version && shown.hosts.containsAll(entry.hosts) &&
+            entry.minAppVersion <= InamiConstants.APP_VERSION_CODE
+        if (!sameTerms || !PluginValidation.hashMatches(bytes, entry.sha256)) return null
+        mutex.withLock { onIndexAnswer(plugin.repository, Result.success(index)) }
+        return entry
+    }
+
+    private fun readMetadata(entry: PluginIndexEntry, text: String): MetadataPluginDefinition {
         val definition = decode<MetadataPluginDefinition>(text)
-        PluginValidation.checkMetadata(definition, entry)?.let(::error)
-        val targetId = "plugin:${source.url.removePrefix("https://")}:${entry.id}"
-        settingsRepository.updateCustomMetadataProviders { providers ->
-            val enabled = providers.firstOrNull { it.id == targetId }?.enabled ?: true
-            providers.filterNot { it.id == targetId } + PluginValidation.toProvider(definition, targetId, enabled)
-        }
-        return InstalledPlugin(source.url, entry.id, entry.type, entry.name, entry.version, entry.hosts, entry.sha256, targetId)
+        PluginValidation.checkMetadata(definition, entry)?.let { refuse(it) }
+        return definition
     }
 
-    private fun installTheme(source: PluginRepositorySource, entry: PluginIndexEntry, text: String): InstalledPlugin {
+    private fun readTheme(entry: PluginIndexEntry, text: String): ThemePluginDefinition {
         val definition = decode<ThemePluginDefinition>(text)
-        PluginValidation.checkTheme(definition, entry)?.let(::error)
-        return InstalledPlugin(source.url, entry.id, entry.type, entry.name, entry.version, entry.hosts, entry.sha256, entry.id, definition)
+        PluginValidation.checkTheme(definition, entry)?.let { refuse(it) }
+        return definition
     }
 
-    private fun installSource(source: PluginRepositorySource, entry: PluginIndexEntry, text: String): InstalledPlugin {
+    private fun readSource(entry: PluginIndexEntry, text: String): SourcePluginDefinition {
         val definition = decodeSource(text)
-        if (definition.id != entry.id) error("The plugin file doesn't match its listing")
-        val missing = (definition.options - extensions.availableOptions).size +
-            (definition.translations - extensions.availableTranslations).size
-        if (missing > 0 || definition.options.isEmpty() && definition.translations.isEmpty()) {
-            error("This source isn't part of this version of Inami")
-        }
-        return InstalledPlugin(
-            source.url, entry.id, entry.type, entry.name, entry.version, entry.hosts, entry.sha256, entry.id,
-            source = definition,
-        )
+        if (definition.id != entry.id) refuse(PluginProblems.CHANGED)
+        val known = extensions.availableOptions.containsAll(definition.options) &&
+            extensions.availableTranslations.containsAll(definition.translations)
+        if (!known || definition.options.isEmpty() && definition.translations.isEmpty()) refuse(PluginProblems.NOT_IN_THIS_VERSION)
+        return definition
     }
 
     private fun decodeSource(text: String): SourcePluginDefinition = try {
         strictJson.decodeFromString<SourcePluginDefinition>(text)
     } catch (error: SerializationException) {
-        throw IllegalStateException("This plugin needs a newer version of Inami", error)
+        refuse(PluginProblems.NEEDS_UPDATE, error)
     }
 
-    private fun installedSources(): InstalledSources {
-        val sources = stored.installed.mapNotNull { it.source }
+    private fun sourcesOf(installed: List<InstalledPlugin>): InstalledSources {
+        val sources = installed.mapNotNull { it.source }
         return InstalledSources(
             options = sources.flatMapTo(hashSetOf()) { it.options },
             translations = sources.flatMapTo(hashSetOf()) { it.translations },
@@ -299,7 +389,7 @@ internal class PluginRepositoryImpl @Inject constructor(
     private fun describeLinked(fields: JsonObject, text: String): LinkedPlugin = when {
         "urlTemplate" in fields -> {
             val definition = decode<MetadataPluginDefinition>(text)
-            val host = PluginValidation.hostOf(definition.urlTemplate) ?: error("The plugin's address must be a fixed https:// host")
+            val host = PluginValidation.hostOf(definition.urlTemplate) ?: refuse(PluginProblems.OTHER_SERVER)
             LinkedPlugin(PluginType.METADATA, definition.id, definition.name, listOf(host))
         }
         "seedColor" in fields -> {
@@ -311,82 +401,94 @@ internal class PluginRepositoryImpl @Inject constructor(
             val definition = decodeSource(text)
             LinkedPlugin(PluginType.SOURCE, definition.id, definition.name, emptyList())
         }
-        else -> error("That link isn't a plugin file")
+        else -> refuse(PluginProblems.NO_PLUGIN)
     }
 
     private inline fun <reified T> decode(text: String): T = try {
         strictJson.decodeFromString<T>(text)
     } catch (error: SerializationException) {
-        throw IllegalStateException("The plugin file has fields Inami doesn't accept", error)
+        refuse(PluginProblems.UNREADABLE, error)
     }
 
-    private fun fetchIndex(source: PluginRepositorySource): Result<PluginRepositoryIndex> = runCatching {
+    private suspend fun fetchIndex(source: PluginRepositorySource, asked: Asked): Result<PluginRepositoryIndex> = explained(asked) {
         val bytes = download("${source.url}/index.json", MAX_INDEX_BYTES)
         val index = lenientJson.decodeFromString<PluginRepositoryIndex>(bytes.decodeToString())
-        if (index.formatVersion > SUPPORTED_FORMAT) error("This repository needs a newer version of Inami")
+        if (index.formatVersion > SUPPORTED_FORMAT) refuse(PluginProblems.NEEDS_UPDATE)
         index.copy(plugins = index.plugins.map(PluginValidation::sanitize))
     }
 
     private fun download(url: String, limit: Long): ByteArray {
-        val request = Request.Builder().url(url).get().build()
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Server answered ${response.code}")
-            val body = response.body ?: throw IOException("Server sent nothing")
-            if (body.contentLength() > limit) throw IOException("File is too large")
-            val bytes = body.byteStream().use { stream ->
-                val buffer = java.io.ByteArrayOutputStream()
+        networkAccess.requireOnline()
+        val request = Request.Builder().url(url).askedByPerson().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw UnexpectedAnswer(response.code)
+            val buffer = ByteArrayOutputStream()
+            val body = response.body ?: throw IOException("Nothing sent")
+            body.byteStream().use { stream ->
                 val chunk = ByteArray(16 * 1024)
                 while (true) {
                     val n = stream.read(chunk)
                     if (n < 0) break
                     buffer.write(chunk, 0, n)
-                    if (buffer.size() > limit) throw IOException("File is too large")
+                    if (buffer.size() > limit) throw IOException("Larger than $limit bytes")
                 }
-                buffer.toByteArray()
             }
-            return bytes
+            return buffer.toByteArray()
         }
     }
+
+    private inline fun <T> explained(asked: Asked, block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(TAG, "$asked failed", error)
+        Result.failure(PluginProblems.explain(error, asked, networkAccess.isOffline, connectivity.isConnected.value))
+    }
+
+    private fun refuse(reason: String, cause: Throwable? = null): Nothing = throw UserFacingException(reason, cause)
 
     private fun sources(): List<PluginRepositorySource> =
         if (policy.customRepositories) stored.repositories else listOf(policy.defaultRepository)
 
-    private fun setRepositoryState(source: PluginRepositorySource, error: String?) {
-        _catalog.update { catalog ->
-            val updated = RepositoryState(source, loading = false, error = error)
-            val list = catalog.repositories
-            catalog.copy(
-                repositories = if (list.any { it.source.url == source.url }) {
-                    list.map { if (it.source.url == source.url) updated.copy(plugins = it.plugins) else it }
-                } else {
-                    list + updated
-                },
-            )
-        }
-    }
+    private fun isOfficial(source: PluginRepositorySource) = source.url == policy.defaultRepository.url
+
+    private fun installedCopy(repositoryUrl: String, id: String): InstalledPlugin? =
+        stored.installed.firstOrNull { it.repositoryUrl == repositoryUrl && it.id == id }
+
+    private fun InstalledPlugin.isSameAs(other: InstalledPlugin) = repositoryUrl == other.repositoryUrl && id == other.id
 
     private fun publish() {
-        val installed = stored.installed
-        _catalog.update { catalog ->
-            catalog.copy(
-                installed = installed,
-                retainedCredits = stored.retainedCredits,
-                repositories = catalog.repositories.map { state ->
-                    val url = state.source.url
-                    val listed = indexes[url]?.plugins.orEmpty()
-                    val listedIds = listed.mapTo(hashSetOf()) { it.id }
-                    val unlisted = installed.filter { it.repositoryUrl == url && it.id !in listedIds }.map(::toIndexEntry)
-                    state.copy(
-                        plugins = (listed + unlisted).map { entry ->
-                            AvailablePlugin(
-                                repository = state.source,
-                                entry = entry,
-                                installed = installed.firstOrNull { it.repositoryUrl == state.source.url && it.id == entry.id },
-                                compatible = entry.minAppVersion <= InamiConstants.APP_VERSION_CODE,
-                            )
-                        },
-                    )
-                },
+        _catalog.value = PluginCatalog(
+            repositories = sources().map { source ->
+                val refresh = refreshes[source.url] ?: Refresh()
+                val official = isOfficial(source)
+                RepositoryState(
+                    source = source,
+                    loading = refresh.loading,
+                    error = refresh.error,
+                    plugins = pluginsOf(source, official),
+                    fromApp = official && refresh.error != null && source.url !in indexes,
+                )
+            },
+            installed = stored.installed,
+            retainedCredits = stored.retainedCredits,
+        )
+    }
+
+    private fun pluginsOf(source: PluginRepositorySource, official: Boolean): List<AvailablePlugin> {
+        val server = indexes[source.url]?.plugins
+        val listed = if (official) bundled.mergedWith(server, InamiConstants.APP_VERSION_CODE) else server.orEmpty().distinctBy { it.id }
+        val installed = stored.installed.filter { it.repositoryUrl == source.url }.associateBy { it.id }
+        val listedIds = listed.mapTo(hashSetOf()) { it.id }
+        return (listed + installed.values.filter { it.id !in listedIds }.map(::toIndexEntry)).map { entry ->
+            val own = installed[entry.id]
+            AvailablePlugin(
+                repository = source,
+                entry = entry,
+                installed = own,
+                compatible = entry.minAppVersion <= InamiConstants.APP_VERSION_CODE,
+                inApp = official && bundled.standIn(entry, installed = own != null) != null,
             )
         }
     }
@@ -406,13 +508,12 @@ internal class PluginRepositoryImpl @Inject constructor(
         tags = installed.tags,
     )
 
-    private fun ensureLoaded() {
+    private suspend fun ensureLoaded() {
         if (loaded) return
-        loaded = true
-        stored = runCatching { stateJson.decodeFromString<StoredPlugins>(stateFile.readText()) }.getOrDefault(StoredPlugins())
+        val saved = runCatching { stateJson.decodeFromString<StoredPlugins>(stateFile.readText()) }
+        stored = saved.getOrDefault(StoredPlugins())
         runCatching { lenientJson.decodeFromString(INDEX_CACHE_SERIALIZER, indexCacheFile.readText()) }
-            .getOrNull()
-            ?.forEach { (url, index) -> indexes.putIfAbsent(url, index) }
+            .onSuccess(indexes::putAll)
         if (policy.customRepositories && !stored.defaultAdded) {
             stored = stored.copy(
                 repositories = listOf(policy.defaultRepository) + stored.repositories.filterNot { it.url == policy.defaultRepository.url },
@@ -420,7 +521,15 @@ internal class PluginRepositoryImpl @Inject constructor(
             )
             save()
         }
-        _catalog.update { it.copy(installed = stored.installed) }
+        // Inami may have stopped halfway through an install or uninstall. A lost state file says nothing about that.
+        if (saved.isSuccess) {
+            val sources = sourcesOf(stored.installed)
+            if (settingsRepository.observeSettings().first().installedSources != sources) {
+                settingsRepository.applyInstalledSources(installed = sources, added = InstalledSources())
+            }
+        }
+        loaded = true
+        publish()
     }
 
     private fun save() {
@@ -433,15 +542,24 @@ internal class PluginRepositoryImpl @Inject constructor(
         runCatching { AtomicFiles.write(indexCacheFile.toPath(), stateJson.encodeToString(INDEX_CACHE_SERIALIZER, kept).encodeToByteArray()) }
     }
 
-    private fun describe(error: Throwable): String = when (error) {
-        is IllegalStateException, is IllegalArgumentException -> error.message ?: "The plugin was refused"
-        is SerializationException -> "The repository's index isn't valid"
-        is UnknownHostException -> "Offline or unknown address"
-        is SocketTimeoutException -> "Timed out"
-        is ConnectException -> "Connection refused"
-        is SSLException -> "Secure connection failed"
-        is IOException -> error.message ?: "Network error"
-        else -> error.message ?: "Something went wrong"
+    /** One run per key at a time that outlives its callers; whoever asks again meanwhile waits for the same one. */
+    private inner class SingleFlight<T> {
+        private val running = HashMap<String, Deferred<T>>()
+
+        fun join(key: String, block: suspend () -> T): Deferred<T> {
+            val job = synchronized(running) {
+                running[key]?.takeUnless { it.isCompleted }
+                    ?: scope.async(ioDispatcher, CoroutineStart.LAZY) { block() }.also { running[key] = it }
+            }
+            job.invokeOnCompletion { synchronized(running) { running.remove(key, job) } }
+            job.start()
+            return job
+        }
+    }
+
+    private data class Refresh(val loading: Boolean = false, val error: String? = null, val answeredAt: Long? = null) {
+        fun isRecent(now: Long): Boolean =
+            answeredAt != null && now - answeredAt < if (error == null) LIST_FRESH_MILLIS else RETRY_AFTER_MILLIS
     }
 
     @Serializable
@@ -453,9 +571,13 @@ internal class PluginRepositoryImpl @Inject constructor(
     )
 
     private companion object {
+        const val TAG = "Plugins"
         val INDEX_CACHE_SERIALIZER = MapSerializer(String.serializer(), PluginRepositoryIndex.serializer())
         const val SUPPORTED_FORMAT = 1
         const val MAX_INDEX_BYTES = 512L * 1024
         const val MAX_PLUGIN_BYTES = 64L * 1024
+        const val CALL_TIMEOUT_SECONDS = 20L
+        const val LIST_FRESH_MILLIS = 60 * 60_000L
+        const val RETRY_AFTER_MILLIS = 60_000L
     }
 }

@@ -57,23 +57,14 @@ class ProviderHealthRegistry(
         require(slowThresholdMillis >= 0L)
     }
 
+    /** A cool-down keeps background work away from a host in trouble; a person who [askedByPerson] may always try again. */
     @Synchronized
-    fun requestPermit(provider: String): ProviderRequestPermit {
+    fun requestPermit(provider: String, askedByPerson: Boolean = false): ProviderRequestPermit {
         val current = snapshot(provider)
-        val now = nowMillis()
-        val blockedPermanently = current.state in setOf(
-            ProviderHealthState.AUTHENTICATION_REQUIRED,
-            ProviderHealthState.DISABLED_BY_USER,
-            ProviderHealthState.DISABLED_BY_BUILD,
-            ProviderHealthState.MISCONFIGURED,
-        )
-        val coolingDown = current.state in setOf(
-            ProviderHealthState.RATE_LIMITED,
-            ProviderHealthState.TEMPORARILY_UNAVAILABLE,
-            ProviderHealthState.BROKEN_RESPONSE_FORMAT,
-        ) && current.cooldownUntilMillis?.let { it > now } == true
+        val disabled = current.state == ProviderHealthState.DISABLED_BY_USER || current.state == ProviderHealthState.DISABLED_BY_BUILD
+        val coolingDown = current.cooldownUntilMillis?.let { it > nowMillis() } == true
         return ProviderRequestPermit(
-            allowed = !blockedPermanently && !coolingDown,
+            allowed = !disabled && (askedByPerson || !coolingDown),
             snapshot = current,
         )
     }
@@ -116,12 +107,15 @@ class ProviderHealthRegistry(
         val opensCircuit = penalizesProvider && failureCount >= failureThreshold
         val state = immediateState
             ?: if (opensCircuit) ProviderHealthState.TEMPORARILY_UNAVAILABLE else current.state
-        val cooldown = when (state) {
+        val cooldown = if (!penalizesProvider) current.cooldownUntilMillis else when (state) {
             ProviderHealthState.RATE_LIMITED -> now + (
                 failure.retryAfterMillis ?: defaultCooldownMillis
                 )
             ProviderHealthState.TEMPORARILY_UNAVAILABLE,
             ProviderHealthState.BROKEN_RESPONSE_FORMAT,
+            // Nothing tells this registry about a new sign-in, so these expire like the others.
+            ProviderHealthState.AUTHENTICATION_REQUIRED,
+            ProviderHealthState.MISCONFIGURED,
             -> now + defaultCooldownMillis
             else -> null
         }
@@ -158,15 +152,6 @@ class ProviderHealthRegistry(
                 lastFailureType = null,
             )
         }
-    }
-
-    @Synchronized
-    fun manualProbe(provider: String) {
-        val current = snapshot(provider)
-        snapshots[provider] = current.copy(
-            state = ProviderHealthState.TEMPORARILY_UNAVAILABLE,
-            cooldownUntilMillis = null,
-        )
     }
 
     @Synchronized

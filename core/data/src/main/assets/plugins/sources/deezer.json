@@ -1,0 +1,8 @@
+{
+  "id": "deezer",
+  "name": "Deezer",
+  "options": [
+    "COVERS_DEEZER",
+    "ARTIST_IMAGES_DEEZER"
+  ]
+}

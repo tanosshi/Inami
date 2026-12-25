@@ -37,18 +37,18 @@ internal object PluginValidation {
     }
 
     fun checkMetadata(definition: MetadataPluginDefinition, entry: PluginIndexEntry): String? {
-        if (definition.id != entry.id) return "The plugin file doesn't match its listing"
-        val host = hostOf(definition.urlTemplate) ?: return "The plugin's address must be a fixed https:// host"
+        if (definition.id != entry.id) return PluginProblems.CHANGED
+        val host = hostOf(definition.urlTemplate) ?: return PluginProblems.OTHER_SERVER
         val allowed = entry.hosts.map(String::lowercase)
-        if (host !in allowed) return "The plugin contacts $host, which its listing doesn't declare"
-        if (definition.headers.keys.any { it.equals("Host", ignoreCase = true) }) return "The plugin overrides the Host header"
+        if (host !in allowed) return PluginProblems.OTHER_SERVER
+        if (definition.headers.keys.any { it.equals("Host", ignoreCase = true) }) return PluginProblems.OTHER_SERVER
         return null
     }
 
     fun checkTheme(definition: ThemePluginDefinition, entry: PluginIndexEntry): String? {
-        if (definition.id != entry.id) return "The plugin file doesn't match its listing"
-        if (parseColor(definition.seedColor) == null) return "The theme's colour isn't a #RRGGBB value"
-        if (definition.cornerRadiusDp != null && definition.cornerRadiusDp !in 0..48) return "The theme's corner radius is out of range"
+        if (definition.id != entry.id) return PluginProblems.CHANGED
+        if (parseColor(definition.seedColor) == null) return PluginProblems.UNREADABLE
+        if (definition.cornerRadiusDp != null && definition.cornerRadiusDp !in 0..48) return PluginProblems.UNREADABLE
         return null
     }
 

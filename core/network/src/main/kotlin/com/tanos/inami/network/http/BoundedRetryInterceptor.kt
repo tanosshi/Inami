@@ -23,22 +23,25 @@ class BoundedRetryInterceptor(
     private val isPerRequestRefusal: (String, String) -> Boolean = { _, _ -> false },
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        val provider = request.url.host
+        val origin = chain.request().url.host
+        val hop = CallHop(origin)
+        val request = chain.request().newBuilder().tag(CallHop::class.java, hop).build()
         val operation = request.method.lowercase()
-        val permit = healthRegistry.requestPermit(provider)
+        val permit = healthRegistry.requestPermit(origin, askedByPerson = request.isAskedByPerson)
         if (!permit.allowed) {
-            throw ProviderCircuitOpenException(provider, permit.snapshot.cooldownUntilMillis)
+            throw ProviderCircuitOpenException(origin, permit.snapshot.cooldownUntilMillis)
         }
         val startedAtNanos = System.nanoTime()
         var attempt = 1
 
         while (true) {
             if (chain.call().isCanceled()) throw InterruptedIOException("cancelled")
+            hop.host = origin
             val response = try {
                 chain.proceed(request)
             } catch (error: IOException) {
-                if (chain.call().isCanceled()) throw error
+                if (chain.call().isCanceled() || error is ProviderCircuitOpenException) throw error
+                val provider = hop.host
                 val failure = ProviderFailureMapper.fromThrowable(provider, operation, error).failureOrNull()
                     ?: throw error
                 val decision = policy.decide(attempt, failure)
@@ -51,11 +54,15 @@ class BoundedRetryInterceptor(
                 continue
             }
 
+            val answered = response.request.url
+            // The wall itself may be another address, but it guards the host that was asked.
+            val captchaWall = response.code == 429 && isCaptchaWallHost(origin)
+            val provider = if (captchaWall) origin else answered.host
             if (response.code in 200..399 || response.code == 404) {
                 healthRegistry.recordSuccess(provider, elapsedMillis(startedAtNanos))
                 return response
             }
-            if (response.code == 403 && isPerRequestRefusal(provider, request.url.encodedPath)) {
+            if (response.code == 403 && isPerRequestRefusal(provider, answered.encodedPath)) {
                 return response
             }
             val retryAfterMillis = parseRetryAfterMillis(response.header("Retry-After"))
@@ -67,7 +74,7 @@ class BoundedRetryInterceptor(
             ).failureOrNull()?.let { mapped ->
                 // YouTube's 429 is its captcha wall ("unusual traffic"), not a busy server: waiting inside the call
                 // only burns the caller's timeout and keeps the address flagged longer. Fail now and cool down.
-                if (response.code == 429 && isCaptchaWallHost(provider)) mapped.copy(retrySafe = false) else mapped
+                if (captchaWall) mapped.copy(retrySafe = false) else mapped
             } ?: return response
 
             val decision = policy.decide(attempt, failure)

@@ -138,7 +138,7 @@ internal class FeatureSheetViewModel @Inject constructor(
         val kind = (state.need as? Need.Source)?.kind ?: return
         val picked = state.pickedChoices
         if (picked.isEmpty() || state.busy) return
-        if (!online.value && picked.any { !it.isInstalled }) {
+        if (!online.value && picked.any { it.needsInternet }) {
             sources.enableWhenOnline(kind, picked)
             finish(state.id)
             return

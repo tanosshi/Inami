@@ -1,0 +1,7 @@
+{
+  "id": "musicbrainz",
+  "name": "MusicBrainz",
+  "options": [
+    "TAGS_MUSICBRAINZ"
+  ]
+}

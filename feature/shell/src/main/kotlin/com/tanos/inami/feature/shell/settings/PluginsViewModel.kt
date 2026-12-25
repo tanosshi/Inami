@@ -59,7 +59,7 @@ internal class PluginsViewModel @Inject constructor(
     val state: StateFlow<PluginsUiState> = _state.asStateFlow()
 
     init {
-        refresh()
+        viewModelScope.launch { repository.refreshIfNeeded() }
         viewModelScope.launch {
             inbox.pending.collect { url ->
                 if (url != null && canAddRepositories) _state.update { it.copy(incomingRepository = url) }
@@ -75,11 +75,19 @@ internal class PluginsViewModel @Inject constructor(
     fun install(plugin: AvailablePlugin) = runFor(key(plugin)) {
         repository.install(plugin).fold(
             onSuccess = { "${it.name} ${if (plugin.installed == null) "installed" else "updated"}" },
-            onFailure = { error -> "Couldn't install ${plugin.entry.name}" + error.message?.let { ": $it" }.orEmpty() },
+            onFailure = { error -> "Couldn't install ${plugin.entry.name}" + error.message?.let { ". $it" }.orEmpty() },
         )
     }
 
-    fun updateAll() = installSequentially(catalog.value.updates, bulkKey = null)
+    /** An update that contacts another server than before waits for its own OK, where the server is shown. */
+    fun updateAll() {
+        val (known, moved) = catalog.value.updates.partition { it.newHosts.isEmpty() }
+        installSequentially(known, bulkKey = null)
+        if (known.isEmpty() && moved.isNotEmpty()) {
+            val waiting = "${moved.joinToString { it.entry.name }} will use a new server. Tap Update there to see it."
+            _state.update { it.copy(message = waiting) }
+        }
+    }
 
     fun downloadEverything(repository: RepositoryState) {
         if (repository.source.url in _state.value.bulkRepositories) return

@@ -182,7 +182,7 @@ internal fun FeatureSheetContent(
         SheetButtons(
             confirm = when {
                 loadFailed -> stringResource(R.string.shell_try_again)
-                need is Need.Source && !online && state.pickedChoices.any { !it.isInstalled } -> stringResource(R.string.shell_turn_on_later)
+                need is Need.Source && !online && state.pickedChoices.any { it.needsInternet } -> stringResource(R.string.shell_turn_on_later)
                 else -> texts.confirm
             },
             decline = stringResource(R.string.shell_not_now),
@@ -280,7 +280,7 @@ internal fun SourceFootnote(picked: List<SourceChoice>, online: Boolean) {
                 if (picked.any { it.contactsYouTube }) {
                     append(stringResource(R.string.health_youre_responsible_for_following_youtubes))
                 }
-                if (!online && picked.any { !it.isInstalled }) {
+                if (!online && picked.any { it.needsInternet }) {
                     append(stringResource(R.string.health_youre_offline_inami_can_finish_this_when))
                 }
             },

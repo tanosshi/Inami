@@ -57,7 +57,7 @@ internal fun SourcePickerSheet(picker: SourcePicker) {
         SheetButtons(
             confirm = when {
                 loadFailed -> stringResource(R.string.shell_try_again)
-                !online && shown.pickedChoices.any { !it.isInstalled } -> stringResource(R.string.shell_turn_on_later)
+                !online && shown.pickedChoices.any { it.needsInternet } -> stringResource(R.string.shell_turn_on_later)
                 shown.recommended -> stringResource(R.string.settings_use_them)
                 else -> stringResource(R.string.shell_turn_on)
             },

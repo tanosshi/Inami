@@ -72,7 +72,7 @@ internal class SourcePicker(
         val current = _state.value ?: return
         if (current.busy || current.picked.isEmpty()) return
         val picked = byKind.mapValues { (_, list) -> list.filter { it.id in current.picked } }.filterValues { it.isNotEmpty() }
-        if (!online.value && current.pickedChoices.any { !it.isInstalled }) {
+        if (!online.value && current.pickedChoices.any { it.needsInternet }) {
             picked.forEach { (kind, list) -> sources.enableWhenOnline(kind, list) }
             _state.value = null
             return

@@ -1,0 +1,7 @@
+{
+  "id": "discogs",
+  "name": "Discogs",
+  "options": [
+    "TAGS_DISCOGS"
+  ]
+}

@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,6 +35,9 @@ data class SourceChoice(
     internal val available: AvailablePlugin?,
 ) {
     val isInstalled: Boolean get() = installed != null
+
+    /** False for what is installed already or comes with Inami. */
+    val needsInternet: Boolean get() = installed == null && available?.inApp != true
 }
 
 /** Finds the sources a feature can use and switches the picked ones on, installing them first where needed. */
@@ -51,7 +55,8 @@ class SourceSetup @Inject constructor(
 
     suspend fun choices(kind: SourceKind): Result<List<SourceChoice>> {
         plugins.loadInstalled()
-        if (plugins.catalog.value.repositories.none { it.plugins.isNotEmpty() }) plugins.refresh()
+        // What comes with Inami is there at once; a server that has never answered gets a moment to add to it.
+        withTimeoutOrNull(FIRST_LIST_MS) { plugins.refreshIfNeeded() }
         val catalog = plugins.catalog.value
         val installed = catalog.installed.filter { it.provides(kind) }
         val listed = catalog.repositories.flatMap { it.plugins }
@@ -137,6 +142,8 @@ class SourceSetup @Inject constructor(
         installed?.provides(kind) ?: (entry.tags.any { it in TAGS.getValue(kind) } || entry.id in KNOWN.getValue(kind))
 
     private companion object {
+        const val FIRST_LIST_MS = 6_000L
+
         val TAGS = mapOf(
             SourceKind.COMMENTS to setOf("Comments"),
             SourceKind.LYRICS to setOf("Lyrics"),

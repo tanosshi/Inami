@@ -42,6 +42,7 @@ object HttpClientProvider {
             .apply { if (dns != null) dns(dns) }
             .addInterceptor(UserAgentInterceptor(InamiConstants.USER_AGENT))
             .addNetworkInterceptor(SecureRedirects)
+            .addNetworkInterceptor(RedirectHops(providerHealthRegistry))
 
         extraInterceptors.forEach(builder::addInterceptor)
         builder.addInterceptor(

@@ -445,7 +445,10 @@ private fun RepositoryCard(
     val failed = repository.error != null
     val subtitle = when {
         repository.loading -> stringResource(R.string.settings_checking)
-        failed -> "Couldn't reach · ${repository.error}"
+        failed -> listOfNotNull(
+            repository.error,
+            if (repository.fromApp) stringResource(R.string.sources_these_come_with_inami) else null,
+        ).joinToString(" ")
         else -> {
             val count = repository.plugins.size
             val installed = repository.plugins.count { it.installed != null }
@@ -469,16 +472,16 @@ private fun RepositoryCard(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             SettingsIconTile(
                 icon = if (failed) Icons.Rounded.CloudOff else Icons.Rounded.Storefront,
-                container = if (failed) colors.errorContainer else colors.secondaryContainer,
-                tint = if (failed) colors.onErrorContainer else colors.onSecondaryContainer,
+                container = if (failed) colors.surfaceContainerHighest else colors.secondaryContainer,
+                tint = if (failed) colors.onSurfaceVariant else colors.onSecondaryContainer,
             )
             Column(Modifier.weight(1f)) {
                 Text(repository.source.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (failed) colors.error else colors.onSurfaceVariant,
-                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    color = colors.onSurfaceVariant,
+                    maxLines = if (expanded || failed) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

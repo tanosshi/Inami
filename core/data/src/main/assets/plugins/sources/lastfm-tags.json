@@ -1,0 +1,7 @@
+{
+  "id": "lastfm-tags",
+  "name": "Last.fm tags",
+  "options": [
+    "TAGS_LAST_FM"
+  ]
+}

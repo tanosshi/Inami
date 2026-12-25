@@ -1,0 +1,297 @@
+{
+  "name": "Inami",
+  "formatVersion": 1,
+  "plugins": [
+    {
+      "id": "musicbrainz",
+      "type": "source",
+      "name": "MusicBrainz",
+      "description": "Tags, release years and album lookups from the open MusicBrainz database.",
+      "minAppVersion": 1,
+      "hosts": [
+        "musicbrainz.org"
+      ],
+      "sha256": "79c1ba7d79f7f46442b1aad02ae0b5abb7b0a49ccb21b6eedb45bda42c085c8e",
+      "path": "sources/musicbrainz.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Metadata from MusicBrainz",
+        "url": "https://musicbrainz.org"
+      },
+      "tags": [
+        "Tags"
+      ]
+    },
+    {
+      "id": "cover-art-archive",
+      "type": "source",
+      "name": "Cover Art Archive",
+      "description": "Album covers from the Cover Art Archive.",
+      "minAppVersion": 1,
+      "hosts": [
+        "coverartarchive.org",
+        "musicbrainz.org",
+        "archive.org",
+        "*.us.archive.org"
+      ],
+      "sha256": "225337cc6cc0007f5cc6ab4ab7774e3640e8743926392be81ff8f8a302c4cfbb",
+      "path": "sources/cover-art-archive.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Cover art from the Cover Art Archive",
+        "url": "https://coverartarchive.org"
+      },
+      "tags": [
+        "Covers"
+      ]
+    },
+    {
+      "id": "wikimedia",
+      "type": "source",
+      "name": "Wikimedia",
+      "description": "Artist photos from Wikimedia Commons, credited to their authors.",
+      "minAppVersion": 1,
+      "hosts": [
+        "musicbrainz.org",
+        "www.wikidata.org",
+        "commons.wikimedia.org",
+        "upload.wikimedia.org"
+      ],
+      "sha256": "79c9a3c4f1d5ad735a9111fc16506ed475f0ddc0b90808df73f571b8878c1702",
+      "path": "sources/wikimedia.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Artist photos from Wikimedia Commons, credited to each author",
+        "url": "https://commons.wikimedia.org"
+      },
+      "tags": [
+        "Artist photos"
+      ]
+    },
+    {
+      "id": "discogs",
+      "type": "source",
+      "name": "Discogs",
+      "description": "Styles and release years from Discogs.",
+      "minAppVersion": 1,
+      "hosts": [
+        "api.discogs.com"
+      ],
+      "sha256": "71966f57f95f4cd4202a5a4fff09410dd989da70f570e6b9a377c6a906010d14",
+      "path": "sources/discogs.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Data provided by Discogs",
+        "url": "https://www.discogs.com"
+      },
+      "tags": [
+        "Tags"
+      ]
+    },
+    {
+      "id": "lastfm-tags",
+      "type": "source",
+      "name": "Last.fm tags",
+      "description": "Genre tags from the Last.fm API.",
+      "minAppVersion": 1,
+      "hosts": [
+        "ws.audioscrobbler.com"
+      ],
+      "sha256": "b4b08a123cf23d8ba04e9b89ef499f487c083dd931640898299aa7999a6c981d",
+      "path": "sources/lastfm-tags.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Powered by AudioScrobbler, Last.fm",
+        "url": "https://www.last.fm"
+      },
+      "tags": [
+        "Tags"
+      ]
+    },
+    {
+      "id": "deezer",
+      "type": "source",
+      "name": "Deezer",
+      "description": "Album covers, artist photos and the New releases section on Home, from Deezer's public API.",
+      "minAppVersion": 1,
+      "hosts": [
+        "api.deezer.com",
+        "cdn-images.dzcdn.net",
+        "e-cdns-images.dzcdn.net"
+      ],
+      "sha256": "450b5f92b0308cfb7dfcbcb9ed26a62018851984805338a8e41e5ca2a2bab121",
+      "path": "sources/deezer.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Covers, artist photos and new releases from Deezer",
+        "url": "https://www.deezer.com"
+      },
+      "tags": [
+        "Covers",
+        "Artist photos"
+      ]
+    },
+    {
+      "id": "lrclib",
+      "type": "source",
+      "name": "LRCLIB",
+      "description": "Community lyrics from LRCLIB, user-submitted.",
+      "minAppVersion": 1,
+      "hosts": [
+        "lrclib.net"
+      ],
+      "sha256": "8ad1daa5d3ce94537e2b4bace1c4f1b7d197ccab8675f9a0e1f65c182b94525d",
+      "path": "sources/lrclib.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Lyrics from LRCLIB, shared by its community",
+        "url": "https://lrclib.net"
+      },
+      "tags": [
+        "Lyrics"
+      ]
+    },
+    {
+      "id": "vocadb",
+      "type": "source",
+      "name": "VocaDB",
+      "description": "Community lyrics from VocaDB for Vocaloid and UTAU songs, user-submitted.",
+      "minAppVersion": 1,
+      "hosts": [
+        "vocadb.net"
+      ],
+      "sha256": "51ce3ba6b4182d021a642743497fc32bd32d9d08413d46d4023676b011330dd4",
+      "path": "sources/vocadb.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Lyrics from VocaDB",
+        "url": "https://vocadb.net"
+      },
+      "tags": [
+        "Lyrics"
+      ]
+    },
+    {
+      "id": "mymemory",
+      "type": "source",
+      "name": "MyMemory",
+      "description": "Lyric translations from MyMemory.",
+      "minAppVersion": 1,
+      "hosts": [
+        "api.mymemory.translated.net"
+      ],
+      "sha256": "c6c47c692baa45dee79b74ae38109d6784c48c1fe26b49829b1cc189b32eddc4",
+      "path": "sources/mymemory.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "credit": {
+        "text": "Translation by MyMemory",
+        "url": "https://mymemory.translated.net"
+      },
+      "tags": [
+        "Translation"
+      ]
+    },
+    {
+      "id": "midnight-teal",
+      "type": "theme",
+      "name": "Midnight Teal",
+      "description": "Deep teal on true black.",
+      "minAppVersion": 1,
+      "hosts": [],
+      "sha256": "1aff5ae697628cd1e6becaabb8323abbc9c069c05f795acb5d2e42fb55c09db0",
+      "path": "themes/midnight-teal.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "accent": "#00897B"
+    },
+    {
+      "id": "rose-quartz",
+      "type": "theme",
+      "name": "Rose Quartz",
+      "description": "Soft pinks with gentle corners.",
+      "minAppVersion": 1,
+      "hosts": [],
+      "sha256": "bbb8f34b51dda07f691125b5e9888bb83172c4b5d8e0a6c77f419f864d5627dc",
+      "path": "themes/rose-quartz.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "accent": "#D81B60"
+    },
+    {
+      "id": "ember",
+      "type": "theme",
+      "name": "Ember",
+      "description": "Warm orange, tighter corners.",
+      "minAppVersion": 1,
+      "hosts": [],
+      "sha256": "b8eb04f4019e84b5607432d85b5abb4f9e859e5204deed453ec50d0ddf090627",
+      "path": "themes/ember.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "accent": "#F4511E"
+    },
+    {
+      "id": "fern",
+      "type": "theme",
+      "name": "Fern",
+      "description": "Forest green on true black.",
+      "minAppVersion": 1,
+      "hosts": [],
+      "sha256": "658a1c73ad526c40b5fd0378ac958347101e61b9e9dfd4d5b25fdb516225e4a9",
+      "path": "themes/fern.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "accent": "#2E7D32"
+    },
+    {
+      "id": "lavender-haze",
+      "type": "theme",
+      "name": "Lavender Haze",
+      "description": "Lavender with extra-round corners.",
+      "minAppVersion": 1,
+      "hosts": [],
+      "sha256": "685b8aeac58d0642a5a04170d0e2bd46978d0d2cd2db31de985f0a621bf51e81",
+      "path": "themes/lavender-haze.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-11-05",
+      "accent": "#7E57C2"
+    }
+  ]
+}
