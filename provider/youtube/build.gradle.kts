@@ -22,6 +22,7 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation(project(":core:data"))
     testImplementation(project(":feature:library"))
+    testImplementation(project(":provider:spotify"))
 }
 
 // ./gradlew :provider:youtube:testDebugUnitTest --tests "*SpotifyPlaylistProbeTest*" -PspotifyProbe=<link or id> --rerun

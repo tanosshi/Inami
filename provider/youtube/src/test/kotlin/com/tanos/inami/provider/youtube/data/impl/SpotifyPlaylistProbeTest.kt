@@ -1,12 +1,12 @@
 package com.tanos.inami.provider.youtube.data.impl
 
 import android.util.Log
-import com.tanos.inami.data.impl.SpotifyPlaylistSourceImpl
 import com.tanos.inami.data.SpotifyMatchAttempt
 import com.tanos.inami.data.SpotifyTrackMatcher
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SpotifyImportTrack
 import com.tanos.inami.model.StreamingFallbackSettings
+import com.tanos.inami.provider.spotify.data.SpotifyPlaylistSourceImpl
 import com.tanos.inami.provider.youtube.data.internal.SearchPipeline
 import com.tanos.inami.provider.youtube.network.newpipe.NewPipePoTokenProvider
 import com.tanos.inami.provider.youtube.network.newpipe.NewPipeStreamExtractor

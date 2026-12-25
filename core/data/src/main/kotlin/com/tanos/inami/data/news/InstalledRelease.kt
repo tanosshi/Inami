@@ -1,13 +1,17 @@
 package com.tanos.inami.data.news
 
 import android.content.Context
+import com.tanos.inami.common.DistributionFeatures
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.model.ReleaseNotes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 /** This copy of Inami: its version, whether it replaced an older one, and the notes packed into it. */
-class InstalledRelease @Inject constructor(@param:ApplicationContext private val context: Context) {
+class InstalledRelease @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val features: DistributionFeatures,
+) {
     val version: String get() = InamiConstants.APP_VERSION
     val versionCode: Int get() = InamiConstants.APP_VERSION_CODE
 
@@ -23,7 +27,7 @@ class InstalledRelease @Inject constructor(@param:ApplicationContext private val
         .sortedDescending()
         .mapNotNull { code ->
             runCatching { context.assets.open("$FOLDER/$code.md").bufferedReader().use { it.readText() } }.getOrNull()
-                ?.let(ReleaseNotes::parse)
+                ?.let { ReleaseNotes.parse(it, onlineMusic = features.onlineMusic) }
                 ?.let { code to it }
         }
 

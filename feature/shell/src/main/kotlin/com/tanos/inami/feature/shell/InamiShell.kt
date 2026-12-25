@@ -14,6 +14,7 @@ import com.tanos.inami.feature.shell.nav.SongInfoPage
 import com.tanos.inami.feature.shell.news.CoversHint
 import com.tanos.inami.feature.shell.news.HardwareQuestion
 import com.tanos.inami.feature.shell.news.NewsSheetHost
+import com.tanos.inami.feature.shell.news.StoreUpdateHint
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.SettingsLinks
 import com.tanos.inami.feature.shell.settings.settingsCategory
@@ -1421,10 +1422,11 @@ private fun InamiShellContent(
                 modifier = placement,
             )
             if (postFrameWorkReady) {
+                val hintsFit = !showFullPlayer && !menuOpen && !showFreshMixPicker && !shellChromeCovered &&
+                    freshMixPrompt == FreshMixPrompt.Hidden && backStack.currentTop == backStack.topLevelRoute
+                StoreUpdateHint(quiet = hintsFit, modifier = placement)
                 CoversHint(
-                    quiet = !showFullPlayer && !menuOpen && !showFreshMixPicker && !shellChromeCovered &&
-                        !LocalBackendUiPolicy.current.remote && freshMixPrompt == FreshMixPrompt.Hidden &&
-                        backStack.currentTop == backStack.topLevelRoute,
+                    quiet = hintsFit && !LocalBackendUiPolicy.current.remote,
                     onChooseSources = {
                         haptic.screenTransition()
                         backStack.add(SongInfoPage(SongInfoDestination.COVERS))

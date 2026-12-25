@@ -46,6 +46,14 @@ class ReleaseNotesTest {
     }
 
     @Test
+    fun `a build without online music leaves out what it can't do`() {
+        val markdown = "<!-- version=1.2 -->\n## New\n- Playlists come over. <!-- needs=online -->\n- A new widget."
+        fun lines(online: Boolean) = ReleaseNotes.parse(markdown, onlineMusic = online)!!.sections.single().lines
+        assertEquals(listOf("Playlists come over.", "A new widget."), lines(online = true))
+        assertEquals(listOf("A new widget."), lines(online = false))
+    }
+
+    @Test
     fun `every notes file of this repository can be shown`() {
         val files = File("../../release-notes").listFiles { file -> file.extension == "md" }.orEmpty()
         assertTrue(files.isNotEmpty())
@@ -53,6 +61,7 @@ class ReleaseNotesTest {
             val notes = ReleaseNotes.parse(file.readText())
             assertTrue(file.name, notes != null && notes.highlights.size in 1..3)
             assertTrue(file.name, notes!!.highlights.all { it.text.isNotEmpty() })
+            assertTrue(file.name, ReleaseNotes.parse(file.readText(), onlineMusic = false) != null)
         }
     }
 }

@@ -1,10 +1,12 @@
 package com.tanos.inami.feature.shell.news
 
+import android.app.Activity
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.data.PhoneMemory
+import com.tanos.inami.data.StoreUpdates
 import com.tanos.inami.data.news.AppNews
 import com.tanos.inami.model.ReleaseNotes
 import com.tanos.inami.remote.android.RemoteHostController
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Optional
 import javax.inject.Inject
 
 @Immutable
@@ -33,6 +36,9 @@ internal sealed interface NewsSheet {
     data class WhatsNew(val notes: List<ReleaseNotes>) : NewsSheet
 
     data class NewVersion(val update: AppUpdateCheck.Available) : NewsSheet
+
+    /** The app store asks with a dialog of its own. */
+    data object StoreUpdate : NewsSheet
 
     data class Hardware(val question: HardwareQuestion) : NewsSheet
 }
@@ -48,6 +54,7 @@ internal class NewsSheetViewModel @Inject constructor(
     private val remoteHost: Lazy<RemoteHostController>,
     private val hardware: HardwareMoments,
     private val memory: PhoneMemory,
+    private val store: Optional<StoreUpdates>,
 ) : ViewModel() {
     private val _sheet = MutableStateFlow<NewsSheet?>(null)
     val sheet: StateFlow<NewsSheet?> = _sheet.asStateFlow()
@@ -81,6 +88,10 @@ internal class NewsSheetViewModel @Inject constructor(
                 }
                 return@launch
             }
+            if (store.isPresent && store.get().hasUpdateToOffer()) {
+                if (mayShow()) _sheet.value = NewsSheet.StoreUpdate
+                return@launch
+            }
             askAboutHardware()
         }
     }
@@ -99,6 +110,11 @@ internal class NewsSheetViewModel @Inject constructor(
 
     fun close() {
         _sheet.value = null
+    }
+
+    fun askStore(activity: Activity) {
+        close()
+        store.ifPresent { it.ask(activity) }
     }
 
     fun skip(update: AppUpdateCheck.Available) {

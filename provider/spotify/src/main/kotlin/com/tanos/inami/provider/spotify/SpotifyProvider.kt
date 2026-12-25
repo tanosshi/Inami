@@ -1,12 +1,14 @@
 package com.tanos.inami.provider.spotify
 
 import androidx.compose.runtime.Composable
+import com.tanos.inami.data.SpotifyPlaylistSource
 import com.tanos.inami.data.SpotifyRepository
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ProviderPlugin
 import com.tanos.inami.provider.spotify.data.EncryptedSpotifyAccountStore
 import com.tanos.inami.provider.spotify.data.SpotifyAccountStore
+import com.tanos.inami.provider.spotify.data.SpotifyPlaylistSourceImpl
 import com.tanos.inami.provider.spotify.data.SpotifyRepositoryImpl
 import com.tanos.inami.provider.ui.ProviderUi
 import dagger.Binds
@@ -38,6 +40,10 @@ internal interface SpotifyProviderModule {
     @Binds
     @Singleton
     fun bindSpotifyRepository(impl: SpotifyRepositoryImpl): SpotifyRepository
+
+    @Binds
+    @Singleton
+    fun bindSpotifyPlaylistSource(impl: SpotifyPlaylistSourceImpl): SpotifyPlaylistSource
 
     @Binds
     @Singleton

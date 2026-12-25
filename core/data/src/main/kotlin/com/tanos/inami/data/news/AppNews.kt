@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.days
@@ -35,7 +36,7 @@ import kotlin.time.Duration.Companion.minutes
 class AppNews internal constructor(
     context: Context,
     private val installed: InstalledRelease,
-    private val updates: AppUpdateRepository,
+    private val updates: AppUpdateRepository?,
     private val settings: SettingsRepository,
     scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
@@ -45,11 +46,11 @@ class AppNews internal constructor(
     constructor(
         @ApplicationContext context: Context,
         installed: InstalledRelease,
-        updates: AppUpdateRepository,
+        updates: Optional<AppUpdateRepository>,
         settings: SettingsRepository,
         @ApplicationScope scope: CoroutineScope,
         @Dispatcher(InamiDispatcher.IO) ioDispatcher: CoroutineDispatcher,
-    ) : this(context, installed, updates, settings, scope, ioDispatcher, System::currentTimeMillis)
+    ) : this(context, installed, updates.orElse(null), settings, scope, ioDispatcher, System::currentTimeMillis)
 
     private val prefs by lazy { context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
     private val json = Json { ignoreUnknownKeys = true }
@@ -95,11 +96,13 @@ class AppNews internal constructor(
 
     /** Asks for the newest version because the person wants to know. */
     suspend fun check(): Result<AppUpdateCheck> = checking.withLock {
-        updates.checkForUpdate().onSuccess { found -> withContext(ioDispatcher) { remember(found) } }
+        updates?.checkForUpdate()?.onSuccess { found -> withContext(ioDispatcher) { remember(found) } }
+            ?: Result.success(AppUpdateCheck.NoReleases)
     }
 
     /** At most once a day and without a word when it fails; the switch in About and offline mode stop it. */
     suspend fun checkQuietly() {
+        if (updates == null) return
         val current = settings.observeSettings().first()
         if (!current.automaticUpdateCheck || current.networking.isOffline) return
         val last = withContext(ioDispatcher) { prefs.getLong(KEY_CHECKED_AT, 0L) }

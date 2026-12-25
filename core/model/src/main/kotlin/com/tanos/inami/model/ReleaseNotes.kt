@@ -17,9 +17,10 @@ data class ReleaseNotes(
         /**
          * Reads the Markdown a person writes. Extras hide in comments, so GitHub shows only the text:
          * `<!-- version=1.1 important="Downloads work again" -->` and, after a highlight, `<!-- icon=library open=settings:LIBRARY -->`.
+         * A line marked `<!-- needs=online -->` is left out unless this build has [onlineMusic].
          * Null when nothing in [markdown] can be shown, as with a release written by hand.
          */
-        fun parse(markdown: String, version: String? = null): ReleaseNotes? {
+        fun parse(markdown: String, version: String? = null, onlineMusic: Boolean = true): ReleaseNotes? {
             var named = version
             var important: String? = null
             var heading: String? = null
@@ -34,6 +35,7 @@ data class ReleaseNotes(
                     }
                     line.startsWith("#") -> heading = line.trimStart('#').trim().lowercase()
                     line.startsWith("- ") || line.startsWith("* ") -> {
+                        if (!onlineMusic && extras["needs"] == "online") return@forEach
                         val text = line.drop(2).replace(COMMENT, "").trim()
                         if (heading == HIGHLIGHTS) {
                             highlights += highlightOf(text, extras)

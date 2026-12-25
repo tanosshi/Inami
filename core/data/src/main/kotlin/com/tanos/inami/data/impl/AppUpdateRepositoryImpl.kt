@@ -24,8 +24,9 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+/** Asks the project's own releases on GitHub, for builds people download from there. */
 @Singleton
-internal class AppUpdateRepositoryImpl @Inject constructor(
+class AppUpdateRepositoryImpl @Inject constructor(
     private val okHttpClient: OkHttpClient,
 ) : AppUpdateRepository {
     private val json = Json { ignoreUnknownKeys = true }

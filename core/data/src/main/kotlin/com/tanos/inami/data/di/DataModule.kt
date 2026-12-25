@@ -28,7 +28,6 @@ import com.tanos.inami.data.LastFmHistoryRepository
 
 import com.tanos.inami.data.LibraryRepository
 
-import com.tanos.inami.data.AppUpdateRepository
 
 import com.tanos.inami.data.FontLibraryRepository
 
@@ -76,7 +75,6 @@ import com.tanos.inami.data.SettingsRepository
 
 import com.tanos.inami.data.SmartPlaylistRepository
 
-import com.tanos.inami.data.SpotifyPlaylistSource
 
 import com.tanos.inami.data.SmartShuffleRepository
 
@@ -102,7 +100,6 @@ import com.tanos.inami.data.impl.DownloadRepositoryImpl
 
 import com.tanos.inami.data.impl.EqualizerRepositoryImpl
 
-import com.tanos.inami.data.impl.AppUpdateRepositoryImpl
 
 import com.tanos.inami.data.impl.FontLibraryRepositoryImpl
 
@@ -164,7 +161,6 @@ import com.tanos.inami.data.impl.SettingsRepositoryImpl
 
 import com.tanos.inami.data.impl.SmartPlaylistRepositoryImpl
 
-import com.tanos.inami.data.impl.SpotifyPlaylistSourceImpl
 
 import com.tanos.inami.data.impl.SmartShuffleRepositoryImpl
 
@@ -236,12 +232,6 @@ internal interface DataModule {
     fun bindSongLevels(
         impl: com.tanos.inami.data.analysis.SongLevelsRepositoryImpl,
     ): com.tanos.inami.data.analysis.SongLevelsRepository
-
-
-
-    @Binds @Singleton
-
-    fun bindAppUpdateRepository(impl: AppUpdateRepositoryImpl): AppUpdateRepository
 
 
 
@@ -571,14 +561,6 @@ internal interface DataModule {
     @Binds @Singleton
 
     fun bindMissingSongRecovery(impl: MissingSongRecoveryImpl): MissingSongRecovery
-
-
-
-    @Binds @Singleton
-
-    fun bindSpotifyPlaylistSource(impl: SpotifyPlaylistSourceImpl): SpotifyPlaylistSource
-
-
 
 
 

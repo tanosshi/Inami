@@ -1,4 +1,4 @@
-package com.tanos.inami.data.impl
+package com.tanos.inami.provider.spotify.data
 
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
