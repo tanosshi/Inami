@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_looks_daily">Looks for a newer version once a day</string>
+    <string name="about_looks_when_asked">Only looks for updates when you ask</string>
+    <string name="about_checking">Checking for updates</string>
+    <string name="about_download_size">%1$s to download</string>
+    <string name="about_nothing_published">Nothing has been published yet</string>
+    <string name="about_details">Version details</string>
+    <string name="about_details_line">%1$s, %2$s</string>
+    <string name="about_driver">DAC driver %1$s</string>
+    <string name="about_driver_reading">reading the DAC driver</string>
+    <string name="about_no_driver">no DAC driver</string>
+    <string name="about_copy">Copy</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_source_code_of">Version %1$s on GitHub</string>
+    <string name="about_report">Report a problem</string>
+    <string name="about_report_where">On GitHub</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_name">GNU GPLv3</string>
+    <string name="about_credits">Credits</string>
+</resources>

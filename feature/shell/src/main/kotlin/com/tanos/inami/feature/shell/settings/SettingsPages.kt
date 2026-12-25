@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.feature.shell.settings.about.AboutSettings
 import com.tanos.inami.feature.shell.settings.accounts.AccountsSettings
 import com.tanos.inami.feature.shell.settings.accounts.FallbackSettings
 import com.tanos.inami.feature.shell.settings.accounts.SpotifySettings
