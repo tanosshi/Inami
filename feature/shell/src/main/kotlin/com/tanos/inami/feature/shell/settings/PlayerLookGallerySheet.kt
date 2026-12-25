@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.Bookmark
@@ -37,7 +36,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,10 +56,11 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.withPlayerLook
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerLookPreset
@@ -69,6 +68,7 @@ import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.SavedPlayerLook
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.model.toPlayerLook
+import com.tanos.inami.model.withPlayerLook
 
 internal data class ActiveLook(val preset: PlayerLookPreset?, val saved: SavedPlayerLook?) {
     val isCustom: Boolean get() = preset == null && saved == null
@@ -237,7 +237,7 @@ private fun LayoutChoiceGroup(
     val haptic = LocalHapticController.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = cardShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
@@ -284,7 +284,7 @@ internal fun PresetTile(
     Surface(
         onClick = onClick,
         modifier = Modifier.width(TileWidth),
-        shape = RoundedCornerShape(24.dp),
+        shape = cardShape(24.dp),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = if (selected) {
             androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
@@ -297,9 +297,9 @@ internal fun PresetTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(TilePreviewHeight)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(cardShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, cardShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (look.uiPreset != UiPreset.DEFAULT) {
@@ -406,7 +406,7 @@ private fun GalleryRow(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = cardShape(20.dp),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
@@ -475,7 +475,7 @@ internal fun PresetCard(
     Surface(
         onClick = onClick,
         modifier = modifier.width(112.dp).height(56.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = cardShape(16.dp),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {

@@ -1,16 +1,8 @@
 package com.tanos.inami.feature.shell.screens
 
-import com.tanos.inami.feature.player.ambience.RelaxingSoundsRow
-import com.tanos.inami.feature.shell.home.HomeStart
-import com.tanos.inami.feature.shell.nav.LikedSongs
-import com.tanos.inami.feature.shell.nav.Search
-import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
-import com.tanos.inami.feature.shell.settings.SettingsCategory
-import com.tanos.inami.model.OnlineService
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,46 +26,40 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import com.tanos.inami.feature.library.browse.SongActionsSheet
-import com.tanos.inami.feature.library.detail.ArtistDetailPresentation
-import com.tanos.inami.feature.library.detail.CollectionDetailKind
-import com.tanos.inami.feature.library.detail.CollectionDetailPresentation
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -83,71 +70,86 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
-import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.feature.library.home.HomeDashboardScreen
-import com.tanos.inami.feature.library.browse.FavouritesViewModel
-import com.tanos.inami.feature.library.browse.LibraryViewModel
-import com.tanos.inami.feature.library.model.UiState
-import com.tanos.inami.model.Song
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.PagerSwipeHaptics
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material.icons.filled.Close
-import com.tanos.inami.model.SongSource
-import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.model.CatalogTrack
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.SnackbarHost
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.browse.AlbumsScreen as LibraryAlbumsScreen
 import com.tanos.inami.feature.library.browse.ArtistsScreen as LibraryArtistsScreen
 import com.tanos.inami.feature.library.browse.FavouritesScreen as LibraryFavouritesScreen
+import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.FoldersScreen as LibraryFoldersScreen
 import com.tanos.inami.feature.library.browse.GenreDetailScreen as LibraryGenreDetailScreen
 import com.tanos.inami.feature.library.browse.GenresScreen as LibraryGenresScreen
+import com.tanos.inami.feature.library.browse.LibraryViewModel
+import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.feature.library.browse.TrackSelectionController
 import com.tanos.inami.feature.library.browse.TracksScreen as LibraryTracksScreen
+import com.tanos.inami.feature.library.detail.ArtistDetailPresentation
+import com.tanos.inami.feature.library.detail.CollectionDetailKind
+import com.tanos.inami.feature.library.detail.CollectionDetailPresentation
+import com.tanos.inami.feature.library.home.HomeDashboardScreen
+import com.tanos.inami.feature.library.home.MostPlayedScreen as LibraryMostPlayedScreen
 import com.tanos.inami.feature.library.home.RecentlyPlayedScreen as LibraryRecentlyPlayedScreen
+import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistBuilderScreen as LibraryPlaylistBuilderScreen
 import com.tanos.inami.feature.library.playlist.PlaylistCrossSyncScreen as LibraryPlaylistCrossSyncScreen
 import com.tanos.inami.feature.library.playlist.PlaylistsScreen as LibraryPlaylistsScreen
 import com.tanos.inami.feature.library.smart.SmartPlaylistEditorScreen as LibrarySmartPlaylistEditorScreen
-import com.tanos.inami.feature.library.home.MostPlayedScreen as LibraryMostPlayedScreen
 import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEditorScreen
-import com.tanos.inami.feature.shell.LibraryHandoffViewModel
-import com.tanos.inami.feature.shell.ArtistDetailViewModel
+import com.tanos.inami.feature.player.ambience.RelaxingSoundsRow
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
-import com.tanos.inami.feature.shell.nav.EntryFlowCache
-import com.tanos.inami.feature.shell.nav.entryViewModel
+import com.tanos.inami.feature.shell.ArtistDetailViewModel
+import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.artistSongPages
+import com.tanos.inami.feature.shell.home.HomeStart
 import com.tanos.inami.feature.shell.nav.AlbumDetail
-import com.tanos.inami.feature.shell.nav.BulkPlaylistImport
-import com.tanos.inami.feature.shell.nav.SongProperties
-import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.Albums
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.Artists
+import com.tanos.inami.feature.shell.nav.BulkPlaylistImport
+import com.tanos.inami.feature.shell.nav.EntryFlowCache
 import com.tanos.inami.feature.shell.nav.Favourites
+import com.tanos.inami.feature.shell.nav.FavouritesDetail
 import com.tanos.inami.feature.shell.nav.FolderPicker
-import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.nav.Folders
 import com.tanos.inami.feature.shell.nav.GenreDetail
 import com.tanos.inami.feature.shell.nav.Genres
-import com.tanos.inami.feature.shell.nav.Home
-import com.tanos.inami.feature.shell.nav.MostPlayed
-import com.tanos.inami.feature.shell.nav.RecentlyPlayed
-import com.tanos.inami.feature.shell.nav.RecentlyAdded
-import com.tanos.inami.feature.shell.nav.FavouritesDetail
 import com.tanos.inami.feature.shell.nav.GenresDetail
-import com.tanos.inami.feature.shell.nav.openHomeDestination
+import com.tanos.inami.feature.shell.nav.Home
+import com.tanos.inami.feature.shell.nav.LikedSongs
+import com.tanos.inami.feature.shell.nav.MostPlayed
+import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.feature.shell.nav.Playlists
+import com.tanos.inami.feature.shell.nav.RecentlyAdded
+import com.tanos.inami.feature.shell.nav.RecentlyPlayed
+import com.tanos.inami.feature.shell.nav.Search
+import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
+import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.nav.TagEditor
+import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
+import com.tanos.inami.feature.shell.nav.entryViewModel
+import com.tanos.inami.feature.shell.nav.openHomeDestination
+import com.tanos.inami.feature.shell.settings.SettingsCategory
+import com.tanos.inami.model.CatalogTrack
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import kotlinx.coroutines.launch
 
 
@@ -965,7 +967,7 @@ private fun DetailHero(
                     model = artworkUri,
                     contentDescription = null,
                     modifier = Modifier.size(220.dp),
-                    shape = if (circularArt) CircleShape else MaterialTheme.shapes.large,
+                    shape = if (circularArt) CircleShape else InamiArtworkShapes.tile,
                 )
                 Text(
                     text = title,
@@ -983,7 +985,7 @@ private fun DetailHero(
                 Button(
                     onClick = onPlay,
                     enabled = playEnabled,
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = cardShapes.extraLarge,
                     modifier = Modifier.padding(top = 16.dp),
                 ) {
                     Icon(
@@ -1026,7 +1028,7 @@ private fun DetailHero(
                         model = song.artworkUri,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
-                        shape = MaterialTheme.shapes.small,
+                        shape = InamiArtworkShapes.compact,
                     )
                 },
             )
@@ -1146,7 +1148,7 @@ private fun ArtistHero(
                     onClick = onPlay,
                     enabled = playEnabled,
                     modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                    shape = MaterialTheme.shapes.largeIncreased,
+                    shape = cardShapes.largeIncreased,
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
@@ -1156,7 +1158,7 @@ private fun ArtistHero(
                     onClick = onRadio,
                     enabled = playEnabled,
                     modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                    shape = MaterialTheme.shapes.largeIncreased,
+                    shape = cardShapes.largeIncreased,
                 ) {
                     Icon(Icons.Filled.Radio, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
@@ -1307,7 +1309,7 @@ private fun OnlineArtistSongRow(track: RemoteTrack, onClick: () -> Unit) {
                 model = track.thumbnailUrl,
                 contentDescription = null,
                 modifier = Modifier.size(54.dp),
-                shape = MaterialTheme.shapes.small,
+                shape = InamiArtworkShapes.compact,
             )
         },
     )
@@ -1362,7 +1364,7 @@ private fun ArtistSongRow(
                 model = song.artworkUri,
                 contentDescription = null,
                 modifier = Modifier.size(54.dp),
-                shape = MaterialTheme.shapes.small,
+                shape = InamiArtworkShapes.compact,
             )
         },
         trailingContent = {

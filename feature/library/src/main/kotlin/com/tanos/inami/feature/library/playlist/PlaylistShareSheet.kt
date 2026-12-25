@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.library.playlist
 
-import com.tanos.inami.model.SpotifyIds
-import com.tanos.inami.model.OnlineService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
@@ -45,7 +42,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -70,12 +66,16 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SpotifyIds
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -380,7 +380,7 @@ private fun ShareHeader(
             model = artworkModel,
             contentDescription = null,
             modifier = Modifier.size(72.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = cardShape(20.dp),
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -417,14 +417,14 @@ private fun LinkCard(
     // Outer 32 dp, 16 dp padding: the URL well takes 16 dp and the pill buttons sit inside it.
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = cardShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, cardShape(16.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -583,7 +583,7 @@ private fun ShareIconTile(
 ) {
     // Squared tile against the pill buttons and the round sheet: the deliberate shape tension.
     Box(
-        modifier = Modifier.size(40.dp).background(container, RoundedCornerShape(12.dp)),
+        modifier = Modifier.size(40.dp).background(container, cardShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))

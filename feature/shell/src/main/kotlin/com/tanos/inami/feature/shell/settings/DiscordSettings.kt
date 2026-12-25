@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.HideImage
@@ -48,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -79,6 +78,10 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiMorphShape
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.accounts.discordStatusLine
 import com.tanos.inami.model.DiscordAccount
@@ -223,7 +226,7 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
     val finishing = state.login == DiscordLoginState.Finishing
     val cookie = MaterialShapes.Cookie9Sided.toShape()
 
-    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerHigh) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = cardShapes.extraLarge, color = colors.surfaceContainerHigh) {
         Column(
             Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -268,7 +271,7 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
                             viewModel.connect()
                         },
                         modifier = Modifier.weight(1f).height(height),
-                        shapes = ButtonDefaults.shapesFor(height),
+                        shapes = buttonShapesFor(height),
                     ) { Text(stringResource(R.string.settings_open_discord_again), style = ButtonDefaults.textStyleFor(height)) }
                     TextButton(
                         onClick = {
@@ -276,7 +279,7 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
                             viewModel.cancelSignIn()
                         },
                         modifier = Modifier.height(height),
-                        shapes = ButtonDefaults.shapesFor(height),
+                        shapes = buttonShapesFor(height),
                     ) { Text(stringResource(R.string.shell_cancel), style = ButtonDefaults.textStyleFor(height)) }
                 }
             } else {
@@ -287,7 +290,7 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
                     },
                     enabled = !finishing,
                     modifier = Modifier.fillMaxWidth().height(height),
-                    shapes = ButtonDefaults.shapesFor(height),
+                    shapes = buttonShapesFor(height),
                 ) {
                     if (finishing) {
                         LoadingIndicator(Modifier.size(32.dp))
@@ -309,11 +312,14 @@ private val JoinCorner = 4.dp
 private val JoinGap = 3.dp
 
 /** inner = outer − padding. */
-private val CoverShape: Shape = RoundedCornerShape(HeroCorner - HeroPadding)
+private val CoverShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(HeroCorner - HeroPadding)
 
 /** The status card and the account tile read as one block: round outside, tight where they meet. */
-private val HeroShape: Shape = RoundedCornerShape(topStart = HeroCorner, topEnd = HeroCorner, bottomStart = JoinCorner, bottomEnd = JoinCorner)
-private val AccountShape: Shape = RoundedCornerShape(topStart = JoinCorner, topEnd = JoinCorner, bottomStart = HeroCorner, bottomEnd = HeroCorner)
+private val HeroShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(topStart = HeroCorner, topEnd = HeroCorner, bottomStart = JoinCorner, bottomEnd = JoinCorner)
+private val AccountShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(topStart = JoinCorner, topEnd = JoinCorner, bottomStart = HeroCorner, bottomEnd = HeroCorner)
 
 /** The page's hero: the card exactly as Discord draws it, lit up while it is on the profile. */
 @Composable
@@ -429,7 +435,7 @@ private fun LiveBadge(showing: Boolean) {
         text = if (showing) stringResource(R.string.settings_live) else stringResource(R.string.settings_paused),
         style = MaterialTheme.typography.labelMedium,
         color = content,
-        modifier = Modifier.background(container, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = Modifier.background(container, badgeShape).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 
@@ -501,7 +507,7 @@ private fun DiscordShareSwitch(state: DiscordPresenceState, onChange: (Boolean) 
     )
     Surface(
         modifier = Modifier.fillMaxWidth().semantics { role = Role.Switch },
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = container,
         onClick = {
             haptic.toggleSwitch()

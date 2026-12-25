@@ -5,14 +5,6 @@
 
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.health.LocalFeatureHealth
-import com.tanos.inami.designsystem.health.FeatureLine
-import com.tanos.inami.designsystem.health.rememberFeatureStatus
-import com.tanos.inami.designsystem.health.thumbIcon
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.model.FeatureId
-import com.tanos.inami.data.toggle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -43,8 +35,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Comment
@@ -86,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -96,13 +87,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.health.FeatureLine
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.health.rememberFeatureStatus
+import com.tanos.inami.designsystem.health.thumbIcon
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.ClassicPlayerColors
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerActionPosition
@@ -247,7 +248,7 @@ private fun LookCard(
     val checkScale by animateFloatAsState(if (selected) 1f else 0f, motion.spatial(), label = "lookCardCheck")
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(corner),
+        shape = cardShape(corner),
         color = container,
         modifier = modifier
             .width(cardWidth)
@@ -267,7 +268,7 @@ private fun LookCard(
                 modifier = Modifier
                     .width(imageWidth)
                     .height(imageHeight)
-                    .clip(RoundedCornerShape((corner - LookCardPadding).coerceAtLeast(4.dp)))
+                    .clip(cardShape((corner - LookCardPadding).coerceAtLeast(4.dp)))
                     .background(colors.surfaceContainerLowest),
                 contentAlignment = Alignment.Center,
             ) {
@@ -307,7 +308,7 @@ private fun LookCard(
                                 scaleX = checkScale
                                 scaleY = checkScale
                             }
-                            .clip(CircleShape)
+                            .clip(badgeShape)
                             .background(colors.primary),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -518,7 +519,7 @@ private fun OptionTile(
     Surface(
         onClick = { if (!option.selected) option.apply() },
         enabled = enabled,
-        shape = RoundedCornerShape(corner),
+        shape = cardShape(corner),
         color = container,
         contentColor = ink,
         interactionSource = interaction,
@@ -937,7 +938,7 @@ internal fun ExtrasTopic(
                     if (row.feature != null && row.on) {
                         FeatureLine(
                             row.feature,
-                            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraSmall),
+                            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, cardShapes.extraSmall),
                         )
                     }
                 }

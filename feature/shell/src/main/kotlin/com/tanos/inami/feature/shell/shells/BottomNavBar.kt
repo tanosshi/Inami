@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
@@ -85,11 +86,14 @@ import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.designsystem.component.topNavigationScrollTarget
+import com.tanos.inami.designsystem.theme.partCorner
+import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.nav.RouteMeta
 import com.tanos.inami.feature.shell.nav.routeMeta
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.BottomBarStyle
+import com.tanos.inami.model.CornerPart
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -335,6 +339,9 @@ private fun FloatingNavBar(
     val idleColor = colors.onSurfaceVariant
     val range = remember(indicator, count) { LiquidRange(indicator.position, (count - 1).toFloat()) }
     val insets = if (navigationBarInset) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier
+    val barShape = partShape(CornerPart.FLOATING_BAR)
+    val barCorner = partCorner(CornerPart.FLOATING_BAR)
+    val itemCorner = if (barCorner >= CornerPart.FLOATING_BAR.largest.dp) FloatingItemHeight / 2 else (barCorner - FloatingPadding).coerceAtLeast(0.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -346,13 +353,13 @@ private fun FloatingNavBar(
             modifier = Modifier
                 .widthIn(max = FloatingItemWidth * count + FloatingPadding * 2)
                 .fillMaxWidth()
-                .shadow(6.dp, CircleShape)
-                .clip(CircleShape),
+                .shadow(6.dp, barShape)
+                .clip(barShape),
         ) {
             AlbumCoverSurface(
                 cover = cover,
                 modifier = Modifier.matchParentSize(),
-                shape = CircleShape,
+                shape = barShape,
                 base = colors.surfaceContainerHigh,
                 blurRadius = 20.dp,
             )
@@ -361,7 +368,7 @@ private fun FloatingNavBar(
                     .fillMaxWidth()
                     .background(
                         if (cover == null) colors.surfaceContainerHigh else Color.Transparent,
-                        CircleShape,
+                        barShape,
                     )
                     .drawBehind {
                         val pad = FloatingPadding.toPx()
@@ -376,7 +383,7 @@ private fun FloatingNavBar(
                             color = indicatorColor,
                             topLeft = Offset(left, (size.height - height) / 2f),
                             size = Size(right - left, height),
-                            cornerRadius = CornerRadius(height / 2f),
+                            cornerRadius = CornerRadius(itemCorner.toPx().coerceAtMost(height / 2f)),
                         )
                     }
                     .padding(FloatingPadding)
@@ -394,7 +401,7 @@ private fun FloatingNavBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(FloatingItemHeight)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(itemCorner))
                                 .indication(source, ripple())
                                 .navTab(meta, index == selectedIndex, enabled, source) { onSelect(index) }
                                 .semantics { contentDescription = meta.label }

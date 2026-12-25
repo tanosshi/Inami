@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.library.playlist
 
-import androidx.compose.material3.LinearWavyProgressIndicator
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -27,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
@@ -38,9 +35,10 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,9 +60,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.YouTubeMusicPlaylist
 
 @Composable
@@ -211,7 +214,7 @@ private fun ImportAccessCard(
     val blocked = !engineEnabled
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.largeIncreased,
+        shape = cardShapes.largeIncreased,
         color = if (blocked) {
             MaterialTheme.colorScheme.errorContainer
         } else {
@@ -229,7 +232,7 @@ private fun ImportAccessCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                shape = CircleShape,
+                shape = badgeShape,
                 color = if (blocked) {
                     MaterialTheme.colorScheme.error
                 } else {
@@ -290,7 +293,7 @@ private fun UrlEditorCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -314,7 +317,7 @@ private fun UrlEditorCard(
                     )
                 }
                 Surface(
-                    shape = CircleShape,
+                    shape = badgeShape,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ) {
@@ -351,7 +354,7 @@ private fun UrlEditorCard(
                 minLines = 5,
                 maxLines = 10,
                 enabled = engineEnabled,
-                shape = MaterialTheme.shapes.largeIncreased,
+                shape = cardShapes.largeIncreased,
             )
             Text(
                 text = "Spotify songs are matched to YouTube Music so they can play. " +
@@ -365,7 +368,7 @@ private fun UrlEditorCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 54.dp),
-                shape = MaterialTheme.shapes.largeIncreased,
+                shape = cardShapes.largeIncreased,
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Text(
@@ -456,7 +459,7 @@ private fun ImportSummaryCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Box(
@@ -479,7 +482,7 @@ private fun ImportSummaryCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = badgeShape,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
@@ -536,7 +539,7 @@ private fun SummaryStat(
 ) {
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f),
     ) {
         Column(
@@ -572,7 +575,7 @@ private fun BulkImportResultCard(
         modifier = modifier
             .animateContentSize(InamiMotion.current.spatial())
             .clickable(enabled = failed, onClick = onToggleExpanded),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = if (failed) {
             MaterialTheme.colorScheme.errorContainer
         } else {
@@ -622,7 +625,7 @@ private fun BulkImportResultCard(
             AnimatedVisibility(visible = failed && expanded && error.isNotBlank()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
+                    shape = cardShapes.large,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
                 ) {
                     Text(
@@ -640,7 +643,7 @@ private fun BulkImportResultCard(
                         Button(
                             onClick = { if (localId != null) onViewLocal(localId) else playlist?.let(onView) },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
+                            shape = cardShapes.large,
                         ) {
                             Text("Open playlist", modifier = Modifier.weight(1f))
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
@@ -653,7 +656,7 @@ private fun BulkImportResultCard(
                         onClick = onRetry,
                         enabled = item.request.playlistId != null,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
+                        shape = cardShapes.large,
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
                         Text("Retry", modifier = Modifier.padding(start = 8.dp))
@@ -674,7 +677,7 @@ private fun ResultArtwork(item: BulkPlaylistImportItem) {
             model = playlist.thumbnailUrl,
             contentDescription = null,
             modifier = Modifier.size(58.dp),
-            shape = MaterialTheme.shapes.largeIncreased,
+            shape = partShape(CornerPart.LIST_COVER, 32.dp),
         )
         return
     }
@@ -686,7 +689,7 @@ private fun ResultArtwork(item: BulkPlaylistImportItem) {
         BulkPlaylistImportStatus.FAILED -> Icons.Filled.Error
     }
     Surface(
-        shape = MaterialTheme.shapes.largeIncreased,
+        shape = cardShapes.largeIncreased,
         color = when (item.status) {
             BulkPlaylistImportStatus.FAILED -> MaterialTheme.colorScheme.error
             BulkPlaylistImportStatus.SUCCEEDED -> MaterialTheme.colorScheme.primaryContainer

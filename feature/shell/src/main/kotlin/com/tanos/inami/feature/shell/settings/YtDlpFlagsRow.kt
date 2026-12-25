@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
 
@@ -65,8 +66,8 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(MaterialTheme.shapes.medium)
-                .then(searchTargetModifier(TITLE, MaterialTheme.shapes.medium))
+                .clip(cardShapes.medium)
+                .then(searchTargetModifier(TITLE, cardShapes.medium))
                 .clickable {
                     haptic.quickClick()
                     expanded = !expanded
@@ -111,7 +112,7 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
                         Text(validationError ?: stringResource(R.string.settings_applied_to_every_stream_and_download_once))
                     },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                    shape = MaterialTheme.shapes.large,
+                    shape = cardShapes.large,
                     minLines = 2,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),

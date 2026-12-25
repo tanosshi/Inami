@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.home
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
 
 /**
  * Screen frame for lists opened from Home: a flexible top bar that collapses on scroll and tints once
@@ -105,7 +106,7 @@ internal fun HomeGroupHeader(label: String, trailing: String?, modifier: Modifie
 /** Connected-list shape: the theme's large corners on the group's outer edges, tight corners between rows. */
 @Composable
 internal fun segmentShape(isFirst: Boolean, isLast: Boolean): Shape {
-    val outer = MaterialTheme.shapes.large
+    val outer = cardShapes.large
     return remember(outer, isFirst, isLast) {
         val inner = CornerSize(SegmentInnerCorner)
         outer.copy(

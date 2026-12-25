@@ -29,6 +29,7 @@ import com.tanos.inami.data.toggle
 import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LoginTransferSettings
 import com.tanos.inami.feature.shell.settings.SettingsFeatureLine
@@ -45,12 +46,12 @@ import com.tanos.inami.feature.shell.setup.ReceiptRow
 import com.tanos.inami.feature.shell.setup.SetupImportViewModel
 import com.tanos.inami.model.FeatureId
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /** [atMs] is null while there was no backup from this phone yet. */
 internal data class LastBackup(val atMs: Long?, val reminder: Boolean)
@@ -133,7 +134,7 @@ internal fun BackupSettings(
     SettingsSubheader(stringResource(R.string.settings_from_another_app))
     SettingsPlainItem {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(searchTargetModifier(IMPORT_TITLE, MaterialTheme.shapes.extraLarge, onCard = true)) {
+            Column(searchTargetModifier(IMPORT_TITLE, cardShapes.extraLarge, onCard = true)) {
                 ImportStepCard(
                     step = importState.step,
                     corners = OuterCorners.Alone,
@@ -161,12 +162,12 @@ internal fun BackupSettings(
 private fun BackupCard(state: LastBackup?, onBackUp: () -> Unit, onRestore: () -> Unit) {
     val atMs = state?.atMs
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .then(searchTargetModifier(CREATE_BACKUP_TITLE, MaterialTheme.shapes.extraLarge, onCard = true))
-            .then(searchTargetModifier(RESTORE_BACKUP_TITLE, MaterialTheme.shapes.extraLarge, onCard = true)),
+            .then(searchTargetModifier(CREATE_BACKUP_TITLE, cardShapes.extraLarge, onCard = true))
+            .then(searchTargetModifier(RESTORE_BACKUP_TITLE, cardShapes.extraLarge, onCard = true)),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             StateHeader(

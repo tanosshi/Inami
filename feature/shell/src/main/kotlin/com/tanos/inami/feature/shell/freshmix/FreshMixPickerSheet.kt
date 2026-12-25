@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.freshmix
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -45,7 +43,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +73,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.FreshMixChoice
 import com.tanos.inami.model.FreshMixPrompt
 import com.tanos.inami.model.RemoteTrack
@@ -223,7 +226,7 @@ private fun PickingContent(viewModel: FreshMixPickerViewModel) {
                 }
             },
             singleLine = true,
-            shape = CircleShape,
+            shape = partShape(CornerPart.BUTTON),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -294,7 +297,7 @@ private fun SurpriseRow(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clip(MaterialTheme.shapes.extraLarge)
+            .clip(cardShapes.extraLarge)
             .background(MaterialTheme.colorScheme.tertiaryContainer)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -327,7 +330,7 @@ private fun SongChoiceRow(title: String, artist: String, artwork: String?, onlin
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.largeIncreased)
+            .clip(cardShapes.largeIncreased)
             .clickable(role = Role.Button, onClickLabel = "Start a mix from this song", onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -337,7 +340,7 @@ private fun SongChoiceRow(title: String, artist: String, artwork: String?, onlin
             model = artwork,
             contentDescription = null,
             modifier = Modifier.size(52.dp),
-            shape = MaterialTheme.shapes.large,
+            shape = InamiArtworkShapes.tile,
             requestSizePx = 192,
         )
         Column(Modifier.weight(1f)) {

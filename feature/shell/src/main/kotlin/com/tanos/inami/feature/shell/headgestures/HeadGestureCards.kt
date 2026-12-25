@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.headgestures
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -59,11 +57,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
 import com.tanos.inami.feature.shell.settings.SettingsIconTile
@@ -289,7 +290,7 @@ private fun MasterSwitch(checked: Boolean, enabled: Boolean, subtitle: String, o
                 haptic.toggleSwitch()
                 onToggle(it)
             },
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = container,
     ) {
         Row(

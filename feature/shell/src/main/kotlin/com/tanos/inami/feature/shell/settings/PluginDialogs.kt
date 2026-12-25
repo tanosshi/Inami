@@ -1,10 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.health.displayName
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.model.FeatureId
-import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,8 +28,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.AvailablePlugin
+import com.tanos.inami.designsystem.health.displayName
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.PluginIndexEntry
@@ -46,7 +47,7 @@ private const val SENT_DATA =
 @Composable
 private fun ChipFlow(labels: List<String>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEach { label -> SuggestionChip(onClick = {}, label = { Text(label) }, shape = MaterialTheme.shapes.extraLargeIncreased) }
+        labels.forEach { label -> SuggestionChip(onClick = {}, label = { Text(label) }, shape = cardShapes.extraLargeIncreased) }
     }
 }
 

@@ -3,6 +3,7 @@ package com.tanos.inami.feature.library.browse
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
@@ -10,6 +11,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.theme.cardCorner
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupOuterCorner
 
 enum class SelectionRun {
     NONE,
@@ -44,10 +48,12 @@ fun animateSelectionRunCorners(
     pressed: Boolean = false,
 ): SelectionRunCorners {
     val motion = InamiMotion.current
+    val alone = cardCorner(restingCorner)
+    val joined = SelectionInnerCorner
     fun target(connected: Boolean): Dp = when {
         pressed && pressedCorner != null -> pressedCorner
-        run == SelectionRun.NONE -> restingCorner
-        connected -> SelectionInnerCorner
+        run == SelectionRun.NONE -> alone
+        connected -> joined
         else -> selectedCorner
     }
     val top = animateDpAsState(target(run.connectsAbove), motion.fastSpatial(), label = "selectionRunTop")
@@ -65,5 +71,7 @@ class SelectionRunCorners(private val top: State<Dp>, private val bottom: State<
     )
 }
 
-val SelectionOuterCorner = 24.dp
-val SelectionInnerCorner = 4.dp
+val SelectionOuterCorner: Dp
+    @Composable @ReadOnlyComposable get() = groupOuterCorner(24.dp)
+val SelectionInnerCorner: Dp
+    @Composable @ReadOnlyComposable get() = groupInnerCorner(standard = 4.dp)

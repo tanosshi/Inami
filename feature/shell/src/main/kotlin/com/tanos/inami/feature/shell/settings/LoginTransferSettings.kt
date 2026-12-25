@@ -1,8 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiTooltip
-import androidx.compose.material3.IconButtonDefaults
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -53,6 +52,8 @@ import com.tanos.inami.common.userMessage
 import com.tanos.inami.data.LoginTransferRepository
 import com.tanos.inami.data.WrongPassphraseException
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -268,7 +269,7 @@ private fun PassphraseDialog(
     val canConfirm = !busy && passphrase.isNotEmpty() && (!confirmRequired || (!tooShort && !mismatch))
     val submit = { if (canConfirm) onConfirm(passphrase.toCharArray()) }
     val transformation = if (visible) VisualTransformation.None else PasswordVisualTransformation()
-    val fieldShape = MaterialTheme.shapes.large
+    val fieldShape = cardShapes.large
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },

@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.streaming.search
 
-import com.tanos.inami.data.downloadFolderPickerStart
-import com.tanos.inami.data.DownloadFolderProblem
-import com.tanos.inami.provider.ProviderCapability
-import com.tanos.inami.provider.ui.LocalProviders
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,11 +8,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,17 +23,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.DownloadState
-import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RemoteArtist
+import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.YouTubeMusicPlaylist
-import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

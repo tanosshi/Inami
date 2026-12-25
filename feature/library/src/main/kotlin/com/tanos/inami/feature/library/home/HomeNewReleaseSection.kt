@@ -1,18 +1,8 @@
 package com.tanos.inami.feature.library.home
 
-import com.tanos.inami.designsystem.component.InamiTooltip
-import androidx.compose.material3.ContainedLoadingIndicator
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -31,27 +21,31 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Done
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SwipeLeft
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,10 +54,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.PagerSwipeHaptics
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.pressScale
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupOuterCorner
+import com.tanos.inami.designsystem.theme.groupRowShape
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.NewRelease
 import com.tanos.inami.model.NewReleaseTrack
 import com.tanos.inami.model.onlineSongId
@@ -71,6 +76,8 @@ import com.tanos.inami.model.onlineTrackKey
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 internal fun NewReleaseSection(
@@ -134,7 +141,7 @@ internal fun NewReleaseSection(
 
 @Composable
 private fun PageCounter(label: String) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+    Surface(shape = badgeShape, color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(
             Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -190,7 +197,7 @@ private fun NewReleaseCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pressScale(releaseInteraction)
-                    .clip(MaterialTheme.shapes.largeIncreased)
+                    .clip(cardShapes.largeIncreased)
                     .semantics(mergeDescendants = true) {
                         contentDescription = "${release.type.label} ${release.title} by ${release.artistName}"
                     }
@@ -206,7 +213,7 @@ private fun NewReleaseCard(
                         model = release.coverUrl,
                         contentDescription = null,
                         modifier = Modifier.size(88.dp),
-                        shape = MaterialTheme.shapes.largeIncreased,
+                        shape = partShape(CornerPart.GRID_COVER, 32.dp),
                     )
                     androidx.compose.animation.AnimatedVisibility(
                         visible = resolving,
@@ -276,7 +283,7 @@ internal fun NewReleaseSheet(
                         model = release.coverUrl,
                         contentDescription = null,
                         modifier = Modifier.size(112.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
+                        shape = InamiArtworkShapes.hero,
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(release.title, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -317,8 +324,6 @@ internal fun NewReleaseSheet(
                 else -> items(state.tracks, key = { "${it.position}:${it.title}" }) { track ->
                     val first = track == state.tracks.first()
                     val last = track == state.tracks.last()
-                    val top = if (first) 20.dp else 4.dp
-                    val bottom = if (last) 20.dp else 4.dp
                     val resolving = state.resolvingTitle == track.title
                     Surface(
                         onClick = {
@@ -326,7 +331,7 @@ internal fun NewReleaseSheet(
                             onPlayTrack(track)
                         },
                         enabled = state.resolvingTitle == null,
-                        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                        shape = groupRowShape(first, last, inner = groupInnerCorner(standard = 4.dp), outer = groupOuterCorner(20.dp)),
                         color = if (resolving) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(

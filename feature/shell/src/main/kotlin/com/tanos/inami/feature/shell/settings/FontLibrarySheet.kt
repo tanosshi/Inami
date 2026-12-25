@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiTooltip
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,7 +45,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,14 +73,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.appFontFamily
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.customFontFamily
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupOuterCorner
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.CustomFont
 import kotlinx.coroutines.delay
 
-private val FontRowOuter = 28.dp
-private val FontRowInner = 6.dp
+private val FontRowOuter: Dp @Composable @ReadOnlyComposable get() = groupOuterCorner()
+private val FontRowInner: Dp @Composable @ReadOnlyComposable get() = groupInnerCorner()
 
 private val FontMimeTypes = arrayOf(
     "font/*",

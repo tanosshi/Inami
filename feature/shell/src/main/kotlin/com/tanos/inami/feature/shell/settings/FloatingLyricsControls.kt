@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -48,6 +47,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.FLOATING_LYRICS_MIDDLE
@@ -116,7 +116,7 @@ private fun DockCell(
     Box(
         modifier = modifier
             .height(48.dp)
-            .clip(RoundedCornerShape(corner))
+            .clip(cardShape(corner))
             .background(fill)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label }

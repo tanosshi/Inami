@@ -62,11 +62,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.toggleButtonShapesFor
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsContent
-import com.tanos.inami.feature.lyrics.LyricsPlaybackClock
 import com.tanos.inami.feature.lyrics.LyricWordStylePreview
+import com.tanos.inami.feature.lyrics.LyricsPlaybackClock
 import com.tanos.inami.feature.lyrics.LyricsUiState
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.LYRICS_BLUR_REACH_MAX_LINES
+import com.tanos.inami.model.LYRICS_BLUR_REACH_MIN_LINES
+import com.tanos.inami.model.LYRICS_BLUR_STRENGTH_MIN_PERCENT
+import com.tanos.inami.model.LYRICS_INACTIVE_OPACITY_MAX_PERCENT
+import com.tanos.inami.model.LYRICS_INACTIVE_OPACITY_MIN_PERCENT
+import com.tanos.inami.model.LYRICS_LEFT_SHIFT_MAX_DP
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsAlignment
@@ -79,12 +87,6 @@ import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.LyricsTextColor
 import com.tanos.inami.model.LyricsWeight
 import com.tanos.inami.model.LyricsWordStyle
-import com.tanos.inami.model.LYRICS_LEFT_SHIFT_MAX_DP
-import com.tanos.inami.model.LYRICS_BLUR_REACH_MAX_LINES
-import com.tanos.inami.model.LYRICS_BLUR_REACH_MIN_LINES
-import com.tanos.inami.model.LYRICS_BLUR_STRENGTH_MIN_PERCENT
-import com.tanos.inami.model.LYRICS_INACTIVE_OPACITY_MAX_PERCENT
-import com.tanos.inami.model.LYRICS_INACTIVE_OPACITY_MIN_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.model.PlaybackPositionState
@@ -205,7 +207,7 @@ internal fun LyricsAppearanceScreen(
             look = look,
             style = previewStyle,
             fontScale = playerLyricsFontScale(previewFont),
-            modifier = previewModifier.clip(MaterialTheme.shapes.extraLarge),
+            modifier = previewModifier.clip(cardShapes.extraLarge),
         )
     }
 
@@ -228,7 +230,7 @@ internal fun LyricsAppearanceScreen(
                 }
                 Surface(
                     modifier = Modifier.width(400.dp).fillMaxHeight(),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = cardShapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Column {
@@ -289,7 +291,7 @@ private fun LyricsSectionSelector(
             ToggleButton(
                 checked = section == selected,
                 onCheckedChange = { onSelect(section) },
-                shapes = ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
+                shapes = toggleButtonShapesFor(ToggleButtonDefaults.MinHeight),
                 contentPadding = PaddingValues(horizontal = 14.dp),
             ) {
                 Icon(section.icon, contentDescription = null, modifier = Modifier.size(18.dp))

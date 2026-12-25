@@ -47,6 +47,9 @@ import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.OnlineService
 
@@ -89,7 +92,7 @@ private fun AccountCard(
         is YouTubeMusicConnection.Error -> colors.errorContainer to colors.onErrorContainer
         else -> colors.surfaceContainerHigh to colors.onSurface
     }
-    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = container, contentColor = content) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = cardShapes.extraLarge, color = container, contentColor = content) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -146,7 +149,7 @@ private fun AccountCard(
                                     model = playlist.thumbnailUrl,
                                     contentDescription = null,
                                     modifier = Modifier.size(76.dp),
-                                    shape = MaterialTheme.shapes.large,
+                                    shape = InamiArtworkShapes.tile,
                                     fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
                                 )
                                 Text(
@@ -174,7 +177,7 @@ private fun AccountCard(
                             actions.onBrowserLogin()
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = height),
-                        shapes = ButtonDefaults.shapesFor(height),
+                        shapes = buttonShapesFor(height),
                     ) {
                         Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                         Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))

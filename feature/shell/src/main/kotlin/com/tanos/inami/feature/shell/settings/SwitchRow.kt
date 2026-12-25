@@ -24,6 +24,7 @@ import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.health.rememberFeatureStatus
 import com.tanos.inami.designsystem.health.thumbIcon
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.FeatureId
 import kotlinx.coroutines.delay
 
@@ -90,6 +91,6 @@ fun SwitchRow(
 }
 
 private val SwitchRowStandaloneShape: Shape
-    @Composable get() = MaterialTheme.shapes.small
+    @Composable get() = cardShapes.small
 
 private const val PendingSwitchTimeoutMillis = 2_000L

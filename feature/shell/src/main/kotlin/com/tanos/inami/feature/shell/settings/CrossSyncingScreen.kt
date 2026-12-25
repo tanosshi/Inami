@@ -1,14 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.HeroButton
-import com.tanos.inami.common.timeAgo
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.provider.ui.accountServices
-import com.tanos.inami.provider.ui.LocalProviders
-import com.tanos.inami.data.AccountConnections
-import com.tanos.inami.model.OnlineService
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -19,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -44,18 +35,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -64,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.timeAgo
+import com.tanos.inami.data.AccountConnections
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncStatus
 import com.tanos.inami.data.YouTubeMusicConnection
@@ -71,16 +66,25 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.HeroButton
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.CrossSyncTrigger
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.songCountLabel
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ui.accountServices
 
 @Composable
 fun CrossSyncingScreen(
@@ -179,7 +183,7 @@ fun CrossSyncingSettingsContent(
                     },
                     enabled = connected,
                     modifier = Modifier.padding(top = 12.dp).heightIn(min = height),
-                    shapes = ButtonDefaults.shapesFor(height),
+                    shapes = buttonShapesFor(height),
                     contentPadding = ButtonDefaults.contentPaddingFor(height),
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
@@ -302,7 +306,7 @@ private fun HeroButton(label: String, enabled: Boolean = true, onClick: () -> Un
         },
         enabled = enabled,
         modifier = Modifier.heightIn(min = height),
-        shapes = ButtonDefaults.shapesFor(height),
+        shapes = buttonShapesFor(height),
         contentPadding = ButtonDefaults.contentPaddingFor(height),
     ) { Text(label, style = ButtonDefaults.textStyleFor(height)) }
 }
@@ -340,7 +344,7 @@ private fun SyncedPlaylistRow(
             model = playlist?.coverModel,
             contentDescription = null,
             modifier = Modifier.size(56.dp),
-            shape = MaterialTheme.shapes.medium,
+            shape = InamiArtworkShapes.thumbnail,
             fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
         )
         Column(Modifier.weight(1f)) {
@@ -421,7 +425,7 @@ private fun PlaylistPickSheet(playlists: List<Playlist>, onDismiss: () -> Unit, 
                         model = playlist.coverModel,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = InamiArtworkShapes.thumbnail,
                         fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
                     )
                     Column(Modifier.weight(1f)) {
@@ -520,4 +524,5 @@ internal fun playlistSyncHub(
     }
 }
 
-private val HubHeroShape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp, bottomEnd = 48.dp, bottomStart = 12.dp)
+private val HubHeroShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(topStart = 48.dp, topEnd = 48.dp, bottomEnd = 48.dp, bottomStart = 12.dp)

@@ -1,28 +1,17 @@
 package com.tanos.inami.feature.streaming.search
 
-import com.tanos.inami.common.groupTrackVersions
-import com.tanos.inami.common.focusResults
-import com.tanos.inami.common.FocusedResults
-import com.tanos.inami.common.TrackGroup
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.ui.unit.Dp
-import androidx.compose.material3.ripple
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.tanos.inami.designsystem.component.InamiEmptyState
-import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,19 +23,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,16 +54,26 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.FocusedResults
+import com.tanos.inami.common.TrackGroup
+import com.tanos.inami.common.focusResults
+import com.tanos.inami.common.groupTrackVersions
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
-import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.provider.ui.LocalProviders
 
 private const val MIXED_TRACK_LIMIT = 24
 private const val TRAILING_ARTIST_LIMIT = 3
@@ -473,7 +472,7 @@ private fun PlaylistLinkRow(
                             model = artwork,
                             contentDescription = null,
                             modifier = Modifier.size(52.dp),
-                            shape = MaterialTheme.shapes.small,
+                            shape = InamiArtworkShapes.compact,
                         )
                         else -> Icon(
                             imageVector = Icons.Filled.PlaylistPlay,
@@ -517,7 +516,7 @@ private fun OnlinePlaylistSearchRow(
                     model = playlist.thumbnailUrl,
                     contentDescription = null,
                     modifier = Modifier.size(52.dp),
-                    shape = MaterialTheme.shapes.small,
+                    shape = InamiArtworkShapes.compact,
                 )
             } else {
                 Icon(
@@ -583,7 +582,7 @@ private fun ResultsExpander(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(corner))
+            .clip(cardShape(corner))
             .clickable(interactionSource = interactionSource, indication = ripple()) {
                 haptic.quickClick()
                 onToggle()
@@ -701,7 +700,7 @@ internal fun LocalSongRow(
                 model = song.artworkUri,
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
-                shape = MaterialTheme.shapes.small,
+                shape = InamiArtworkShapes.compact,
             )
             Column(modifier = Modifier.weight(1f)) {
                 val highlight = SpanStyle(color = MaterialTheme.colorScheme.primary)

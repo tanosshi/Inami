@@ -430,9 +430,6 @@ class SettingsViewModel @Inject constructor(
     fun setVendorAnimationSpeed(speed: AnimationSpeed) =
         launchUpdate { settingsRepository.setVendorAnimationSpeed(speed) }
 
-    fun setCornerRadiusDp(dp: Int?) =
-        launchUpdate { settingsRepository.setCornerRadiusDp(dp) }
-
     fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         launchUpdate { settingsRepository.setTabIndicatorStyle(style) }
 

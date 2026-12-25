@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,8 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowRight
 import androidx.compose.material.icons.rounded.Block
@@ -44,11 +45,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.widget.Toast
-import kotlinx.coroutines.delay
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.PlaybackErrorSummary
 import com.tanos.inami.model.StreamFailure
+import kotlinx.coroutines.delay
 
 /**
  * Explains a failed stream in a dialog instead of squeezing the raw error into the mini player. Each failure is
@@ -151,7 +152,7 @@ private fun PlaybackErrorDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Surface(
-                        shape = MaterialTheme.shapes.large,
+                        shape = cardShapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -176,7 +177,7 @@ private fun PlaybackErrorDialog(
                         }
                     }
                 }
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Surface(shape = cardShapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
                     Text(
                         summary.hint,
                         style = MaterialTheme.typography.bodyMedium,
@@ -194,7 +195,7 @@ private fun PlaybackErrorDialog(
                     Text(if (showDetails) "Hide technical details" else "Technical details")
                 }
                 AnimatedVisibility(visible = showDetails) {
-                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Surface(shape = cardShapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                         SelectionContainer {
                             Text(
                                 rawError,

@@ -91,6 +91,7 @@ private fun MostPlayedContent(
                     Tab(
                         selected = tab == entry,
                         onClick = { haptic.quickClick(); tab = entry },
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         text = { Text(entry.title()) },
                     )
                 }

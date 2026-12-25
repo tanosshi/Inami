@@ -2,14 +2,6 @@
 
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.designsystem.artwork.coverModel
-
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import com.tanos.inami.designsystem.component.InamiEmptyState
-import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +24,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -46,21 +40,20 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,10 +66,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
-import com.tanos.inami.designsystem.LocalHapticController
 
 private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, ConfirmForceDelete, EditInfo, Download }
 
@@ -328,7 +328,7 @@ internal fun PlaylistPickerDialog(
                                     playlist.coverModel,
                                     null,
                                     Modifier.size(44.dp),
-                                    shape = MaterialTheme.shapes.small,
+                                    shape = InamiArtworkShapes.compact,
                                 )
                             },
                         )
@@ -355,14 +355,14 @@ private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
-                    shape = MaterialTheme.shapes.large,
+                    shape = cardShapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ArtworkImage(song.artworkUri, null, Modifier.size(68.dp), shape = MaterialTheme.shapes.small)
+                        ArtworkImage(song.artworkUri, null, Modifier.size(68.dp), shape = InamiArtworkShapes.compact)
                         Column(Modifier.padding(start = 14.dp).weight(1f)) {
                             Text(
                                 song.title,
@@ -496,7 +496,7 @@ private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () ->
                     IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Back to actions") }
                 }
             }
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Surface(shape = cardShapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     ArtworkImage(song.artworkUri, null, Modifier.size(88.dp))
                     Column(Modifier.padding(start = 16.dp).weight(1f)) {

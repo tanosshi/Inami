@@ -2,37 +2,38 @@ package com.tanos.inami.designsystem
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import com.tanos.inami.designsystem.theme.LocalUntintedColorScheme
-import com.tanos.inami.designsystem.theme.LocalPlayerCoverTint
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.tanos.inami.designsystem.theme.InamiCorners
+import com.tanos.inami.designsystem.theme.LocalInamiCorners
+import com.tanos.inami.designsystem.theme.LocalPlayerCoverTint
 import com.tanos.inami.designsystem.theme.LocalThemePreset
+import com.tanos.inami.designsystem.theme.LocalUntintedColorScheme
 import com.tanos.inami.designsystem.theme.ResolvedThemePreset
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.designsystem.theme.animateColorScheme
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CornerSettings
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.corners
 
 @Composable
 fun InamiTheme(
@@ -60,7 +61,7 @@ fun InamiTheme(
             useDynamicColor = settings.useDynamicColor,
             customSeedColor = settings.customSeedColor,
             amoledDark = settings.amoledDark,
-            cornerRadiusDp = settings.cornerRadiusDp,
+            corners = settings.corners,
             typographyOverride = inamiTypography(preset.typography, settings.appFont),
             hapticController = hapticController,
             animationSpeed = settings.animationSpeed,
@@ -76,22 +77,6 @@ fun InamiTheme(
 val isDynamicColorSupported: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-private fun shapesFromRadius(radiusDp: Int): Shapes {
-    val r = radiusDp.coerceIn(0, 48).dp
-    val max = 48.dp
-    fun scaled(factor: Float) = RoundedCornerShape((r * factor).coerceAtMost(max))
-    return Shapes(
-        extraSmall = scaled(0.25f),
-        small = scaled(0.5f),
-        medium = scaled(1f),
-        large = scaled(1.25f),
-        extraLarge = scaled(1.75f),
-        largeIncreased = scaled(1.5f),
-        extraLargeIncreased = scaled(2f),
-        extraExtraLarge = scaled(3f),
-    )
-}
-
 @Composable
 fun InamiTheme(
     preset: ResolvedThemePreset,
@@ -99,7 +84,7 @@ fun InamiTheme(
     useDynamicColor: Boolean = true,
     customSeedColor: Long? = null,
     amoledDark: Boolean = false,
-    cornerRadiusDp: Int? = null,
+    corners: CornerSettings = CornerSettings(),
     typographyOverride: Typography? = null,
     hapticController: InamiHapticFeedback = rememberInheritedHapticController(),
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
@@ -143,6 +128,7 @@ fun InamiTheme(
     }
 
     if (applySystemBarIcons) ApplySystemBarIcons(darkTheme)
+    val resolvedCorners = remember(corners, preset) { InamiCorners(corners, preset.shapes) }
 
     CompositionLocalProvider(
         LocalThemePreset provides preset,
@@ -151,12 +137,13 @@ fun InamiTheme(
         LocalHapticController provides hapticController,
         LocalAnimationSpeed provides animationSpeed,
         LocalReducedMotion provides reducedMotion,
+        LocalInamiCorners provides resolvedCorners,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = if (reducedMotion) MotionScheme.standard() else MotionScheme.expressive(),
             typography = typographyOverride ?: preset.typography,
-            shapes = cornerRadiusDp?.let(::shapesFromRadius) ?: preset.shapes,
+            shapes = resolvedCorners.material,
             content = content,
         )
     }

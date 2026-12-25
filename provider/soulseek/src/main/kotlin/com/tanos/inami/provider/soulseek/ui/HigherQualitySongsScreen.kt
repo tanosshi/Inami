@@ -1,10 +1,5 @@
 package com.tanos.inami.provider.soulseek.ui
 
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.ui.graphics.Shape
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.provider.ui.ProviderSettingsSection
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -44,9 +38,11 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -79,10 +75,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,18 +98,23 @@ import com.tanos.inami.data.isWorking
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.provider.ui.ProviderSettingsSection
 
 private val ContentMaxWidth = 720.dp
 private val HeroShape: Shape
-    @Composable get() = MaterialTheme.shapes.extraLargeIncreased
+    @Composable get() = cardShapes.extraLargeIncreased
 private val CardShape: Shape
-    @Composable get() = MaterialTheme.shapes.extraLarge
+    @Composable get() = cardShapes.extraLarge
 private val ArtworkShape: Shape
-    @Composable get() = MaterialTheme.shapes.medium
+    @Composable get() = InamiArtworkShapes.thumbnail
 
 @Composable
 fun HigherQualitySongsScreen(
@@ -521,7 +523,7 @@ private fun HeroBadge(icon: ImageVector, shape: HeroBadgeShape = HeroBadgeShape.
 @Composable
 private fun FormatPill(share: FormatShare) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = badgeShape,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {

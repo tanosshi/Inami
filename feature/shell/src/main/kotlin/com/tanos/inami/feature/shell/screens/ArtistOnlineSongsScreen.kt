@@ -32,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,8 +56,10 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
@@ -313,7 +314,7 @@ internal fun OnlineTrackActionsSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                ArtworkImage(track.thumbnailUrl, null, Modifier.size(56.dp), MaterialTheme.shapes.large)
+                ArtworkImage(track.thumbnailUrl, null, Modifier.size(56.dp), InamiArtworkShapes.tile)
                 Column(Modifier.padding(start = 16.dp).weight(1f)) {
                     Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(

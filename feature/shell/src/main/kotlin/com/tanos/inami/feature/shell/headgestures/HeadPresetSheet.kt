@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.headgestures
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +31,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,19 +44,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.HeadGestureAction
 import com.tanos.inami.model.HeadGesturePreset
 import com.tanos.inami.playback.headgesture.HeadAngles
 import com.tanos.inami.playback.headgesture.HeadGestureSensitivity
-import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Everything for one gesture: a ghost head looping the move, try it, add scans, what it does, on/off
@@ -125,7 +126,7 @@ internal fun PresetSheet(
                     modifier = Modifier.semantics { role = Role.Switch },
                 )
             }
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerHigh) {
+            Surface(shape = cardShapes.extraLarge, color = colors.surfaceContainerHigh) {
                 Column(Modifier.padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     HeadStage(
                         pose = pose,

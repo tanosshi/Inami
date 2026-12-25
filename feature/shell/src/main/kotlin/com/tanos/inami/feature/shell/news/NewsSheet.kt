@@ -28,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,10 +61,12 @@ import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
 import com.tanos.inami.feature.shell.settings.openSafely
@@ -165,7 +166,7 @@ internal fun WhatsNewSheet(
                     haptic.quickClick()
                     scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
                 },
-                shapes = ButtonDefaults.shapesFor(height),
+                shapes = buttonShapesFor(height),
                 contentPadding = ButtonDefaults.contentPaddingFor(height),
                 modifier = Modifier.fillMaxWidth().heightIn(min = height),
             ) { Text(stringResource(R.string.news_got_it), style = ButtonDefaults.textStyleFor(height)) }

@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.screens
 
-import androidx.compose.ui.graphics.Shape
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -34,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -53,7 +50,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,6 +66,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -81,15 +78,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.SnackbarHost
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.library.lastfm.LastFmTrackCard
 import com.tanos.inami.feature.shell.storage.rememberFileWriteAccessLauncher
+import com.tanos.inami.model.CornerPart
 import kotlinx.coroutines.launch
 
 internal val PropertiesCoverShape: Shape
-    @Composable get() = MaterialTheme.shapes.extraLargeIncreased
+    @Composable get() = partShape(CornerPart.PAGE_COVER, 48.dp)
 internal val PropertiesCoverSize = 224.dp
 
 @Composable
@@ -453,7 +455,7 @@ private fun PropertiesHero(state: SongPropertiesState, onEdit: () -> Unit, onEnr
 @Composable
 private fun HighlightChip(text: String) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = badgeShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {

@@ -16,6 +16,7 @@ import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CornerSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.StreamingFallbackSettings
@@ -104,6 +105,9 @@ interface SettingsRepository {
     suspend fun setVendorAnimationSpeed(speed: AnimationSpeed)
     suspend fun setReduceMotion(mode: ReduceMotion)
     suspend fun setCornerRadiusDp(dp: Int?)
+
+    /** Changes every corner at once or single parts, always from what is stored right now. */
+    suspend fun updateCorners(transform: (CornerSettings) -> CornerSettings) = Unit
     suspend fun setTabIndicatorStyle(style: TabIndicatorStyle)
     suspend fun setNavRailSide(side: com.tanos.inami.model.NavRailSide)
     suspend fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle)

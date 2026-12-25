@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.settings.SoulseekSettingsUiState
 
 internal const val SOULSEEK_SHARING_PROMISE =
@@ -99,7 +100,7 @@ internal fun SoulseekSignInForm(
             singleLine = true,
             enabled = !busy,
             isError = error != null,
-            shape = MaterialTheme.shapes.large,
+            shape = cardShapes.large,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
         )
@@ -110,7 +111,7 @@ internal fun SoulseekSignInForm(
             singleLine = true,
             enabled = !busy,
             isError = error != null,
-            shape = MaterialTheme.shapes.large,
+            shape = cardShapes.large,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),

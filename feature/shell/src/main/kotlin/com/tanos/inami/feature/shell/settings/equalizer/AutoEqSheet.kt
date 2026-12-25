@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -37,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +65,12 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.CornerPart
 import kotlinx.coroutines.launch
 
 private const val AUTO_EQ_SITE = "https://autoeq.app/"
@@ -149,7 +152,7 @@ internal fun AutoEqSheet(
                     }
                 },
                 singleLine = true,
-                shape = CircleShape,
+                shape = partShape(CornerPart.BUTTON),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -268,7 +271,7 @@ private fun MatchList(
                     onApply(device)
                 },
                 enabled = applyingLabel == null,
-                shape = MaterialTheme.shapes.large,
+                shape = cardShapes.large,
                 color = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
@@ -283,7 +286,7 @@ private fun MatchList(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                            .background(MaterialTheme.colorScheme.secondaryContainer, badgeShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

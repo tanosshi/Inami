@@ -1,13 +1,15 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,77 +18,58 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material3.AlertDialog
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.semantics.role
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.home.ManageTabsSheet
-import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.ReduceMotion
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.LaunchedEffect
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.appFontFamily
-import com.tanos.inami.designsystem.component.tabularFigures
-import com.tanos.inami.model.AppFont
-import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
+import com.tanos.inami.feature.shell.settings.home.ManageTabsSheet
+import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.BottomBarStyle
+import com.tanos.inami.model.CornerSettings
 import com.tanos.inami.model.NavMode
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import kotlin.math.roundToInt
+import com.tanos.inami.model.ReduceMotion
+import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.corners
 
-private const val MaxSliderRadius = 32
-private const val MaxCustomRadius = 48
-private const val DefaultRadius = 20
 
 @Composable
 internal fun LookAndFeelSettingsContent(settings: AppSettings, viewModel: SettingsViewModel) {
     SettingsSubheader(stringResource(R.string.settings_type_shape))
     AppFontRow(selected = settings.appFont, allowAutomatic = true, onSelect = viewModel::setAppFont)
-    CornerRadiusCard(valueDp = settings.cornerRadiusDp, onChange = viewModel::setCornerRadiusDp)
+    CornersRow(settings.corners)
     LauncherIdentitySettings()
 
     SettingsSubheader(stringResource(R.string.settings_motion_haptics))
@@ -188,94 +171,19 @@ private fun AppFontRow(selected: AppFont, allowAutomatic: Boolean, onSelect: (Ap
 }
 
 @Composable
-private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
-    val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
-    var draft by remember { mutableStateOf<Float?>(null) }
-    var showCustomDialog by remember { mutableStateOf(false) }
-    // The stored value arrives after the write, so keep the draft until it lands instead of flicking back.
-    LaunchedEffect(valueDp) {
-        if (draft != null && draft?.roundToInt() == valueDp) draft = null
-    }
-    val shown = draft?.roundToInt() ?: valueDp
-    val sampleCorner by animateDpAsState((shown ?: DefaultRadius).coerceIn(0, MaxCustomRadius).dp, motion.fastSpatial(), label = "radiusSample")
-
-    Column(Modifier.fillMaxWidth().then(searchTargetModifier("Corner radius"))) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(sampleCorner.coerceIn(0.dp, 24.dp)))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_corner_radius), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    shown?.let { "$it dp" } ?: stringResource(R.string.settings_theme_default),
-                    style = MaterialTheme.typography.bodyMedium.tabularFigures(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            InamiTooltip(stringResource(R.string.settings_enter_a_custom_radius)) {
-                IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.settings_enter_a_custom_radius))
-                }
-            }
-            InamiTooltip(stringResource(R.string.settings_reset_to_theme_default)) {
-                IconButton(
-                    onClick = { haptic.quickClick(); onChange(null) },
-                    enabled = valueDp != null,
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    Icon(Icons.Filled.RestartAlt, contentDescription = stringResource(R.string.settings_reset_to_theme_default))
-                }
-            }
-        }
-        Slider(
-            value = draft ?: (valueDp ?: DefaultRadius).coerceIn(0, MaxSliderRadius).toFloat(),
-            onValueChange = { raw ->
-                val previous = draft?.roundToInt() ?: valueDp
-                draft = raw
-                if (raw.roundToInt() != previous) haptic.infiniteScrollTick()
-            },
-            onValueChangeFinished = { draft?.let { onChange(it.roundToInt()) } },
-            valueRange = 0f..MaxSliderRadius.toFloat(),
-            steps = MaxSliderRadius / 4 - 1,
-            modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "Corner radius" },
-        )
-    }
-
-    if (showCustomDialog) {
-        var text by remember { mutableStateOf(valueDp?.toString().orEmpty()) }
-        AlertDialog(
-            onDismissRequest = { showCustomDialog = false },
-            title = { Text(stringResource(R.string.settings_custom_corner_radius)) },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.filter(Char::isDigit).take(2) },
-                    label = { Text(stringResource(R.string.settings_radius_dp)) },
-                    supportingText = { Text(stringResource(R.string.settings_0_to_dp, MaxCustomRadius)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        text.toIntOrNull()?.let { onChange(it.coerceIn(0, MaxCustomRadius)) }
-                        showCustomDialog = false
-                    },
-                    enabled = text.toIntOrNull() != null,
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(stringResource(R.string.settings_apply)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCustomDialog = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
-            },
-        )
-    }
+private fun CornersRow(corners: CornerSettings) {
+    val overall = corners.style?.label ?: stringResource(R.string.corners_dp, corners.general ?: CornerSettings.STANDARD)
+    val own = corners.own.size
+    SettingsNavigationRow(
+        icon = Icons.Filled.RoundedCorner,
+        title = stringResource(R.string.settings_corner_radius),
+        subtitle = when {
+            corners.isStandard -> stringResource(R.string.corners_row_note)
+            own == 0 -> overall
+            else -> pluralStringResource(R.plurals.corners_summary_own, own, overall, own)
+        },
+        onClick = LocalSettingsLinks.current.corners,
+    )
 }
 
 @Composable
@@ -360,7 +268,7 @@ private fun TabIndicatorTile(
         label = "tabTileContent",
     )
     val corner by animateDpAsState(if (selected) 12.dp else 20.dp, motion.fastSpatial(), label = "tabTileCorner")
-    val shape = RoundedCornerShape(corner)
+    val shape = cardShape(corner)
     Column(
         modifier = modifier
             .clip(shape)
@@ -395,13 +303,13 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
             Box(
                 Modifier
                     .size(width = 34.dp, height = 3.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(badgeShape)
                     .background(color),
             )
         }
         TabIndicatorStyle.PILL -> Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
+                .clip(badgeShape)
                 .background(color.copy(alpha = 0.16f))
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,

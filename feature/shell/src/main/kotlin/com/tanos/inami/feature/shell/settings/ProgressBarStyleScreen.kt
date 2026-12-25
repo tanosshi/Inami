@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -21,8 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,14 +31,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.playback.analysis.WaveformData
-import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,7 +135,7 @@ fun ProgressBarStyleScreen(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
+                shape = cardShapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Row(
@@ -166,7 +167,7 @@ fun ProgressBarStyleScreen(
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
                                 .clickable { haptic.quickClick(); onStyleSelected(style) },
-                            shape = MaterialTheme.shapes.large,
+                            shape = cardShapes.large,
                             color = if (style == selectedStyle) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {

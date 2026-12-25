@@ -13,7 +13,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -32,11 +31,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.ambience.AmbienceController
+import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.model.AmbienceSound
-import com.tanos.inami.data.PlayerController
 import com.tanos.inami.playback.SleepTimerController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -127,7 +128,7 @@ fun SleepSheet(onDismiss: () -> Unit) {
                     scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
                 },
                 enabled = !blocked,
-                shapes = ButtonDefaults.shapesFor(height),
+                shapes = buttonShapesFor(height),
                 contentPadding = ButtonDefaults.contentPaddingFor(height),
                 modifier = Modifier.fillMaxWidth().heightIn(min = height),
             ) { Text("Good night", style = ButtonDefaults.textStyleFor(height)) }

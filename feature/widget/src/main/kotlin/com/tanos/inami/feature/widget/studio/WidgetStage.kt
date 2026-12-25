@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -32,11 +31,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +46,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.widget.R
 import com.tanos.inami.feature.widget.model.NowPlayingSnapshot
 import com.tanos.inami.feature.widget.model.WidgetFamily
@@ -163,7 +165,7 @@ private fun LookTile(
     Surface(
         selected = selected,
         onClick = onClick,
-        shape = RoundedCornerShape(corner),
+        shape = cardShape(corner),
         color = container,
         contentColor = content,
         interactionSource = interaction,
@@ -190,7 +192,8 @@ private fun LookTile(
 }
 
 /** The one odd corner points at the sizes below, the way the widget leaves the stage. */
-internal val StageShape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp, bottomEnd = 12.dp, bottomStart = 48.dp)
+internal val StageShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(topStart = 48.dp, topEnd = 48.dp, bottomEnd = 12.dp, bottomStart = 48.dp)
 private const val SIDE_BY_SIDE_MAX_SCALE = 1.3f
 private val StageHeight = 184.dp
 private val WideStageHeight = 112.dp

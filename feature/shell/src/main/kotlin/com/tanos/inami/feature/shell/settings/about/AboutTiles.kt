@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -42,14 +43,17 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupOuterCorner
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 private const val STACK_FROM_FONT_SCALE = 1.3f
-private val Outer = 28.dp
-private val Inner = 8.dp
-private val PressedInner = 20.dp
+private val Outer: Dp @Composable @ReadOnlyComposable get() = groupOuterCorner()
+private val Inner: Dp @Composable @ReadOnlyComposable get() = groupInnerCorner(standard = 8.dp)
+private val PressedInner: Dp @Composable @ReadOnlyComposable get() = groupInnerCorner(pressed = true)
 private val Gap = 4.dp
 
 private data class Corners(val topStart: Dp, val topEnd: Dp, val bottomStart: Dp, val bottomEnd: Dp)
@@ -59,7 +63,7 @@ private data class Corners(val topStart: Dp, val topEnd: Dp, val bottomStart: Dp
 @Composable
 internal fun OpenSourceTiles(onOpen: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val found = searchTargetModifier(stringResource(R.string.about_source_code), MaterialTheme.shapes.small, onCard = true)
+    val found = searchTargetModifier(stringResource(R.string.about_source_code), cardShapes.small, onCard = true)
     val source = @Composable { corners: Corners, modifier: Modifier ->
         LinkTile(corners, colors.secondaryContainer, colors.onSecondaryContainer, onClick = { onOpen(InamiConstants.RELEASE_SOURCE_URL) }, modifier.then(found)) {
             Box(Modifier.size(64.dp).background(colors.secondary, MaterialShapes.Clover4Leaf.toShape()), contentAlignment = Alignment.Center) {
@@ -119,7 +123,8 @@ private fun LinkTile(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val inner by animateDpAsState(if (pressed) PressedInner else Inner, InamiMotion.current.fastSpatial(), label = "aboutTile")
-    fun Dp.held() = if (this == Inner) inner.coerceAtLeast(0.dp) else this
+    val resting = Inner
+    fun Dp.held() = if (this == resting) inner.coerceAtLeast(0.dp) else this
     Surface(
         onClick = { haptic.quickClick(); onClick() },
         shape = RoundedCornerShape(corners.topStart.held(), corners.topEnd.held(), corners.bottomEnd.held(), corners.bottomStart.held()),

@@ -1,11 +1,10 @@
 package com.tanos.inami.designsystem.component
 
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.AnimationSpeed
 
 @Composable
@@ -48,7 +49,7 @@ fun WorkflowStatusCard(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(motion.spatial()),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
@@ -58,7 +59,7 @@ fun WorkflowStatusCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    shape = MaterialTheme.shapes.large,
+                    shape = cardShapes.large,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -112,7 +113,7 @@ fun WorkflowSection(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current).spatial()),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(

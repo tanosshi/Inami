@@ -22,12 +22,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -38,27 +38,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.SharingStarted
-import androidx.lifecycle.viewModelScope
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -80,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -92,15 +86,23 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.tanos.inami.designsystem.InamiMotion
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.layout.onSizeChanged
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MiniPlayerArtworkInset
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.ActivityIndicatorStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class BackgroundActivityViewModel @Inject constructor(
@@ -402,7 +404,7 @@ private fun ActivityButton(tasks: List<ActivityTask>, expanded: Boolean, onClick
     ) {
         Surface(
             onClick = onClick,
-            shape = RoundedCornerShape(corner),
+            shape = cardShape(corner),
             color = tint.container,
             contentColor = tint.content,
             shadowElevation = 6.dp,
@@ -433,7 +435,7 @@ private fun ActivityButton(tasks: List<ActivityTask>, expanded: Boolean, onClick
 @Composable
 private fun ActivityPanel(tasks: List<ActivityTask>, actions: ActivityActions) {
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 6.dp,
         modifier = Modifier.widthIn(min = 280.dp, max = 400.dp),
@@ -505,7 +507,7 @@ private fun ActivityPill(
                 haptic.quickClick()
                 onClick()
             },
-            shape = RoundedCornerShape(50),
+            shape = badgeShape,
             color = tint.container,
             contentColor = tint.content,
             shadowElevation = 4.dp,
@@ -561,7 +563,7 @@ private fun MiniPlayerActivityStrip(
                 haptic.quickClick()
                 onClick()
             },
-            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+            shape = cardShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
@@ -634,7 +636,7 @@ private fun SegmentedActivityBar(tasks: List<ActivityTask>) {
                     Modifier
                         .weight(1f)
                         .height(4.dp)
-                        .background(tint.accent.copy(alpha = 0.22f), RoundedCornerShape(50)),
+                        .background(tint.accent.copy(alpha = 0.22f), badgeShape),
                 ) {
                     Box(
                         Modifier
@@ -642,7 +644,7 @@ private fun SegmentedActivityBar(tasks: List<ActivityTask>) {
                             .fillMaxHeight()
                             .background(
                                 tint.accent.copy(alpha = if (unknown) 0.55f else 1f),
-                                RoundedCornerShape(50),
+                                badgeShape,
                             ),
                     )
                 }

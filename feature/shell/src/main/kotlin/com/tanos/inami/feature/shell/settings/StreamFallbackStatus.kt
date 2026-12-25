@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.SourceHealthStatus
 
@@ -62,7 +63,7 @@ internal fun StreamFallbackStatus(
         ) {
             Row(
                 modifier = Modifier
-                    .background(container, MaterialTheme.shapes.small)
+                    .background(container, cardShapes.small)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Album
@@ -19,12 +18,13 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -32,11 +32,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.LocalLicenceDefinitions
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.groupRowShape
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.InstalledPlugin
+import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.provider.ui.LocalProviders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -44,19 +58,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.LocalLicenceDefinitions
-import com.tanos.inami.model.InstalledPlugin
-import com.tanos.inami.model.MetadataEnricherOption
-import com.tanos.inami.model.TranslationProvider
-import com.tanos.inami.provider.ui.LocalProviders
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private class DataSourceCredit(
     val name: String,
@@ -168,11 +169,9 @@ internal fun DataSourcesSheet(onDismiss: () -> Unit, viewModel: DataSourcesViewM
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             itemsIndexed(credits, key = { index, credit -> "$index:${credit.name}" }) { index, credit ->
-                val top = if (index == 0) 28.dp else 6.dp
-                val bottom = if (index == credits.lastIndex) 28.dp else 6.dp
                 Surface(
                     onClick = { haptic.quickClick(); uriHandler.openSafely(credit.url) },
-                    shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                    shape = groupRowShape(index == 0, index == credits.lastIndex),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -311,12 +310,10 @@ internal fun OpenSourceLicencesSheet(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 itemsIndexed(current.libraries, key = { index, library -> "$index:${library.name}" }) { index, library ->
-                    val top = if (index == 0) 28.dp else 6.dp
-                    val bottom = if (index == current.libraries.lastIndex) 28.dp else 6.dp
                     Surface(
                         onClick = { library.website?.let { haptic.quickClick(); uriHandler.openSafely(it) } },
                         enabled = library.website != null,
-                        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                        shape = groupRowShape(index == 0, index == current.libraries.lastIndex),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -336,7 +333,7 @@ internal fun OpenSourceLicencesSheet(onDismiss: () -> Unit) {
                                         AssistChip(
                                             onClick = { url?.let { haptic.quickClick(); uriHandler.openSafely(it) } },
                                             label = { Text(name) },
-                                            shape = MaterialTheme.shapes.extraLargeIncreased,
+                                            shape = cardShapes.extraLargeIncreased,
                                             colors = AssistChipDefaults.assistChipColors(labelColor = MaterialTheme.colorScheme.primary),
                                         )
                                     }

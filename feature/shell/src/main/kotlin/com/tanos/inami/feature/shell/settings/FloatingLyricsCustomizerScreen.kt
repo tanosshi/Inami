@@ -26,12 +26,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Rectangle
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +63,8 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.toggleButtonShapesFor
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricLine
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsCard
 import com.tanos.inami.feature.lyrics.overlay.floatingLyricLines
@@ -160,7 +162,7 @@ internal fun FloatingLyricsCustomizerScreen(
                 }
                 Surface(
                     modifier = Modifier.weight(3f).fillMaxHeight(),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = cardShapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     SectionBody(selected, Modifier.padding(top = 8.dp), controls)
@@ -243,7 +245,7 @@ private fun ColumnScope.PermissionBanner(visible: Boolean, onAllow: () -> Unit) 
         exit = shrinkVertically(motion.spatial()) + fadeOut(motion.fastEffects()),
     ) {
         Surface(
-            shape = MaterialTheme.shapes.large,
+            shape = cardShapes.large,
             color = MaterialTheme.colorScheme.errorContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -291,7 +293,7 @@ private fun SectionSelector(
             ToggleButton(
                 checked = section == selected,
                 onCheckedChange = { onSelect(section) },
-                shapes = ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
+                shapes = toggleButtonShapesFor(ToggleButtonDefaults.MinHeight),
                 contentPadding = PaddingValues(horizontal = 14.dp),
             ) {
                 Icon(section.icon, contentDescription = null, modifier = Modifier.size(18.dp))

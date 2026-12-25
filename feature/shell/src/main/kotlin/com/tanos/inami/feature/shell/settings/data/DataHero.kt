@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.CloudOff
@@ -46,6 +45,8 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsRowText
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
@@ -69,7 +70,7 @@ internal fun DataHero(status: DataStatus, offline: Boolean, onOfflineChange: (Bo
     val content by animateColorAsState(colors.content, motion.effects(), label = "dataHeroText")
     val badge by animateColorAsState(colors.shape, motion.effects(), label = "dataHeroShape")
     Surface(
-        shape = MaterialTheme.shapes.extraLargeIncreased,
+        shape = cardShapes.extraLargeIncreased,
         color = container,
         contentColor = content,
         modifier = Modifier.fillMaxWidth(),
@@ -114,7 +115,7 @@ internal fun DataHero(status: DataStatus, offline: Boolean, onOfflineChange: (Bo
 @Composable
 private fun OfflineToggle(offline: Boolean, onChange: (Boolean) -> Unit) {
     val haptic = LocalHapticController.current
-    val shape = RoundedCornerShape(HeroCorner - HeroPadding)
+    val shape = cardShape(HeroCorner - HeroPadding)
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,

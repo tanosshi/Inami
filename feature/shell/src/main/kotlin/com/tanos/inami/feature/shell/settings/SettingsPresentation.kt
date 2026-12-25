@@ -1,18 +1,10 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.material.icons.automirrored.rounded.Help
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Hub
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.Healing
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,23 +15,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SpatialTracking
@@ -50,12 +43,17 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,6 +65,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupRowShape
 import com.tanos.inami.provider.ui.ProviderEnvironment
 
 enum class SettingsGroupTint { PRIMARY, TERTIARY, SECONDARY }
@@ -225,8 +227,6 @@ private fun SettingsDirectoryHeader(group: SettingsCategoryGroup) {
 
 private val GroupGap = 24.dp
 private val ExploreRowGap = 8.dp
-private val GroupOuterCorner = 28.dp
-private val GroupInnerCorner = 4.dp
 private val PressedInnerCorner = 20.dp
 private val GroupItemGap = 3.dp
 
@@ -246,12 +246,10 @@ internal fun InamiSettingsCategoryRow(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val innerCorner by animateDpAsState(
-        targetValue = if (pressed) PressedInnerCorner else GroupInnerCorner,
+        targetValue = groupInnerCorner(pressed, standard = 4.dp),
         animationSpec = motion.fastSpatial(),
         label = "settingsRowInnerCorner",
     )
-    val top = if (first) GroupOuterCorner else innerCorner
-    val bottom = if (last) GroupOuterCorner else innerCorner
     val colors = MaterialTheme.colorScheme
     val (iconContainer, iconTint) = if (selected) {
         colors.primary to colors.onPrimary
@@ -266,7 +264,7 @@ internal fun InamiSettingsCategoryRow(
                 onClick()
             },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+            shape = groupRowShape(first, last, inner = innerCorner),
             color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
             interactionSource = interactionSource,
         ) {
@@ -321,7 +319,7 @@ fun InamiSettingsIntroCard(
     val haptic = LocalHapticController.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLargeIncreased,
+        shape = cardShapes.extraLargeIncreased,
         color = MaterialTheme.colorScheme.primaryContainer,
         onClick = { onClick?.let { haptic.quickClick(); it() } },
         enabled = onClick != null,
@@ -333,7 +331,7 @@ fun InamiSettingsIntroCard(
         ) {
             Surface(
                 modifier = Modifier.size(48.dp),
-                shape = CircleShape,
+                shape = badgeShape,
                 color = MaterialTheme.colorScheme.primary,
             ) {
                 Box(contentAlignment = Alignment.Center) {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Home
@@ -30,20 +29,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
@@ -173,7 +174,7 @@ private fun NavChoiceTile(
         label = "navTileContent",
     )
     val corner by animateDpAsState(if (selected) 12.dp else 20.dp, motion.fastSpatial(), label = "navTileCorner")
-    val shape = RoundedCornerShape(corner)
+    val shape = cardShape(corner)
     Column(
         modifier = modifier
             .clip(shape)
@@ -201,7 +202,7 @@ private fun LayoutPreview(bottom: Boolean, color: Color) {
         modifier = Modifier
             .width(64.dp)
             .height(56.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(cardShapes.medium)
             .background(color.copy(alpha = 0.08f))
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -253,7 +254,7 @@ private fun RailPreview(right: Boolean, color: Color) {
             modifier = Modifier
                 .width(64.dp)
                 .height(56.dp)
-                .clip(MaterialTheme.shapes.medium)
+                .clip(cardShapes.medium)
                 .background(color.copy(alpha = 0.08f))
                 .padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -363,7 +364,7 @@ private fun DockedPreview(color: Color, content: @Composable RowScope.() -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .height(36.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(cardShapes.small)
             .background(color.copy(alpha = 0.1f))
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),

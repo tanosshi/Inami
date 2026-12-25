@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
@@ -53,7 +52,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -63,6 +61,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +75,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -97,8 +97,11 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.theme.ResolvedThemePreset
 import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.ThemeMode
@@ -110,7 +113,8 @@ internal const val ThemeModeSearchTitle = "Theme mode"
 internal const val AccentColorSearchTitle = "Accent colour"
 
 private val ThemeModeOptions = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
-private val AccentTileShape = RoundedCornerShape(20.dp)
+private val AccentTileShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(20.dp)
 private const val AccentGridColumns = 4
 private const val HueTickDegrees = 15
 
@@ -407,6 +411,7 @@ private fun AccentTileButton(
         animationSpec = motion.effects(),
         label = "accentTileRing",
     )
+    val tileShape = AccentTileShape
     Column(
         modifier = modifier.graphicsLayer {
             scaleX = scale.value
@@ -420,7 +425,7 @@ private fun AccentTileButton(
                 .aspectRatio(1f)
                 .graphicsLayer {
                     shadowElevation = elevation.value.toPx()
-                    shape = AccentTileShape
+                    shape = tileShape
                     clip = true
                 }
                 .selectable(
@@ -446,7 +451,7 @@ private fun AccentTileButton(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        .background(MaterialTheme.colorScheme.primary, badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -513,7 +518,7 @@ private fun BoxScope.TileBadge(icon: ImageVector) {
             .align(Alignment.BottomStart)
             .padding(6.dp)
             .size(20.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, badgeShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -620,7 +625,7 @@ private fun SchemePreview(scheme: ColorScheme, seedColor: Color, hex: String) {
         scheme.primaryContainer to scheme.onPrimaryContainer,
     )
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = cardShape(28.dp),
         color = scheme.surfaceContainerHigh,
     ) {
         Column(
@@ -651,9 +656,9 @@ private fun SchemePreview(scheme: ColorScheme, seedColor: Color, hex: String) {
                             .background(
                                 container,
                                 when (index) {
-                                    0 -> RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 4.dp, bottomEnd = 4.dp)
-                                    tones.lastIndex -> RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp)
-                                    else -> RoundedCornerShape(4.dp)
+                                    0 -> cardShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 4.dp, bottomEnd = 4.dp)
+                                    tones.lastIndex -> cardShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp)
+                                    else -> cardShape(4.dp)
                                 },
                             ),
                         contentAlignment = Alignment.Center,

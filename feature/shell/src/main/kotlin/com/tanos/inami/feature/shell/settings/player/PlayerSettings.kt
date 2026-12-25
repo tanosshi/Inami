@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.player.PlayerAppearanceViewModel
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
@@ -89,7 +90,7 @@ internal fun PlayerSettings(settings: AppSettings, viewModel: SettingsViewModel,
     )
     SwitchRow(
         title = stringResource(R.string.settings_play_circle),
-        subtitle = stringResource(R.string.settings_round_circle_behind_the_play_button),
+        subtitle = stringResource(R.string.settings_filled_shape_behind_the_play_button),
         checked = settings.miniPlayerPlayButtonFilled,
         onCheckedChange = viewModel::setMiniPlayerPlayButtonFilled,
     )
@@ -156,7 +157,7 @@ private fun CurrentLookCard(
         haptic.quickClick()
         onOpen()
     }
-    val shape = MaterialTheme.shapes.extraLarge
+    val shape = cardShapes.extraLarge
     Surface(
         onClick = open,
         shape = shape,

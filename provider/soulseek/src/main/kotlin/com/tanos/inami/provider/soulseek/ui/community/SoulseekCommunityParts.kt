@@ -32,6 +32,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.provider.soulseek.presence.PresencePhase
 import com.tanos.inami.provider.soulseek.share.SharePhase
 import com.tanos.inami.provider.soulseek.share.ShareState
@@ -147,7 +148,7 @@ internal fun RowScope.TrailingCount(count: Int) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(28.dp)
-            .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraLarge),
+            .background(MaterialTheme.colorScheme.primary, cardShapes.extraLarge),
     ) {
         Text(
             if (count > 99) "99+" else count.toString(),

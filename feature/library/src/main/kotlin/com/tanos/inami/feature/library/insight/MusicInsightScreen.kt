@@ -29,7 +29,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
 import com.tanos.inami.designsystem.component.InamiTabPager
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.model.InsightRange
 import com.tanos.inami.model.InsightSong
 import com.tanos.inami.model.ListeningInsight

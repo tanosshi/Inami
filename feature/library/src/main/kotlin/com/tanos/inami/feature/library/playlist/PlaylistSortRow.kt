@@ -33,7 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,8 +57,10 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
 import com.tanos.inami.model.PlaylistSort
 import com.tanos.inami.model.PlaylistSortField
 
@@ -90,7 +91,7 @@ internal fun PlaylistSortRow(
                 choosing = true
             },
             enabled = enabled,
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            shapes = connectedButtonShapes(0, 1),
             contentPadding = SortButtonPadding,
             modifier = Modifier
                 .weight(1f)
@@ -110,7 +111,7 @@ internal fun PlaylistSortRow(
                 onSort(sort.copy(descending = descending))
             },
             enabled = enabled,
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            shapes = connectedButtonShapes(1, 1),
             contentPadding = SortButtonPadding,
             modifier = Modifier
                 .weight(1f)

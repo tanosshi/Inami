@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Smartphone
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShape
 
 /** The first question of the Remote page: who is in charge, this device or the other one. */
 @Composable
@@ -83,7 +83,7 @@ private fun Answer(pane: RemotePane, selected: Boolean, onSelect: () -> Unit, mo
             onSelect()
         },
         modifier = modifier.semantics { role = Role.RadioButton },
-        shape = RoundedCornerShape(corner),
+        shape = cardShape(corner),
         color = container,
         contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
     ) {

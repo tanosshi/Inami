@@ -3,9 +3,9 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -23,13 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.WifiTethering
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.common.timeAgo
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.weekdayName
-import com.tanos.inami.model.CacheWarmReport
-import com.tanos.inami.model.WeeklyHabit
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -37,6 +30,7 @@ import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -55,16 +49,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.weekdayName
 import com.tanos.inami.model.AdaptiveChange
 import com.tanos.inami.model.AdaptiveChangeKind
 import com.tanos.inami.model.AdaptiveSuggestion
+import com.tanos.inami.model.CacheWarmReport
 import com.tanos.inami.model.SourceHealthStatus
+import com.tanos.inami.model.WeeklyHabit
 
 internal const val AdaptiveSearchTitle = "Adapt Inami to me"
 
@@ -173,7 +174,7 @@ private fun AdaptiveSuggestionCard(
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.settingsRole(SettingsItemRole.PLAIN).fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = colors.tertiaryContainer,
         contentColor = colors.onTertiaryContainer,
     ) {
@@ -247,7 +248,7 @@ private fun AdaptiveChangeRow(
                         text = stringResource(R.string.settings_new),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onPrimary,
-                        modifier = Modifier.background(colors.primary, MaterialTheme.shapes.small).padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.background(colors.primary, cardShapes.small).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -389,7 +390,7 @@ private fun AdaptiveSourceRow(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     color = chipContent,
-                    modifier = Modifier.background(chip, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 3.dp),
+                    modifier = Modifier.background(chip, cardShapes.small).padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
             Text(
@@ -435,7 +436,7 @@ internal fun AdaptiveDirectoryItems(
             Surface(
                 onClick = { haptic.quickClick(); onOpenAdaptive() },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = cardShapes.extraLarge,
                 color = colors.tertiaryContainer,
                 contentColor = colors.onTertiaryContainer,
             ) {
@@ -445,7 +446,7 @@ internal fun AdaptiveDirectoryItems(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Box(
-                        modifier = Modifier.size(40.dp).background(colors.tertiary, MaterialTheme.shapes.large),
+                        modifier = Modifier.size(40.dp).background(colors.tertiary, cardShapes.large),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.onTertiary)

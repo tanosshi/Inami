@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.provider.ui.LocalProviders
-import com.tanos.inami.provider.ProviderCapability
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -24,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
@@ -72,15 +69,18 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.feature.library.home.isExternalGenre
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
-import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
+import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.LastFmTagTaste
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.Song
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -366,7 +366,7 @@ private fun GenreHero(
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = RoundedCornerShape(50),
+                        shape = badgeShape,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

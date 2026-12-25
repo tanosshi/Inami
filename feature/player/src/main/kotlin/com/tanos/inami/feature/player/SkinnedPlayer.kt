@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.player
 
-import com.tanos.inami.feature.player.style.playerArtistLink
-import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.layout.RowScope
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -24,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,25 +39,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Comment
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Waves
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,24 +83,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.expandedPlayerArtwork
-import com.tanos.inami.feature.player.style.playerInk
-import com.tanos.inami.feature.player.style.headerSized
-import com.tanos.inami.feature.player.style.headerWeightOr
-import com.tanos.inami.feature.player.style.rememberHeaderSong
 import com.tanos.inami.feature.player.style.AppleScrubber
-import com.tanos.inami.feature.player.style.SeekStepMs
-import com.tanos.inami.feature.player.style.transportIcon
 import com.tanos.inami.feature.player.style.AppleTransportRow
 import com.tanos.inami.feature.player.style.AppleVolumeRow
 import com.tanos.inami.feature.player.style.BottomGlyph
@@ -111,28 +106,39 @@ import com.tanos.inami.feature.player.style.ControlPill
 import com.tanos.inami.feature.player.style.GlassCircleButton
 import com.tanos.inami.feature.player.style.GlassMainControls
 import com.tanos.inami.feature.player.style.GlassModeButton
-import com.tanos.inami.feature.player.style.QualityTag
-import com.tanos.inami.feature.player.style.StyledSeekBar
 import com.tanos.inami.feature.player.style.MarqueeText
 import com.tanos.inami.feature.player.style.OutputCaption
+import com.tanos.inami.feature.player.style.OutputDevice
 import com.tanos.inami.feature.player.style.PillDivider
 import com.tanos.inami.feature.player.style.PillSegment
+import com.tanos.inami.feature.player.style.QualityTag
 import com.tanos.inami.feature.player.style.ReferenceIcons
+import com.tanos.inami.feature.player.style.SeekStepMs
+import com.tanos.inami.feature.player.style.SideActionSize
+import com.tanos.inami.feature.player.style.StyledSeekBar
+import com.tanos.inami.feature.player.style.headerSized
+import com.tanos.inami.feature.player.style.headerWeightOr
 import com.tanos.inami.feature.player.style.icon
-import com.tanos.inami.feature.player.style.openOutputSwitcher
+import com.tanos.inami.feature.player.style.outputCaptionUnderBottomRow
+import com.tanos.inami.feature.player.style.outputDeviceUsesButton
+import com.tanos.inami.feature.player.style.placedAt
+import com.tanos.inami.feature.player.style.playerArtistLink
+import com.tanos.inami.feature.player.style.playerInk
+import com.tanos.inami.feature.player.style.rememberHeaderSong
+import com.tanos.inami.feature.player.style.transportIcon
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.model.LyricsLook
-import com.tanos.inami.model.PlayButtonStyle
-import com.tanos.inami.model.PlayerActionPosition
-import com.tanos.inami.model.withEdgeActions
-import com.tanos.inami.model.PlayerControlStyle
+import com.tanos.inami.model.OutputDevicePosition
 import com.tanos.inami.model.PlainPlayerLayout
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerHeaderStyle
 import com.tanos.inami.model.PlayerOverflowPosition
 import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.PlayerTitleSize
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.QualityBadgePosition
@@ -140,18 +146,10 @@ import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.TransportIconStyle
+import com.tanos.inami.model.withEdgeActions
 import com.tanos.inami.playback.audio.AndroidOutputRoute
-import com.tanos.inami.model.OutputDevicePosition
-import com.tanos.inami.model.PlayerTitleSize
-import com.tanos.inami.feature.player.style.OutputDevice
-import com.tanos.inami.feature.player.style.SideActionSize
-import com.tanos.inami.feature.player.style.outputCaptionUnderBottomRow
-import com.tanos.inami.feature.player.style.outputDeviceUsesButton
-import com.tanos.inami.feature.player.style.placedAt
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.TextUnit
-import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 
 internal class SkinModel(
@@ -728,7 +726,7 @@ internal fun PlainTopBar(model: SkinModel, callbacks: SkinCallbacks, modifier: M
 internal fun PlainCompactHeader(model: SkinModel, callbacks: SkinCallbacks) {
     val song = model.song
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        ArtworkImage(model = song.artworkUri, contentDescription = null, modifier = Modifier.size(54.dp), shape = MaterialTheme.shapes.small, crossfade = false)
+        ArtworkImage(model = song.artworkUri, contentDescription = null, modifier = Modifier.size(54.dp), shape = InamiArtworkShapes.compact, crossfade = false)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(song.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), fontWeight = FontWeight.SemiBold, color = playerInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(song.artist, modifier = Modifier.playerArtistLink(song.artist), style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = playerInk.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)

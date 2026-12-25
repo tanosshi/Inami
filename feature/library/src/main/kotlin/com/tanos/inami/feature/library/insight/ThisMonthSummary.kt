@@ -40,6 +40,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.InsightRange
 import com.tanos.inami.model.ListeningInsight
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -133,7 +134,7 @@ internal fun SignedOutProfileContent(month: ThisMonth, onSignIn: () -> Unit, mod
             }
         }
         Surface(
-            shape = MaterialTheme.shapes.largeIncreased,
+            shape = cardShapes.largeIncreased,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),
         ) {

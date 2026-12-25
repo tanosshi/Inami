@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.LyricsExportUiState
@@ -187,7 +188,7 @@ private fun LyricsLookCard(settings: AppSettings, onSelect: (LyricsLook) -> Unit
                         }
                     },
                     label = { Text(look.label) },
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    shape = cardShapes.extraLargeIncreased,
                 )
             }
         }
@@ -195,7 +196,7 @@ private fun LyricsLookCard(settings: AppSettings, onSelect: (LyricsLook) -> Unit
             look = settings.lyricsLook,
             style = settings.lyricsStyle,
             fontScale = playerLyricsFontScale(settings.playerLyricsFontScalePercent),
-            modifier = Modifier.fillMaxWidth().height(220.dp).clip(MaterialTheme.shapes.medium),
+            modifier = Modifier.fillMaxWidth().height(220.dp).clip(cardShapes.medium),
             onClick = {
                 haptic.quickClick()
                 onOpen()

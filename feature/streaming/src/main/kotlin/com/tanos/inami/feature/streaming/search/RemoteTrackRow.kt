@@ -1,8 +1,5 @@
 package com.tanos.inami.feature.streaming.search
 
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,12 +15,11 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +35,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SoulseekSearchItem
@@ -86,7 +86,7 @@ fun RemoteTrackRow(
                 model = track.thumbnailUrl,
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
-                shape = MaterialTheme.shapes.small,
+                shape = InamiArtworkShapes.compact,
             )
             if (isResolving) {
                 LoadingIndicator(

@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.profile.screen
 
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -9,25 +8,15 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,12 +24,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,17 +37,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.designsystem.component.NowPlayingBars
-import com.tanos.inami.designsystem.component.tabularFigures
-import com.tanos.inami.feature.profile.viewmodel.LastFmAuthState
-import com.tanos.inami.model.LastFmAlbumPlayCount
-import com.tanos.inami.model.LastFmArtistPlayCount
-import com.tanos.inami.model.LastFmRecentTrack
-import com.tanos.inami.model.LastFmTrackPlayCount
-import com.tanos.inami.model.ProfileUiState
-import java.text.NumberFormat
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.profile.viewmodel.LastFmAuthState
+import java.text.NumberFormat
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -116,7 +101,7 @@ internal fun LastFmVerifyContent(
                             model = track.artworkUrl,
                             contentDescription = "${track.name} by ${track.artist}",
                             modifier = Modifier.size(64.dp),
-                            shape = MaterialTheme.shapes.large,
+                            shape = InamiArtworkShapes.tile,
                             fallbackIcon = { FallbackIcon(Icons.Rounded.MusicNote) },
                         )
                     }
@@ -157,7 +142,7 @@ internal fun LastFmVerifyContent(
 
 @Composable
 private fun CountPill(value: Long, label: String) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = badgeShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -182,7 +167,7 @@ internal fun FallbackIcon(icon: ImageVector) {
 internal fun InlineNotice(text: String, error: Boolean, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
@@ -210,7 +195,7 @@ internal fun ProminentButton(
         onClick = { haptic.quickClick(); onClick() },
         enabled = !loading,
         modifier = modifier.fillMaxWidth().height(height),
-        shapes = ButtonDefaults.shapesFor(height),
+        shapes = buttonShapesFor(height),
         contentPadding = ButtonDefaults.contentPaddingFor(height),
     ) {
         if (loading) {
@@ -240,7 +225,7 @@ internal fun LastFmSteps(current: Int, modifier: Modifier = Modifier) {
             val active = step == current
             val done = step < current
             Surface(
-                shape = CircleShape,
+                shape = badgeShape,
                 color = when {
                     active -> MaterialTheme.colorScheme.primary
                     done -> MaterialTheme.colorScheme.secondaryContainer

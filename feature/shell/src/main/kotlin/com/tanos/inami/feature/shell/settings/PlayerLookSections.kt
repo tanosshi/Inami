@@ -1,14 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.health.LocalFeatureHealth
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.model.FeatureId
-import com.tanos.inami.data.toggle
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -44,25 +37,36 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import com.tanos.inami.model.MAX_DIM_PERCENT
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.CornerPart
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.HEADER_SCALE_RANGE
 import com.tanos.inami.model.HEADER_WEIGHT_RANGE
+import com.tanos.inami.model.LyricLinePosition
+import com.tanos.inami.model.MAX_DIM_PERCENT
 import com.tanos.inami.model.OutputDeviceLook
 import com.tanos.inami.model.OutputDevicePosition
+import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
+import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
+import com.tanos.inami.model.PlainPlayerLayout
 import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerBackdrop
 import com.tanos.inami.model.PlayerControlStyle
-import com.tanos.inami.model.PlainPlayerLayout
 import com.tanos.inami.model.PlayerCoverShape
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerCustomAction
@@ -75,9 +79,6 @@ import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.TransportIconStyle
 import com.tanos.inami.model.TransportShape
-import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
-import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
-import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 
@@ -932,7 +933,7 @@ private fun ActionsBoard(editor: LookEditor) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { slotBounds[slot] = it.boundsInRoot() },
-                shape = RoundedCornerShape(20.dp),
+                shape = cardShape(20.dp),
                 color = if (hovered == slot) {
                     MaterialTheme.colorScheme.secondaryContainer
                 } else {
@@ -991,7 +992,7 @@ private fun ActionsBoard(editor: LookEditor) {
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { slotBounds[PlayerActionPosition.HIDDEN] = it.boundsInRoot() },
-            shape = RoundedCornerShape(20.dp),
+            shape = cardShape(20.dp),
             color = if (hovered == PlayerActionPosition.HIDDEN) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
@@ -1088,7 +1089,7 @@ private fun ActionChip(
     onDragCancel: () -> Unit,
     onClick: () -> Unit,
 ) {
-    val shape = CircleShape
+    val shape = partShape(CornerPart.BUTTON)
     Box(
         modifier = Modifier
             .zIndex(if (dragging) 1f else 0f)

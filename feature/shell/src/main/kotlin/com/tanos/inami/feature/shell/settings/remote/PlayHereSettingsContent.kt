@@ -64,6 +64,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsNote
@@ -283,7 +284,7 @@ private fun SourceRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.large).drawBehind { drawRect(tile) },
+            modifier = Modifier.size(48.dp).clip(cardShapes.large).drawBehind { drawRect(tile) },
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(

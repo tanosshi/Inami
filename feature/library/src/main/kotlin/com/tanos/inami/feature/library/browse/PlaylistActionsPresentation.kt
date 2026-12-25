@@ -1,10 +1,5 @@
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.designsystem.artwork.coverModel
-
-import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,15 +21,12 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,14 +34,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.model.Playlist
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.coverModel
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.model.Playlist
 
 private data class PlaylistActionItem(
     val label: String,
@@ -275,7 +271,7 @@ private fun PlaylistModalHeader(playlist: Playlist, onDismiss: () -> Unit) {
             model = playlist.coverModel,
             contentDescription = null,
             modifier = Modifier.size(58.dp),
-            shape = MaterialTheme.shapes.medium,
+            shape = InamiArtworkShapes.thumbnail,
         )
         Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
             Text(
@@ -313,7 +309,7 @@ private fun OnlinePlaylistModalHeader(
             model = artworkModel,
             contentDescription = null,
             modifier = Modifier.size(58.dp),
-            shape = MaterialTheme.shapes.medium,
+            shape = InamiArtworkShapes.thumbnail,
         )
         Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
             Text(

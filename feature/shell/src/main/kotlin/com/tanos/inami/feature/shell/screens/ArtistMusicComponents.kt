@@ -42,11 +42,11 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,12 +70,15 @@ import com.tanos.inami.designsystem.component.InamiDecorativeShape
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.feature.library.playlist.CollectionActionRow
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.NowPlayingBars
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.feature.library.playlist.CollectionActionRow
 import com.tanos.inami.feature.shell.ArtistMusicRow
 import com.tanos.inami.feature.shell.ArtistMusicSort
 import com.tanos.inami.feature.shell.ArtistPlayRequest
@@ -84,6 +87,7 @@ import com.tanos.inami.feature.shell.ArtistSongUi
 import com.tanos.inami.feature.shell.NowPlayingStream
 import com.tanos.inami.feature.shell.countOf
 import com.tanos.inami.feature.shell.listeningTime
+import com.tanos.inami.model.CornerPart
 
 /** What a tap on a release header does: fold its songs away, or open its own page. */
 internal enum class ReleaseHeaderAction { TOGGLE, OPEN }
@@ -596,7 +600,7 @@ internal fun ArtistMusicSkeleton(modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(top = if (header) GROUP_SPACING else SegmentedListDefaults.Gap),
                 ) {
                     Surface(Modifier.size(if (header) 72.dp else 32.dp), HeaderArtworkShape, block) {}
-                    Surface(Modifier.size(width = if (header) 160.dp else 200.dp, height = 16.dp), MaterialTheme.shapes.extraSmall, block) {}
+                    Surface(Modifier.size(width = if (header) 160.dp else 200.dp, height = 16.dp), cardShapes.extraSmall, block) {}
                 }
             }
         }
@@ -617,7 +621,9 @@ private fun ArtistReleaseUi.summary(): String {
 private val HEADER_PADDING = 12.dp
 private val GROUP_SPACING = 12.dp
 private val MAX_CONTENT_WIDTH = 840.dp
-private val HeaderArtworkShape = RoundedCornerShape(SegmentedListDefaults.OuterCorner - HEADER_PADDING)
-private val RowArtworkShape = RoundedCornerShape(16.dp)
+private val HeaderArtworkShape
+    @Composable @ReadOnlyComposable get() = RoundedCornerShape((SegmentedListDefaults.OuterCorner - HEADER_PADDING).coerceAtLeast(0.dp))
+private val RowArtworkShape
+    @Composable @ReadOnlyComposable get() = partShape(CornerPart.LIST_COVER, 16.dp)
 private const val SKELETON_RELEASES = 2
 private const val SKELETON_ROWS = 4

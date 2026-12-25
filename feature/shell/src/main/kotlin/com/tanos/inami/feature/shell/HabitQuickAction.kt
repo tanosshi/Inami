@@ -54,8 +54,13 @@ import com.tanos.inami.data.AdaptiveRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.WeeklyHabit
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
+import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,10 +68,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
-import java.time.format.TextStyle
-import java.util.Locale
-import javax.inject.Inject
 
 @HiltViewModel
 class HabitQuickActionViewModel @Inject constructor(
@@ -162,7 +163,7 @@ internal fun HabitQuickAction(
         }
         Surface(
             onClick = open,
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = cardShapes.extraLarge,
             color = colors.tertiaryContainer,
             contentColor = colors.onTertiaryContainer,
             shadowElevation = 6.dp,

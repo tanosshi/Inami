@@ -6,10 +6,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,13 +44,16 @@ import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.LocalMiniPlayerStretch
 import com.tanos.inami.designsystem.component.PlayerArtworkTheme
+import com.tanos.inami.designsystem.theme.partTopShape
 import com.tanos.inami.feature.shell.AlbumColorViewModel
+import com.tanos.inami.model.CornerPart
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 
 private val ChromeTopCorner = 16.dp
-internal val ChromeShape = RoundedCornerShape(topStart = ChromeTopCorner, topEnd = ChromeTopCorner)
+internal val ChromeShape: Shape
+    @Composable @ReadOnlyComposable get() = partTopShape(CornerPart.MINI_PLAYER, ChromeTopCorner)
 private const val CoverSizePx = 96
 private const val CoverAlpha = 0.5f
 private const val ScrimTopAlpha = 0.4f

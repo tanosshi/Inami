@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -68,8 +66,11 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SongPagingRequest
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.LibraryFolder
 import com.tanos.inami.model.Song
 import kotlinx.coroutines.delay
@@ -259,7 +260,7 @@ private fun FolderCrumb(label: String, current: Boolean, onClick: () -> Unit, le
         Surface(
             color = colors.secondaryContainer,
             contentColor = colors.onSecondaryContainer,
-            shape = RoundedCornerShape(50),
+            shape = badgeShape,
             modifier = Modifier.semantics { contentDescription = "Current folder $label" },
         ) {
             CrumbLabel(label, leadingHome, FontWeight.SemiBold, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
@@ -470,7 +471,7 @@ private fun FolderError(message: String, onRetry: (() -> Unit)?, modifier: Modif
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = MaterialTheme.shapes.largeIncreased,
+        shape = cardShapes.largeIncreased,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(

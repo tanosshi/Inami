@@ -1,19 +1,13 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
-import com.tanos.inami.designsystem.component.InamiTopBar
-import androidx.compose.material3.LoadingIndicator
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,18 +24,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,10 +55,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
@@ -70,10 +73,8 @@ import com.tanos.inami.model.CustomProviderHttpMethod
 import com.tanos.inami.model.CustomProviderResponseFormat
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ui.LocalProviders
-import androidx.compose.material.icons.filled.Warning
 import java.util.UUID
 import kotlinx.coroutines.delay
-import com.tanos.inami.designsystem.LocalHapticController
 
 private data class ProviderPreset(
     val name: String,
@@ -346,7 +347,7 @@ fun CustomProviderEditorScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (onYourOwn) {
-                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer) {
+                        Surface(shape = cardShapes.large, color = MaterialTheme.colorScheme.errorContainer) {
                             Row(
                                 modifier = Modifier.padding(16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -362,7 +363,7 @@ fun CustomProviderEditorScreen(
                         }
                     }
                     Surface(
-                        shape = MaterialTheme.shapes.large,
+                        shape = cardShapes.large,
                         color = MaterialTheme.colorScheme.tertiaryContainer,
                     ) {
                         Row(
@@ -436,7 +437,7 @@ fun CustomProviderEditorScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomProviderResponseFormat.entries.forEach { option ->
                             FilterChip(
-                                shape = MaterialTheme.shapes.extraLargeIncreased,
+                                shape = cardShapes.extraLargeIncreased,
                                 selected = responseFormat == option,
                                 onClick = {
                                     haptic.quickClick()
@@ -454,7 +455,7 @@ fun CustomProviderEditorScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomProviderCategory.entries.forEach { option ->
                             FilterChip(
-                                shape = MaterialTheme.shapes.extraLargeIncreased,
+                                shape = cardShapes.extraLargeIncreased,
                                 selected = category == option,
                                 onClick = {
                                     haptic.quickClick()
@@ -477,7 +478,7 @@ fun CustomProviderEditorScreen(
                     )
 
                     if (responseFormat != CustomProviderResponseFormat.TEXT) Surface(
-                        shape = MaterialTheme.shapes.large,
+                        shape = cardShapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
                     ) {
@@ -557,7 +558,7 @@ fun CustomProviderEditorScreen(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CustomProviderHttpMethod.entries.forEach { option ->
                                     FilterChip(
-                                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                                        shape = cardShapes.extraLargeIncreased,
                                         selected = method == option,
                                         onClick = { haptic.quickClick(); methodName = option.name; onResetTest() },
                                         label = { Text(option.name) },
@@ -603,7 +604,7 @@ fun CustomProviderEditorScreen(
 @Composable
 private fun ResultCard(success: Boolean, message: String) {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         color = if (success) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -639,7 +640,7 @@ private fun ProviderTestResultDialog(
                     )
                     success.values.forEach { (label, value) ->
                         Surface(
-                            shape = MaterialTheme.shapes.medium,
+                            shape = cardShapes.medium,
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -664,7 +665,7 @@ private fun ProviderTestResultDialog(
                     }
                     AnimatedVisibility(sampleExpanded) {
                         Surface(
-                            shape = MaterialTheme.shapes.medium,
+                            shape = cardShapes.medium,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
                         ) {

@@ -3,6 +3,7 @@ package com.tanos.inami.feature.library.picker
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -10,7 +11,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +50,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SmallExtendedFloatingActionButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -94,9 +93,12 @@ import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
 import com.tanos.inami.designsystem.component.InamiSearchField
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.designsystem.component.rememberFabScrollState
+import com.tanos.inami.designsystem.theme.partCorner
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.SongListItem
 import kotlinx.coroutines.launch
 
@@ -594,7 +596,7 @@ private fun PickerArtwork(model: String?, selected: Boolean, circular: Boolean) 
     val motion = InamiMotion.current
     val round = selected != circular
     val corner = animateDpAsState(
-        targetValue = if (round) ArtworkSize / 2 else ArtworkCorner,
+        targetValue = if (round) ArtworkSize / 2 else partCorner(CornerPart.LIST_COVER, ArtworkCorner),
         animationSpec = motion.fastSpatial(),
         label = "pickerArtworkCorner",
     )

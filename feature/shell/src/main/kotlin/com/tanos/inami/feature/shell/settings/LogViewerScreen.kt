@@ -1,12 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
 import android.net.Uri
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import com.tanos.inami.designsystem.component.InamiTooltip
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,17 +15,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -42,17 +37,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.diagnostics.CrashReport
-import com.tanos.inami.designsystem.component.scrollTopFade
-import com.tanos.inami.feature.shell.R
-import kotlinx.coroutines.launch
-import java.util.Calendar
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.R
+import java.util.Calendar
+import kotlinx.coroutines.launch
 
 @Composable
 fun LogViewerRoute(
@@ -158,7 +159,7 @@ fun LogViewerScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterChip(
-                shape = MaterialTheme.shapes.extraLargeIncreased,
+                shape = cardShapes.extraLargeIncreased,
                 selected = errorsOnly,
                 onClick = { haptic.quickClick(); errorsOnly = !errorsOnly },
                 label = { Text(stringResource(R.string.settings_errors_only)) },
@@ -189,7 +190,7 @@ fun LogViewerScreen(
         ) {
             TimeWindow.entries.forEach { option ->
                 FilterChip(
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    shape = cardShapes.extraLargeIncreased,
                     selected = window == option,
                     onClick = { haptic.quickClick(); window = option },
                     label = { Text(option.label) },

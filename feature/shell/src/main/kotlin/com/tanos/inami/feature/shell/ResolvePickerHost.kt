@@ -10,11 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -27,11 +26,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.ResolveRetryPickerState
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.feature.shell.settings.ResolveProgressViewModel
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
-import com.tanos.inami.designsystem.LocalHapticController
 
 /**
  * Diverse match picker for retrying a failed resolve item: shows YouTube Music and Soulseek

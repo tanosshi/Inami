@@ -5,9 +5,6 @@
 
 package com.tanos.inami.feature.library.detail
 
-import com.tanos.inami.designsystem.component.InamiEmptyState
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -36,12 +33,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.platform.LocalLayoutDirection
-import com.tanos.inami.feature.library.playlist.CollectionLikeButton
-import com.tanos.inami.feature.library.playlist.PosterCollectionHeader
-import com.tanos.inami.feature.library.playlist.PosterTopBar
-import com.tanos.inami.feature.library.playlist.headerCollapseFraction
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,53 +45,62 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.PagerSwipeHaptics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.PagerSwipeHaptics
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
-import com.tanos.inami.designsystem.component.NowPlayingArtworkOverlay
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.LocalNowPlaying
+import com.tanos.inami.designsystem.component.NowPlayingArtworkOverlay
 import com.tanos.inami.designsystem.component.NowPlayingBars
-import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.component.ReorderHandle
 import com.tanos.inami.designsystem.component.ReorderState
 import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.designsystem.component.reorderableRow
-import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.playlist.CollectionActionRow
+import com.tanos.inami.feature.library.playlist.CollectionLikeButton
+import com.tanos.inami.feature.library.playlist.PosterCollectionHeader
+import com.tanos.inami.feature.library.playlist.PosterTopBar
+import com.tanos.inami.feature.library.playlist.headerCollapseFraction
 import com.tanos.inami.model.CatalogTrack
+import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
-import androidx.compose.material3.Surface
-import androidx.compose.material3.HorizontalDivider
 import kotlinx.coroutines.launch
 
 // Sections (top-level declarations, file order — search the name):
@@ -426,7 +426,7 @@ private fun CollectionPlayActions(
         Button(
             onClick = onPlay,
             enabled = enabled,
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.weight(1f).heightIn(min = height),
         ) {
@@ -437,7 +437,7 @@ private fun CollectionPlayActions(
         FilledTonalButton(
             onClick = onShuffle,
             enabled = enabled,
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.weight(1f).heightIn(min = height),
         ) {
@@ -637,7 +637,7 @@ internal fun CollectionSongRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(MaterialTheme.shapes.large)
+            .clip(cardShapes.large)
             .background(color)
             .combinedClickable(
                 onClick = onClick,
@@ -714,7 +714,7 @@ internal fun ArtistOnlineSongRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(MaterialTheme.shapes.large)
+            .clip(cardShapes.large)
             .combinedClickable(
                 enabled = !resolving,
                 onClick = onClick,

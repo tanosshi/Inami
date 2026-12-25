@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,8 +9,9 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
@@ -22,13 +22,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.feature.library.model.UiState
-import com.tanos.inami.model.Song
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.browse.AlbumsScreen
 import com.tanos.inami.feature.library.browse.ArtistsScreen
@@ -37,7 +36,9 @@ import com.tanos.inami.feature.library.browse.GenresScreen
 import com.tanos.inami.feature.library.browse.LibrarySearchBar
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.TracksScreen
+import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistsScreen
+import com.tanos.inami.model.Song
 
 @Composable
 fun LibraryScreen(
@@ -152,6 +153,7 @@ private fun LibraryContent(
                                     if (selected != tab) haptic.dropletSplash()
                                     selected = tab
                                 },
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 text = { Text(tab.title) },
                             )
                         }

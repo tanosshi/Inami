@@ -75,6 +75,7 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.provider.soulseek.chat.ChatMessage
 import com.tanos.inami.provider.soulseek.chat.CheckState
 import com.tanos.inami.provider.soulseek.chat.MessageState
@@ -82,12 +83,13 @@ import com.tanos.inami.provider.soulseek.chat.MessageState
 private val BubbleCorner = 20.dp
 private val BubbleTail = 4.dp
 
+@Composable
 private fun bubbleShape(outgoing: Boolean, tail: Boolean): RoundedCornerShape {
     val tight = if (tail) BubbleTail else BubbleCorner
     return if (outgoing) {
-        RoundedCornerShape(BubbleCorner, BubbleCorner, tight, BubbleCorner)
+        cardShape(BubbleCorner, BubbleCorner, tight, BubbleCorner)
     } else {
-        RoundedCornerShape(BubbleCorner, BubbleCorner, BubbleCorner, tight)
+        cardShape(BubbleCorner, BubbleCorner, BubbleCorner, tight)
     }
 }
 
@@ -302,7 +304,7 @@ private fun CheckCard(message: ChatMessage, onAnswer: (ChatMessage) -> Unit, mod
     Surface(
         color = if (message.checkState == CheckState.FAILED) colors.errorContainer else colors.tertiaryContainer,
         contentColor = if (message.checkState == CheckState.FAILED) colors.onErrorContainer else colors.onTertiaryContainer,
-        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
+        shape = cardShape(topStart = 4.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
         modifier = modifier.widthIn(max = 360.dp).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -383,7 +385,7 @@ internal fun Composer(enabled: Boolean, placeholder: String, onSend: (String) ->
                 enabled = enabled,
                 placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 maxLines = 5,
-                shape = RoundedCornerShape(28.dp),
+                shape = cardShape(28.dp),
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,

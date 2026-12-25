@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.CheckCircle
@@ -90,6 +89,8 @@ import com.tanos.inami.designsystem.component.MorphingShapeBadge
 import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.shell.LocalOverlayBottomClearance
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.storage.MetricTile
@@ -189,7 +190,7 @@ private fun ReadinessHero(state: DeviceCapabilitiesUiState) {
     val hardware = state.formats.count { it.hardware }
     val decodable = state.formats.count { it.decoder }
     val playablePercent = if (state.librarySongs > 0) state.playableSongs * 100 / state.librarySongs else 100
-    Surface(shape = RoundedCornerShape(32.dp), color = container, contentColor = content, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = cardShape(32.dp), color = container, contentColor = content, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 MorphingShapeBadge(
@@ -315,7 +316,7 @@ private fun OutputCard(state: DeviceCapabilitiesUiState, onOpenExternalAudio: ()
 private fun CapabilityPill(label: String, on: Boolean) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = CircleShape,
+        shape = badgeShape,
         color = if (on) colors.secondaryContainer else colors.surfaceContainerHighest,
         contentColor = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
     ) {
@@ -455,7 +456,7 @@ private fun OutputsCard(outputs: List<OutputDevice>) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(
-                        Modifier.size(40.dp).background(colors.secondaryContainer, CircleShape),
+                        Modifier.size(40.dp).background(colors.secondaryContainer, badgeShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(output.kind.icon(), contentDescription = null, tint = colors.onSecondaryContainer)

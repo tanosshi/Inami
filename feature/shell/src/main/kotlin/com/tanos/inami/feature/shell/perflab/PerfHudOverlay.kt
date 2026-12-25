@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.diagnostics.PerfHud
 import com.tanos.inami.common.diagnostics.PerfHudSample
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
 import kotlin.math.roundToInt
 
 /** Draggable frame and memory readout from the Performance lab. Renders nothing while the HUD is off. */
@@ -45,7 +46,7 @@ fun PerfHudOverlay() {
                         offset += drag
                     }
                 },
-            shape = MaterialTheme.shapes.medium,
+            shape = cardShapes.medium,
             color = Color.Black.copy(alpha = 0.72f),
             contentColor = Color.White,
         ) {

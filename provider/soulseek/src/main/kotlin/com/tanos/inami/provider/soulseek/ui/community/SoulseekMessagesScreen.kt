@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -83,6 +82,7 @@ import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.provider.soulseek.chat.ChatThread
 import com.tanos.inami.provider.soulseek.chat.RoomsState
@@ -216,7 +216,7 @@ private fun OfflineBanner(phase: PresencePhase, onOpenSharing: () -> Unit, onSig
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp),
+            shape = cardShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             Row(
@@ -442,7 +442,7 @@ private fun WishlistTab(
                 supportingText = { Text("The server repeats it every few minutes and Inami keeps what turns up") },
                 enabled = !full,
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = cardShape(16.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { add() }),
                 trailingIcon = {
@@ -580,7 +580,7 @@ private fun NewMessageDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
                 onValueChange = { name = it.take(MAX_USERNAME) },
                 label = { Text("Soulseek username") },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = cardShape(16.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { if (valid) onOpen(name.trim()) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),

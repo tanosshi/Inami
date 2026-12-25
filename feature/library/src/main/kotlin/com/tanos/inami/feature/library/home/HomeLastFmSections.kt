@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.home
 
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,10 +10,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,35 +21,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.LastFmArtistPlayCount
-import com.tanos.inami.model.LastFmHomeFeed
-import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmSimilarTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 
@@ -87,7 +78,7 @@ private fun EqualiserBars(color: Color, modifier: Modifier = Modifier) {
                         scaleY = phase.value
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
-                    .background(color, MaterialTheme.shapes.extraSmall),
+                    .background(color, cardShapes.extraSmall),
             )
         }
     }
@@ -188,7 +179,7 @@ private fun TrackTile(
                 if (rank != null) {
                     Surface(
                         modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                        shape = CircleShape,
+                        shape = badgeShape,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
@@ -198,7 +189,7 @@ private fun TrackTile(
                 if (scrobbling) {
                     Surface(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                        shape = CircleShape,
+                        shape = badgeShape,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {

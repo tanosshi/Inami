@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -70,8 +69,13 @@ import androidx.compose.ui.unit.offset
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
-import kotlinx.coroutines.delay
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupOuterCorner
+import com.tanos.inami.designsystem.theme.groupRowShape
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 internal enum class SettingsItemRole {
     CARD,
@@ -100,8 +104,8 @@ internal fun settingsToneColors(tint: SettingsGroupTint = LocalSettingsGroupTint
     }
 }
 
-private val CardOuterCorner = 28.dp
-private val CardInnerCorner = 4.dp
+private val CardInnerCorner: Dp
+    @Composable @ReadOnlyComposable get() = groupInnerCorner(standard = 4.dp)
 private val CardGap = 3.dp
 private val CardPaddingHorizontal = 16.dp
 private val CardPaddingVertical = 14.dp
@@ -110,7 +114,6 @@ private val HeaderSpacingBottom = 10.dp
 private val BlockSpacing = 16.dp
 private val AttachedGap = 6.dp
 
-private val PressedInnerCorner = 20.dp
 internal const val SettingsDisabledAlpha = 0.38f
 private const val SearchHighlightHoldMs = 1_600L
 
@@ -128,14 +131,15 @@ private class GroupChild(
 internal class SettingsCardSurface(
     val interactionSource: MutableInteractionSource,
     private val innerCorner: State<Dp>,
+    private val outerCorner: Dp,
 ) {
     internal var grouped by mutableStateOf(false)
     internal var first by mutableStateOf(true)
     internal var last by mutableStateOf(true)
 
     internal fun groupedShape(): Shape {
-        val top = if (first) CardOuterCorner else innerCorner.value
-        val bottom = if (last) CardOuterCorner else innerCorner.value
+        val top = if (first) outerCorner else innerCorner.value
+        val bottom = if (last) outerCorner else innerCorner.value
         return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     }
 }
@@ -145,11 +149,12 @@ internal fun rememberSettingsCardSurface(): SettingsCardSurface {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val innerCorner = animateDpAsState(
-        targetValue = if (pressed) PressedInnerCorner else CardInnerCorner,
+        targetValue = if (pressed) groupInnerCorner(pressed = true) else CardInnerCorner,
         animationSpec = InamiMotion.current.fastSpatial(),
         label = "settingsCardInnerCorner",
     )
-    return remember(interactionSource, innerCorner) { SettingsCardSurface(interactionSource, innerCorner) }
+    val outerCorner = groupOuterCorner()
+    return remember(interactionSource, innerCorner, outerCorner) { SettingsCardSurface(interactionSource, innerCorner, outerCorner) }
 }
 
 /**
@@ -192,7 +197,7 @@ internal fun Modifier.settingsCardPadding(surface: SettingsCardSurface): Modifie
 @Composable
 internal fun searchTargetModifier(
     title: String,
-    shape: Shape = MaterialTheme.shapes.large,
+    shape: Shape = cardShapes.large,
     onCard: Boolean = false,
 ): Modifier {
     val isTarget = title.equals(LocalSettingsSearchTargetTitle.current, ignoreCase = true)
@@ -310,14 +315,7 @@ internal fun SettingsGroupedColumn(
 
 @Composable
 private fun CardBackground(first: Boolean, last: Boolean, color: Color) {
-    val top = if (first) CardOuterCorner else CardInnerCorner
-    val bottom = if (last) CardOuterCorner else CardInnerCorner
-    Box(
-        Modifier.background(
-            color,
-            RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-        ),
-    )
+    Box(Modifier.background(color, groupRowShape(first, last, inner = CardInnerCorner)))
 }
 
 @Composable
@@ -328,7 +326,7 @@ fun SettingsSubheader(text: String, searchTitle: String = text) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .settingsRole(SettingsItemRole.HEADER)
-            .then(searchTargetModifier(searchTitle, MaterialTheme.shapes.small))
+            .then(searchTargetModifier(searchTitle, cardShapes.small))
             .padding(horizontal = 8.dp),
     )
 }
@@ -358,7 +356,7 @@ internal fun SettingsExplainer(text: String, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            modifier = Modifier.size(28.dp).background(colors.secondaryContainer, CircleShape),
+            modifier = Modifier.size(28.dp).background(colors.secondaryContainer, badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -378,7 +376,7 @@ internal fun SettingsExplainer(text: String, modifier: Modifier = Modifier) {
 }
 
 private val ExplainerShape: Shape
-    @Composable get() = MaterialTheme.shapes.largeIncreased
+    @Composable get() = cardShapes.largeIncreased
 
 @Composable
 internal fun SettingsRowText(
@@ -458,7 +456,7 @@ fun SettingsActionRow(
 }
 
 private val IconTileShape: Shape
-    @Composable get() = MaterialTheme.shapes.large
+    @Composable get() = badgeShape
 
 @Composable
 fun SettingsNavigationRow(

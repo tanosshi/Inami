@@ -1,8 +1,5 @@
 package com.tanos.inami.feature.library.picker
 
-import androidx.compose.ui.graphics.Shape
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.component.InamiTooltip
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -62,7 +59,6 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -93,17 +90,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.ScanSource
 
 private val ContentMaxWidth = 720.dp
 private val HeroShape: Shape
-    @Composable get() = MaterialTheme.shapes.extraLargeIncreased
+    @Composable get() = cardShapes.extraLargeIncreased
 private val IconTileShape: Shape
-    @Composable get() = MaterialTheme.shapes.large
+    @Composable get() = cardShapes.large
 
 @Composable
 fun FolderPickerScreen(

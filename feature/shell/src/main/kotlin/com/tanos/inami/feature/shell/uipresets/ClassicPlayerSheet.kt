@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.uipresets
 
-import com.tanos.inami.designsystem.artwork.coverModel
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -15,10 +13,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,18 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.lerp
-import com.tanos.inami.feature.shell.DefaultCommentsOverlay
-import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -47,14 +38,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.app.LocalBackendUiPolicy
@@ -62,8 +57,10 @@ import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.HERO_ARTWORK_REQUEST_PX
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.PlayerArtworkTheme
 import com.tanos.inami.designsystem.component.SongSwipeContainer
 import com.tanos.inami.designsystem.component.SwipeSkipDirection
@@ -83,6 +80,7 @@ import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.player.ProvidePlayerSeekData
 import com.tanos.inami.feature.player.ambience.AmbienceSheet
 import com.tanos.inami.feature.shell.AlbumColorViewModel
+import com.tanos.inami.feature.shell.DefaultCommentsOverlay
 import com.tanos.inami.feature.shell.shells.BlurredCoverBackdrop
 import com.tanos.inami.model.ClassicPlayerColors
 import com.tanos.inami.model.ClassicPlayerControls
@@ -97,6 +95,7 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
+import kotlinx.coroutines.launch
 
 private val ClassicArtworkShape = RoundedCornerShape(32.dp)
 private val ClassicBackdropBase = Color(0xFF0F1112)

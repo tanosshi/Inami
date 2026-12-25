@@ -27,7 +27,6 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.ambience.AmbienceStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShapes
 
 private val timerPresetMinutes = listOf(15, 30, 45, 60, 90)
 
@@ -104,7 +105,7 @@ fun AmbiencePanel(
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                shape = MaterialTheme.shapes.largeIncreased,
+                shape = cardShapes.largeIncreased,
             ) {
                 Text(
                     "USB DAC direct output sends audio straight to the DAC, so Android can't mix Ambience in. " +
@@ -157,7 +158,7 @@ fun AmbiencePanel(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 timerPresetMinutes.forEach { minutes ->
                     AssistChip(
-                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                        shape = cardShapes.extraLargeIncreased,
                         enabled = state.isOn,
                         onClick = {
                             haptic.successPulse()
@@ -168,7 +169,7 @@ fun AmbiencePanel(
                 }
                 if (state.timerEndsAtMs != null) {
                     AssistChip(
-                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                        shape = cardShapes.extraLargeIncreased,
                         onClick = {
                             haptic.quickClick()
                             viewModel.cancelTimer()

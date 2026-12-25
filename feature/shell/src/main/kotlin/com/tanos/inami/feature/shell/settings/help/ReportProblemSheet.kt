@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetHeader
 import com.tanos.inami.feature.shell.settings.songinfo.ClosingSheet
@@ -76,7 +78,7 @@ internal fun ReportProblemSheet(viewModel: ReportProblemViewModel) {
                 onValueChange = viewModel::describe,
                 label = { Text(stringResource(R.string.settings_what_went_wrong)) },
                 supportingText = { Text(stringResource(R.string.settings_what_you_did_and_what_happened_instead)) },
-                shape = MaterialTheme.shapes.large,
+                shape = cardShapes.large,
                 minLines = 3,
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth(),
@@ -111,7 +113,7 @@ internal fun ReportProblemSheet(viewModel: ReportProblemViewModel) {
                 },
                 enabled = ready,
                 modifier = Modifier.weight(1f).height(height),
-                shapes = ButtonDefaults.shapesFor(height),
+                shapes = buttonShapesFor(height),
                 contentPadding = PaddingValues(horizontal = 16.dp),
             ) {
                 if (state.busy) LoadingIndicator(Modifier.size(32.dp)) else Text(stringResource(R.string.settings_share_file), style = MaterialTheme.typography.titleMedium, maxLines = 1)
@@ -123,7 +125,7 @@ internal fun ReportProblemSheet(viewModel: ReportProblemViewModel) {
                 },
                 enabled = ready,
                 modifier = Modifier.weight(1f).height(height),
-                shapes = ButtonDefaults.shapesFor(height),
+                shapes = buttonShapesFor(height),
                 contentPadding = PaddingValues(horizontal = 16.dp),
             ) { Text(stringResource(R.string.settings_open_github), style = MaterialTheme.typography.titleMedium, maxLines = 1) }
         }
@@ -175,7 +177,7 @@ private fun Contents(state: ReportState, parts: ReportParts, viewModel: ReportPr
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(PreviewHeight)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, cardShapes.large)
                     .horizontalScroll(rememberScrollState()),
                 contentPadding = PaddingValues(16.dp),
             ) {

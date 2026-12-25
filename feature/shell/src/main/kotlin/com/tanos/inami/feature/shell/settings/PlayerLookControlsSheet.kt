@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,7 +36,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.partTopShape
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.CornerPart
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -102,7 +103,7 @@ internal fun PlayerLookControlsSheet(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { size -> onReservedHeightChange(with(density) { size.height.toDp() }) },
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = partTopShape(CornerPart.SHEET, 28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column {

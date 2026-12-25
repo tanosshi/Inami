@@ -23,7 +23,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -32,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.time.Duration.Companion.minutes
 
@@ -82,7 +83,7 @@ fun SleepTimerSheet(
             ) {
                 sleepTimerPresetMinutes.forEach { minutes ->
                     AssistChip(
-                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                        shape = cardShapes.extraLargeIncreased,
                         onClick = { haptics.successPulse(); onStartDuration(minutes.minutes.inWholeMilliseconds) },
                         label = { Text("$minutes min") },
                         colors = if (minutes == suggestedMinutes) {
@@ -97,7 +98,7 @@ fun SleepTimerSheet(
                 }
             }
             FilterChip(
-                shape = MaterialTheme.shapes.extraLargeIncreased,
+                shape = cardShapes.extraLargeIncreased,
                 selected = state is SleepTimerState.EndOfTrack,
                 onClick = { haptics.successPulse(); onStartEndOfTrack() },
                 label = { Text("End of current track") },

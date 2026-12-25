@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -49,15 +48,17 @@ import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.ArtistCredit
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /** Opens an artist's page by name, also for artists the library does not hold. Null where no such page can open. */
 val LocalOpenArtistByName = staticCompositionLocalOf<((String) -> Unit)?> { null }
@@ -230,7 +231,7 @@ private fun ArtistPickerRow(
 ) {
     val colors = MaterialTheme.colorScheme
     // The artist billed first keeps the scalloped portrait, so the order of the credit stays readable.
-    val portraitShape = if (index == 0) MaterialShapes.Cookie9Sided.toShape() else MaterialTheme.shapes.large
+    val portraitShape = if (index == 0) MaterialShapes.Cookie9Sided.toShape() else cardShapes.large
     SegmentedListItem(
         index = index,
         count = count,

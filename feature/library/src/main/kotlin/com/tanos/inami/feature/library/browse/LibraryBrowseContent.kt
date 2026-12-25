@@ -3,7 +3,6 @@ package com.tanos.inami.feature.library.browse
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -11,24 +10,23 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Album
+import com.tanos.inami.model.Artist
 import com.tanos.inami.model.ArtistGridShape
 import com.tanos.inami.model.CollectionLayout
-import com.tanos.inami.model.Artist
 
 @Composable
 fun InamiAlbumsContent(
@@ -250,7 +248,7 @@ private val RoundedArtistShape = RoundedCornerShape(percent = 30)
 private fun artistGridArtShape(shape: ArtistGridShape): Shape = when (shape) {
     ArtistGridShape.CIRCLE -> CircleShape
     ArtistGridShape.ROUNDED -> RoundedArtistShape
-    ArtistGridShape.APP_CORNERS -> MaterialTheme.shapes.medium
+    ArtistGridShape.APP_CORNERS -> cardShapes.medium
 }
 
 private fun bucket(value: String): String = value.trim().firstOrNull()?.uppercase() ?: "#"

@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.shell.headgestures
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.component.predictiveBack
-import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,7 +27,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -63,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -75,14 +71,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberPredictiveBack
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
+import com.tanos.inami.designsystem.theme.toggleButtonShapesFor
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.HeadGestureAction
 import com.tanos.inami.model.HeadMotion
 import com.tanos.inami.playback.headgesture.HeadAngles
 import com.tanos.inami.playback.headgesture.HeadSync
 import com.tanos.inami.playback.headgesture.TakeVerdict
-import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 
 internal class TeachActions(
     val close: () -> Unit,
@@ -184,7 +187,7 @@ internal fun HeadTeachScreen(
                     val still by animateFloatAsState(settling ?: 1f, motion.fastSpatial(), label = "stillness")
                     Row(
                         Modifier
-                            .background(colors.surfaceContainerHighest, RoundedCornerShape(50))
+                            .background(colors.surfaceContainerHighest, badgeShape)
                             .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -240,7 +243,7 @@ private fun CoachLine(text: String) {
 @Composable
 private fun PausedBanner() {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.errorContainer) {
+    Surface(shape = cardShapes.extraLarge, color = colors.errorContainer) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -279,7 +282,7 @@ private fun PickStep(ui: TeachUi, actions: TeachActions) {
                         actions.pick(motion, ui.repetitions)
                     }
                 },
-                shapes = ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
+                shapes = toggleButtonShapesFor(ToggleButtonDefaults.MinHeight),
                 modifier = Modifier.semantics { role = Role.RadioButton },
             ) {
                 Icon(motion.icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
@@ -300,11 +303,7 @@ private fun PickStep(ui: TeachUi, actions: TeachActions) {
                         actions.pick(ui.motion, count)
                     }
                 },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    2 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
+                shapes = connectedButtonShapes(index, 2),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
             ) { Text(label) }
         }
@@ -652,7 +651,7 @@ private fun StageOverlay(ui: TeachUi, modifier: Modifier) {
                 stringResource(R.string.head_go),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.onPrimary,
-                modifier = Modifier.background(colors.primary, RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.background(colors.primary, badgeShape).padding(horizontal = 20.dp, vertical = 8.dp),
             )
             else -> Box(
                 Modifier.size(64.dp).background(colors.tertiary, MaterialShapes.Cookie9Sided.toShape()),

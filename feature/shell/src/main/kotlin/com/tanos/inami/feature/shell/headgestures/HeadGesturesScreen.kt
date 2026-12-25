@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.headgestures
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiTooltip
 import android.Manifest
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
@@ -15,6 +13,15 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +30,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -54,29 +61,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.playback.headgesture.HeadGestureEngine
-import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,13 +81,19 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
+import com.tanos.inami.playback.headgesture.HeadGestureEngine
 import com.tanos.inami.playback.headgesture.HeadGestureSensitivity
 import com.tanos.inami.playback.headgesture.HeadSync
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -360,7 +361,7 @@ fun HeadGesturesRoute(
                             onRestoreDefaults = viewModel::restoreDefaults,
                             modifier = Modifier
                                 .animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null)
-                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = gesturesHighlight), MaterialTheme.shapes.extraLarge),
+                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = gesturesHighlight), cardShapes.extraLarge),
                         )
                     }
                     item(key = "sensitivity") {
@@ -374,12 +375,12 @@ fun HeadGesturesRoute(
                             onCommit = viewModel::setSensitivity,
                             modifier = Modifier
                                 .animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null)
-                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = sensitivityHighlight), MaterialTheme.shapes.extraLarge),
+                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = sensitivityHighlight), cardShapes.extraLarge),
                         )
                     }
                     item(key = "buds") {
                         SettingsGroupedColumn(
-                            Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = budsHighlight), MaterialTheme.shapes.extraLarge),
+                            Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = budsHighlight), cardShapes.extraLarge),
                         ) {
                             SettingsSubheader(stringResource(R.string.head_your_buds))
                             SettingsNavigationRow(
@@ -563,7 +564,7 @@ private fun FiredChip(fired: HeadGestureEngine.Fired?, modifier: Modifier) {
         } else {
             Row(
                 Modifier
-                    .background(colors.tertiary, RoundedCornerShape(50))
+                    .background(colors.tertiary, badgeShape)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,

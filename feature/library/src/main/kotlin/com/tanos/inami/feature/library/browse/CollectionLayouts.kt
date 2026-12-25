@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,13 +36,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +57,7 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.pressScale
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.model.CollectionLayout
 
 private class AdaptiveAtLeast(private val minSize: Dp, private val minCount: Int) : GridCells {
@@ -182,6 +183,7 @@ internal fun CollectionCard(
         InamiMotion.current.fastSpatial(),
         label = "collectionCardCorner",
     )
+    val outerCorner = SegmentedListDefaults.OuterCorner
     val first = index == 0
     val last = index == count - 1
     Row(
@@ -189,8 +191,8 @@ internal fun CollectionCard(
             .fillMaxWidth()
             .heightIn(min = 88.dp)
             .graphicsLayer {
-                val top = if (first) SegmentedListDefaults.OuterCorner else inner
-                val bottom = if (last) SegmentedListDefaults.OuterCorner else inner
+                val top = if (first) outerCorner else inner
+                val bottom = if (last) outerCorner else inner
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
                 clip = true
             }
@@ -345,7 +347,7 @@ internal fun OverlayCoverTile(
                     .align(Alignment.TopEnd)
                     .padding(8.dp)
                     .size(28.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    .background(MaterialTheme.colorScheme.primaryContainer, badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

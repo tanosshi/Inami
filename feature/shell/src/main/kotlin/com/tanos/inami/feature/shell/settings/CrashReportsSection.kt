@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.common.timeAgo
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.InamiMotion
 import android.content.Intent
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -27,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,13 +58,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.common.diagnostics.CrashKind
 import com.tanos.inami.common.diagnostics.CrashReport
+import com.tanos.inami.common.timeAgo
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.help.withoutPrivateBits
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +97,7 @@ internal fun CrashReportsCard(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column {
@@ -286,7 +287,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
                     Text(stringResource(R.string.settings_save), modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
                 }
             }
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            Surface(shape = cardShapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                 SelectionContainer {
                     Text(
                         text = report.text,
@@ -312,7 +313,7 @@ private fun KindBadge(icon: ImageVector, alert: Boolean) {
     val container = if (alert) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
     val content = if (alert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
     Box(
-        modifier = Modifier.size(36.dp).background(container, CircleShape),
+        modifier = Modifier.size(36.dp).background(container, badgeShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))

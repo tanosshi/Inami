@@ -56,6 +56,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.player.ambience.AmbienceViewModel
 import com.tanos.inami.feature.player.ambience.RelaxingSoundsRow
 import com.tanos.inami.feature.shell.AudioAccess
@@ -253,7 +254,7 @@ private fun HomeStartRow(text: StartText, index: Int, count: Int, onClick: () ->
         Box(
             Modifier
                 .size(40.dp)
-                .background(if (first) colors.primary else colors.secondaryContainer, MaterialTheme.shapes.medium),
+                .background(if (first) colors.primary else colors.secondaryContainer, cardShapes.medium),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

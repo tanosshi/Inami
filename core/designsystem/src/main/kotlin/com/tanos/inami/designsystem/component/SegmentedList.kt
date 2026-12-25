@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -26,18 +27,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupOuterCorner
 
 /** Connected-list geometry shared with the settings groups: big outer corners, tight inner ones. */
 object SegmentedListDefaults {
-    val OuterCorner: Dp = 28.dp
-    val InnerCorner: Dp = 6.dp
-    val PressedInnerCorner: Dp = 20.dp
+    val OuterCorner: Dp @Composable @ReadOnlyComposable get() = groupOuterCorner()
+    val InnerCorner: Dp @Composable @ReadOnlyComposable get() = groupInnerCorner()
+    val PressedInnerCorner: Dp @Composable @ReadOnlyComposable get() = groupInnerCorner(pressed = true)
     val Gap: Dp = 3.dp
     val SectionSpacing: Dp = 20.dp
     val ContentPadding = PaddingValues(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
@@ -74,6 +78,7 @@ fun SegmentedListItem(
         label = "segmentedInnerCorner",
     )
     val fill = animateColorAsState(containerColor, motion.effects(), label = "segmentedFill")
+    val outerCorner = SegmentedListDefaults.OuterCorner
     val first = index == 0
     val last = index == count - 1
     Row(
@@ -82,8 +87,8 @@ fun SegmentedListItem(
             .heightIn(min = 56.dp)
             .graphicsLayer {
                 val inner = innerCorner.value
-                val top = if (first) SegmentedListDefaults.OuterCorner else inner
-                val bottom = if (last) SegmentedListDefaults.OuterCorner else inner
+                val top = if (first) outerCorner else inner
+                val bottom = if (last) outerCorner else inner
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
                 clip = true
             }

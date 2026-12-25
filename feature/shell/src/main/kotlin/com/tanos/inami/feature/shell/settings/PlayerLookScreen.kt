@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +11,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,15 +21,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -35,7 +37,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -60,12 +61,11 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -78,22 +78,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -105,13 +104,16 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
+import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.model.withPlayerLook
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
-import androidx.compose.animation.core.Animatable
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerLookSnapshot
@@ -119,6 +121,7 @@ import com.tanos.inami.model.SavedPlayerLook
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.model.resetArea
 import com.tanos.inami.model.sectionIsDefault
+import com.tanos.inami.model.withPlayerLook
 import kotlin.math.min
 import kotlinx.coroutines.launch
 
@@ -304,7 +307,7 @@ internal fun PlayerLookScreen(
                     } else {
                         Modifier.weight(1f).fillMaxHeight()
                     },
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = cardShapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Column {
@@ -483,7 +486,7 @@ private fun LookHeader(
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(cardShapes.medium)
                     .clickable(onClickLabel = stringResource(R.string.settings_open_presets_and_saved_looks), role = Role.Button, onClick = onOpenGallery)
                     .padding(vertical = 4.dp),
             ) {
@@ -605,8 +608,8 @@ private fun LookActionGroup(
                     stringResource(R.string.settings_undo_last_change)
                 },
                 enabled = canUndo,
-                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
+                shape = connectedButtonShapes(0, 3).shape,
+                pressedShape = connectedButtonShapes(0, 3).pressedShape,
                 onClick = onUndo,
                 onLongClick = if (undoLabels.size > 1) {
                     { historyOpen = true }
@@ -662,24 +665,24 @@ private fun LookActionGroup(
             icon = Icons.AutoMirrored.Filled.Redo,
             description = stringResource(R.string.settings_redo_the_change),
             enabled = canRedo,
-            shape = ShapeDefaults.Small,
-            pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
+            shape = connectedButtonShapes(1, 3).shape,
+            pressedShape = connectedButtonShapes(1, 3).pressedShape,
             onClick = onRedo,
         )
         GroupActionButton(
             icon = Icons.Rounded.SettingsBackupRestore,
             description = stringResource(R.string.settings_go_back_to_the_applied_look),
             enabled = edited,
-            shape = ShapeDefaults.Small,
-            pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
+            shape = connectedButtonShapes(2, 3).shape,
+            pressedShape = connectedButtonShapes(2, 3).pressedShape,
             onClick = onRevert,
         )
         CompareActionButton(
             enabled = canCompare,
             pressed = comparing,
             onPressedChange = onCompare,
-            shape = ButtonGroupDefaults.connectedTrailingButtonShape,
-            pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
+            shape = connectedButtonShapes(3, 3).shape,
+            pressedShape = connectedButtonShapes(3, 3).pressedShape,
         )
     }
 }
@@ -915,7 +918,7 @@ private fun LookSectionChips(
     ) {
         items(sections, key = { it.name }) { item ->
             FilterChip(
-                shape = CircleShape,
+                shape = partShape(CornerPart.BUTTON),
                 selected = item == selected,
                 onClick = {
                     if (item != selected) {
@@ -1054,7 +1057,7 @@ internal fun PreviewFrame(
             modifier = if (zoomed) {
                 Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(ZoomCorner))
+                    .clip(cardShape(ZoomCorner))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             } else {
                 Modifier

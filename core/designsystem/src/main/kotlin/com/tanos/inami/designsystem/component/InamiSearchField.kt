@@ -14,6 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.model.CornerPart
 
 /**
  * A docked M3 search bar field: full pill on the search container colour, search icon leading and a
@@ -32,7 +34,7 @@ fun InamiSearchField(
     val haptic = LocalHapticController.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = SearchBarDefaults.inputFieldShape,
+        shape = partShape(CornerPart.BUTTON),
         color = SearchBarDefaults.colors().containerColor,
         tonalElevation = SearchBarDefaults.TonalElevation,
     ) {

@@ -1,8 +1,5 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.health.FeatureLine
-import com.tanos.inami.model.FeatureId
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -38,14 +35,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +77,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,7 +85,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.feature.shell.R
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTooltip
@@ -98,9 +94,16 @@ import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.health.FeatureLine
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.toggleButtonShapesFor
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.EqualizerAssignmentTargetType
 import com.tanos.inami.model.EqualizerPreset
 import com.tanos.inami.model.EqualizerUiMode
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.formatGain
 import kotlin.math.log10
 
@@ -240,7 +243,7 @@ fun EqualizerScreen(
                 if (enabled) item(key = "paused") {
                     FeatureLine(
                         FeatureId.EQUALIZER,
-                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large),
+                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, cardShapes.large),
                     )
                 }
                 item(key = "presets") {
@@ -277,7 +280,7 @@ private fun AutoEqButton(onClick: () -> Unit) {
     InamiTooltip(stringResource(R.string.settings_browse_autoeq_profiles)) {
         Surface(
             onClick = { haptic.quickClick(); onClick() },
-            shape = MaterialTheme.shapes.small,
+            shape = cardShapes.small,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.padding(end = 8.dp),
         ) {
@@ -340,7 +343,7 @@ private fun EqualizerHero(
     val accent = if (enabled) colors.primary else colors.outline
     val preset = state.activePreset
     Surface(
-        shape = RoundedCornerShape(32.dp),
+        shape = cardShape(32.dp),
         color = container,
         contentColor = content,
         modifier = Modifier.fillMaxWidth().animateContentSize(motion.spatial()),
@@ -431,7 +434,7 @@ private fun EqualizerHero(
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
                 exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
             ) {
-                Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerLowest) {
+                Surface(shape = cardShape(20.dp), color = colors.surfaceContainerLowest) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -463,7 +466,7 @@ private fun EqualizerHero(
 
 @Composable
 private fun HeroChip(icon: ImageVector, label: String, content: Color) {
-    Surface(shape = CircleShape, color = content.copy(alpha = 0.1f), contentColor = content) {
+    Surface(shape = badgeShape, color = content.copy(alpha = 0.1f), contentColor = content) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -536,7 +539,7 @@ private fun PresetToggleRow(
                             onPresetSelected(preset.id)
                         }
                     },
-                    shapes = ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
+                    shapes = toggleButtonShapesFor(ToggleButtonDefaults.MinHeight),
                 ) {
                     AnimatedContent(
                         targetState = edited,

@@ -1,17 +1,18 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -35,9 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.LastFmHistoryImportState
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.home.HomeSectionAvailability
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.HomeDataSource
@@ -45,9 +49,6 @@ import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.HomeSectionSetting
 import java.text.NumberFormat
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 
 /** A glance at Home: how many sections show, and which ones, as a row of pills that never wraps into a wall. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -61,7 +62,7 @@ internal fun HomePreviewCard(
     val ready = visible.count { availability[it.section]?.ready == true }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
@@ -107,7 +108,7 @@ internal fun HomePreviewCard(
 @Composable
 private fun SectionPill(section: HomeSection, ready: Boolean) {
     Surface(
-        shape = MaterialTheme.shapes.extraLargeIncreased,
+        shape = cardShapes.extraLargeIncreased,
         color = if (ready) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
         contentColor = if (ready) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
@@ -250,7 +251,7 @@ internal fun HomeTipList(tips: List<HomeTip>, onAction: (HomeTipAction) -> Unit)
     Column(Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tips.forEach { tip ->
             Surface(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = cardShapes.extraLarge,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.fillMaxWidth(),

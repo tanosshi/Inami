@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.smart
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,18 +15,18 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,7 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.RuleCombine
 import com.tanos.inami.model.RuleField
 import com.tanos.inami.model.RuleOp
@@ -54,7 +56,6 @@ import com.tanos.inami.model.SmartPlaylistRule
 import com.tanos.inami.model.SmartPlaylistRuleSet
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
-import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun SmartPlaylistEditorScreen(
@@ -138,13 +139,13 @@ private fun SmartPlaylistEditorContent(
             ) {
                 Text("Match", modifier = Modifier.padding(top = 8.dp))
                 FilterChip(
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    shape = cardShapes.extraLargeIncreased,
                     selected = state.ruleSet.combine == RuleCombine.ALL,
                     onClick = { haptic.quickClick(); onSetCombine(RuleCombine.ALL) },
                     label = { Text("All") },
                 )
                 FilterChip(
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    shape = cardShapes.extraLargeIncreased,
                     selected = state.ruleSet.combine == RuleCombine.ANY,
                     onClick = { haptic.quickClick(); onSetCombine(RuleCombine.ANY) },
                     label = { Text("Any") },

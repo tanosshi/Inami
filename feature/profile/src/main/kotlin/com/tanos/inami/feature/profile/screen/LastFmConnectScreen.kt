@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.profile.screen
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -29,18 +28,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -50,14 +46,10 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.pullToRefresh
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,7 +67,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.component.scrollTopFade
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -84,7 +75,13 @@ import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.SnackbarHost
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.profile.component.LastFmHero
 import com.tanos.inami.feature.profile.component.LastFmStage
 import com.tanos.inami.feature.profile.viewmodel.AvatarPaletteViewModel
@@ -94,7 +91,6 @@ import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmVerification
 import com.tanos.inami.model.ProfileUiState
-import java.net.URLEncoder
 
 @Composable
 fun LastFmConnectScreen(
@@ -319,7 +315,7 @@ private fun ConnectContent(onConnect: () -> Unit) {
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = cardShapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -408,7 +404,7 @@ private fun ApproveContent(state: LastFmAuthState.AwaitingApproval, actions: Las
                 onClick = { actions.onReopenAuthorize(state.request.authorizeUrl) },
                 enabled = !state.isChecking,
                 modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
-                shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight),
+                shapes = buttonShapesFor(ButtonDefaults.MediumContainerHeight),
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 Text("Reopen Last.fm", modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
@@ -463,7 +459,7 @@ private fun StageHeadline(title: String, body: String) {
 @Composable
 private fun Benefit(icon: ImageVector, title: String, body: String, container: Color, content: Color) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-        Surface(shape = CircleShape, color = container, contentColor = content, modifier = Modifier.size(44.dp)) {
+        Surface(shape = badgeShape, color = container, contentColor = content, modifier = Modifier.size(44.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
             }

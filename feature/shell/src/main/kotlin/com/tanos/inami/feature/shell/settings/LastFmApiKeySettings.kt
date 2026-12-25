@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -44,9 +43,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -54,12 +53,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +64,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -78,12 +77,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.RoundedPolygon
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LastFmAccessState
 import com.tanos.inami.model.LastFmKeyCheck
@@ -208,7 +212,7 @@ private fun KeyProblemNotice(problem: LastFmKeyProblem, usingOwnKey: Boolean, on
                     onAddKey()
                 },
                 modifier = Modifier.fillMaxWidth().height(height),
-                shapes = ButtonDefaults.shapesFor(height),
+                shapes = buttonShapesFor(height),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
             ) {
                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
@@ -275,7 +279,7 @@ internal fun LastFmApiKeyCard(
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
-    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = cardShapes.extraLarge, color = colors.surfaceContainer) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 MorphingShapeBadge(
@@ -504,7 +508,7 @@ internal fun LastFmApiKeySheet(
                 onClick = submit,
                 enabled = canSave,
                 modifier = Modifier.fillMaxWidth().height(height),
-                shapes = ButtonDefaults.shapesFor(height),
+                shapes = buttonShapesFor(height),
             ) {
                 AnimatedContent(
                     targetState = checking,
@@ -584,6 +588,7 @@ private fun LastFmKeyProblem.body(usingOwnKey: Boolean): String = when {
         "Inami's shared key no longer works. Add your own free key to keep scrobbling and stats; plays queue until then."
 }
 
-private val NoticeShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomEnd = 32.dp, bottomStart = 8.dp)
+private val NoticeShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(topStart = 32.dp, topEnd = 32.dp, bottomEnd = 32.dp, bottomStart = 8.dp)
 private val KEY_PATTERN = Regex("[0-9a-fA-F]{32}")
 private const val CREATE_KEY_URL = "https://www.last.fm/api/account/create"

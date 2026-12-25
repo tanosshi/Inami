@@ -17,6 +17,7 @@ internal class SettingsLinks(
     val notificationStyle: () -> Unit,
     val downloads: () -> Unit,
     val playerLook: () -> Unit,
+    val corners: () -> Unit,
     val lyricsAppearance: () -> Unit,
     val floatingLyrics: () -> Unit,
     val metadataInspector: () -> Unit,

@@ -1,21 +1,18 @@
 package com.tanos.inami.feature.library.lastfm
 
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.filled.Person
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
@@ -34,11 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
-import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,13 +48,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.LastFmSimilarArtist
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ui.LocalProviders
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.flow.collectLatest
 
 private sealed interface Lookup<out T> {
     data object Loading : Lookup<Nothing>
@@ -157,7 +159,7 @@ private fun <T> LastFmCardFrame(lookup: Lookup<T>, modifier: Modifier, inset: Dp
         when (state) {
             Lookup.Loading -> Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 8.dp),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = cardShapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -169,7 +171,7 @@ private fun <T> LastFmCardFrame(lookup: Lookup<T>, modifier: Modifier, inset: Dp
             is Lookup.Ready -> state.value?.let { value ->
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 8.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = cardShapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     Column(
@@ -188,7 +190,7 @@ private fun <T> LastFmCardFrame(lookup: Lookup<T>, modifier: Modifier, inset: Dp
 @Composable
 private fun CardHeader() {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(28.dp).clip(badgeShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
             Text("as", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
         }
         Spacer(Modifier.width(10.dp))
@@ -257,7 +259,7 @@ private fun SimilarArtists(artists: List<LastFmSimilarArtist>, onOpenArtist: (St
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 4.dp)) {
         items(artists, key = { it.name }) { artist ->
             Column(
-                Modifier.width(84.dp).clip(MaterialTheme.shapes.large).clickable {
+                Modifier.width(84.dp).clip(cardShapes.large).clickable {
                     haptic.quickClick()
                     onOpenArtist(artist.name)
                 },

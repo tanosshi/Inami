@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.model.CornerPart
 
 @Composable
 fun InamiDropdownMenu(
@@ -35,7 +37,7 @@ fun InamiDropdownMenu(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         offset = offset,
-        shape = MaterialTheme.shapes.large,
+        shape = partShape(CornerPart.MENU),
         containerColor = menuContainer(),
         tonalElevation = 0.dp,
         shadowElevation = MenuShadowElevation,
@@ -72,7 +74,7 @@ fun InamiDropdownMenuItem(
         onClick = onClick,
         modifier = modifier
             .padding(horizontal = ItemInset)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(partShape(CornerPart.MENU, 20.dp))
             .background(if (selected) colors.tertiaryContainer else Color.Transparent)
             .semantics { this.selected = selected },
         enabled = enabled,

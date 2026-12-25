@@ -1,10 +1,5 @@
 package com.tanos.inami.feature.shell
 
-import com.tanos.inami.designsystem.health.LocalFeatureHealth
-import com.tanos.inami.designsystem.health.rememberFeatureStatus
-import com.tanos.inami.model.FeatureId
-import com.tanos.inami.model.needs
-import com.tanos.inami.designsystem.util.keyedUniquely
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -88,7 +83,13 @@ import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.health.rememberFeatureStatus
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.util.keyedUniquely
 import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
+import com.tanos.inami.model.FeatureId
+import com.tanos.inami.model.needs
 
 /** Leftover upward scroll made the sheet spring past its anchor and show an empty band under the list. */
 private object KeepSheetAnchored : NestedScrollConnection {
@@ -327,7 +328,7 @@ private fun CommentsHeader(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Comments", style = MaterialTheme.typography.headlineSmallEmphasized)
                 if (count > 0) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                    Surface(shape = badgeShape, color = MaterialTheme.colorScheme.primaryContainer) {
                         Text(
                             text = count.toString(),
                             style = MaterialTheme.typography.labelLargeEmphasized,
@@ -508,7 +509,7 @@ private fun CommentRow(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier
-                                .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
+                                .background(MaterialTheme.colorScheme.tertiaryContainer, badgeShape)
                                 .clickable { onTimestampClick(position) }
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         )

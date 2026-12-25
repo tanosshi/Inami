@@ -93,7 +93,7 @@ private val youTube: (ProviderEnvironment) -> Boolean = { it.has(ProviderIds.YOU
 
 internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.PERSONALIZATION, "Font", "Built-in typefaces, your own fonts, or the phone's", "typeface text style letters custom font"),
-    row(SettingsCategory.PERSONALIZATION, "Corner radius", "How round cards and buttons are", "rounded square corners shape"),
+    row(SettingsCategory.PERSONALIZATION, "Corner radius", "Sharp or round: covers, mini player, buttons, cards, dialogs", "rounded square corners shape border sharp mini player reshape"),
     row(SettingsCategory.PERSONALIZATION, "App icon & name", "How Inami shows on your home screen", "launcher icon change logo rename app"),
     row(SettingsCategory.PERSONALIZATION, "Reduce motion", "Calmer transitions", "disable animations motion sickness accessibility less movement"),
     row(SettingsCategory.PLAYER, "Match album cover", "Mini player takes the cover's colours", "mini player colour artwork"),
@@ -101,7 +101,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.HOME, "Show tab labels", "Names under the icons", "bottom bar text icons only"),
     row(SettingsCategory.HOME, "Tab indicator", "How the open tab is marked", "selected tab pill highlight"),
     row(SettingsCategory.PLAYER, "Skip button", "On the mini player, next to the play button", "mini player next button"),
-    row(SettingsCategory.PLAYER, "Play circle", "Round circle behind the mini player's play button", "mini player play button"),
+    row(SettingsCategory.PLAYER, "Play circle", "A filled shape behind the mini player's play button", "mini player play button"),
     row(SettingsCategory.NOTIFICATIONS, "Show running tasks", "How downloads, scans and imports show", "activity indicator background tasks progress pill button strip mute"),
     row(SettingsCategory.HOME, "Artists tab", "Show artists as a list, cards or a grid", "artist layout grid list view"),
     row(SettingsCategory.HOME, "New releases", "New music from artists you play", "new albums singles releases followed artists"),

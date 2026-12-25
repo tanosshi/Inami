@@ -50,11 +50,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.AudioAccess
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
@@ -90,7 +91,7 @@ internal fun heroNote(overview: LibraryOverview, allowed: Boolean): HeroNote? {
 @Composable
 internal fun LibraryHero(overview: LibraryOverview, access: AudioAccess, onScan: () -> Unit, onFolders: () -> Unit) {
     val haptic = LocalHapticController.current
-    val shape = MaterialTheme.shapes.extraLargeIncreased
+    val shape = cardShapes.extraLargeIncreased
     val colors = MaterialTheme.colorScheme
     val note = heroNote(overview, access.allowed)
     val mood = when (note) {
@@ -252,7 +253,7 @@ private fun finishedText(note: HeroNote.Finished): String {
 private fun Note(icon: ImageVector?, title: String, detail: String? = null) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = cardShapes.medium,
         color = colors.surfaceContainerLowest,
         contentColor = colors.onSurface,
         modifier = Modifier.fillMaxWidth(),

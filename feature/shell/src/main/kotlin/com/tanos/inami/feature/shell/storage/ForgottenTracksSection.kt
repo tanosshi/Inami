@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -74,7 +72,14 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupRowShape
+import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.ForgottenReason
 import com.tanos.inami.model.ForgottenSort
 import com.tanos.inami.model.ForgottenTrack
@@ -186,7 +191,7 @@ private fun ForgottenHeader(
                     selected = state.query.sort == sort,
                     onClick = { haptic.quickClick(); onSort(sort) },
                     label = { Text(sort.label()) },
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    shape = cardShapes.extraLargeIncreased,
                 )
             }
             FilterChip(
@@ -194,7 +199,7 @@ private fun ForgottenHeader(
                 onClick = { haptic.toggleSwitch(); onIncludePlaylists(!state.query.includePlaylistTracks) },
                 label = { Text(stringResource(R.string.storage_playlist_songs)) },
                 leadingIcon = checkIcon(state.query.includePlaylistTracks),
-                shape = MaterialTheme.shapes.extraLargeIncreased,
+                shape = cardShapes.extraLargeIncreased,
             )
             if (LocalProviders.current.supports(ProviderCapability.DOWNLOAD)) {
                 FilterChip(
@@ -202,7 +207,7 @@ private fun ForgottenHeader(
                     onClick = { haptic.toggleSwitch(); onOnlyDownloaded(!state.query.onlyDownloadedByInami) },
                     label = { Text(stringResource(R.string.storage_only_inami_downloads)) },
                     leadingIcon = checkIcon(state.query.onlyDownloadedByInami),
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    shape = cardShapes.extraLargeIncreased,
                 )
             }
         }
@@ -264,7 +269,7 @@ private fun SignalSources(lastFm: Boolean, lastFmPartial: Boolean, telemetry: Bo
 private fun SignalPill(label: String, active: Boolean) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = CircleShape,
+        shape = badgeShape,
         color = if (active) colors.secondaryContainer else colors.surfaceContainerHighest,
         contentColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
         modifier = Modifier.semantics { stateDescription = if (active) "Used" else "Not available" },
@@ -294,18 +299,17 @@ private fun ForgottenTrackRow(
     val colors = MaterialTheme.colorScheme
     val motion = InamiMotion.current
     val nowSec = remember { System.currentTimeMillis() / 1_000L }
-    val inner by animateDpAsState(if (selected) 18.dp else 6.dp, motion.fastSpatial(), label = "forgottenRowCorner")
-    val top = if (first) 28.dp else inner
-    val bottom = if (last) 28.dp else inner
+    val inner by animateDpAsState(groupInnerCorner(selected, pressedStandard = 18.dp), motion.fastSpatial(), label = "forgottenRowCorner")
+    val rowShape = groupRowShape(first, last, inner)
     val reason = track.reasons.first()
     val sourceSuffix = track.lastActiveSource?.takeIf { reason is ForgottenReason.LastActive }?.let { " · ${it.label()}" }.orEmpty()
     Surface(
-        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        shape = rowShape,
         color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
         modifier = modifier
             .fillMaxWidth()
             .padding(bottom = if (last) SectionGap else SegmentGap)
-            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+            .clip(rowShape)
             .toggleable(value = selected, role = Role.Checkbox) {
                 haptic.quickClick()
                 onToggle()
@@ -320,7 +324,7 @@ private fun ForgottenTrackRow(
                 ArtworkImage(
                     model = track.artworkUri,
                     contentDescription = null,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = partShape(CornerPart.LIST_COVER, 12.dp),
                     requestSizePx = 156,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -441,7 +445,7 @@ internal fun ForgottenSelectionBar(
         modifier = modifier,
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = cardShape(28.dp),
             color = colors.surfaceContainerHighest,
             shadowElevation = 6.dp,
             modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),

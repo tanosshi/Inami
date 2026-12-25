@@ -46,6 +46,7 @@ import coil3.compose.AsyncImage
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.settings.SettingsRowText
 import com.tanos.inami.feature.shell.settings.rememberSettingsCardSurface
 import com.tanos.inami.feature.shell.settings.settingsCardSurface
@@ -134,7 +135,7 @@ internal fun QuietButton(label: String, onClick: () -> Unit) {
 internal fun SongCover(song: Song) {
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.size(44.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest),
+        Modifier.size(44.dp).clip(cardShapes.medium).background(colors.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = colors.onSurfaceVariant)

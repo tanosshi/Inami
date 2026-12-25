@@ -1,64 +1,67 @@
 package com.tanos.inami.data.impl
 
-import com.tanos.inami.model.DnsService
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.CustomProviderSecretStore
+import com.tanos.inami.data.internal.LauncherAliasSwitcher
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.withoutStoredHeaders
+import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.AnimationSpeed
-import com.tanos.inami.model.CacheLimits
-import com.tanos.inami.model.ColorSource
-import com.tanos.inami.model.CoverTint
-import com.tanos.inami.model.GoalDefaults
-import com.tanos.inami.model.LikeAction
-import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
+import com.tanos.inami.model.CacheLimits
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.CornerSettings
+import com.tanos.inami.model.CoverTint
+import com.tanos.inami.model.CrossSyncTrigger
+import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.DnsService
+import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
-import com.tanos.inami.model.HeadGestureSettings
-import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.FloatingLyricsSettings
-import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.GoalDefaults
+import com.tanos.inami.model.HeadGestureSettings
+import com.tanos.inami.model.LauncherIcon
+import com.tanos.inami.model.LauncherName
+import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LikeAction
+import com.tanos.inami.model.ListeningHabitsSettings
+import com.tanos.inami.model.LyricsIndexSnapshot
+import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.LyricsStyle
+import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.NotificationPlayerAction
+import com.tanos.inami.model.NotificationSmallIcon
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerSwipeMode
+import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.ProgressBarStateStyles
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.model.SongTransition
+import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamingFallbackSettings
-import com.tanos.inami.model.ListeningHabitsSettings
+import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.model.UiPreset
 import com.tanos.inami.model.UserGoal
 import com.tanos.inami.network.http.ConnectivityMonitor
 import com.tanos.inami.network.http.NetworkAccessPolicy
-import com.tanos.inami.model.DownloadFormat
-import com.tanos.inami.model.CustomMetadataProvider
-import com.tanos.inami.data.internal.LauncherAliasSwitcher
-import com.tanos.inami.model.LauncherIcon
-import com.tanos.inami.model.LauncherName
-import com.tanos.inami.model.DefaultPlayerLayout
-import com.tanos.inami.model.LibraryTab
-import com.tanos.inami.model.LyricsLook
-import com.tanos.inami.model.LyricsStyle
-import com.tanos.inami.model.LyricsSource
-import com.tanos.inami.model.LyricsIndexSnapshot
-import com.tanos.inami.model.TranslationProvider
-import com.tanos.inami.model.MetadataEnricherOption
-import com.tanos.inami.model.NavMode
-import com.tanos.inami.model.NormalizationMode
-import com.tanos.inami.model.PlayerSwipeMode
-import com.tanos.inami.model.ProgressBarStyle
-import com.tanos.inami.model.ProgressBarStateStyles
-import com.tanos.inami.model.PlayerActionPosition
-import com.tanos.inami.model.PlayerTopBarStyle
-import com.tanos.inami.model.PlayerCustomAction
-import com.tanos.inami.model.NotificationPlayerAction
-import com.tanos.inami.model.NotificationSmallIcon
-import com.tanos.inami.model.StreamLikeDownloadSource
-import com.tanos.inami.model.TabIndicatorStyle
-import com.tanos.inami.model.ActivityIndicatorStyle
-import com.tanos.inami.model.ThemeMode
-import com.tanos.inami.model.ThemePresetId
-import com.tanos.inami.model.UiPreset
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,8 +70,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -184,6 +185,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setVendorAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setVendorAnimationSpeed(speed) }
     override suspend fun setReduceMotion(mode: ReduceMotion) = store.edit { it.setReduceMotion(mode) }
     override suspend fun setCornerRadiusDp(dp: Int?) = store.edit { it.setCornerRadiusDp(dp) }
+    override suspend fun updateCorners(transform: (CornerSettings) -> CornerSettings) =
+        store.updateCorners(transform)
     override suspend fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         store.edit { it.setTabIndicatorStyle(style) }
     override suspend fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) =

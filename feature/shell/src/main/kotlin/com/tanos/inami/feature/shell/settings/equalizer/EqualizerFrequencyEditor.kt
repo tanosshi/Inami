@@ -1,12 +1,7 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiEmptyState
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -26,54 +21,44 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.Surface
-import androidx.compose.material3.toShape
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,26 +72,45 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.BandQBehavior
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.EqualizerBand
 import com.tanos.inami.model.EqualizerBandLayoutMode
 import com.tanos.inami.model.EqualizerBandLayoutRequest
@@ -130,8 +134,6 @@ import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 
 // Sections (top-level declarations, file order — search the name):
 //   EqualizerInteractiveGraph()
@@ -198,7 +200,7 @@ internal fun EqualizerInteractiveGraph(
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = surface),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -245,7 +247,7 @@ internal fun EqualizerInteractiveGraph(
                     Text(stringResource(R.string.settings_smoothness), style = MaterialTheme.typography.labelLarge)
                     EqualizerDrawSmoothing.entries.forEach { smoothing ->
                         FilterChip(
-                            shape = MaterialTheme.shapes.extraLargeIncreased,
+                            shape = cardShapes.extraLargeIncreased,
                             selected = state.drawSmoothing == smoothing,
                             onClick = { haptic.quickClick(); viewModel.setDrawSmoothing(smoothing) },
                             label = { Text(smoothing.name.lowercase().replaceFirstChar(Char::uppercase)) },
@@ -465,7 +467,7 @@ internal fun EqualizerFrequencyEditor(
     Card(
         modifier = modifier.animateContentSize(InamiMotion.current.spatial()),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -487,17 +489,17 @@ internal fun EqualizerFrequencyEditor(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); showAddDialog = true }, label = { Text(stringResource(R.string.settings_add_2)) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
+                AssistChip(shape = cardShapes.extraLargeIncreased, onClick = { haptic.quickClick(); showAddDialog = true }, label = { Text(stringResource(R.string.settings_add_2)) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
                 AssistChip(
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    shape = cardShapes.extraLargeIncreased,
                     onClick = { haptic.quickClick(); selected?.let { pendingRemove = it } },
                     enabled = selected != null,
                     label = { Text(stringResource(R.string.settings_remove)) },
                     leadingIcon = { Icon(Icons.Default.Remove, null, Modifier.size(18.dp)) },
                 )
-                AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); showLayoutSheet = true }, label = { Text(stringResource(R.string.settings_spread)) }, leadingIcon = { Icon(Icons.Default.Tune, null, Modifier.size(18.dp)) })
-                AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.resetAllGains() }, label = { Text(stringResource(R.string.settings_reset_gains)) }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
-                AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.undoEdit() }, enabled = state.canUndo, label = { Text(stringResource(R.string.settings_undo)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(18.dp)) })
+                AssistChip(shape = cardShapes.extraLargeIncreased, onClick = { haptic.quickClick(); showLayoutSheet = true }, label = { Text(stringResource(R.string.settings_spread)) }, leadingIcon = { Icon(Icons.Default.Tune, null, Modifier.size(18.dp)) })
+                AssistChip(shape = cardShapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.resetAllGains() }, label = { Text(stringResource(R.string.settings_reset_gains)) }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
+                AssistChip(shape = cardShapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.undoEdit() }, enabled = state.canUndo, label = { Text(stringResource(R.string.settings_undo)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(18.dp)) })
             }
             if (state.settings.uiMode == EqualizerUiMode.SIMPLE && lockedCount > 0) {
                 Card(
@@ -714,7 +716,7 @@ private fun EqualizerBandFader(
         Surface(
             onClick = { haptic.quickClick(); onSelect(); if (supportsGain) onGainClick() },
             enabled = supportsGain,
-            shape = CircleShape,
+            shape = partShape(CornerPart.BUTTON),
             color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
             contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
             modifier = Modifier.heightIn(min = 36.dp).widthIn(min = 56.dp),
@@ -857,7 +859,7 @@ private fun SelectedBandEditor(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { haptic.quickClick(); onFilterType() }, shapes = ButtonDefaults.shapes()) { Text(band.type.displayName()) }
                     FilterChip(
-                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                        shape = cardShapes.extraLargeIncreased,
                         selected = state.soloBandId == band.id,
                         onClick = { haptic.quickClick(); viewModel.setSoloBand(band.id) },
                         label = { Text(stringResource(R.string.settings_solo)) },
@@ -909,13 +911,13 @@ private fun SelectedBandEditor(
                 if (state.settings.uiMode == EqualizerUiMode.ADVANCED) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            shape = MaterialTheme.shapes.extraLargeIncreased,
+                            shape = cardShapes.extraLargeIncreased,
                             selected = band.bandwidthMode == EqualizerBandwidthMode.Q,
                             onClick = { haptic.quickClick(); viewModel.updateBand(band.id) { it.copy(bandwidthMode = EqualizerBandwidthMode.Q) } },
                             label = { Text("Q") },
                         )
                         FilterChip(
-                            shape = MaterialTheme.shapes.extraLargeIncreased,
+                            shape = cardShapes.extraLargeIncreased,
                             selected = band.bandwidthMode == EqualizerBandwidthMode.OCTAVES,
                             onClick = {
                                 haptic.quickClick()
@@ -990,7 +992,7 @@ private fun SelectedBandEditor(
                     Text(stringResource(R.string.settings_order), style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(2, 4, 6, 8).forEach { order ->
-                            FilterChip(shape = MaterialTheme.shapes.extraLargeIncreased, selected = band.order == order, onClick = { haptic.quickClick(); viewModel.updateBand(band.id) { it.copy(order = order) } }, label = { Text(order.toString()) })
+                            FilterChip(shape = cardShapes.extraLargeIncreased, selected = band.order == order, onClick = { haptic.quickClick(); viewModel.updateBand(band.id) { it.copy(order = order) } }, label = { Text(order.toString()) })
                         }
                     }
                 }
@@ -998,7 +1000,7 @@ private fun SelectedBandEditor(
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EqualizerChannelTarget.entries.forEach { channel ->
                         FilterChip(
-                            shape = MaterialTheme.shapes.extraLargeIncreased,
+                            shape = cardShapes.extraLargeIncreased,
                             selected = band.channelTarget == channel,
                             onClick = { haptic.quickClick(); viewModel.updateBand(band.id) { it.copy(channelTarget = channel) } },
                             label = { Text(channel.name.lowercase().replaceFirstChar(Char::uppercase)) },
@@ -1007,11 +1009,11 @@ private fun SelectedBandEditor(
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.resetBand(band.id) }, label = { Text(stringResource(R.string.settings_reset)) }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
+                AssistChip(shape = cardShapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.resetBand(band.id) }, label = { Text(stringResource(R.string.settings_reset)) }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
                 if (state.settings.uiMode == EqualizerUiMode.ADVANCED) {
-                    AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.duplicateBand(band.id) }, label = { Text(stringResource(R.string.settings_duplicate)) }, leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)) })
+                    AssistChip(shape = cardShapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.duplicateBand(band.id) }, label = { Text(stringResource(R.string.settings_duplicate)) }, leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)) })
                 }
-                AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); onRemove(band) }, label = { Text(stringResource(R.string.shell_delete)) }, leadingIcon = { Icon(Icons.Default.Delete, null, Modifier.size(18.dp)) })
+                AssistChip(shape = cardShapes.extraLargeIncreased, onClick = { haptic.quickClick(); onRemove(band) }, label = { Text(stringResource(R.string.shell_delete)) }, leadingIcon = { Icon(Icons.Default.Delete, null, Modifier.size(18.dp)) })
             }
         }
     }
@@ -1086,7 +1088,7 @@ private fun EqualizerBandLayoutSheet(
                     EqualizerBandLayoutMode.THIRTY_ONE_BAND,
                     EqualizerBandLayoutMode.CUSTOM,
                 ).forEach { item ->
-                    FilterChip(shape = MaterialTheme.shapes.extraLargeIncreased, selected = mode == item, onClick = { haptic.quickClick(); mode = item }, label = { Text(item.displayName()) })
+                    FilterChip(shape = cardShapes.extraLargeIncreased, selected = mode == item, onClick = { haptic.quickClick(); mode = item }, label = { Text(item.displayName()) })
                 }
             }
             if (mode == EqualizerBandLayoutMode.CUSTOM) {

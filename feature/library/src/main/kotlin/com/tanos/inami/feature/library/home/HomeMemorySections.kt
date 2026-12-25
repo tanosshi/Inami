@@ -1,11 +1,8 @@
 package com.tanos.inami.feature.library.home
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import com.tanos.inami.designsystem.component.InamiTooltip
-import android.text.format.DateFormat
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.pressScale
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.Song
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -60,7 +61,7 @@ internal fun OnThisDayCard(
         modifier = modifier
             .padding(horizontal = HomeEdgePadding)
             .pressScale(interaction, pressedScale = 0.98f)
-            .clip(MaterialTheme.shapes.extraLarge)
+            .clip(cardShapes.extraLarge)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -72,7 +73,7 @@ internal fun OnThisDayCard(
                 onOpen()
             }
             .semantics { contentDescription = "On this day, ${memory.date.format(DayMonth)}. $summary" },
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = colors.tertiaryContainer,
         contentColor = colors.onTertiaryContainer,
     ) {

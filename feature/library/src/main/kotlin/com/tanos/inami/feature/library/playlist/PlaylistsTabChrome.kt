@@ -1,10 +1,5 @@
 package com.tanos.inami.feature.library.playlist
 
-import com.tanos.inami.model.service
-import com.tanos.inami.model.OnlineService
-import androidx.compose.material.icons.rounded.Sync
-import com.tanos.inami.designsystem.artwork.coverModel
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -29,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -38,6 +32,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -46,6 +41,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -58,19 +54,25 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.feature.library.browse.LibraryViewModel
+import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.pressScale
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.isGrid
 import com.tanos.inami.model.CollectionLayout
+import com.tanos.inami.model.CornerPart
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.model.artistSummary
+import com.tanos.inami.model.service
 import com.tanos.inami.model.songCountLabel
 
 private val RowArtworkSize = 60.dp
-private val RowArtworkShape = RoundedCornerShape(10.dp)
+private val RowArtworkShape
+    @Composable @ReadOnlyComposable get() = partShape(CornerPart.LIST_COVER, 10.dp)
 
 /** Quick filter chips above the playlists tab; each item belongs to exactly one kind. */
 internal enum class PlaylistKind(val label: String) {

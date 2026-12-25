@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="corners_row_note">Sharp, round or part by part</string>
+    <string name="corners_dp">%1$d dp</string>
+    <plurals name="corners_summary_own">
+        <item quantity="one">%1$s, %2$d part of its own</item>
+        <item quantity="other">%1$s, %2$d parts of their own</item>
+    </plurals>
+    <string name="corners_reset">Back to standard corners</string>
+    <string name="corners_preview">Preview of the corners</string>
+    <string name="corners_everything">Everything</string>
+    <string name="corners_every_corner">Every corner</string>
+    <string name="corners_every_corner_note">From square to very round, all in step</string>
+    <plurals name="corners_own_parts">
+        <item quantity="one">%d part keeps a corner of its own</item>
+        <item quantity="other">%d parts keep corners of their own</item>
+    </plurals>
+    <string name="corners_let_them_follow">Let them follow</string>
+    <string name="corners_follows">Follows everything</string>
+    <string name="corners_own">Own corner</string>
+    <string name="corners_follow_again">%1$s: follow everything again</string>
+    <string name="corners_square">Square</string>
+    <string name="corners_fully_round">Fully round</string>
+    <string name="corners_elsewhere">Set elsewhere</string>
+    <string name="corners_full_player">Full player</string>
+    <string name="corners_full_player_note">Its cover and buttons are set in the player look</string>
+    <string name="corners_sample_play">Play</string>
+    <string name="corners_sample_chip">Chip</string>
+    <string name="corners_sample_songs">Songs</string>
+    <string name="corners_sample_albums">Albums</string>
+    <string name="corners_sample_field">Text field</string>
+    <string name="corners_sample_message">Added to your queue</string>
+    <string name="corners_sample_dialog">Dialog</string>
+    <string name="corners_sample_dialog_text">Questions and small forms look like this.</string>
+    <string name="corners_sample_play_next">Play next</string>
+    <string name="corners_sample_add">Add to playlist</string>
+    <string name="corners_sample_share">Share</string>
+    <string name="corners_sample_title">Song title</string>
+    <string name="corners_sample_artist">Artist</string>
+</resources>

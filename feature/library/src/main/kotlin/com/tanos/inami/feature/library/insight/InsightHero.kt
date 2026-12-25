@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
@@ -40,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -73,11 +74,13 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.InsightRange
 import com.tanos.inami.model.ListeningInsight
 
 /** The activity card breaks the page's symmetric corners: the one deliberate tension on the screen. */
-private val ActivityShape = RoundedCornerShape(topStart = 48.dp, topEnd = 20.dp, bottomEnd = 48.dp, bottomStart = 20.dp)
+private val ActivityShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(topStart = 48.dp, topEnd = 20.dp, bottomEnd = 48.dp, bottomStart = 20.dp)
 private val StripHeight = 56.dp
 private val StripOuter = 28.dp
 private val StripInner = 8.dp
@@ -276,7 +279,7 @@ private fun androidx.compose.foundation.layout.RowScope.DayPartSegment(
     val weight by animateFloatAsState(part.share.coerceAtLeast(0.07f), motion.spatial(), label = "dayPartWeight")
     val inner by animateDpAsState(if (selected) StripSelectedInner else StripInner, motion.fastSpatial(), label = "dayPartCorner")
     val fill by animateColorAsState(container, motion.effects(), label = "dayPartFill")
-    val shape = RoundedCornerShape(
+    val shape = cardShape(
         topStart = if (first) StripOuter else inner,
         bottomStart = if (first) StripOuter else inner,
         topEnd = if (last) StripOuter else inner,

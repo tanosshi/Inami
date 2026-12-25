@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.RemoteAccessLevel
 import com.tanos.inami.model.RemotePermission
@@ -159,7 +160,7 @@ internal fun TextEntryDialog(
                 isError = problem != null,
                 supportingText = (problem ?: supporting)?.let { message -> { Text(message) } },
                 keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
-                shape = MaterialTheme.shapes.large,
+                shape = cardShapes.large,
             )
         },
         confirmButton = {
@@ -198,7 +199,7 @@ private fun SelectableOption(
         animationSpec = InamiMotion.current.effects(),
         label = "remoteOptionContainer",
     )
-    Surface(color = container, shape = MaterialTheme.shapes.large) {
+    Surface(color = container, shape = cardShapes.large) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

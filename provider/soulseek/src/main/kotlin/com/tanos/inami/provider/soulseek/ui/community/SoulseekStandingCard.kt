@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Hub
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.SoulseekAccess
 import com.tanos.inami.model.SoulseekStanding
 import com.tanos.inami.provider.soulseek.presence.PresencePhase
@@ -113,7 +113,7 @@ internal fun SoulseekStandingCard(
     Surface(
         color = container,
         contentColor = if (locked) colors.onSecondaryContainer else colors.onSurface,
-        shape = RoundedCornerShape(topStart = corner, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
+        shape = cardShape(topStart = corner, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {

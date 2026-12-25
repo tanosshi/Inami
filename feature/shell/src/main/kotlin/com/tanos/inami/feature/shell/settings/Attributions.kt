@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -32,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +59,9 @@ import com.tanos.inami.data.ImageCreditsRepository
 import com.tanos.inami.data.WikimediaCredit
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.groupRowShape
 import com.tanos.inami.feature.shell.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -217,8 +218,6 @@ private fun CreditsMessage(
     }
 }
 
-private val CreditOuterCorner = 28.dp
-private val CreditInnerCorner = 6.dp
 
 @Composable
 private fun CreditsList(credits: List<WikimediaCredit>) {
@@ -229,11 +228,9 @@ private fun CreditsList(credits: List<WikimediaCredit>) {
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         itemsIndexed(credits, key = { _, credit -> credit.fileName }) { index, credit ->
-            val top = if (index == 0) CreditOuterCorner else CreditInnerCorner
-            val bottom = if (index == credits.lastIndex) CreditOuterCorner else CreditInnerCorner
             Surface(
                 onClick = { haptic.quickClick(); uriHandler.openSafely(credit.filePageUrl) },
-                shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                shape = groupRowShape(index == 0, index == credits.lastIndex),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -262,7 +259,7 @@ private fun CreditsList(credits: List<WikimediaCredit>) {
                                     uriHandler.openSafely(credit.licenseUrl ?: credit.filePageUrl)
                                 },
                                 label = { Text(license) },
-                                shape = MaterialTheme.shapes.extraLargeIncreased,
+                                shape = cardShapes.extraLargeIncreased,
                                 colors = AssistChipDefaults.assistChipColors(
                                     labelColor = MaterialTheme.colorScheme.primary,
                                 ),
@@ -289,7 +286,7 @@ internal fun WikimediaCreditsButton() {
         onClick = { haptic.quickClick(); show = true },
         label = { Text(stringResource(R.string.settings_photo_credits)) },
         leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-        shape = MaterialTheme.shapes.extraLargeIncreased,
+        shape = cardShapes.extraLargeIncreased,
     )
     if (show) WikimediaCreditsSheet(onDismiss = { show = false })
 }

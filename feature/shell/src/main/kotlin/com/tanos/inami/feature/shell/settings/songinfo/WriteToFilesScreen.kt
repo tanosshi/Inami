@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Folder
@@ -37,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -61,6 +62,9 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
@@ -71,7 +75,8 @@ import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.storage.formatBytes
 import com.tanos.inami.feature.shell.storage.rememberFileWriteAccessLauncher
 
-private val CardShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 32.dp, bottomEnd = 12.dp)
+private val CardShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 32.dp, bottomEnd = 12.dp)
 
 private enum class FileQuestion { WRITE_FOR_GOOD, PUT_BACK, DELETE_OLD }
 
@@ -209,7 +214,7 @@ private fun FileWriteForm(state: WriteToFilesState, viewModel: WriteToFilesViewM
                 onStart()
             },
             enabled = state.canStart,
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = height),
         ) {
@@ -233,7 +238,7 @@ private fun OldInfoRows(old: OldFileInfo, onPutBack: () -> Unit, onDelete: () ->
     SettingsSubheader(stringResource(R.string.settings_old_info))
     SettingsPlainItem {
         Surface(
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = cardShapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -397,7 +402,7 @@ private fun FolderSheet(folders: List<FolderChoice>?, onToggle: (Long) -> Unit, 
                 haptic.quickClick()
                 onDone()
             },
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.fillMaxWidth().heightIn(min = height),
         ) { Text(stringResource(R.string.shell_done), style = ButtonDefaults.textStyleFor(height)) }

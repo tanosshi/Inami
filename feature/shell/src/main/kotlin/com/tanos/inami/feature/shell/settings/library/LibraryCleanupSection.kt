@@ -61,6 +61,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import com.tanos.inami.feature.shell.storage.formatBytes
@@ -107,7 +108,7 @@ internal fun LibraryCleanupSection(
 private fun CleanCard(counting: Boolean, check: DuplicateCheck, onCheckDuplicates: (() -> Unit)?) {
     val haptic = LocalHapticController.current
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = cardShapes.extraLarge, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -167,8 +168,8 @@ private fun CleanupTiles(
     onOpenBin: () -> Unit,
     onEmpty: () -> Unit,
 ) {
-    val outer = MaterialTheme.shapes.extraLarge
-    val inner = MaterialTheme.shapes.small
+    val outer = cardShapes.extraLarge
+    val inner = cardShapes.small
     val stacked = LocalDensity.current.fontScale > 1.25f
     val missing = @Composable { shape: CornerBasedShape, modifier: Modifier -> MissingTile(cleanup.missing, shape, modifier, onShowMissing) }
     val bin = @Composable { shape: CornerBasedShape, modifier: Modifier -> BinTile(cleanup, emptyingBin, shape, modifier, onOpenBin, onEmpty) }

@@ -1,24 +1,12 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.health.SheetButtons
-import com.tanos.inami.feature.shell.health.SheetHeader
-import com.tanos.inami.feature.shell.profile.ProfileViewModel
-import com.tanos.inami.model.FeatureId
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.provider.ProviderCapability
-import com.tanos.inami.provider.ui.LocalProviders
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,15 +17,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -45,16 +33,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -63,15 +53,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.health.SheetButtons
+import com.tanos.inami.feature.shell.health.SheetHeader
+import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.LastFmPreferences
 import com.tanos.inami.model.LastFmSurface
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.net.URLEncoder
 import java.text.NumberFormat
@@ -149,7 +151,7 @@ internal fun LastFmSettings(
     ScrobbleRules(preferences, enabled = settings.scrobblingEnabled, onChange = viewModel::update)
 
     SettingsSubheader(HISTORY_TITLE)
-    Box(Modifier.settingsRole(SettingsItemRole.PLAIN).then(searchTargetModifier(HISTORY_TITLE, MaterialTheme.shapes.extraLarge))) {
+    Box(Modifier.settingsRole(SettingsItemRole.PLAIN).then(searchTargetModifier(HISTORY_TITLE, cardShapes.extraLarge))) {
         LastFmHistorySettings(username = profile.username.takeIf { profile.isLoggedIn }, connected = profile.isLoggedIn)
     }
     SettingsSubheader(stringResource(R.string.settings_last_fm_in_your_library))
@@ -183,7 +185,7 @@ internal fun LastFmSettings(
 
     SettingsSubheader(stringResource(R.string.settings_advanced))
     SettingsPlainItem {
-        Box(searchTargetModifier("API key", MaterialTheme.shapes.extraLarge, onCard = true)) {
+        Box(searchTargetModifier("API key", cardShapes.extraLarge, onCard = true)) {
             LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
         }
     }
@@ -197,7 +199,7 @@ private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, on
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = if (profile.isLoggedIn) colors.primaryContainer else colors.surfaceContainerHigh,
         contentColor = if (profile.isLoggedIn) colors.onPrimaryContainer else colors.onSurface,
     ) {
@@ -271,7 +273,7 @@ private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, on
                         onConnect()
                     },
                     modifier = Modifier.fillMaxWidth().height(height),
-                    shapes = ButtonDefaults.shapesFor(height),
+                    shapes = buttonShapesFor(height),
                 ) { Text(stringResource(R.string.settings_connect_last_fm), style = ButtonDefaults.textStyleFor(height)) }
             }
         }
@@ -322,7 +324,7 @@ private fun LastFmSurfacesCard(
 ) {
     val haptic = LocalHapticController.current
     val chipsEnabled = enabled && connected
-    val shape = MaterialTheme.shapes.extraLarge
+    val shape = cardShapes.extraLarge
     Surface(
         modifier = Modifier.fillMaxWidth().then(searchTargetModifier(LASTFM_DATA_TITLE, shape, onCard = true)),
         shape = shape,
@@ -388,9 +390,9 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
         modifier = Modifier
             .fillMaxWidth()
             .settingsRole(SettingsItemRole.PLAIN)
-            .then(searchTargetModifier(SCROBBLE_TITLE, MaterialTheme.shapes.extraLarge, onCard = true))
+            .then(searchTargetModifier(SCROBBLE_TITLE, cardShapes.extraLarge, onCard = true))
             .semantics { role = Role.Switch },
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = container,
         onClick = {
             haptic.toggleSwitch()

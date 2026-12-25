@@ -26,8 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -84,6 +84,7 @@ import com.tanos.inami.designsystem.ScrollItemHaptics
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.pressScale
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.Song
 import java.util.Calendar
 
@@ -278,7 +279,7 @@ private fun HomeShortcutTile(
     )
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.large)
+            .clip(cardShapes.large)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -537,7 +538,7 @@ internal fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
     )
     val color = MaterialTheme.colorScheme.surfaceContainerHigh
     val heroShape = InamiArtworkShapes.hero
-    val barShape = MaterialTheme.shapes.small
+    val barShape = cardShapes.small
     Column(
         modifier = modifier
             .semantics {

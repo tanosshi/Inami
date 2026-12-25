@@ -210,6 +210,9 @@ data object ResolveProgress : NavKey
 @Serializable
 data object TranslationProgress : NavKey
 
+@Serializable
+data object CornerEditor : NavKey
+
 fun LibraryTab.toNavKey(): NavKey = when (this) {
     LibraryTab.HOME -> Home
     LibraryTab.TRACKS -> Tracks

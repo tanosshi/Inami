@@ -661,12 +661,6 @@
     <string name="settings_running_tasks_are_muted">Running tasks are muted</string>
     <string name="settings_unmute">Unmute</string>
     <string name="settings_corner_radius">Corner radius</string>
-    <string name="settings_theme_default">Theme default</string>
-    <string name="settings_enter_a_custom_radius">Enter a custom radius</string>
-    <string name="settings_reset_to_theme_default">Reset to theme default</string>
-    <string name="settings_custom_corner_radius">Custom corner radius</string>
-    <string name="settings_radius_dp">Radius (dp)</string>
-    <string name="settings_0_to_dp">0 to %1$s dp</string>
     <string name="settings_apply">Apply</string>
     <string name="settings_show_tab_labels">Show tab labels</string>
     <string name="settings_names_under_the_icons_off_keeps_icons">Names under the icons; off keeps icons only</string>
@@ -1488,7 +1482,7 @@
     <string name="settings_skip_button">Skip button</string>
     <string name="settings_next_to_the_play_button">Next to the play button</string>
     <string name="settings_play_circle">Play circle</string>
-    <string name="settings_round_circle_behind_the_play_button">Round circle behind the play button</string>
+    <string name="settings_filled_shape_behind_the_play_button">A filled shape behind the play button</string>
     <string name="settings_gestures">Gestures</string>
     <string name="settings_swipe_to_change_song">Swipe to change song</string>
     <string name="settings_swipe_over_the_cover">Swipe over the cover</string>

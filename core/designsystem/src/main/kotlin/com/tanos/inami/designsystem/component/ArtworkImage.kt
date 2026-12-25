@@ -45,7 +45,7 @@ fun ArtworkImage(
     model: Any?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.small,
+    shape: Shape = InamiArtworkShapes.compact,
     contentScale: ContentScale = ContentScale.Crop,
     crossfade: Boolean = true,
     requestSizePx: Int? = null,

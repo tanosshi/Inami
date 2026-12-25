@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsSearchTargetTitle
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
@@ -210,7 +211,7 @@ private fun RemoteStatusCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
+            .clip(cardShapes.extraLarge)
             .drawBehind { drawRect(container) }
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -373,7 +374,7 @@ private fun RemoteClientPane(client: RemoteClientSettingsController, layoutMode:
     }
     if (connecting) {
         Dialog(onDismissRequest = { connecting = false }) {
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Surface(shape = cardShapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 SettingsConnectionFlow(
                     sessionManager = manager,
                     initialDevice = initialDevice,

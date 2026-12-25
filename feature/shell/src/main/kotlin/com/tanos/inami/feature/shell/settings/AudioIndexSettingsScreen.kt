@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Refresh
@@ -24,9 +25,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +51,7 @@ import com.tanos.inami.data.audio.AudioIndexController
 import com.tanos.inami.data.audio.AudioIndexStatus
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -195,7 +196,7 @@ private fun IndexHero(status: AudioIndexStatus) {
     val percent = (status.fraction * 100).toInt()
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = colors.primaryContainer,
         contentColor = colors.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth(),
@@ -274,7 +275,7 @@ private fun IndexHero(status: AudioIndexStatus) {
 @Composable
 private fun EmptyIndexCard() {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {

@@ -108,6 +108,7 @@ data class AppSettings(
     val vendorAnimationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     val reduceMotion: ReduceMotion = ReduceMotion.SYSTEM,
     val cornerRadiusDp: Int? = null,
+    @Serializable(with = CornerOverridesSerializer::class) val cornerOverrides: Map<CornerPart, Int> = emptyMap(),
     val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     val navRailSide: NavRailSide = NavRailSide.LEFT,
     val bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
@@ -589,6 +590,8 @@ enum class LyricsSource {
     PREFER_LOCAL,
     NONE,
 }
+
+val AppSettings.corners: CornerSettings get() = CornerSettings(cornerRadiusDp, cornerOverrides)
 
 /** The saved choice stays as it is while its service is off; downloads use the other service until then. */
 val AppSettings.effectiveDownloadSource: StreamLikeDownloadSource

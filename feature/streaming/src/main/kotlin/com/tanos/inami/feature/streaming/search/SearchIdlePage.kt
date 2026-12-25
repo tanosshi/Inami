@@ -40,12 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.Song
 
@@ -247,7 +248,7 @@ private fun LazyListScope.recentSearchesSection(
                                 },
                         )
                     },
-                    shape = CircleShape,
+                    shape = partShape(CornerPart.BUTTON),
                 )
             }
         }

@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -84,17 +83,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntSize
-import com.tanos.inami.feature.shell.R
-import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -103,16 +99,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.RoundedPolygon
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
+import com.tanos.inami.designsystem.theme.partTopShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.setup.SetupHeroShape
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerLookSnapshot
@@ -121,6 +124,7 @@ import com.tanos.inami.model.UiPreset
 import com.tanos.inami.model.toPlayerLook
 import com.tanos.inami.model.withPlayerLook
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 internal enum class PlayerLookMode { CHOOSER, SIMPLE, ADVANCED }
@@ -234,7 +238,7 @@ private fun ModeCard(
             haptic.quickClick()
             onClick()
         },
-        shape = RoundedCornerShape(corner),
+        shape = cardShape(corner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         interactionSource = interaction,
         modifier = Modifier
@@ -493,7 +497,7 @@ internal fun PlayerLookSimpleScreen(
                         preview(Modifier.weight(1f).fillMaxHeight())
                         Surface(
                             modifier = Modifier.width(minOf(WidePanelMax, windowWidth * WidePanelShare)).fillMaxHeight(),
-                            shape = RoundedCornerShape(32.dp),
+                            shape = cardShape(32.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
                             panel(Modifier.fillMaxSize())
@@ -512,7 +516,7 @@ internal fun PlayerLookSimpleScreen(
                     )
                     Surface(
                         modifier = Modifier.fillMaxWidth().height(panelHeight),
-                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                        shape = partTopShape(CornerPart.SHEET, 28.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         panel(Modifier.fillMaxSize())
@@ -720,11 +724,7 @@ private fun TopicSwitcher(
                         onSelect(topic)
                     }
                 },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    SimpleTopic.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
+                shapes = connectedButtonShapes(index, SimpleTopic.entries.lastIndex),
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -783,7 +783,7 @@ private fun SimpleFooter(
                 onSave()
             },
             enabled = !saved,
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
             modifier = Modifier.weight(1f).heightIn(min = height),
         ) {
@@ -809,7 +809,7 @@ private fun SimpleFooter(
         }
         Button(
             onClick = onDone,
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.weight(1f).heightIn(min = height),
         ) {

@@ -43,12 +43,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 
@@ -84,7 +85,7 @@ internal fun AboutHero(update: UpdateOffer?) {
     )
     // Larger text goes under the shape instead of running into it.
     val stacked = LocalDensity.current.fontScale > STACK_FROM_FONT_SCALE
-    val shape = MaterialTheme.shapes.extraLargeIncreased
+    val shape = cardShapes.extraLargeIncreased
     Surface(
         shape = shape,
         color = container,

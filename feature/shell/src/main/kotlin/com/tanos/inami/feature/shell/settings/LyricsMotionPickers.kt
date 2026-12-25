@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.LyricsAnimation
 import com.tanos.inami.model.LyricsBackground
 import com.tanos.inami.model.LyricsLook
@@ -109,7 +109,7 @@ private fun MotionTile(
     val ink = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(corner))
+            .clip(cardShape(corner))
             .background(fill)
             .selectable(selected = selected, role = Role.RadioButton) {
                 haptic.quickClick()

@@ -59,6 +59,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.pressScale
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RecommendationSeed
@@ -401,14 +402,14 @@ private fun RecommendationSkeletonRow() {
                     Modifier
                         .fillMaxWidth(0.7f)
                         .height(12.dp)
-                        .background(color, MaterialTheme.shapes.small),
+                        .background(color, cardShapes.small),
                 )
                 Spacer(Modifier.height(6.dp))
                 Box(
                     Modifier
                         .fillMaxWidth(0.45f)
                         .height(10.dp)
-                        .background(color.copy(alpha = alpha * 0.7f), MaterialTheme.shapes.small),
+                        .background(color.copy(alpha = alpha * 0.7f), cardShapes.small),
                 )
             }
         }

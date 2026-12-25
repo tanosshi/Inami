@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -27,6 +26,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.common.LastFmLinks
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.model.CornerPart
 
 /**
  * The credit Last.fm's API terms require next to Last.fm data, linking back to Last.fm. [url] can point at the page
@@ -47,7 +49,7 @@ fun PoweredByAudioscrobbler(
             haptic.quickClick()
             runCatching { uriHandler.openUri(url) }
         },
-        shape = CircleShape,
+        shape = partShape(CornerPart.BUTTON),
         color = colors.surfaceContainerHigh,
         modifier = modifier.semantics { role = Role.Button },
     ) {
@@ -57,7 +59,7 @@ fun PoweredByAudioscrobbler(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
-                modifier = Modifier.size(32.dp).background(colors.primary, CircleShape),
+                modifier = Modifier.size(32.dp).background(colors.primary, badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))

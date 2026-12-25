@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -58,6 +57,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.PullSearchState
 import com.tanos.inami.designsystem.component.rememberPullSearchState
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
 import com.tanos.inami.feature.shell.settings.directory.SettingsDirectoryViewModel
@@ -338,7 +338,7 @@ private fun PullSearchHint(state: PullSearchState, modifier: Modifier = Modifier
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .clip(badgeShape)
             .background(container)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

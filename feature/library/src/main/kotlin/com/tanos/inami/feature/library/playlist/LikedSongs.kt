@@ -14,7 +14,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +36,9 @@ import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.LoadingState
@@ -48,6 +49,8 @@ import com.tanos.inami.model.likedSongsId
 import com.tanos.inami.model.service
 import com.tanos.inami.model.songCountLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,8 +59,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.IOException
-import javax.inject.Inject
 
 /** One account's liked songs: its online playlist, or this phone's playlist once they are kept in sync. */
 internal data class LikedSongsSide(val service: OnlineService, val item: PlaylistListItem)
@@ -215,7 +216,7 @@ internal fun LikedSongsOptionsSheet(sides: List<LikedSongsSide>, onPick: (LikedS
                         model = side.item.artwork,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = InamiArtworkShapes.thumbnail,
                         fallbackIcon = { Icon(Icons.Rounded.Favorite, contentDescription = null) },
                     )
                     Column(Modifier.weight(1f)) {

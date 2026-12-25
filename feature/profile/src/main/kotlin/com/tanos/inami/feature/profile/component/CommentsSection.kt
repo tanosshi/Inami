@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.profile.component
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,11 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -44,6 +43,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.profile.viewmodel.CommentsUiState
 import com.tanos.inami.model.TrackComment
 
@@ -159,7 +160,7 @@ private fun CommentMarkerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(4.dp)
-                .clip(MaterialTheme.shapes.extraSmall)
+                .clip(cardShapes.extraSmall)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
         val playedFraction = (positionMs.toFloat() / safeDuration).coerceIn(0f, 1f)
@@ -167,7 +168,7 @@ private fun CommentMarkerBar(
             modifier = Modifier
                 .fillMaxWidth(playedFraction)
                 .height(4.dp)
-                .clip(MaterialTheme.shapes.extraSmall)
+                .clip(cardShapes.extraSmall)
                 .background(MaterialTheme.colorScheme.primary),
         )
         comments.forEach { comment ->
@@ -199,7 +200,7 @@ private fun CommentRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(cardShapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,

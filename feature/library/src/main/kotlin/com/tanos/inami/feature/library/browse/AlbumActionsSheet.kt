@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.designsystem.artwork.coverModel
-
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -22,12 +20,11 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -48,7 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.model.Album
@@ -73,7 +73,7 @@ fun AlbumActionsSheet(
         title = album.name,
         subtitle = album.artistName,
         artworkUri = album.artworkUri,
-        artworkShape = MaterialTheme.shapes.small,
+        artworkShape = InamiArtworkShapes.compact,
         declaredTrackCount = album.trackCount,
         emptyMessage = "No songs in this album",
         deleteTitle = "Delete album?",

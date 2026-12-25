@@ -42,6 +42,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.settings.SoulseekSettingsUiState
 
 /**
@@ -69,7 +70,7 @@ internal fun SoulseekSignInPanel(
     ) {
         item(key = "soulseek-sign-in") {
             Surface(
-                shape = MaterialTheme.shapes.extraLargeIncreased,
+                shape = cardShapes.extraLargeIncreased,
                 color = colors.surfaceContainerLow,
                 modifier = Modifier
                     .widthIn(max = 520.dp)

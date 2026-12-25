@@ -14,15 +14,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 
 data class PlaylistPickerItem(
     val id: String,
@@ -90,7 +91,7 @@ fun PlaylistPickerSheet(
                                         model = item.artworkUri,
                                         contentDescription = null,
                                         modifier = Modifier.size(48.dp),
-                                        shape = MaterialTheme.shapes.small,
+                                        shape = InamiArtworkShapes.compact,
                                     )
                                 } else {
                                     Icon(

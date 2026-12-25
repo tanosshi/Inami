@@ -1,12 +1,5 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiTooltip
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.SearchOff
-import com.tanos.inami.designsystem.component.InamiEmptyState
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -29,25 +22,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,14 +53,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.equalizerAlbumAssignmentKey
 import com.tanos.inami.data.equalizerArtistAssignmentKey
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.EqualizerAssignment
 import com.tanos.inami.model.EqualizerAssignmentTargetType
@@ -74,14 +84,6 @@ import com.tanos.inami.model.SpectrumPosition
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
-import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.ui.text.style.TextOverflow
-import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 
 @Composable
 internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerViewModel) {
@@ -91,7 +93,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
     val size = state.settings.listeningLabSize
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         modifier = Modifier.animateContentSize(
             animationSpec = InamiMotion.current.spatial(),
         ),
@@ -108,7 +110,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                 ArtworkImage(
                     model = song?.artworkUri,
                     contentDescription = null,
-                    shape = if (state.playback.isPlaying) MaterialShapes.Cookie9Sided.toShape() else MaterialTheme.shapes.large,
+                    shape = if (state.playback.isPlaying) MaterialShapes.Cookie9Sided.toShape() else InamiArtworkShapes.tile,
                     requestSizePx = 192,
                     modifier = Modifier.size(if (size == ListeningLabSize.COLLAPSED) 48.dp else 64.dp),
                 )
@@ -170,7 +172,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
                                     FilterChip(
-                                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                                        shape = cardShapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.ORIGINAL,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.ORIGINAL) },
                                         label = { Text(stringResource(R.string.settings_original)) },
@@ -178,7 +180,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 }
                                 item {
                                     FilterChip(
-                                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                                        shape = cardShapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.A,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.A) },
                                         label = { Text(stringResource(R.string.settings_current)) },
@@ -186,7 +188,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 }
                                 item {
                                     FilterChip(
-                                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                                        shape = cardShapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.B,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.B) },
                                         label = { Text(stringResource(R.string.settings_saved)) },
@@ -224,7 +226,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SpectrumPosition.entries.forEach { position ->
                                         FilterChip(
-                                            shape = MaterialTheme.shapes.extraLargeIncreased,
+                                            shape = cardShapes.extraLargeIncreased,
                                             selected = state.settings.analyzerPosition == position,
                                             onClick = { haptic.quickClick(); viewModel.setSpectrumPosition(position) },
                                             label = {
@@ -349,7 +351,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
     ) {
         Column {
             Row(
@@ -397,7 +399,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(EqualizerAssignmentTargetType.entries, key = { it.name }) { type ->
                             FilterChip(
-                                shape = MaterialTheme.shapes.extraLargeIncreased,
+                                shape = cardShapes.extraLargeIncreased,
                                 selected = targetType == type,
                                 onClick = {
                                     haptic.quickClick()
@@ -536,7 +538,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),

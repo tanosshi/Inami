@@ -12,12 +12,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -30,18 +30,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.tanos.inami.app.BackendUiPolicy
 import com.tanos.inami.app.LocalBackendUiPolicy
-import com.tanos.inami.model.AnimationSpeed
-import com.tanos.inami.model.ArtworkPalette
-import com.tanos.inami.model.ProgressBarStateStyles
-import com.tanos.inami.model.LyricLine
-import com.tanos.inami.model.PlaybackState
-import com.tanos.inami.model.PlayerActionPosition
-import com.tanos.inami.model.OutputDevicePosition
-import com.tanos.inami.model.PlayerLookSnapshot
-import com.tanos.inami.model.Song
-import com.tanos.inami.model.playerLyricsFontScale
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.player.style.LocalOutputDeviceOnlyWithDevices
 import com.tanos.inami.feature.player.style.LocalOutputOpener
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.LyricLine
+import com.tanos.inami.model.OutputDevicePosition
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerLookSnapshot
+import com.tanos.inami.model.ProgressBarStateStyles
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.playerLyricsFontScale
 import com.tanos.inami.playback.analysis.WaveformData
 import com.tanos.inami.playback.analysis.placeholderWaveform
 import com.tanos.inami.playback.audio.AndroidOutputRoute
@@ -235,7 +236,7 @@ fun PlayerLookPreviewHost(
                         .align(Alignment.TopCenter)
                         .padding(top = 8.dp)
                         .size(width = 36.dp, height = 4.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
+                        .clip(cardShapes.extraSmall)
                         .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
                 )
             }

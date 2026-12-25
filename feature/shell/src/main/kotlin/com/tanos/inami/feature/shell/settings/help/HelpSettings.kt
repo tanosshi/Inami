@@ -26,9 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.diagnostics.ProfiledDiagnostics
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.common.timeAgo
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.diagnostics.ProfiledDiagnostics
 import com.tanos.inami.feature.shell.BuildConfig
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.ActivityDemoSettings
@@ -72,9 +73,9 @@ internal fun HelpSettings(
 
     SettingsPlainItem {
         Surface(
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = cardShapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().then(searchTargetModifier(REPORT_TITLE, MaterialTheme.shapes.extraLarge, onCard = true)),
+            modifier = Modifier.fillMaxWidth().then(searchTargetModifier(REPORT_TITLE, cardShapes.extraLarge, onCard = true)),
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 StateHeader(

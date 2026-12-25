@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.activity
 
-import androidx.compose.material.icons.rounded.SignalCellularAlt
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -24,15 +22,16 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,8 +56,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShapes
 import kotlinx.coroutines.delay
 
 internal fun ActivityKind.icon(): ImageVector = when (this) {
@@ -193,7 +194,7 @@ internal fun ActivityTaskRow(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .background(tint.container, MaterialTheme.shapes.large),
+                .background(tint.container, cardShapes.large),
             contentAlignment = Alignment.Center,
         ) {
             Icon(task.kind.icon(), contentDescription = null, tint = tint.content, modifier = Modifier.size(22.dp))

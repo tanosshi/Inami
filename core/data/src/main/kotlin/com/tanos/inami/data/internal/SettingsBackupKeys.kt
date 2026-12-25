@@ -34,7 +34,7 @@ internal object SettingsBackupKeys {
         val appearance = BackupSettingsGroup.APPEARANCE
         add(appearance, Kind.STRING, "nav_mode", "theme_mode", "theme_preset", "own_theme_preset", "launcher_icon", "launcher_name", "ui_preset",
             "app_font", "animation_speed", "vendor_animation_speed", "reduce_motion", "tab_indicator_style", "nav_rail_side", "bottom_bar_style",
-            "activity_indicator_style", "enabled_tabs")
+            "activity_indicator_style", "enabled_tabs", "corner_overrides")
         add(appearance, Kind.BOOLEAN, "dynamic_color", "amoled_dark", "sync_theme_to_album", "cover_tinted_backgrounds", "cover_tinted_player", "expressive_vibrations",
             "bottom_bar_labels", "bottom_bar_album_backdrop", "mini_player_skip_button", "mini_player_play_button_filled")
         add(appearance, Kind.LONG, "custom_seed_argb", "own_seed_argb")

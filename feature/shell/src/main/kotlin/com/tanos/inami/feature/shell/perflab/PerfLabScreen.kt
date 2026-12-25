@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.shell.perflab
 
-import com.tanos.inami.designsystem.component.InamiTooltip
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
-import com.tanos.inami.designsystem.InamiMotion
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -42,6 +38,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -69,22 +67,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.diagnostics.QueryShapeStats
 import com.tanos.inami.data.FakeArtworkMode
 import com.tanos.inami.data.FakeLibraryConfig
 import com.tanos.inami.data.FakeLibraryStats
 import com.tanos.inami.data.PerfLabJob
 import com.tanos.inami.data.QueryBenchmarkResult
-import com.tanos.inami.common.diagnostics.QueryShapeStats
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalAnimationSpeed
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.MetricChip
 import com.tanos.inami.designsystem.component.WorkflowSection
 import com.tanos.inami.designsystem.component.WorkflowStatusCard
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.settings.SwitchRow
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 @Composable
 fun PerfLabRoute(
@@ -204,7 +205,7 @@ private fun BuildCard(buildLabel: String, command: String, diagnosticsOn: Boolea
         )
         Surface(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            shape = MaterialTheme.shapes.large,
+            shape = cardShapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +231,7 @@ private fun BuildCard(buildLabel: String, command: String, diagnosticsOn: Boolea
 private fun MessageCard(message: String, onDismiss: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
     ) {

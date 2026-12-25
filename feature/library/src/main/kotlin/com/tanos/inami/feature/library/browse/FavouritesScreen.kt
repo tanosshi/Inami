@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.designsystem.artwork.coverModel
-
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Sort
@@ -48,50 +47,53 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
-import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.model.Song
-import kotlinx.coroutines.launch
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
-import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.FavoriteArtist
 import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.favoriteArtistKey
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.coverModel
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
+import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
+import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
+import com.tanos.inami.model.LastFmSurface
+import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.songCountLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import com.tanos.inami.common.Dispatcher
-import com.tanos.inami.common.InamiDispatcher
-import com.tanos.inami.data.LastFmRepository
-import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
-import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
-import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
-import com.tanos.inami.model.LastFmSurface
-import com.tanos.inami.model.LastFmTrackPlayCount
-import androidx.compose.material.icons.rounded.Favorite
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -103,8 +105,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -398,7 +398,7 @@ private fun FavouriteSongTools(
                     haptic.quickClick()
                     open = true
                 },
-                shape = MaterialTheme.shapes.large,
+                shape = cardShapes.large,
                 contentPadding = PaddingValues(start = 14.dp, end = 10.dp),
                 modifier = Modifier
                     .height(48.dp)
@@ -437,8 +437,8 @@ private fun FavouriteSongTools(
             ConnectedFavouriteButton(
                 icon = Icons.Rounded.Shuffle,
                 description = "Shuffle favourites",
-                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
+                shape = connectedButtonShapes(0, 1).shape,
+                pressedShape = connectedButtonShapes(0, 1).pressedShape,
                 containerColor = colors.secondaryContainer,
                 contentColor = colors.onSecondaryContainer,
                 onClick = onShuffle,
@@ -446,8 +446,8 @@ private fun FavouriteSongTools(
             ConnectedFavouriteButton(
                 icon = Icons.Rounded.PlayArrow,
                 description = "Play favourites",
-                shape = ButtonGroupDefaults.connectedTrailingButtonShape,
-                pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
+                shape = connectedButtonShapes(1, 1).shape,
+                pressedShape = connectedButtonShapes(1, 1).pressedShape,
                 containerColor = colors.primary,
                 contentColor = colors.onPrimary,
                 onClick = onPlay,

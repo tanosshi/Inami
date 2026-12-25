@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DoneAll
@@ -40,6 +39,7 @@ import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +60,9 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.splitButtonLeadingShapes
+import com.tanos.inami.designsystem.theme.splitButtonTrailingShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 import com.tanos.inami.model.CustomProviderCategory
@@ -66,7 +70,8 @@ import kotlinx.coroutines.delay
 
 internal const val STATUS_CARD_TITLE = "Enrich your songs"
 
-private val CardShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 32.dp, bottomEnd = 12.dp)
+private val CardShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 32.dp, bottomEnd = 12.dp)
 
 /** What is missing, what is being done about it and the button that starts it. */
 @Composable
@@ -207,7 +212,7 @@ private fun EnrichButton(label: String, open: Boolean, onEnrich: () -> Unit, onM
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
                 onClick = onEnrich,
-                shapes = SplitButtonDefaults.leadingButtonShapesFor(height),
+                shapes = splitButtonLeadingShapes(height),
                 contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(height),
                 modifier = Modifier.heightIn(min = height),
             ) {
@@ -228,7 +233,7 @@ private fun EnrichButton(label: String, open: Boolean, onEnrich: () -> Unit, onM
             SplitButtonDefaults.TrailingButton(
                 checked = open,
                 onCheckedChange = { onMore() },
-                shapes = SplitButtonDefaults.trailingButtonShapesFor(height),
+                shapes = splitButtonTrailingShapes(height),
                 contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(height),
                 modifier = Modifier.heightIn(min = height).semantics {
                     contentDescription = "More ways to enrich"

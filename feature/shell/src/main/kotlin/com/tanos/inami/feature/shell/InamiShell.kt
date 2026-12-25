@@ -1,52 +1,12 @@
 package com.tanos.inami.feature.shell
 
-import com.tanos.inami.app.LocalBackendUiPolicy
-import com.tanos.inami.data.work.BackupReminder
-import com.tanos.inami.data.work.FileWriteWorker
-import com.tanos.inami.designsystem.component.LocalCoversWait
-import com.tanos.inami.feature.library.insight.SignedOutProfile
-import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
-import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
-import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
-import com.tanos.inami.feature.library.browse.ArtistPickerHost
-import com.tanos.inami.feature.shell.nav.HeadGestures
-import com.tanos.inami.feature.shell.nav.SongInfoPage
-import com.tanos.inami.feature.shell.news.CoversHint
-import com.tanos.inami.feature.shell.news.HardwareQuestion
-import com.tanos.inami.feature.shell.news.NewsSheetHost
-import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
-import com.tanos.inami.feature.shell.settings.SettingsLinks
-import com.tanos.inami.feature.shell.settings.settingsCategory
-import android.util.Log
-import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
-import androidx.activity.compose.BackHandler
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.TopAppBarScrollBehavior
-import com.tanos.inami.designsystem.component.abovePlayerArtwork
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.component.predictiveBack
-import com.tanos.inami.designsystem.component.rememberPredictiveBack
-import com.tanos.inami.data.PluginLinkInbox
-import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
-import com.tanos.inami.provider.ProviderCapability
-import com.tanos.inami.designsystem.InamiMotion
 import android.content.res.Configuration
+import android.os.SystemClock
+import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.platform.testTag
-import com.tanos.inami.designsystem.component.LocalNowPlaying
-import com.tanos.inami.feature.shell.nav.DetachBackHandlersWhile
-import com.tanos.inami.remote.android.RemoteHostService
-import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.runtime.CompositionLocalProvider
-import com.tanos.inami.designsystem.component.LocalPlayerSharedTransition
-import com.tanos.inami.designsystem.component.PlayerSharedTransition
-import com.tanos.inami.designsystem.component.PlayerArtworkTheme
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -54,145 +14,188 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import com.tanos.inami.feature.shell.freshmix.FreshMixPickerSheet
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import com.tanos.inami.designsystem.component.miniPlayerBarHeight
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.ambience.AmbienceIntents
+import com.tanos.inami.app.LocalBackendUiPolicy
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.common.diagnostics.TestersBuild
+import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
+import com.tanos.inami.data.FeatureDestination
+import com.tanos.inami.data.PluginLinkInbox
+import com.tanos.inami.data.RecyclingBinRepository
+import com.tanos.inami.data.metadata.BatchMetadataWorker
+import com.tanos.inami.data.work.BackupReminder
+import com.tanos.inami.data.work.FileWriteWorker
+import com.tanos.inami.data.work.TranslationBatchWorker
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.LocalCoversWait
+import com.tanos.inami.designsystem.component.LocalNowPlaying
+import com.tanos.inami.designsystem.component.LocalPlayerSharedTransition
 import com.tanos.inami.designsystem.component.MiniPlayerBar
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.PlayerArtworkTheme
+import com.tanos.inami.designsystem.component.PlayerSharedTransition
 import com.tanos.inami.designsystem.component.ProfileSheetContent
+import com.tanos.inami.designsystem.component.abovePlayerArtwork
+import com.tanos.inami.designsystem.component.miniPlayerBarHeight
+import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberPredictiveBack
+import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.partTopShape
+import com.tanos.inami.feature.library.browse.ArtistPickerHost
+import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
+import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
+import com.tanos.inami.feature.library.insight.SignedOutProfile
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.player.PlayerScreen
+import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.profile.screen.LastFmConnectScreen
 import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
-import com.tanos.inami.feature.shell.nav.Lyrics
-import com.tanos.inami.feature.shell.nav.Tracks
-import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.feature.shell.nav.topNavRoutes
-import com.tanos.inami.feature.shell.profile.ProfileViewModel
-import com.tanos.inami.feature.shell.profile.lastFmProfileUrl
-import com.tanos.inami.feature.shell.settings.SettingsRoute
-import com.tanos.inami.feature.shell.settings.SettingsCategory
-import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
-import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
-import com.tanos.inami.feature.shell.device.DeviceCapabilitiesRoute
-import com.tanos.inami.feature.shell.storage.StorageRoute
-import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
-import com.tanos.inami.feature.shell.settings.PlayerLookRoute
-import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
-import com.tanos.inami.feature.shell.settings.LogViewerRoute
-import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
-import com.tanos.inami.feature.widget.WidgetIntents
-import com.tanos.inami.ambience.AmbienceIntents
-import com.tanos.inami.feature.shell.settings.LyricsAppearanceRoute
 import com.tanos.inami.feature.shell.activity.ActivityKind
 import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
 import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.MiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.reportMiniPlayerBounds
-import com.tanos.inami.data.FeatureDestination
-import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.device.DeviceCapabilitiesRoute
+import com.tanos.inami.feature.shell.freshmix.FreshMixPickerSheet
+import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
+import com.tanos.inami.feature.shell.nav.AlbumDetail
+import com.tanos.inami.feature.shell.nav.ArtistDetail
+import com.tanos.inami.feature.shell.nav.CornerEditor
+import com.tanos.inami.feature.shell.nav.DetachBackHandlersWhile
+import com.tanos.inami.feature.shell.nav.HeadGestures
+import com.tanos.inami.feature.shell.nav.Lyrics
+import com.tanos.inami.feature.shell.nav.MusicInsight
+import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
+import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
+import com.tanos.inami.feature.shell.nav.PlaylistDetail
+import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
+import com.tanos.inami.feature.shell.nav.SongInfoPage
+import com.tanos.inami.feature.shell.nav.SongProperties
+import com.tanos.inami.feature.shell.nav.TaildriveBrowser
+import com.tanos.inami.feature.shell.nav.Tracks
+import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.keyId
-import androidx.navigation3.runtime.NavKey
-import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
+import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
+import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
+import com.tanos.inami.feature.shell.nav.resolveKey
+import com.tanos.inami.feature.shell.nav.toNavKey
+import com.tanos.inami.feature.shell.nav.topNavRoutes
+import com.tanos.inami.feature.shell.news.CoversHint
+import com.tanos.inami.feature.shell.news.HardwareQuestion
+import com.tanos.inami.feature.shell.news.NewsSheetHost
+import com.tanos.inami.feature.shell.perflab.PerfLabRoute
+import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.feature.shell.profile.lastFmProfileUrl
 import com.tanos.inami.feature.shell.settings.AudioIndexRoute
+import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
+import com.tanos.inami.feature.shell.settings.DebugRoute
+import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
+import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
+import com.tanos.inami.feature.shell.settings.LogViewerRoute
+import com.tanos.inami.feature.shell.settings.LyricsAppearanceRoute
+import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
+import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
+import com.tanos.inami.feature.shell.settings.PlayerLookRoute
+import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
+import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
+import com.tanos.inami.feature.shell.settings.SettingsCategory
+import com.tanos.inami.feature.shell.settings.SettingsLinks
+import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.TelemetryRoute
 import com.tanos.inami.feature.shell.settings.TelemetryViewModel
-import com.tanos.inami.feature.shell.settings.DebugRoute
-import com.tanos.inami.feature.shell.perflab.PerfLabRoute
-import com.tanos.inami.common.diagnostics.TestersBuild
-import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
-import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
+import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
+import com.tanos.inami.feature.shell.settings.settingsCategory
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
+import com.tanos.inami.feature.shell.shells.TopNavShell
+import com.tanos.inami.feature.shell.storage.StorageRoute
+import com.tanos.inami.feature.shell.uipresets.ClassicPlayerSheet
+import com.tanos.inami.feature.shell.uipresets.DiscodPlayerSheet
+import com.tanos.inami.feature.shell.uipresets.VendorPlayerTheme
+import com.tanos.inami.feature.streaming.StreamingScreen
+import com.tanos.inami.feature.streaming.download.DownloadsScreen
+import com.tanos.inami.feature.streaming.download.DownloadsViewModel
+import com.tanos.inami.feature.widget.WidgetIntents
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CornerPart
+import com.tanos.inami.model.FreshMixPrompt
+import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.UiPreset
+import com.tanos.inami.model.playerLyricsFontScale
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.ACTION_OPEN_ROUTE_PREFIX
 import com.tanos.inami.provider.ui.HigherQualitySongs
-import com.tanos.inami.feature.shell.nav.TaildriveBrowser
-import com.tanos.inami.feature.shell.nav.MusicInsight
-import com.tanos.inami.feature.shell.nav.ResolveProgress
-import com.tanos.inami.feature.shell.nav.TranslationProgress
-import com.tanos.inami.feature.shell.nav.AlbumDetail
-import android.os.SystemClock
-import androidx.compose.runtime.snapshotFlow
-import com.tanos.inami.common.diagnostics.PerfDiagnostics
-import androidx.compose.runtime.rememberUpdatedState
+import com.tanos.inami.provider.ui.LocalOpenProviderRoute
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.remote.android.RemoteHostService
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import com.tanos.inami.feature.shell.nav.ArtistDetail
-import com.tanos.inami.feature.shell.nav.PlaylistDetail
-import com.tanos.inami.model.FreshMixPrompt
-import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
-import com.tanos.inami.feature.shell.nav.toNavKey
-import com.tanos.inami.feature.shell.nav.SongProperties
-import com.tanos.inami.feature.shell.shells.TopNavShell
-import com.tanos.inami.feature.shell.uipresets.DiscodPlayerSheet
-import com.tanos.inami.feature.shell.uipresets.VendorPlayerTheme
-import com.tanos.inami.feature.shell.uipresets.ClassicPlayerSheet
-import com.tanos.inami.feature.streaming.StreamingScreen
-import com.tanos.inami.feature.streaming.download.DownloadsScreen
-import com.tanos.inami.feature.streaming.download.DownloadsViewModel
-import com.tanos.inami.provider.ui.LocalProviders
-import com.tanos.inami.provider.ui.ACTION_OPEN_ROUTE_PREFIX
-import com.tanos.inami.provider.ui.LocalOpenProviderRoute
-import com.tanos.inami.feature.shell.nav.resolveKey
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
-import com.tanos.inami.data.work.TranslationBatchWorker
-import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.ProfileUiState
-import com.tanos.inami.model.UiPreset
-import com.tanos.inami.model.playerLyricsFontScale
-import com.tanos.inami.data.RecyclingBinRepository
-import com.tanos.inami.data.metadata.BatchMetadataWorker
 
 
 @Composable
@@ -494,6 +497,7 @@ private fun InamiShellContent(
                 returnToSettingsAfterDownloads = fromSettings
             },
             playerLook = { showPlayerLook = true },
+            corners = { openProviderRoute(CornerEditor) },
             lyricsAppearance = { showLyricsAppearance = true },
             floatingLyrics = { showFloatingLyricsCustomizer = true },
             metadataInspector = { showMetadataInspector = true },
@@ -1294,7 +1298,7 @@ private fun InamiShellContent(
             shape = if (isLandscape) {
                 RectangleShape
             } else {
-                RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                partTopShape(CornerPart.SHEET, 16.dp)
             },
         ) {
             PlayerArtistLinks(onOpenArtist = { name -> closePlayer(); openFromPlayer(artistByName(name)) }) {
@@ -1369,7 +1373,7 @@ private fun InamiShellContent(
             sheetState = commentsSheetState,
             contentWindowInsets = { WindowInsets(0) },
             dragHandle = null,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = partTopShape(CornerPart.SHEET, 28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             DefaultCommentsOverlay(
@@ -1504,7 +1508,7 @@ private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
             .statusBarsPadding()
             .padding(top = 8.dp)
             .size(width = 36.dp, height = 4.dp)
-            .clip(MaterialTheme.shapes.extraSmall)
+            .clip(cardShapes.extraSmall)
             .background(color),
     )
 }

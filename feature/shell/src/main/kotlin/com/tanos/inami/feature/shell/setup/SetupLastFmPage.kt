@@ -23,13 +23,13 @@ import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PauseCircle
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -38,8 +38,8 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -56,10 +56,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -67,7 +66,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmWarmupState
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.profile.component.LastFmHero
 import com.tanos.inami.feature.profile.component.LastFmStage
 import com.tanos.inami.feature.profile.viewmodel.LastFmAuthState
@@ -195,7 +196,7 @@ private fun ConnectContent(
             }
         },
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.extraLarge) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = cardShapes.extraLarge) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SetupFeatureLine(Icons.Rounded.Podcasts, stringResource(R.string.shell_scrobbling), stringResource(R.string.setup_every_song_you_finish_is_saved_to))
                 SetupFeatureLine(Icons.Rounded.Shuffle, stringResource(R.string.setup_personal_picks), stringResource(R.string.setup_smart_shuffle_and_home_learn_what_you))
@@ -363,7 +364,7 @@ private fun BackgroundDataCard(
         )
         LastFmHistoryImportState.NotDownloaded -> DataStatus(stringResource(R.string.setup_your_scrobble_history_isnt_downloaded_yet), Icons.Rounded.History, HistoryAction.START)
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = cardShapes.extraLarge) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             DataLine(profile)
             DataLine(scrobbles, onAction = onHistoryAction)

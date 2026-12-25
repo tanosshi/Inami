@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.screens
 
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -70,8 +68,11 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.cardShapes
 
 /** Room the floating toolbar takes above the bottom inset, so the last field and snackbars stay clear. */
 internal val EditorToolbarClearance = 104.dp
@@ -268,7 +269,7 @@ private fun EnrichStatus(editor: SongTagEditorState) {
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = cardShapes.extraLarge,
             color = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         ) {
@@ -306,7 +307,7 @@ private fun EnrichStatus(editor: SongTagEditorState) {
 private fun FieldGroup(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
@@ -342,7 +343,7 @@ private fun TagTextField(
         enabled = enabled,
         singleLine = true,
         isError = error,
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         modifier = modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(
             capitalization = if (numeric) KeyboardCapitalization.None else KeyboardCapitalization.Words,

@@ -27,6 +27,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ArtistGridShape
 import com.tanos.inami.model.CollectionLayout
@@ -186,7 +187,7 @@ private fun PlaylistStylePreview(style: PlaylistScreenStyle, modifier: Modifier)
 @Composable
 private fun CollectionLayoutPreview(layout: CollectionLayout, artistShape: ArtistGridShape?, modifier: Modifier) {
     val colors = PreviewColors.current()
-    val appCorner = MaterialTheme.shapes.medium.topStart
+    val appCorner = cardShapes.medium.topStart
     val gridShape = artistShape?.takeIf { layout == CollectionLayout.GRID || layout == CollectionLayout.COMPACT_GRID }
     Box(
         modifier.drawBehind {
@@ -226,7 +227,7 @@ private fun CollectionLayoutPreview(layout: CollectionLayout, artistShape: Artis
 @Composable
 private fun ArtistShapePreview(shape: ArtistGridShape, modifier: Modifier) {
     val colors = PreviewColors.current()
-    val appCorner = MaterialTheme.shapes.medium.topStart
+    val appCorner = cardShapes.medium.topStart
     Box(
         modifier.drawBehind {
             val side = size.height

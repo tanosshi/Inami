@@ -55,17 +55,18 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
+import com.tanos.inami.designsystem.theme.groupInnerCorner
+import com.tanos.inami.designsystem.theme.groupOuterCorner
+import com.tanos.inami.designsystem.theme.groupRowShape
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerLookSnapshot
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val GroupOuterCorner = 28.dp
 
-private val GroupInnerCorner = 8.dp
 private val GroupGap = 2.dp
 
 private val LocalLookGroupBounds = androidx.compose.runtime.staticCompositionLocalOf { Rect.Zero }
@@ -98,7 +99,7 @@ internal fun LookGroup(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { bounds = it.boundsInWindow() }
-            .clip(RoundedCornerShape(GroupOuterCorner)),
+            .clip(RoundedCornerShape(groupOuterCorner())),
         verticalArrangement = Arrangement.spacedBy(GroupGap),
     ) {
         CompositionLocalProvider(LocalLookGroupBounds provides bounds) { content() }
@@ -117,12 +118,7 @@ internal fun LookItem(
     val alone = group.height <= 0f || self.height <= 0f
     val first = alone || self.top <= group.top + 0.5f
     val last = alone || self.bottom >= group.bottom - 0.5f
-    val shape = RoundedCornerShape(
-        topStart = if (first) GroupOuterCorner else GroupInnerCorner,
-        topEnd = if (first) GroupOuterCorner else GroupInnerCorner,
-        bottomStart = if (last) GroupOuterCorner else GroupInnerCorner,
-        bottomEnd = if (last) GroupOuterCorner else GroupInnerCorner,
-    )
+    val shape = groupRowShape(first, last, inner = groupInnerCorner(standard = 8.dp))
     Column(
         modifier = modifier
             .fillMaxWidth()

@@ -1,6 +1,5 @@
 package com.tanos.inami.data.internal
 
-import com.tanos.inami.model.DnsService
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -10,64 +9,67 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.AnimationSpeed
-import com.tanos.inami.model.CacheLimits
-import com.tanos.inami.model.ColorSource
-import com.tanos.inami.model.CoverTint
-import com.tanos.inami.model.LikeAction
-import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.NetworkingSettings
-import com.tanos.inami.model.SongTransition
-import com.tanos.inami.model.StreamingFallbackSettings
-import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
-import com.tanos.inami.model.EqualizerAppSettings
-import com.tanos.inami.model.ExternalAudioSettings
-import com.tanos.inami.model.HeadGestureSettings
-import com.tanos.inami.model.LyricsIndexSnapshot
+import com.tanos.inami.model.CacheLimits
+import com.tanos.inami.model.ClassicPlayerStyle
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.CornerPart
+import com.tanos.inami.model.CornerSettings
+import com.tanos.inami.model.CoverTint
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.CustomMetadataProvider
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.DnsService
+import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.EqualizerAppSettings
+import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.FloatingLyricsLayout
 import com.tanos.inami.model.FloatingLyricsSettings
+import com.tanos.inami.model.HeadGestureSettings
+import com.tanos.inami.model.LibraryDisplaySettings
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LikeAction
+import com.tanos.inami.model.ListeningHabitsSettings
+import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.LyricsLook
-import com.tanos.inami.model.LyricsStyle
-import com.tanos.inami.model.UserGoal
-import com.tanos.inami.model.normalizeLyricsTimingOffsetMs
 import com.tanos.inami.model.LyricsSource
-import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
-import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
-import com.tanos.inami.model.TranslationProvider
-import com.tanos.inami.model.repairedTranslationOrder
+import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.NormalizationMode
-import com.tanos.inami.model.PlayerSwipeMode
-import com.tanos.inami.model.ProgressBarStyle
-import com.tanos.inami.model.ProgressBarStateStyles
-import com.tanos.inami.model.PlayerActionPosition
-import com.tanos.inami.model.PlayerTopBarStyle
-import com.tanos.inami.model.PlayerCustomAction
-import com.tanos.inami.model.PlayerStyle
-import com.tanos.inami.model.ClassicPlayerStyle
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.NotificationSmallIcon
-import com.tanos.inami.model.normalizeNotificationPlayerActions
-import com.tanos.inami.model.normalizeMaxConcurrentDownloads
-import com.tanos.inami.model.StreamLikeDownloadSource
-import com.tanos.inami.model.TabIndicatorStyle
-import com.tanos.inami.model.ActivityIndicatorStyle
-import com.tanos.inami.model.LibraryDisplaySettings
+import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
+import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.PlayerSwipeMode
+import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.ProgressBarStateStyles
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.SavedPlayerLook
+import com.tanos.inami.model.SongTransition
+import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.StreamingFallbackSettings
+import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.model.UserGoal
+import com.tanos.inami.model.normalizeLyricsTimingOffsetMs
+import com.tanos.inami.model.normalizeMaxConcurrentDownloads
+import com.tanos.inami.model.normalizeNotificationPlayerActions
+import com.tanos.inami.model.repairedTranslationOrder
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -186,6 +188,16 @@ internal class SettingsDataStore(
         }
     }
 
+    suspend fun updateCorners(transform: (CornerSettings) -> CornerSettings) {
+        dataStore.edit { prefs ->
+            val updated = transform(CornerSettings(prefs[Keys.CORNER_RADIUS], CornerSettings.decodeOwn(prefs[Keys.CORNER_OVERRIDES])))
+            with(MutablePreferencesScope(prefs)) {
+                setCornerRadiusDp(updated.general)
+                setCornerOverrides(updated.own)
+            }
+        }
+    }
+
     suspend fun updateGoalDefaults(transform: (AppSettings) -> AppSettings) {
         dataStore.edit { prefs ->
             val current = prefs.toAppSettings()
@@ -290,6 +302,9 @@ internal class SettingsDataStore(
         fun setReduceMotion(mode: ReduceMotion) { prefs[Keys.REDUCE_MOTION] = mode.name }
         fun setCornerRadiusDp(dp: Int?) {
             if (dp == null) prefs.remove(Keys.CORNER_RADIUS) else prefs[Keys.CORNER_RADIUS] = dp
+        }
+        fun setCornerOverrides(own: Map<CornerPart, Int>) {
+            if (own.isEmpty()) prefs.remove(Keys.CORNER_OVERRIDES) else prefs[Keys.CORNER_OVERRIDES] = CornerSettings.encodeOwn(own)
         }
         fun setTabIndicatorStyle(style: TabIndicatorStyle) {
             prefs[Keys.TAB_INDICATOR_STYLE] = style.name
@@ -928,6 +943,7 @@ internal class SettingsDataStore(
         val VENDOR_ANIMATION_SPEED = stringPreferencesKey("vendor_animation_speed")
         val REDUCE_MOTION = stringPreferencesKey("reduce_motion")
         val CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("corner_radius_dp")
+        val CORNER_OVERRIDES = stringPreferencesKey("corner_overrides")
         val TAB_INDICATOR_STYLE = stringPreferencesKey("tab_indicator_style")
         val NAV_RAIL_SIDE = stringPreferencesKey("nav_rail_side")
         val BOTTOM_BAR_STYLE = stringPreferencesKey("bottom_bar_style")
@@ -991,6 +1007,7 @@ internal class SettingsDataStore(
             ),
             reduceMotion = enumOrDefault(this[Keys.REDUCE_MOTION], defaults.reduceMotion),
             cornerRadiusDp = this[Keys.CORNER_RADIUS],
+            cornerOverrides = CornerSettings.decodeOwn(this[Keys.CORNER_OVERRIDES]),
             tabIndicatorStyle = enumOrDefault(
                 this[Keys.TAB_INDICATOR_STYLE],
                 defaults.tabIndicatorStyle,

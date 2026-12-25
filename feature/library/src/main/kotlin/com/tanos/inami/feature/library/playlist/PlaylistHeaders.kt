@@ -1,23 +1,14 @@
 package com.tanos.inami.feature.library.playlist
 
-import com.tanos.inami.designsystem.artwork.PlaylistCollage
-
-import kotlin.math.roundToInt
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,13 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -49,6 +38,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -61,30 +51,37 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.min
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.PlaylistCollage
 import com.tanos.inami.designsystem.component.ArtworkImage
-import androidx.compose.foundation.lazy.LazyListState
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistScreenStyle
+import kotlin.math.roundToInt
 
 internal val LocalPlaylistScreenStyle = staticCompositionLocalOf { PlaylistScreenStyle.CLASSIC }
 
@@ -217,7 +214,7 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
                 onClick = actions.onPlay,
                 enabled = ui.playable,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                shape = MaterialTheme.shapes.largeIncreased,
+                shape = cardShapes.largeIncreased,
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -232,7 +229,7 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
                     },
                     enabled = !ui.onlineLibraryUpdating && ui.enabled,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.largeIncreased,
+                    shape = cardShapes.largeIncreased,
                     colors = ButtonDefaults.outlinedButtonColors(),
                 ) {
                     AnimatedContent(
@@ -261,7 +258,7 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
                         onClick = actions.onShuffle,
                         enabled = ui.playable,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.largeIncreased,
+                        shape = cardShapes.largeIncreased,
                         colors = ButtonDefaults.outlinedButtonColors(),
                     ) {
                         Icon(Icons.Filled.Shuffle, contentDescription = null)
@@ -403,7 +400,7 @@ internal fun CollectionArtistLink(name: String, onClick: (() -> Unit)?, modifier
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .clip(MaterialTheme.shapes.small)
+            .clip(cardShapes.small)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(role = Role.Button, onClickLabel = "Open artist") {

@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -73,6 +72,7 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.provider.soulseek.chat.JoinedRoomState
 import com.tanos.inami.provider.soulseek.chat.RoomLine
 import kotlinx.coroutines.launch
@@ -239,7 +239,7 @@ private fun RoomHeader(room: JoinedRoomState) {
     val colors = MaterialTheme.colorScheme
     Surface(
         color = colors.surfaceContainer,
-        shape = RoundedCornerShape(topStart = 48.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
+        shape = cardShape(topStart = 48.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
         modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -336,7 +336,7 @@ private fun RoomComment(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(fill, RoundedCornerShape(20.dp))
+                .background(fill, cardShape(20.dp))
                 .combinedClickable(
                     enabled = !line.own,
                     onClickLabel = "Actions for ${line.username}",

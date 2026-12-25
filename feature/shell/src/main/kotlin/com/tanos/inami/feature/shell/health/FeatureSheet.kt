@@ -47,7 +47,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,9 +77,11 @@ import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.data.health.SourceChoice
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.health.displayName
 import com.tanos.inami.designsystem.health.line
+import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppPermission
 import com.tanos.inami.model.FeatureId
@@ -325,14 +326,14 @@ internal fun SheetButtons(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         FilledTonalButton(
             onClick = onDecline,
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.heightIn(min = height),
         ) { Text(decline, style = ButtonDefaults.textStyleFor(height)) }
         Button(
             onClick = { if (!busy) onConfirm() },
             enabled = enabled,
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.weight(1f).heightIn(min = height),
         ) {

@@ -26,12 +26,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -39,11 +35,14 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Upload
@@ -60,7 +59,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,14 +89,16 @@ import com.tanos.inami.designsystem.component.MetricChip
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.SoulseekStanding
 import com.tanos.inami.provider.soulseek.network.soulseek.PortStatus
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekUpload
 import com.tanos.inami.provider.soulseek.network.soulseek.UploadPhase
 import com.tanos.inami.provider.soulseek.presence.PresencePhase
-import com.tanos.inami.provider.soulseek.share.SharePhase
 import com.tanos.inami.provider.soulseek.share.RepeatRequestLimiter
+import com.tanos.inami.provider.soulseek.share.SharePhase
 import com.tanos.inami.provider.soulseek.share.ShareQuality
 import com.tanos.inami.provider.soulseek.share.ShareState
 
@@ -224,7 +224,7 @@ private fun ShareHero(
     Surface(
         color = container,
         contentColor = content,
-        shape = RoundedCornerShape(topStart = 48.dp, topEnd = corner, bottomStart = 48.dp, bottomEnd = 48.dp),
+        shape = cardShape(topStart = 48.dp, topEnd = corner, bottomStart = 48.dp, bottomEnd = 48.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

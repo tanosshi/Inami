@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +44,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.model.DownloadPhase
 import com.tanos.inami.model.DownloadState
 
@@ -181,7 +181,7 @@ private fun DownloadState.badgeKind(waitingForWifi: Boolean): BadgeKind = when (
 
 @Composable
 private fun IconBadge(icon: ImageVector, container: Color, content: Color) {
-    Surface(shape = CircleShape, color = container, contentColor = content, modifier = Modifier.size(BadgeSize)) {
+    Surface(shape = badgeShape, color = container, contentColor = content, modifier = Modifier.size(BadgeSize)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
         }

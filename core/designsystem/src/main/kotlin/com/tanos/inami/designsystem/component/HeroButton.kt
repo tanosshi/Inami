@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.buttonShapesFor
 
 /** A button on the coloured card at the top of a page; only one of them is [primary]. [container] and [content] follow a card that isn't in the main colour. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -32,7 +33,7 @@ fun HeroButton(
     Button(
         onClick = { haptic.quickClick(); onClick() },
         enabled = enabled,
-        shapes = ButtonDefaults.shapesFor(height),
+        shapes = buttonShapesFor(height),
         colors = if (primary) {
             ButtonDefaults.buttonColors(
                 containerColor = container,

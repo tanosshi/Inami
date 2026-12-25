@@ -220,6 +220,7 @@ fun keyId(key: NavKey): String = when (key) {
     is PeerRoom -> "peerRoom:${encodeRoutePart(key.room)}"
     ResolveProgress -> "resolveProgress"
     TranslationProgress -> "translationProgress"
+    CornerEditor -> "cornerEditor"
     else -> error("Unsupported navigation key: ${key::class.qualifiedName}")
 }
 
@@ -354,6 +355,7 @@ fun resolveKey(id: String): NavKey? = when {
     id.startsWith("peerRoom:") -> PeerRoom(decodeRoutePart(id.removePrefix("peerRoom:")))
     id == "resolveProgress" -> ResolveProgress
     id == "translationProgress" -> TranslationProgress
+    id == "cornerEditor" -> CornerEditor
     else -> null
 }
 

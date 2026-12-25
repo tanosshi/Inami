@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -14,9 +15,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,19 +34,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -53,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -65,11 +70,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.selection.selectable
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -78,6 +78,8 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LauncherAliases
 import com.tanos.inami.model.LauncherIcon
@@ -106,7 +108,8 @@ class LauncherIdentityViewModel @Inject constructor(
     }
 }
 
-private val LauncherTileShape = RoundedCornerShape(20.dp)
+private val LauncherTileShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(20.dp)
 private const val LauncherIconColumns = 4
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -211,6 +214,7 @@ private fun LauncherIconTile(
         animationSpec = motion.effects(),
         label = "launcherIconTileRing",
     )
+    val tileShape = LauncherTileShape
     Column(
         modifier = modifier.graphicsLayer {
             scaleX = scale.value
@@ -224,7 +228,7 @@ private fun LauncherIconTile(
                 .aspectRatio(1f)
                 .graphicsLayer {
                     shadowElevation = elevation.value.toPx()
-                    shape = LauncherTileShape
+                    shape = tileShape
                     clip = true
                 }
                 .selectable(
@@ -250,7 +254,7 @@ private fun LauncherIconTile(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        .background(MaterialTheme.colorScheme.primary, badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -299,6 +303,7 @@ private fun LauncherExpandTile(
         animationSpec = motion.fastSpatial(),
         label = "launcherExpandTileScale",
     )
+    val tileShape = LauncherTileShape
     Column(
         modifier = modifier.graphicsLayer {
             scaleX = scale.value
@@ -311,7 +316,7 @@ private fun LauncherExpandTile(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .graphicsLayer {
-                    shape = LauncherTileShape
+                    shape = tileShape
                     clip = true
                 }
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)

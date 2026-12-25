@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -65,7 +66,7 @@ internal fun ListeningHistoryToolbar(
                 label = "Sort",
                 description = if (sortActive) "Sort, customised" else "Sort",
                 checked = sortActive,
-                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                shapes = connectedButtonShapes(0, 2),
                 onClick = onSortClick,
                 modifier = Modifier.weight(1f),
             )
@@ -74,7 +75,7 @@ internal fun ListeningHistoryToolbar(
                 label = "Filter",
                 description = if (filterActive) "Filter, active" else "Filter",
                 checked = filterActive,
-                shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
+                shapes = connectedButtonShapes(1, 2),
                 onClick = onFilterClick,
                 modifier = Modifier.weight(1f),
             )
@@ -83,7 +84,7 @@ internal fun ListeningHistoryToolbar(
                 label = selectedDate?.format(ShortDate) ?: "Date",
                 description = selectedDate?.let { "Date, ${dateDescription(it)}" } ?: "Choose date",
                 checked = selectedDate != null,
-                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                shapes = connectedButtonShapes(2, 2),
                 onClick = onDateClick,
                 modifier = Modifier.weight(1.15f),
             )

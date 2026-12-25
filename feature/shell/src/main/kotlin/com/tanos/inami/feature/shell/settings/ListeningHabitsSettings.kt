@@ -1,122 +1,122 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.common.timeAgo
-import com.tanos.inami.data.audio.AudioIndexStatus
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.AutoPlaylistStatus
-import com.tanos.inami.data.HabitDataReadiness
-import com.tanos.inami.data.LastFmHabitSource
-import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.songinfo.grouped
-import com.tanos.inami.model.AutoPlaylistKind
-import com.tanos.inami.data.SoundPlaylistsStatus
-import com.tanos.inami.model.SOUND_PLAYLIST_LIMIT_RANGE
-import androidx.compose.material.icons.rounded.GraphicEq
-import com.tanos.inami.model.ONLINE_MIX_INTERVALS
-import kotlin.math.roundToInt
-import com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE
-import com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_RANGE
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.Slider
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.InputChipDefaults
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
-import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.timeAgo
+import com.tanos.inami.data.AutoPlaylistStatus
+import com.tanos.inami.data.HabitDataReadiness
+import com.tanos.inami.data.LastFmHabitSource
+import com.tanos.inami.data.SoundPlaylistsStatus
+import com.tanos.inami.data.audio.AudioIndexStatus
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.settings.songinfo.grouped
+import com.tanos.inami.model.AutoPlaylistKind
+import com.tanos.inami.model.ONLINE_MIX_INTERVALS
+import com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_RANGE
+import com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE
+import com.tanos.inami.model.SOUND_PLAYLIST_LIMIT_RANGE
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 
 internal const val UsuallyPlayedNowTitle = "Usually played now"
 
@@ -217,7 +217,7 @@ private fun ReadinessBadge(ready: Boolean) {
     Surface(
         color = if (ready) colors.primaryContainer else colors.tertiaryContainer,
         contentColor = if (ready) colors.onPrimaryContainer else colors.onTertiaryContainer,
-        shape = RoundedCornerShape(50),
+        shape = badgeShape,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -719,7 +719,7 @@ private fun AutoPlaylistNotice(
         modifier = Modifier.fillMaxWidth(),
         color = container,
         contentColor = content,
-        shape = MaterialTheme.shapes.medium,
+        shape = cardShapes.medium,
     ) {
         Column(
             modifier = Modifier.padding(
@@ -820,7 +820,7 @@ internal fun ExclusionChips(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, badgeShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -920,7 +920,7 @@ private fun ExclusionPickerSheet(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (canAddTyped) pick(typed) }),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = cardShapes.extraLarge,
                 modifier = Modifier.fillMaxWidth(),
             )
             LazyColumn(
@@ -1065,7 +1065,7 @@ private fun MixNotice(icon: ImageVector, text: String, warning: Boolean = false)
     Surface(
         color = if (warning) colors.errorContainer else colors.secondaryContainer,
         contentColor = if (warning) colors.onErrorContainer else colors.onSecondaryContainer,
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1123,7 +1123,7 @@ private fun MixChip(label: String, selected: Boolean, onClick: () -> Unit, enabl
         selected = selected,
         onClick = onClick,
         enabled = enabled,
-        shape = MaterialTheme.shapes.extraLargeIncreased,
+        shape = cardShapes.extraLargeIncreased,
         label = { Text(label) },
         leadingIcon = if (selected) {
             { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }

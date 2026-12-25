@@ -6,21 +6,21 @@ import androidx.room.withTransaction
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.BackupCatalog
+import com.tanos.inami.data.BackupCatalogItem
+import com.tanos.inami.data.BackupContributor
+import com.tanos.inami.data.BackupExportSelection
+import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupMetadata
 import com.tanos.inami.data.BackupMetadataField
 import com.tanos.inami.data.BackupPlayEvent
 import com.tanos.inami.data.BackupPlayStat
-import com.tanos.inami.data.BackupTelemetryCounter
 import com.tanos.inami.data.BackupPlaylist
-import com.tanos.inami.data.BackupCatalog
-import com.tanos.inami.data.BackupContributor
-import com.tanos.inami.data.BackupCatalogItem
-import com.tanos.inami.data.BackupExportSelection
-import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.data.BackupResult
 import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.data.BackupSmartPlaylist
+import com.tanos.inami.data.BackupTelemetryCounter
 import com.tanos.inami.data.LibraryBackup
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SyncRepository
@@ -31,30 +31,31 @@ import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.MetadataCacheDao
-import com.tanos.inami.database.SongInfoDao
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.PlayEventEntity
 import com.tanos.inami.database.PlayStatsDao
-import com.tanos.inami.database.RecapDao
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistSongEntity
+import com.tanos.inami.database.RecapDao
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SmartPlaylistEntity
-import com.tanos.inami.database.TelemetryCounterEntity
-import com.tanos.inami.database.TelemetryDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.database.SongInfoDao
+import com.tanos.inami.database.TelemetryCounterEntity
+import com.tanos.inami.database.TelemetryDao
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.corners
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import com.tanos.inami.model.AppSettings
-import javax.inject.Inject
-import javax.inject.Singleton
 
 @Singleton
 internal class SyncRepositoryImpl @Inject constructor(
@@ -417,7 +418,9 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setAnimationSpeed(s.animationSpeed)
                 settingsRepository.setVendorAnimationSpeed(s.vendorAnimationSpeed)
                 settingsRepository.setReduceMotion(s.reduceMotion)
-                settingsRepository.setCornerRadiusDp(s.cornerRadiusDp)
+                settingsRepository.updateCorners { now ->
+                    if ("cornerOverrides" in present) s.corners else now.copy(general = s.cornerRadiusDp)
+                }
                 settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
                 settingsRepository.setNavRailSide(s.navRailSide)
                 settingsRepository.setBottomBarStyle(s.bottomBarStyle)

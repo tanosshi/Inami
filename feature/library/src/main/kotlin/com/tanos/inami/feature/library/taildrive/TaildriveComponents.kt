@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.taildrive
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -71,8 +70,11 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.NowPlayingArtworkOverlay
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.TaildriveFolder
 import com.tanos.inami.model.TaildriveFolderKind
 import com.tanos.inami.model.TaildrivePath
@@ -87,7 +89,7 @@ fun TaildriveButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             haptic.screenTransition()
             onClick()
         },
-        shapes = ButtonDefaults.shapesFor(height),
+        shapes = buttonShapesFor(height),
         contentPadding = ButtonDefaults.contentPaddingFor(height),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -241,7 +243,7 @@ internal fun TaildriveFolderTransferCard(
         val shown = transfer ?: return@AnimatedVisibility
         val failed = shown as? TaildriveTransfer.Failed
         Surface(
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = cardShapes.extraLarge,
             color = if (failed != null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
             onClick = onOpenDownloads,
             modifier = Modifier.fillMaxWidth(),
@@ -321,7 +323,7 @@ internal fun TaildriveFolderRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium),
+                .background(MaterialTheme.colorScheme.secondaryContainer, cardShapes.medium),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

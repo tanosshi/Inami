@@ -1,67 +1,67 @@
 package com.tanos.inami.feature.library.home
 
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DateRange
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import com.tanos.inami.designsystem.component.InamiEmptyState
-import com.tanos.inami.model.HomeRange
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.layout
-import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.designsystem.LocalHapticController
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.common.LastFmLinks
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.PoweredByAudioscrobbler
+import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.designsystem.component.scrollTopFade
-import androidx.compose.ui.platform.LocalUriHandler
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.HomeLayout
+import com.tanos.inami.model.HomeRange
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
-import com.tanos.inami.app.LocalBackendUiPolicy
-import com.tanos.inami.feature.library.model.UiState
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.Immutable
 
 class HomeDashboardActions(
     val onSongClick: (Long) -> Unit,
@@ -226,7 +226,7 @@ fun HomeDashboardContent(
                             trailingIcon = {
                                 Icon(Icons.Rounded.Close, contentDescription = "Back to each section's own range", modifier = Modifier.size(InputChipDefaults.IconSize))
                             },
-                            shape = MaterialTheme.shapes.extraLargeIncreased,
+                            shape = cardShapes.extraLargeIncreased,
                         )
                     }
                 }

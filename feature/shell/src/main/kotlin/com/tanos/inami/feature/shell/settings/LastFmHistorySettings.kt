@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.feature.shell.BuildConfig
-import com.tanos.inami.common.diagnostics.TestersBuild
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -41,7 +37,6 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,16 +52,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmImportFailure
 import com.tanos.inami.data.LastFmImportNetworkPolicy
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.BuildConfig
 import com.tanos.inami.feature.shell.R
 import java.text.NumberFormat
 
@@ -154,7 +156,7 @@ internal fun LastFmHistorySettings(
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                shape = MaterialTheme.shapes.large,
+                shape = cardShapes.large,
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(state.errorMessage.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -307,7 +309,7 @@ private fun HistoryStatusCard(status: HistoryStatus) {
     }
     Surface(
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = container,
         contentColor = content,
     ) {
@@ -373,7 +375,7 @@ private fun HistoryActions(
                 onClick = { onAction(action) },
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().height(height),
-                shapes = ButtonDefaults.shapesFor(height),
+                shapes = buttonShapesFor(height),
                 contentPadding = ButtonDefaults.contentPaddingFor(height),
             ) {
                 Icon(action.icon(), contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
@@ -461,7 +463,7 @@ private fun DownloadConfirmationSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Surface(shape = MaterialTheme.shapes.largeIncreased, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Surface(shape = cardShapes.largeIncreased, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     EstimateRow(stringResource(R.string.settings_account), username)
                     EstimateRow(stringResource(R.string.settings_scrobbles), state.estimate?.reportedScrobbles?.let(::formatCount) ?: stringResource(R.string.shell_unknown))
@@ -475,7 +477,7 @@ private fun DownloadConfirmationSheet(
             Button(
                 onClick = onDownloadNow,
                 modifier = Modifier.fillMaxWidth().height(height),
-                shapes = ButtonDefaults.shapesFor(height),
+                shapes = buttonShapesFor(height),
             ) { Text(stringResource(R.string.settings_download_now), style = ButtonDefaults.textStyleFor(height)) }
             OutlinedButton(onClick = onWaitForWifi, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_wait_for_wi_fi)) }
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_not_now)) }

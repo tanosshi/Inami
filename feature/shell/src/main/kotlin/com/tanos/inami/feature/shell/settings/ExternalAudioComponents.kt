@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -40,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShapes
 
 /** What the hero card says about where audio goes right now. */
 internal data class OutputSummary(
@@ -96,7 +97,7 @@ internal fun OutputHeroCard(summary: OutputSummary, level: () -> Float) {
             .settingsRole(SettingsItemRole.PLAIN)
             .fillMaxWidth()
             .animateContentSize(motion.spatial()),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = container,
         contentColor = content,
     ) {
@@ -136,7 +137,7 @@ internal fun OutputHeroCard(summary: OutputSummary, level: () -> Float) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     summary.badges.forEach { label ->
-                        Surface(shape = CircleShape, color = badge, contentColor = onBadge) {
+                        Surface(shape = badgeShape, color = badge, contentColor = onBadge) {
                             Text(
                                 label,
                                 style = MaterialTheme.typography.labelLarge,

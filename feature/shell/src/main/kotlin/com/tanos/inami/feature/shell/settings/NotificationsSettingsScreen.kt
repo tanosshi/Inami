@@ -1,8 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.model.FeatureId
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -19,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -46,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -57,7 +53,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.NotificationSmallIcon
 import com.tanos.inami.model.normalizeNotificationPlayerActions
@@ -189,7 +190,7 @@ private fun NotificationIconOption(
             contentDescription = "${icon.label} notification icon"
             this.selected = selected
         },
-        shape = RoundedCornerShape(corner),
+        shape = cardShape(corner),
         color = container,
     ) {
         Column(
@@ -206,7 +207,7 @@ private fun NotificationIconOption(
                 )
                 if (selected) {
                     Box(
-                        Modifier.size(16.dp).background(colors.primary, CircleShape),
+                        Modifier.size(16.dp).background(colors.primary, badgeShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -277,14 +278,14 @@ private fun SelectedActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .settingsCardSurface(surface, colors.surfaceContainer, RoundedCornerShape(28.dp))
+            .settingsCardSurface(surface, colors.surfaceContainer, cardShape(28.dp))
             .settingsCardPadding(surface)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(40.dp).background(colors.primaryContainer, MaterialTheme.shapes.large),
+            Modifier.size(40.dp).background(colors.primaryContainer, cardShapes.large),
             contentAlignment = Alignment.Center,
         ) {
             Icon(action.icon(), contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
@@ -320,14 +321,14 @@ private fun AvailableActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .settingsCardSurface(surface, colors.surfaceContainerLow, RoundedCornerShape(28.dp))
+            .settingsCardSurface(surface, colors.surfaceContainerLow, cardShape(28.dp))
             .settingsCardPadding(surface)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(40.dp).background(colors.secondaryContainer, CircleShape),
+            Modifier.size(40.dp).background(colors.secondaryContainer, badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(action.icon(), contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(20.dp))

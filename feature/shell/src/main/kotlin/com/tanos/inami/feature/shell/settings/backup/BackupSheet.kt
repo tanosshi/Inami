@@ -27,7 +27,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,7 +55,10 @@ import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.data.BackupResult
 import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.health.OpenNeeds
+import com.tanos.inami.designsystem.theme.buttonShapesFor
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.BackupUiState
 
@@ -118,7 +120,7 @@ private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
         Button(
             onClick = { haptic.quickClick(); onDone() },
             modifier = Modifier.fillMaxWidth().heightIn(min = height),
-            shapes = ButtonDefaults.shapesFor(height),
+            shapes = buttonShapesFor(height),
         ) { Text(stringResource(R.string.shell_done), style = ButtonDefaults.textStyleFor(height)) }
     }
 }
@@ -375,7 +377,7 @@ private fun BackupGroup(
     var expanded by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column {
@@ -415,7 +417,7 @@ private fun BackupGroup(
 
 @Composable
 private fun BackupChoice(label: String, checked: Boolean, supporting: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(cardShapes.medium).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, onCheckedChange = { onClick() })
         Column(Modifier.padding(start = 8.dp)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)

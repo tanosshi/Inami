@@ -39,10 +39,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.BudSide
-import com.tanos.inami.playback.headgesture.HeadSync
 import com.tanos.inami.playback.headgesture.FitSource
+import com.tanos.inami.playback.headgesture.HeadSync
 import com.tanos.inami.playback.headgesture.ResolvedFit
 
 /**
@@ -71,7 +72,7 @@ internal fun HeadSyncCard(
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = cardShapes.extraLarge,
         color = if (sync is SyncUi.Done) colors.tertiaryContainer else colors.secondaryContainer,
     ) {
         AnimatedContent(

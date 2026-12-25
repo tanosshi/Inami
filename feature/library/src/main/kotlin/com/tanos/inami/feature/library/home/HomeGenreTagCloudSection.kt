@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.home
 
-import androidx.compose.ui.graphics.Shape
 import android.content.res.Configuration
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.clickable
@@ -13,17 +12,17 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -230,4 +230,4 @@ private const val MINIMUM_GENRE_COUNT = 6
 private val TAG_GAP = 6.dp
 private val EDGE_PADDING = 8.dp
 private val TAG_SHAPE: Shape
-    @Composable get() = MaterialTheme.shapes.small
+    @Composable get() = cardShapes.small

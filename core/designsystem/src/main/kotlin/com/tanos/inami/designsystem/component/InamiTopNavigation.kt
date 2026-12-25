@@ -1,6 +1,5 @@
 package com.tanos.inami.designsystem.component
 
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -31,7 +29,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.designsystem.util.fontScaledHeight
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -110,7 +112,7 @@ fun InamiSwipeLinkedTabRow(
                             .height(3.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(50),
+                                shape = partShape(CornerPart.FLOATING_BAR),
                             ),
                     )
 
@@ -124,7 +126,7 @@ fun InamiSwipeLinkedTabRow(
                             .height(fontScaledHeight(36.dp, TabLabelText))
                             .background(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(50),
+                                shape = partShape(CornerPart.FLOATING_BAR),
                             ),
                     )
                 }
@@ -139,7 +141,7 @@ fun InamiSwipeLinkedTabRow(
                                 .testTag("tab_" + label.lowercase())
                                 .width(tabWidth)
                                 .fillMaxHeight()
-                                .clip(MaterialTheme.shapes.large),
+                                .clip(cardShapes.large),
                             selectedContentColor = when (indicatorStyle) {
                                 TabIndicatorStyle.UNDERLINE -> MaterialTheme.colorScheme.primary
                                 TabIndicatorStyle.PILL -> MaterialTheme.colorScheme.onSecondaryContainer

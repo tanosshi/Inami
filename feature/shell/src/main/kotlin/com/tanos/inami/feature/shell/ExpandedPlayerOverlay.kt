@@ -1,10 +1,5 @@
 package com.tanos.inami.feature.shell
 
-import kotlinx.coroutines.flow.drop
-import androidx.compose.runtime.snapshotFlow
-import com.tanos.inami.designsystem.InamiMotion
-import androidx.compose.ui.unit.Dp
-import com.tanos.inami.designsystem.LocalHapticController
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
@@ -12,8 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.Orientation
@@ -28,12 +21,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -48,15 +44,21 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.LocalExpandedPlayerVisibilityScope
+import com.tanos.inami.designsystem.theme.partCorner
 import com.tanos.inami.feature.player.LocalPlayerDragLock
 import com.tanos.inami.feature.player.PlayerDragLock
+import com.tanos.inami.model.CornerPart
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 // In the app window, not a modal sheet, so its artwork can share an element with the mini player.
@@ -99,6 +101,7 @@ internal fun ExpandedPlayerOverlay(
             label = "ExpandedPlayerAlpha",
         ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
         val exiting = transition.targetState == EnterExitState.PostExit
+        val collapsedCorner = partCorner(CornerPart.MINI_PLAYER, 16.dp)
         // The plate rides its own drop: solid for the whole travel and dissolved only in the last
         // stretch, so the mini player fades in exactly where the sheet lands instead of the library
         // showing through the player. Clipping to an empty outline once faded drops the overlay out of
@@ -121,7 +124,7 @@ internal fun ExpandedPlayerOverlay(
                     DismissiblePlayerSurface(
                         interactive = !exiting,
                         onDismiss = onDismiss,
-                        topCornerRadius = CollapsedCornerRadius * dropProgress.value,
+                        topCornerRadius = collapsedCorner * dropProgress.value,
                     ) {
                         Box(
                             Modifier
@@ -215,7 +218,7 @@ private fun DismissiblePlayerSurface(
         val draggableState = rememberDraggableState { delta ->
             if (!dragLock.isHeld) dragOffset = (dragOffset + delta).coerceAtLeast(0f)
         }
-        val cornerRadius = if (detached) DraggedCornerRadius else 0.dp
+        val cornerRadius = maxOf(if (detached) partCorner(CornerPart.SHEET, 28.dp) else 0.dp, topCornerRadius)
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -231,10 +234,7 @@ private fun DismissiblePlayerSurface(
                     orientation = Orientation.Vertical,
                     onDragStopped = { velocity -> settle(velocity) },
                 ),
-            shape = RoundedCornerShape(
-                topStart = maxOf(cornerRadius, topCornerRadius),
-                topEnd = maxOf(cornerRadius, topCornerRadius),
-            ),
+            shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius),
             color = MaterialTheme.colorScheme.surface,
         ) {
             CompositionLocalProvider(LocalPlayerDragLock provides dragLock) {
@@ -249,11 +249,9 @@ private const val DismissFraction = 0.22f
 /** Share of the drop over which the landed sheet dissolves into the mini player. */
 private const val PlateFadeTail = 0.2f
 
-private val CollapsedCornerRadius = 16.dp
 private const val HitTestAlphaCutoff = 0.05f
 private const val PredictiveBackShrink = 0.1f
 private val DismissVelocity = 1_200.dp
-private val DraggedCornerRadius = 28.dp
 
 private object NoHitShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =

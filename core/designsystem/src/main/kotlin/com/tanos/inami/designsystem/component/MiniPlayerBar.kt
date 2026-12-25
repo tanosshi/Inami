@@ -1,89 +1,93 @@
 package com.tanos.inami.designsystem.component
 
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButtonShapes
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.State
-import com.tanos.inami.model.PlaybackPositionState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.util.lerp
-
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.partCorner
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.designsystem.theme.partTopShape
 import com.tanos.inami.designsystem.util.fontScaledHeight
+import com.tanos.inami.model.CornerPart
+import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
-
-import com.tanos.inami.designsystem.LocalHapticController
 
 private val MiniPlayerContentHeight = 83.dp
 
@@ -93,12 +97,10 @@ private val SwipeOpenDistance = 56.dp
 private val SwipeOpenVelocity = 900.dp
 private const val SwipeResistance = 0.5f
 private const val MaxStretchFactor = 1.5f
-private val StretchedTopCorner = 28.dp
-
 private val MiniPlayerTopCorner = 16.dp
 
-/** The bar's own outline: content may scale or slide (press spring, song swipe) but never past it. */
-private val MiniPlayerContentShape = RoundedCornerShape(topStart = MiniPlayerTopCorner, topEnd = MiniPlayerTopCorner)
+/** Pulled up, the bar rounds off towards the player it opens. */
+private val StretchedCornerGain = 12.dp
 
 val MiniPlayerArtworkInset = 14.dp
 
@@ -154,7 +156,10 @@ fun MiniPlayerBar(
     } else {
         0.dp
     }
-    val topCornerRadius = MiniPlayerTopCorner
+    val topCornerRadius = partCorner(CornerPart.MINI_PLAYER, MiniPlayerTopCorner)
+    // Content may scale or slide (press spring, song swipe) but never past the outline of the bar.
+    val contentShape = partTopShape(CornerPart.MINI_PLAYER, MiniPlayerTopCorner)
+    val artworkShape = partShape(CornerPart.MINI_PLAYER_COVER)
     val density = LocalDensity.current
     val openDistance = with(density) { SwipeOpenDistance.toPx() }
     val openVelocity = with(density) { SwipeOpenVelocity.toPx() }
@@ -162,8 +167,8 @@ fun MiniPlayerBar(
     val latestOnClick by rememberUpdatedState(onClick)
     val maxStretch = openDistance * MaxStretchFactor
     val openThreshold = openDistance * SwipeResistance
-    val stretchedCornerPx = with(density) { StretchedTopCorner.toPx() }
-    val restingCornerPx = with(density) { topCornerRadius.coerceAtLeast(0.dp).toPx() }
+    val stretchedCornerPx = with(density) { (topCornerRadius + StretchedCornerGain).toPx() }
+    val restingCornerPx = with(density) { topCornerRadius.toPx() }
     val containerPath = remember { Path() }
     // Upward drag stretches the container from its anchored bottom edge; all reads happen in
     // draw/layer phases so following the finger never recomposes the bar.
@@ -219,7 +224,7 @@ fun MiniPlayerBar(
             Column(
                 Modifier
                     .graphicsLayer { translationY = swipeOffset }
-                    .clip(MiniPlayerContentShape),
+                    .clip(contentShape),
             ) {
                 val openInteraction = remember { MutableInteractionSource() }
                 var actionsWidthPx by remember { mutableIntStateOf(0) }
@@ -257,7 +262,7 @@ fun MiniPlayerBar(
                                     artworkShape = if (emergesFromPlay) {
                                         emergingArtworkShape(MiniPlayerArtworkSize, travelPx)
                                     } else {
-                                        InamiArtworkShapes.thumbnail
+                                        artworkShape
                                     },
                                 )
                             }
@@ -302,7 +307,7 @@ fun MiniPlayerBar(
                                 onPlayPause()
                             }
                         },
-                        shapes = IconButtonDefaults.shapes(),
+                        shapes = miniPlayerButtonShapes(),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = if (failure != null) MaterialTheme.colorScheme.errorContainer else playContainer,
                             contentColor = if (failure != null) MaterialTheme.colorScheme.onErrorContainer else playContent,
@@ -402,7 +407,7 @@ private fun MiniPlayerSongRow(
     sharedArtwork: Boolean,
     retainCover: Boolean,
     subtitleIsError: Boolean = false,
-    artworkShape: Shape = InamiArtworkShapes.thumbnail,
+    artworkShape: Shape = partShape(CornerPart.MINI_PLAYER_COVER),
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -445,13 +450,25 @@ private fun MiniPlayerArtwork(song: Song, modifier: Modifier, retainCover: Boole
     )
 }
 
+/** The play button has a corner of its own; the skip button next to it is a plain button. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun miniPlayerButtonShapes(): IconButtonShapes {
+    val resting = partShape(CornerPart.MINI_PLAYER_BUTTON)
+    if (resting == CircleShape) return IconButtonShapes(CircleShape, RoundedCornerShape(PressedButtonCorner))
+    val corner = partCorner(CornerPart.MINI_PLAYER_BUTTON)
+    return IconButtonShapes(resting, RoundedCornerShape(if (corner < 12.dp) corner + PressedButtonCorner else PressedButtonCorner))
+}
+
+private val PressedButtonCorner = 8.dp
+
 /**
  * The cover stays a circle while it squeezes out of the play button, then unfolds into the artwork's
  * own rounding over the first [CoverUnfoldSpan] of travel.
  */
 @Composable
 private fun emergingArtworkShape(size: Dp, travelPx: Float): Shape {
-    val themeShape = InamiArtworkShapes.thumbnail
+    val themeShape = partShape(CornerPart.MINI_PLAYER_COVER)
     val corner = (themeShape as? CornerBasedShape)?.topStart ?: return themeShape
     val density = LocalDensity.current
     val sizePx = with(density) { size.toPx() }

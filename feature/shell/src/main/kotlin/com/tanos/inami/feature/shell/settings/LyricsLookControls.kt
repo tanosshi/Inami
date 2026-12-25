@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -33,7 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
@@ -61,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,6 +68,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LyricsLook
 import kotlin.math.roundToInt
@@ -96,7 +98,7 @@ internal fun <T> LookChips(
         ) {
             options.forEach { option ->
                 FilterChip(
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
+                    shape = cardShapes.extraLargeIncreased,
                     selected = option == selected,
                     onClick = {
                         if (option != selected) {
@@ -379,14 +381,14 @@ private fun LyricsPresetCard(look: LyricsLook, selected: Boolean, onClick: () ->
                     scaleX = scale
                     scaleY = scale
                 }
-                .border(2.dp, ring, RoundedCornerShape(corner))
+                .border(2.dp, ring, cardShape(corner))
                 .padding(3.dp),
         ) {
             Box(
                 Modifier
                     .width(ThumbWidth - 6.dp)
                     .height(ThumbHeight)
-                    .clip(RoundedCornerShape(corner - 3.dp))
+                    .clip(cardShape(corner - 3.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             ) {
                 LyricsPresetSchematic(look)
@@ -398,7 +400,7 @@ private fun LyricsPresetCard(look: LyricsLook, selected: Boolean, onClick: () ->
                 exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
             ) {
                 Box(
-                    Modifier.size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    Modifier.size(22.dp).clip(badgeShape).background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -432,7 +434,7 @@ private fun LyricsPresetSchematic(look: LyricsLook) {
             .padding(8.dp)
             .then(
                 if (look == LyricsLook.DEFAULT || look == LyricsLook.CIRCLE || look == LyricsLook.KARAOKE) {
-                    Modifier.clip(MaterialTheme.shapes.medium).background(card)
+                    Modifier.clip(cardShapes.medium).background(card)
                 } else {
                     Modifier
                 },

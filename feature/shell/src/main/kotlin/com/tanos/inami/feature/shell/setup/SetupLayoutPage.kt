@@ -1,38 +1,25 @@
 package com.tanos.inami.feature.shell.setup
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.availablePlayerLooks
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.designsystem.component.SegmentedListDefaults
-import com.tanos.inami.feature.shell.settings.PresetTile
-import com.tanos.inami.feature.shell.settings.PreviewArtist
-import com.tanos.inami.feature.shell.settings.PreviewTitle
-import com.tanos.inami.feature.shell.settings.activeLook
-import com.tanos.inami.provider.DistributionChannel
-import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
@@ -43,23 +30,37 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.settings.PresetTile
+import com.tanos.inami.feature.shell.settings.PreviewArtist
+import com.tanos.inami.feature.shell.settings.PreviewTitle
+import com.tanos.inami.feature.shell.settings.activeLook
+import com.tanos.inami.feature.shell.settings.availablePlayerLooks
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.toPlayerLook
-import com.tanos.inami.model.NavMode
+import com.tanos.inami.provider.DistributionChannel
+import com.tanos.inami.provider.ui.LocalProviders
 
 @Composable
 internal fun SetupLayoutPage(
@@ -181,7 +182,7 @@ private fun PreviewTile(
                 modifier = Modifier
                     .fillMaxWidth(0.62f)
                     .aspectRatio(0.56f)
-                    .clip(MaterialTheme.shapes.large)
+                    .clip(cardShapes.large)
                     .background(colors.surface)
                     .padding(6.dp),
                 content = preview,
@@ -200,7 +201,7 @@ private fun ColumnScope.NavPreview(bottom: Boolean) {
     Column(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         repeat(4) { index ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(12.dp).clip(MaterialTheme.shapes.extraSmall).background(colors.secondaryContainer))
+                Box(Modifier.size(12.dp).clip(cardShapes.extraSmall).background(colors.secondaryContainer))
                 Box(
                     Modifier.height(5.dp).fillMaxWidth(if (index % 2 == 0) 0.8f else 0.6f)
                         .clip(CircleShape).background(colors.outlineVariant),
@@ -210,7 +211,7 @@ private fun ColumnScope.NavPreview(bottom: Boolean) {
     }
     if (bottom) {
         Row(
-            Modifier.fillMaxWidth().height(16.dp).clip(MaterialTheme.shapes.small).background(colors.surfaceContainerHigh),
+            Modifier.fillMaxWidth().height(16.dp).clip(cardShapes.small).background(colors.surfaceContainerHigh),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {

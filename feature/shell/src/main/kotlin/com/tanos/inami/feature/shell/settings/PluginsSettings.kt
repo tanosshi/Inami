@@ -1,7 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.InamiTooltip
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -19,9 +17,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -69,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +81,9 @@ import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.RepositoryState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.PluginType
 import com.tanos.inami.provider.ui.LocalProviders
@@ -349,7 +351,7 @@ private fun PluginsHero(
         modifier = Modifier
             .settingsRole(SettingsItemRole.PLAIN)
             .fillMaxWidth()
-            .background(colors.primaryContainer, MaterialTheme.shapes.extraLargeIncreased)
+            .background(colors.primaryContainer, cardShapes.extraLargeIncreased)
             .padding(20.dp)
             .animateContentSize(motion.spatial()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -562,11 +564,7 @@ private fun PluginFilterRow(selected: PluginFilter, onSelect: (PluginFilter) -> 
                         onSelect(option)
                     }
                 },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
+                shapes = connectedButtonShapes(index, options.lastIndex),
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier
                     .weight(1f)

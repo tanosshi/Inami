@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
@@ -60,6 +59,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
 import com.tanos.inami.feature.widget.data.WidgetStudioState
 import com.tanos.inami.feature.widget.glance.WidgetReceivers
 import com.tanos.inami.feature.widget.model.NowPlayingSnapshot
@@ -177,11 +178,7 @@ private fun FamilyFilter(selected: WidgetFamily, own: WidgetFamily, onSelect: (W
             ToggleButton(
                 checked = family == selected,
                 onCheckedChange = { onSelect(family) },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    families.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
+                shapes = connectedButtonShapes(index, families.lastIndex),
                 modifier = Modifier
                     .weight(1f)
                     .semantics { if (family == own) contentDescription = "${family.label}, this widget's size" },
@@ -221,7 +218,7 @@ private fun LookCard(
     Surface(
         selected = selected,
         onClick = onClick,
-        shape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = anchorCorner, bottomStart = corner),
+        shape = cardShape(topStart = corner, topEnd = corner, bottomEnd = anchorCorner, bottomStart = corner),
         color = container,
         contentColor = content,
         interactionSource = interaction,
@@ -274,7 +271,7 @@ private fun LookCard(
 @Composable
 private fun ChooserBar(appliedName: String?, applying: Boolean, onCustomize: () -> Unit, onDone: () -> Unit) {
     val motion = InamiMotion.current
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = cardShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)) {
             AnimatedContent(appliedName, transitionSpec = motion.crossfade(), label = "applied") { name ->
                 Column(Modifier.fillMaxWidth()) {

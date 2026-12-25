@@ -1,7 +1,5 @@
 package com.tanos.inami.designsystem.component
 
-import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -18,14 +16,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,8 +32,8 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -48,21 +46,28 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
+import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.model.CornerPart
 
 object InamiArtworkShapes {
-    val thumbnail: Shape @Composable get() = MaterialTheme.shapes.medium
-    val tile: Shape @Composable get() = MaterialTheme.shapes.large
-    val hero: Shape @Composable get() = MaterialTheme.shapes.extraLarge
+    /** Rows with tighter corners than [thumbnail]. */
+    val compact: Shape @Composable get() = partShape(CornerPart.LIST_COVER, 12.dp)
+    val thumbnail: Shape @Composable get() = partShape(CornerPart.LIST_COVER)
+    val tile: Shape @Composable get() = partShape(CornerPart.GRID_COVER)
+    val hero: Shape @Composable get() = partShape(CornerPart.PAGE_COVER)
 }
 
 /** Decorative cookie used behind empty/error illustrations; never on text containers. */
@@ -194,13 +199,7 @@ fun <T> InamiConnectedChoiceGroup(
                         colors = containerColor?.let { ToggleButtonDefaults.colors(containerColor = it) }
                             ?: ToggleButtonDefaults.colors(),
                         contentPadding = PaddingValues(horizontal = 8.dp),
-                        shapes = when {
-                            index == 0 && index == line.lastIndex ->
-                                ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            index == line.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
+                        shapes = connectedButtonShapes(index, line.lastIndex),
                         modifier = (if (iconOnly) Modifier else Modifier.weight(1f)).semantics {
                             role = Role.RadioButton
                             this.selected = option == selected

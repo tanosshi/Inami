@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
@@ -25,8 +23,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -41,6 +39,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.TransportIconStyle
 import com.tanos.inami.model.TransportShape
 
@@ -126,7 +126,7 @@ private fun PictureOption(
         Box(
             modifier = Modifier
                 .size(DiscSize)
-                .clip(RoundedCornerShape(corner))
+                .clip(cardShape(corner))
                 .background(container)
                 .indication(interaction, ripple())
                 .padding(DiscPadding),
@@ -165,7 +165,7 @@ internal fun TransportShapeMini(shape: TransportShape) {
     val colors = MaterialTheme.colorScheme
     val disc: Dp = if (shape == TransportShape.LARGE) ArtSize else ArtSize * 0.62f
     Box(
-        modifier = Modifier.size(disc).clip(CircleShape).background(colors.primary),
+        modifier = Modifier.size(disc).clip(badgeShape).background(colors.primary),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

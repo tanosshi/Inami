@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -39,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -59,15 +59,19 @@ import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.library.home.segmentShape
 import com.tanos.inami.model.InsightRange
 import com.tanos.inami.model.ListeningInsight
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 
-private val LeadTileShape = RoundedCornerShape(32.dp)
-private val TileShape = RoundedCornerShape(20.dp)
-private val CardShape = RoundedCornerShape(28.dp)
+private val LeadTileShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(32.dp)
+private val TileShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(20.dp)
+private val CardShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(28.dp)
 private val BadgeSize = 40.dp
 internal val SectionGap = 12.dp
 internal val SegmentGap = 2.dp

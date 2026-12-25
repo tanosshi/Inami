@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -673,7 +674,7 @@ private fun <T> FastScrollbarEngine(
                 Surface(
                     color = MaterialTheme.colorScheme.inverseSurface,
                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    shape = MaterialTheme.shapes.largeIncreased,
+                    shape = cardShapes.largeIncreased,
                     tonalElevation = 3.dp,
                     modifier = Modifier
                         .widthIn(max = FastScrollPreviewMaxWidth)

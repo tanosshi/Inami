@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.SponsorBlockSettings
 import com.tanos.inami.model.SponsorCategory
@@ -64,7 +65,7 @@ internal fun SponsorBlockSettingsRows(
                         } else {
                             null
                         },
-                        shape = MaterialTheme.shapes.extraLargeIncreased,
+                        shape = cardShapes.extraLargeIncreased,
                     )
                 }
             }

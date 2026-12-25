@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
@@ -27,8 +26,9 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -45,10 +45,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.designsystem.theme.badgeShape
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.CleanRisk
 
-internal val SectionCardShape = RoundedCornerShape(28.dp)
-internal val SectionTileShape = RoundedCornerShape(12.dp)
+internal val SectionCardShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(28.dp)
+internal val SectionTileShape: Shape
+    @Composable @ReadOnlyComposable get() = cardShape(12.dp)
 internal val SectionInnerPadding = 16.dp
 
 /** A titled section card on `surfaceContainer`; the icon sits in a Material shape to break the card's rhythm. */
@@ -212,7 +216,7 @@ internal fun RiskChip(risk: CleanRisk, modifier: Modifier = Modifier) {
         CleanRisk.CAUTION -> colors.tertiaryContainer to colors.onTertiaryContainer
         CleanRisk.DESTRUCTIVE -> colors.errorContainer to colors.onErrorContainer
     }
-    Surface(modifier = modifier, shape = CircleShape, color = container, contentColor = content) {
+    Surface(modifier = modifier, shape = badgeShape, color = container, contentColor = content) {
         Text(
             risk.label(),
             style = MaterialTheme.typography.labelSmall,

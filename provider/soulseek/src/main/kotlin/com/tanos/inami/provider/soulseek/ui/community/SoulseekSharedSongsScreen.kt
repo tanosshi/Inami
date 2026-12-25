@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -65,6 +64,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.SoulseekStanding
 import com.tanos.inami.provider.soulseek.share.ShareCandidate
 import com.tanos.inami.provider.soulseek.share.SharePhase
@@ -72,6 +72,7 @@ import com.tanos.inami.provider.soulseek.share.ShareQuality
 import com.tanos.inami.provider.soulseek.share.SoulseekShareIndex
 import com.tanos.inami.provider.soulseek.share.SoulseekShareSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,7 +84,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import javax.inject.Inject
 
 internal enum class SongFilter(val label: String) { ALL("All"), SHARED("Shared"), LEFT_OUT("Left out") }
 
@@ -371,7 +371,7 @@ private fun RuleCard(state: SharedSongsUiState) {
     val colors = MaterialTheme.colorScheme
     Surface(
         color = colors.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 32.dp),
+        shape = cardShape(topStart = 32.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 32.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {

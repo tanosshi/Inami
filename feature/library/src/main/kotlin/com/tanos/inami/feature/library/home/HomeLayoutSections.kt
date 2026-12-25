@@ -1,8 +1,5 @@
 package com.tanos.inami.feature.library.home
 
-import androidx.compose.material.icons.rounded.Waves
-import androidx.compose.material3.ContainedLoadingIndicator
-import com.tanos.inami.designsystem.delayedBy
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -10,32 +7,31 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.BoxScope
-import com.tanos.inami.model.LastFmHomeFeed
-import com.tanos.inami.model.SongSource
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,7 +39,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -57,9 +52,10 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Tag
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Today
-import com.tanos.inami.feature.library.model.UiState
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -90,9 +86,14 @@ import com.tanos.inami.designsystem.PagerSwipeHaptics
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.pressScale
+import com.tanos.inami.designsystem.delayedBy
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.HomeSection
+import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 
 /** Whether a Home section has something to show with the data collected so far. */
 @Immutable
@@ -312,7 +313,7 @@ internal fun QuickPicksRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
         items(columns, key = { column -> "quick-${column.first().id}" }) { column ->
             Surface(
                 modifier = Modifier.width(300.dp),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = cardShapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(Modifier.padding(vertical = 6.dp)) {
@@ -325,7 +326,7 @@ internal fun QuickPicksRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            ArtworkImage(song.artworkUri, null, Modifier.size(48.dp), MaterialTheme.shapes.medium)
+                            ArtworkImage(song.artworkUri, null, Modifier.size(48.dp), InamiArtworkShapes.thumbnail)
                             Column(Modifier.weight(1f)) {
                                 Text(song.title, style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
@@ -367,12 +368,12 @@ internal fun QuickPlaylistGrid(playlists: List<Playlist>, onPlaylistClick: (Play
                             .fillMaxHeight()
                             .heightIn(min = 64.dp)
                             .pressScale(interaction, pressedScale = 0.96f)
-                            .clip(MaterialTheme.shapes.largeIncreased)
+                            .clip(cardShapes.largeIncreased)
                             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                                 haptic.quickClick()
                                 onPlaylistClick(playlist)
                             },
-                        shape = MaterialTheme.shapes.largeIncreased,
+                        shape = cardShapes.largeIncreased,
                         color = container,
                         contentColor = content,
                     ) {

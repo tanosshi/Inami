@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -87,6 +86,9 @@ import com.tanos.inami.data.metadata.ProviderTestResult
 import com.tanos.inami.data.metadata.ProviderTestStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.theme.connectedButtonShapes
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -225,7 +227,7 @@ private fun SummaryCard(state: ProviderTestUiState, onRetest: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
+            .clip(cardShapes.extraLarge)
             .background(MaterialTheme.colorScheme.primaryContainer)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -306,7 +308,7 @@ private fun summaryHeadline(state: ProviderTestUiState): String {
 private fun CountPill(status: ProviderTestStatus, count: Int, modifier: Modifier = Modifier) {
     val style = status.style()
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
@@ -343,7 +345,7 @@ private fun ResultFilter(problemsOnly: Boolean, problemCount: Int, enabled: Bool
             label = "All providers",
             checked = !problemsOnly,
             enabled = enabled,
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            shapes = connectedButtonShapes(0, 1),
             onClick = { onChange(false) },
             modifier = Modifier.weight(1f),
         )
@@ -351,7 +353,7 @@ private fun ResultFilter(problemsOnly: Boolean, problemCount: Int, enabled: Bool
             label = if (problemCount > 0) "Problems ($problemCount)" else "Problems",
             checked = problemsOnly,
             enabled = enabled,
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            shapes = connectedButtonShapes(1, 1),
             onClick = { onChange(true) },
             modifier = Modifier.weight(1f),
         )
@@ -395,7 +397,7 @@ private fun SectionCard(
     val working = section.items.count { results[it.key]?.status == ProviderTestStatus.WORKING }
     val answered = section.items.count { it.key in results }
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = cardShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
     ) {
@@ -407,7 +409,7 @@ private fun SectionCard(
             ) {
                 Icon(section.icon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                 Text(section.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                Surface(shape = cardShapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Text(
                         if (answered < section.items.size) "$answered/${section.items.size}" else "$working/${section.items.size} working",
                         style = MaterialTheme.typography.labelMedium,
@@ -497,7 +499,7 @@ private fun ResultDetails(result: ProviderTestResult) {
         modifier = Modifier
             .padding(top = 10.dp, start = 54.dp)
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(cardShapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -531,7 +533,7 @@ private fun OfflineBanner() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(cardShapes.large)
             .background(MaterialTheme.colorScheme.errorContainer)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -2,7 +2,6 @@ package com.tanos.inami.feature.shell.news
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -23,6 +22,7 @@ import com.tanos.inami.data.PhoneQuestion
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import com.tanos.inami.feature.shell.settings.songinfo.songInfoKinds
 import com.tanos.inami.model.CustomProviderCategory
