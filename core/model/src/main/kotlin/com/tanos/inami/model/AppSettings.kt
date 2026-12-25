@@ -236,6 +236,7 @@ data class AppSettings(
     val lastFmRecommendationImprovementEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
     val ensureYouTubeMusicResults: Boolean = true,
+    val youTubeDns: DnsService = DnsService.PHONE,
     val youtubeMusicAutoDownloadPlaylists: Boolean = false,
     val youtubeMusicAutoDownloadLiked: Boolean = false,
     val newPipeResolveAmount: Int = 4,

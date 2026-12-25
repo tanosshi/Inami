@@ -1135,6 +1135,13 @@
     <string name="settings_search_stream_and_download_without_an">Search, stream and download without an account</string>
     <string name="settings_optional_adds_your_youtube_music">Optional. Adds your YouTube Music playlists and liked songs.</string>
     <string name="settings_search_results">Search results</string>
+    <string name="settings_dns_for_youtube">DNS for YouTube</string>
+    <string name="settings_dns_off_description">Pick a service if your network blocks YouTube. No VPN needed.</string>
+    <string name="settings_dns_on_description">%1$s finds YouTube instead of your network. YouTube still sees your country, so songs it blocks there stay blocked.</string>
+    <string name="settings_dns_asking">Asking %1$s…</string>
+    <string name="settings_dns_answers">%1$s answers</string>
+    <string name="settings_dns_silent">%1$s doesn\'t answer on this network, so your phone\'s DNS is used</string>
+    <string name="settings_dns_try_again">Try again</string>
     <string name="settings_strict_search">Strict search</string>
     <string name="settings_stricter_matching_after_the_top_3_results">Stricter matching after the top 3 results</string>
     <string name="settings_ensure_results_are_music">Ensure results are music</string>

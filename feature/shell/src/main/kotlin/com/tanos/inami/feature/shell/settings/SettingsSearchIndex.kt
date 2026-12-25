@@ -40,6 +40,7 @@ internal enum class SettingsSearchId {
     MINIMAL_QUICK_FILTER,
     AUTO_ENRICH_METADATA,
     STRICT_SEARCH,
+    YOUTUBE_DNS,
     ENSURE_MUSIC_RESULTS,
     SEARCH_BY_LYRICS,
     SOUNDCLOUD,
@@ -406,6 +407,12 @@ private val namedSettingsEntries = listOf(
         SettingsCategory.METADATA,
         "Enrich new songs by itself",
         "Look up covers, lyrics and genres when songs are added.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.YOUTUBE_DNS,
+        SettingsCategory.YOUTUBE_MUSIC,
+        "DNS for YouTube",
+        "Another DNS where a network blocks YouTube.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.STRICT_SEARCH,

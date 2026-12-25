@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -200,6 +201,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Skip non-music parts" to { Icons.Filled.ContentCut },
     "Keep synced lyrics in time" to { Icons.Filled.Lyrics },
     "Strict search" to { Icons.Filled.SavedSearch },
+    "DNS for YouTube" to { Icons.Filled.Dns },
     "Ensure results are music" to { Icons.Filled.MusicNote },
     "Search by lyrics" to { Icons.Filled.FindInPage },
     FAST_LYRICS_SEARCH_TITLE to { Icons.Filled.Inventory2 },

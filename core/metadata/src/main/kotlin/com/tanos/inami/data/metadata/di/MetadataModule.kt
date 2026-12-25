@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata.di
 
+import com.tanos.inami.network.http.ProviderDns
 import com.tanos.inami.data.metadata.ArtworkDiskCache
 import com.tanos.inami.data.metadata.DataSaverImageInterceptor
 import com.tanos.inami.network.comments.OnlineCommentSource
@@ -105,6 +106,7 @@ object MetadataModule {
         chosenHosts: ChosenHosts,
         hostGuard: Optional<HostGuardPolicy>,
         lastFmGuard: LastFmGuard,
+        dns: Optional<ProviderDns>,
     ): OkHttpClient {
         val userAgentInterceptor = Interceptor { chain ->
             val original = chain.request()
@@ -121,6 +123,7 @@ object MetadataModule {
                 .connectTimeout(12, TimeUnit.SECONDS)
                 .readTimeout(18, TimeUnit.SECONDS)
                 .cookieJar(LastFmCookieJar())
+                .apply { dns.getOrNull()?.let(::dns) }
                 .addInterceptor(offlineModeInterceptor)
                 .addInterceptor(LastFmGuardInterceptor(lastFmGuard))
                 .addInterceptor(userAgentInterceptor)

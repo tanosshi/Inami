@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(libs.bundles.extractors)
     implementation(libs.bundles.network)
+    implementation(libs.okhttp.dnsoverhttps)
     implementation(libs.work.runtime)
     implementation(libs.security.crypto)
 

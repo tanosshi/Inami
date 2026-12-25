@@ -1,5 +1,6 @@
 package com.tanos.inami
 
+import com.tanos.inami.network.http.ProviderDns
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
@@ -130,6 +131,9 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var hostGuard: Optional<HostGuardPolicy>
 
     @Inject
+    lateinit var providerDns: Optional<ProviderDns>
+
+    @Inject
     lateinit var networkAccessPolicy: NetworkAccessPolicy
 
     @Inject
@@ -179,6 +183,7 @@ class InamiApplication : Application(), Configuration.Provider {
                     // Images obey the same host guard as metadata requests: only servers of sources the user installed.
                     val clientBuilder = HttpClientProvider.instrument(OkHttpClient.Builder())
                         .addInterceptor(OfflineModeInterceptor(networkAccessPolicy))
+                        .apply { providerDns.getOrNull()?.let(::dns) }
                     hostGuard.getOrNull()?.let { guard ->
                         clientBuilder.addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts.get(), guard.mode))
                     }

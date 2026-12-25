@@ -15,7 +15,6 @@ import com.tanos.inami.feature.shell.settings.SoundCloudLogo
 import com.tanos.inami.feature.shell.setup.OuterCorners
 import com.tanos.inami.feature.shell.setup.SetupChoiceCard
 import com.tanos.inami.feature.shell.setup.SetupFeatureLine
-import com.tanos.inami.data.metadata.di.MetadataHttpClient
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.comments.OnlineCommentService
 import com.tanos.inami.network.comments.OnlineCommentSource
@@ -120,7 +119,7 @@ internal interface SoundCloudProviderModule {
 
         @Provides
         @IntoSet
-        fun provideSoundCloudComments(@MetadataHttpClient client: OkHttpClient): OnlineCommentSource =
+        fun provideSoundCloudComments(client: OkHttpClient): OnlineCommentSource =
             NewPipeCommentSource(OnlineCommentService.SOUNDCLOUD, client)
     }
 }

@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.model.DnsService
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.CustomProviderSecretStore
@@ -455,6 +456,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setYouTubeMusicAutoDownloadPlaylists(enabled) }
     override suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) =
         store.edit { it.setYouTubeMusicAutoDownloadLiked(enabled) }
+    override suspend fun setYouTubeDns(service: DnsService) = store.edit { it.setYouTubeDns(service) }
+
     override suspend fun setNewPipeResolveAmount(amount: Int) =
         store.edit { it.setNewPipeResolveAmount(amount) }
     override suspend fun setYtDlpCustomArguments(arguments: String) =

@@ -8,7 +8,6 @@ import com.tanos.inami.provider.youtube.data.impl.StreamingFallbackSettingsProvi
 import com.tanos.inami.provider.youtube.data.impl.StreamingRepositoryImpl
 import com.tanos.inami.provider.youtube.data.impl.YouTubeMusicRepositoryImpl
 import com.tanos.inami.provider.youtube.data.impl.YtDlpRequestOptionsProviderImpl
-import com.tanos.inami.data.metadata.di.MetadataHttpClient
 import com.tanos.inami.network.RelatedTracksSource
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.provider.youtube.network.StreamResolver
@@ -17,7 +16,7 @@ import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.comments.OnlineCommentService
 import com.tanos.inami.network.comments.OnlineCommentSource
 import com.tanos.inami.network.http.ProviderDns
-import com.tanos.inami.provider.youtube.network.http.YouTubeDns
+import com.tanos.inami.provider.youtube.network.http.ChosenYouTubeDns
 import com.tanos.inami.provider.newpipe.NewPipeCommentSource
 import com.tanos.inami.provider.youtube.network.newpipe.NewPipeRelatedItemsProvider
 import com.tanos.inami.provider.youtube.network.newpipe.NewPipeStreamExtractor
@@ -113,6 +112,10 @@ internal interface YouTubeProviderModule {
 
     @Binds
     @Singleton
+    fun bindProviderDns(impl: ChosenYouTubeDns): ProviderDns
+
+    @Binds
+    @Singleton
     fun bindYtDlpRequestOptionsProvider(impl: YtDlpRequestOptionsProviderImpl): YtDlpRequestOptionsProvider
 
     @Binds
@@ -138,15 +141,12 @@ internal interface YouTubeProviderModule {
             }
 
         @Provides
-        fun provideProviderDns(): ProviderDns = YouTubeDns
-
-        @Provides
         @Singleton
         fun provideCircuitBreaker(): CircuitBreaker = CircuitBreaker()
 
         @Provides
         @IntoSet
-        fun provideYouTubeComments(@MetadataHttpClient client: OkHttpClient): OnlineCommentSource =
+        fun provideYouTubeComments(client: OkHttpClient): OnlineCommentSource =
             NewPipeCommentSource(OnlineCommentService.YOUTUBE, client)
     }
 }

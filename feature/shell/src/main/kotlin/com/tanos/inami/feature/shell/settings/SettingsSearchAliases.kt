@@ -302,6 +302,16 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "download artwork and details when music is added",
         "auto fix incomplete tracks after scanning",
     ),
+    SettingsSearchId.YOUTUBE_DNS to listOf(
+        "youtube blocked by my network school work provider",
+        "cloudflare 1.1.1.1 quad9 google dns over https doh",
+        "youtube music region blocked unavailable country",
+        "unblock youtube without vpn",
+        "private encrypted dns server for streaming",
+        "youtube does not load on this wifi",
+        "change name server resolver",
+        "censored streams covers not loading",
+    ),
     SettingsSearchId.STRICT_SEARCH to listOf(
         "accurate exact online results fewer unrelated matches",
         "tighten youtube query",

@@ -20,20 +20,29 @@ object YouTubeDns : ProviderDns {
         "youtubei.googleapis.com",
     )
 
+    /** Covers and channel pictures; a network that blocks YouTube tends to block these with it. */
+    private val PICTURE_DOMAINS = listOf("ytimg.com", "ggpht.com", "googleusercontent.com")
+
     override fun lookup(hostname: String): List<InetAddress> {
         val addresses = Dns.SYSTEM.lookup(hostname)
-        if (addresses.size < 2) return addresses
-        return addresses.sortedBy { if (it is Inet4Address) 0 else 1 }
+        return if (addresses.size < 2) addresses else addresses.ipv4First()
     }
+
+    fun List<InetAddress>.ipv4First(): List<InetAddress> = sortedBy { if (it is Inet4Address) 0 else 1 }
 
     override fun isCaptchaWallHost(host: String): Boolean = isYouTubeHost(host)
 
     override fun isPerRequestRefusal(host: String, path: String): Boolean =
         host.lowercase().trimEnd('.') == INNERTUBE_API_HOST && path == INNERTUBE_PLAYER_PATH
 
-    fun isYouTubeHost(host: String): Boolean {
-        val normalized = host.lowercase().trimEnd('.')
-        return YOUTUBE_DOMAINS.any { normalized == it || normalized.endsWith(".$it") }
+    fun isYouTubeHost(host: String): Boolean = host.isIn(YOUTUBE_DOMAINS)
+
+    /** Every name a YouTube song needs, its picture included. */
+    fun belongsToYouTube(host: String): Boolean = host.isIn(YOUTUBE_DOMAINS) || host.isIn(PICTURE_DOMAINS)
+
+    private fun String.isIn(domains: List<String>): Boolean {
+        val normalized = lowercase().trimEnd('.')
+        return domains.any { normalized == it || normalized.endsWith(".$it") }
     }
 
     private const val INNERTUBE_API_HOST = "youtubei.googleapis.com"

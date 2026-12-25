@@ -20,6 +20,15 @@ class YouTubeDnsTest {
     }
 
     @Test
+    fun `covers use the chosen dns without counting as youtube`() {
+        listOf("i.ytimg.com", "yt3.ggpht.com", "lh3.googleusercontent.com").forEach {
+            assertTrue(it, YouTubeDns.belongsToYouTube(it))
+            assertFalse(it, YouTubeDns.isYouTubeHost(it))
+        }
+        assertFalse(YouTubeDns.belongsToYouTube("accounts.google.com"))
+    }
+
+    @Test
     fun `innertube api refusals stay scoped to the request`() {
         assertTrue(YouTubeDns.isPerRequestRefusal("youtubei.googleapis.com", "/youtubei/v1/player"))
         assertTrue(YouTubeDns.isPerRequestRefusal("YOUTUBEI.GOOGLEAPIS.COM.", "/youtubei/v1/player"))

@@ -104,6 +104,7 @@ internal fun YouTubeSettings(
         )
 
         SettingsSubheader(stringResource(R.string.settings_advanced))
+        YouTubeDnsRow(settings.youTubeDns)
         YtDlpUpdateRow()
         YtDlpCustomFlagsRow(value = settings.ytDlpCustomArguments, onValueChange = viewModel::setYtDlpCustomArguments)
         SettingsSliderRow(

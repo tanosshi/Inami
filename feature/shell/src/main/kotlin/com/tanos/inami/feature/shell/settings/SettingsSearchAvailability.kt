@@ -29,6 +29,7 @@ internal fun SettingsSearchEntry.isAvailable(providers: ProviderEnvironment): Bo
         SettingsSearchId.YOUTUBE_ENGINE,
         SettingsSearchId.STREAMING_ENGINE,
         SettingsSearchId.STRICT_SEARCH,
+        SettingsSearchId.YOUTUBE_DNS,
         SettingsSearchId.ENSURE_MUSIC_RESULTS,
         SettingsSearchId.VISIONOS_FALLBACK,
         SettingsSearchId.YOUTUBE_MUSIC_SEARCH_FALLBACK,
