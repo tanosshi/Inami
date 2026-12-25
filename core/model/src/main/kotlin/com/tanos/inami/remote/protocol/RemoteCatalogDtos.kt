@@ -159,6 +159,8 @@ data class RemoteLyricsDto(
     val kind: RemoteLyricsKind = RemoteLyricsKind.NONE,
     val text: String? = null,
     val lines: List<RemoteLyricLineDto> = emptyList(),
+    /** [com.tanos.inami.model.LyricsAttribution.tags] of lyrics whose source has to be named. */
+    val attribution: String? = null,
     val source: String? = null,
     val revision: Long = 0,
 )

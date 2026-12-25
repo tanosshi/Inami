@@ -181,9 +181,16 @@ object RemoteHostMappers {
             lines = lyrics.lines.mapIndexed { index, line ->
                 RemoteLyricLineDto(id = index.toString(), text = line.text, timestampMs = line.startMs)
             },
+            attribution = lyrics.attribution?.tags,
             revision = revision,
         )
-        is Lyrics.Plain -> RemoteLyricsDto(songId = songId, kind = RemoteLyricsKind.PLAIN, text = lyrics.text, revision = revision)
+        is Lyrics.Plain -> RemoteLyricsDto(
+            songId = songId,
+            kind = RemoteLyricsKind.PLAIN,
+            text = lyrics.text,
+            attribution = lyrics.attribution?.tags,
+            revision = revision,
+        )
         Lyrics.Instrumental, Lyrics.None -> RemoteLyricsDto(songId = songId, kind = RemoteLyricsKind.NONE, revision = revision)
     }
 }

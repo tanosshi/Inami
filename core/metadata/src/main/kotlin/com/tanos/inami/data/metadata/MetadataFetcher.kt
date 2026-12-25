@@ -1200,6 +1200,7 @@ private fun String.serviceAndField(): Pair<String, String> {
     return when {
         "lrclib" in value -> "LRCLIB" to "lyrics"
         "vocadb" in value -> "VocaDB" to "lyrics"
+        "unison.betterlyrics.org" in value -> "Unison" to "lyrics"
         "api.deezer.com/search/album" in value -> "Deezer" to "artwork"
         "api.deezer.com/search?" in value -> "Deezer" to "recording"
         "coverartarchive.org" in value || "musicbrainz.org/ws/2/release-group" in value -> "Cover Art Archive" to "artwork"

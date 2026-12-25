@@ -108,6 +108,7 @@ internal class ProviderHealthCheck(
         MetadataEnricherOption.LYRICS_BETTER_LYRICS,
         MetadataEnricherOption.LYRICS_LYRICS_PLUS,
         MetadataEnricherOption.LYRICS_APPLE_MUSIC,
+        MetadataEnricherOption.LYRICS_UNISON,
         -> testLyrics(option, http)
 
         MetadataEnricherOption.COVERS_ITUNES ->

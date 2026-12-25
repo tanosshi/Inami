@@ -28,12 +28,12 @@ data class FoundLyrics(
     val artist: String? = null,
 )
 
-/** A lyrics source a provider module adds. LRCLIB and VocaDB are built in and in every build. */
+/** A lyrics source a provider module adds. LRCLIB, VocaDB and Unison are built in and in every build. */
 interface LyricsSource {
     val label: String
     val option: MetadataEnricherOption
 
-    /** Breaks ties between equally good matches; LRCLIB is 5.0, VocaDB 1.0. */
+    /** Breaks ties between equally good matches; LRCLIB is 5.0, Unison 4.6, VocaDB 1.0. */
     val rank: Double
 
     suspend fun find(request: LyricsRequest, http: MetadataHttp): FoundLyrics?
@@ -154,6 +154,7 @@ data class MetadataExtensions(
         val BUILT_IN_LABELS: Map<MetadataEnricherOption, String> = mapOf(
             MetadataEnricherOption.LYRICS_LRCLIB to "LRCLIB",
             MetadataEnricherOption.LYRICS_VOCADB to "VocaDB",
+            MetadataEnricherOption.LYRICS_UNISON to "Unison",
             MetadataEnricherOption.COVERS_ITUNES to "iTunes",
             MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE to "Cover Art Archive",
             MetadataEnricherOption.COVERS_DEEZER to "Deezer",
@@ -168,6 +169,7 @@ data class MetadataExtensions(
         val BUILT_IN_OPTIONS: Set<MetadataEnricherOption> = setOf(
             MetadataEnricherOption.LYRICS_LRCLIB,
             MetadataEnricherOption.LYRICS_VOCADB,
+            MetadataEnricherOption.LYRICS_UNISON,
             MetadataEnricherOption.COVERS_ITUNES,
             MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE,
             MetadataEnricherOption.COVERS_DEEZER,

@@ -154,7 +154,7 @@ class SourceSetup @Inject constructor(
         /** For repositories whose index has no tags. */
         val KNOWN = mapOf(
             SourceKind.COMMENTS to setOf("youtube-music-comments", "soundcloud-comments", "lastfm-comments"),
-            SourceKind.LYRICS to setOf("lrclib", "vocadb", "netease", "qq-music", "better-lyrics", "lyrics-plus", "genius"),
+            SourceKind.LYRICS to setOf("lrclib", "vocadb", "unison", "netease", "qq-music", "better-lyrics", "lyrics-plus", "genius"),
             SourceKind.SONG_INFO to setOf(
                 "musicbrainz", "cover-art-archive", "deezer", "wikimedia", "lastfm-tags", "itunes", "discogs", "bandcamp",
             ),

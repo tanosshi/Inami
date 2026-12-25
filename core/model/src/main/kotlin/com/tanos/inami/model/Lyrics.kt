@@ -1,9 +1,11 @@
 package com.tanos.inami.model
 
 sealed interface Lyrics {
-    data class Synced(val lines: List<LyricLine>) : Lyrics
+    val attribution: LyricsAttribution? get() = null
 
-    data class Plain(val text: String) : Lyrics
+    data class Synced(val lines: List<LyricLine>, override val attribution: LyricsAttribution? = null) : Lyrics
+
+    data class Plain(val text: String, override val attribution: LyricsAttribution? = null) : Lyrics
 
     data object Instrumental : Lyrics
 

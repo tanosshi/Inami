@@ -5,6 +5,7 @@ import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsAttribution
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -126,11 +127,11 @@ internal class RemoteDomainMapper(private val deviceId: String) {
         fun lyrics(dto: RemoteLyricsDto): Lyrics = when (dto.kind) {
             RemoteLyricsKind.SYNCED -> {
                 val lines = dto.lines.map { LyricLine(startMs = (it.timestampMs ?: 0L).coerceAtLeast(0L), text = it.text) }
-                if (lines.isEmpty()) Lyrics.None else Lyrics.Synced(lines.sortedBy { it.startMs })
+                if (lines.isEmpty()) Lyrics.None else Lyrics.Synced(lines.sortedBy { it.startMs }, LyricsAttribution.of(dto.attribution))
             }
             RemoteLyricsKind.PLAIN -> {
                 val text = dto.text ?: dto.lines.joinToString("\n") { it.text }
-                if (text.isBlank()) Lyrics.None else Lyrics.Plain(text)
+                if (text.isBlank()) Lyrics.None else Lyrics.Plain(text, LyricsAttribution.of(dto.attribution))
             }
             RemoteLyricsKind.NONE -> Lyrics.None
         }

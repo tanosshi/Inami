@@ -21,6 +21,7 @@ class MetadataEnricherOptionCategoryTest {
                 MetadataEnricherOption.LYRICS_BETTER_LYRICS,
                 MetadataEnricherOption.LYRICS_LYRICS_PLUS,
                 MetadataEnricherOption.LYRICS_APPLE_MUSIC,
+                MetadataEnricherOption.LYRICS_UNISON,
             ),
             grouped.getValue(CustomProviderCategory.LYRICS).toSet(),
         )

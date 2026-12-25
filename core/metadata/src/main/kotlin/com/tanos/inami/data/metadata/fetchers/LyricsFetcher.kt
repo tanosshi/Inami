@@ -53,7 +53,7 @@ class LyricsFetcher(
     private val vocadb = Provider("VocaDB", MetadataEnricherOption.LYRICS_VOCADB, rank = 1.0) { artist, track, ua, _, _ ->
         getVocaDb(artist, track, ua)
     }
-    private val allProviders: List<Provider> = listOf(lrclib, vocadb) + sources.map { source ->
+    private val allProviders: List<Provider> = listOf(lrclib, vocadb) + (listOf(UnisonLyrics) + sources).map { source ->
         Provider(source.label, source.option, source.rank) { artist, track, ua, playbackDurationMs, recording ->
             val request = LyricsRequest(artist, track, playbackDurationMs, ua) {
                 recording()?.let { LyricsRecording(it.isrc, it.title, it.artist, it.durationMs) }

@@ -27,7 +27,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -44,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.LocalLicenceDefinitions
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.groupRowShape
 import com.tanos.inami.feature.shell.R
@@ -131,6 +131,9 @@ private fun dataSourceCredits(
     }
     if (MetadataEnricherOption.LYRICS_VOCADB in options) {
         add(DataSourceCredit("VocaDB", "Lyrics and credits from VocaDB", "https://vocadb.net", Icons.Rounded.Lyrics))
+    }
+    if (MetadataEnricherOption.LYRICS_UNISON in options) {
+        add(DataSourceCredit("Unison", "Synced lyrics submitted by the Better Lyrics community", "https://unison.betterlyrics.org", Icons.Rounded.Lyrics))
     }
     if (TranslationProvider.MYMEMORY in translations) {
         add(DataSourceCredit("MyMemory", "Lyric translations by MyMemory, Translated", "https://mymemory.translated.net", Icons.Rounded.Translate))

@@ -38,6 +38,7 @@ import com.tanos.inami.database.SongInfoDao
 import com.tanos.inami.database.SongInfoStateEntity
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsAttribution
 import com.tanos.inami.model.LyricsSample
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.AppSettings
@@ -197,8 +198,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
             }
 
             val parsed = LrcParser.parse(raw, process = settings.processLyrics, title = title, artist = artist)
-            val scriptLanguage = detectLyricsLanguage(raw)
-            val detected = scriptLanguage ?: "ko".takeIf { isLikelyRomanizedKorean(raw) }
+            val words = LyricsAttribution.strip(raw)
+            val scriptLanguage = detectLyricsLanguage(words)
+            val detected = scriptLanguage ?: "ko".takeIf { isLikelyRomanizedKorean(words) }
             if (detected != null && detected == target) error("Lyrics are already in $target")
             val lines = when (parsed) {
                 is Lyrics.Synced -> parsed.lines.map { it.text }

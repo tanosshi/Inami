@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -98,7 +99,7 @@ fun EmbeddedLyricsContent(
         shape = RoundedCornerShape(if (presentation.fadeEdges) 0.dp else 16.dp),
         color = presentation.surfaceColor,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().padding(bottom = if (state.credit != null) CreditInset else 0.dp)) {
             when (val lyrics = state.displayedLyrics) {
                 is Lyrics.Synced -> SyncedPanel(
                     lines = lyrics.lines,
@@ -145,14 +146,15 @@ fun EmbeddedLyricsContent(
                     if (prompt != null) LyricsSourceButtons(prompt, accentColor)
                 }
             }
-
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
             state.credit?.let { credit ->
                 LyricsCredit(
                     text = credit,
                     color = presentation.textColor,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 20.dp, end = 64.dp, bottom = 12.dp),
+                        .padding(start = 20.dp, end = 64.dp, bottom = 8.dp),
                 )
             }
             if (state.translateIconVisible) {
@@ -409,7 +411,7 @@ private fun LyricRow(
 }
 
 @Composable
-internal fun LyricsCredit(text: String, color: Color, modifier: Modifier = Modifier) {
+internal fun LyricsCredit(text: AnnotatedString, color: Color, modifier: Modifier = Modifier) {
     AnimatedContent(
         targetState = text,
         transitionSpec = InamiMotion.current.crossfade(),
@@ -420,7 +422,7 @@ internal fun LyricsCredit(text: String, color: Color, modifier: Modifier = Modif
             text = credit,
             style = MaterialTheme.typography.labelSmall,
             color = color.copy(alpha = 0.6f),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -440,6 +442,9 @@ private fun CenteredHint(text: String, textColor: Color) {
 private val TopEdgeFade = 96.dp
 private val BottomEdgeFade = 72.dp
 private val RowInset = 20.dp
+
+/** Room for two lines of credit, so lyrics never run behind it. */
+private val CreditInset = 44.dp
 private const val WheelStepDegrees = 9f
 private const val WheelMaxDegrees = 40f
 private const val InactiveLineScale = 0.92f

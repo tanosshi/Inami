@@ -2,6 +2,7 @@ package com.tanos.inami.data.internal
 
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsAttribution
 import com.tanos.inami.model.isInstrumentalPlaceholderLyrics
 import com.tanos.inami.model.isRawLyricsPayload
 import com.tanos.inami.model.WordTiming
@@ -67,18 +68,22 @@ object LrcParser {
         }
         if (lines.isNotEmpty()) {
             val synced = lines.distinctBy(LyricLine::startMs).sortedBy(LyricLine::startMs).withWordEnds()
-            return Lyrics.Synced(if (wordTiming && predictWords) WordTimingEstimator.estimate(synced) else synced)
+            return Lyrics.Synced(
+                lines = if (wordTiming && predictWords) WordTimingEstimator.estimate(synced) else synced,
+                attribution = LyricsAttribution.of(raw),
+            )
         }
 
+        val untagged = LyricsAttribution.strip(raw)
         val plain = if (process) {
-            val kept = raw.replace(wordStamp, "").lineSequence().filterNot { it.trim().shouldSkip() }.toMutableList()
+            val kept = untagged.replace(wordStamp, "").lineSequence().filterNot { it.trim().shouldSkip() }.toMutableList()
             val firstLyric = kept.indexOfFirst(String::isNotBlank)
             if (firstLyric >= 0 && header?.matches(kept[firstLyric]) == true) kept.removeAt(firstLyric)
             kept.joinToString("\n").trim()
         } else {
-            raw.replace(wordStamp, "").trim()
+            untagged.replace(wordStamp, "").trim()
         }
-        return if (plain.isBlank()) Lyrics.None else Lyrics.Plain(plain)
+        return if (plain.isBlank()) Lyrics.None else Lyrics.Plain(plain, LyricsAttribution.of(raw))
     }
 
     /**

@@ -2,6 +2,7 @@ package com.tanos.inami.data.metadata
 
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsAttribution
 import com.tanos.inami.model.isInstrumentalPlaceholderLyrics
 import com.tanos.inami.model.isRawLyricsPayload
 
@@ -29,7 +30,7 @@ object SimpleLrcParser {
             .distinctBy { it.startMs }
             .sortedBy { it.startMs }
 
-        return if (processedLines.isNotEmpty()) Lyrics.Synced(processedLines) else Lyrics.Plain(raw.trim())
+        return if (processedLines.isNotEmpty()) Lyrics.Synced(processedLines) else Lyrics.Plain(LyricsAttribution.strip(raw).trim())
     }
 
     private fun parseLine(line: String): LyricLine? {

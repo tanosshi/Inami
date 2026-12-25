@@ -1,6 +1,8 @@
 package com.tanos.inami.data.internal
 
 import com.tanos.inami.common.TtmlLyrics
+import com.tanos.inami.model.LyricsAttribution
+import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.WordTiming
 import org.junit.Assert.assertEquals
@@ -194,5 +196,25 @@ class LrcParserTest {
         assertEquals(listOf(1_000L, 2_000L), parsed.lines[0].words.map(WordTiming::startMs))
         assertEquals(false, parsed.lines[0].wordsEstimated)
         assertEquals(true, parsed.lines[1].wordsEstimated)
+    }
+
+    @Test
+    fun `the credit a source asks for is read from the lyrics and never shown as a line`() {
+        val attribution = requireNotNull(LyricsAttribution.unison("9qnqYL0eNNI", "A Dumpling", "a0056c"))
+
+        assertEquals(
+            Lyrics.Synced(listOf(LyricLine(1_000L, "Look at the stars")), attribution),
+            LrcParser.parse(attribution.attachTo("[00:01.00]Look at the stars")),
+        )
+        listOf(true, false).forEach { process ->
+            assertEquals(Lyrics.Plain("Look at the stars", attribution), LrcParser.parse(attribution.attachTo("Look at the stars"), process))
+        }
+    }
+
+    @Test
+    fun `a file can't bring its own links`() {
+        val parsed = LrcParser.parse("[re:Unison https://example.com/song/a]\n[by:me https://example.com]\n[00:01.00]words")
+
+        assertEquals(null, parsed.attribution)
     }
 }

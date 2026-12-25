@@ -88,6 +88,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsAttribution
 
 @Composable
 fun LyricsRoute(
@@ -170,8 +171,8 @@ fun YoutubeLyricsPanel(
             snackbarHostState.showSnackbar(message)
         }
     }
-    val shareText = remember(state.displayedLyrics, state.title, state.artist) {
-        lyricsShareText(state.title, state.artist, state.displayedLyrics)
+    val shareText = remember(state.displayedLyrics, state.title, state.artist, state.lyrics.attribution) {
+        lyricsShareText(state.title, state.artist, state.displayedLyrics, state.lyrics.attribution)
     }
     Box(
         modifier = modifier
@@ -263,7 +264,7 @@ fun YoutubeLyricsPanel(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 28.dp),
+                .padding(bottom = if (state.credit != null) 48.dp else 28.dp),
         )
         state.credit?.let { credit ->
             LyricsCredit(
@@ -280,7 +281,7 @@ fun YoutubeLyricsPanel(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 88.dp),
+                .padding(bottom = if (state.credit != null) 108.dp else 88.dp),
         )
         if (state.translateIconVisible) {
             TranslateIconButton(
@@ -728,7 +729,7 @@ private fun LyricsScreenPreview() {
     }
 }
 
-private fun lyricsShareText(title: String, artist: String, lyrics: Lyrics): String? {
+private fun lyricsShareText(title: String, artist: String, lyrics: Lyrics, attribution: LyricsAttribution?): String? {
     val body = when (lyrics) {
         is Lyrics.Synced -> lyrics.lines.joinToString("\n") { it.text }.trim()
         is Lyrics.Plain -> lyrics.text.trim()
@@ -736,7 +737,10 @@ private fun lyricsShareText(title: String, artist: String, lyrics: Lyrics): Stri
     }
     if (body.isEmpty()) return null
     val heading = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" — ")
-    return if (heading.isEmpty()) body else "$heading\n\n$body"
+    val credit = attribution?.let {
+        listOfNotNull("Lyrics from ${it.source}", it.submitter?.let { name -> "submitted by $name" }, it.sourceUrl).joinToString(" · ")
+    }
+    return listOfNotNull(heading.takeIf(String::isNotEmpty), body, credit).joinToString("\n\n")
 }
 
 private fun shareLyrics(context: Context, title: String, text: String) {

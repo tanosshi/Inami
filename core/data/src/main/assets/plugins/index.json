@@ -196,6 +196,29 @@
       ]
     },
     {
+      "id": "unison",
+      "type": "source",
+      "name": "Unison",
+      "description": "Community lyrics from Unison by Better Lyrics, often timed word by word.",
+      "minAppVersion": 2,
+      "hosts": [
+        "unison.betterlyrics.org"
+      ],
+      "sha256": "c781723ed9ff2a50028090bcd14c38b72c963e00a7e36723ad0987e4dbd0ec35",
+      "path": "sources/unison.json",
+      "author": "Inami",
+      "license": "MIT",
+      "version": 1,
+      "updated": "2026-12-25",
+      "credit": {
+        "text": "Lyrics from Unison, submitted by its community",
+        "url": "https://unison.betterlyrics.org"
+      },
+      "tags": [
+        "Lyrics"
+      ]
+    },
+    {
       "id": "mymemory",
       "type": "source",
       "name": "MyMemory",

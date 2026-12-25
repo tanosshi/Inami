@@ -24,6 +24,7 @@ val MetadataEnricherOption.providerCategory: CustomProviderCategory
         MetadataEnricherOption.LYRICS_BETTER_LYRICS,
         MetadataEnricherOption.LYRICS_LYRICS_PLUS,
         MetadataEnricherOption.LYRICS_APPLE_MUSIC,
+        MetadataEnricherOption.LYRICS_UNISON,
         -> CustomProviderCategory.LYRICS
 
         MetadataEnricherOption.COVERS_ITUNES,

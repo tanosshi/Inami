@@ -2,6 +2,7 @@ package com.tanos.inami.data.internal
 
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.translation.LyricsLanguageDetector
+import com.tanos.inami.model.LyricsAttribution
 import com.tanos.inami.model.RemoteTrack
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -69,7 +70,7 @@ class RemoteTrackLanguageFilter @Inject constructor(
                 artist = artist,
                 title = title,
                 playbackDurationMs = track.durationMs,
-            )?.lyrics?.takeIf { it.isNotBlank() }
+            )?.lyrics?.let(LyricsAttribution::strip)?.takeIf { it.isNotBlank() }
         }.getOrNull()
     }
 
