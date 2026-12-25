@@ -1,8 +1,8 @@
 <div align="center">
-  <img src="thumbnail.png">
-  
-## Inami
-_Merging everything that's perfect together_
+  <img src="thumbnail.png" width="670" alt="Inami, yet another music player">
+
+<sub>_Merging everything that's perfect together_</sub>
+
 </div>
 
 <div align="center">
@@ -28,64 +28,79 @@ _Merging everything that's perfect together_
 <table>
   <tr>
     <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset=".github/icons/feat-audio-light.svg">
-        <img src=".github/icons/feat-audio.svg" width="40" height="40" alt="">
-      </picture> <br/>
-      <b>Audio engine</b><br/>
-      Lossless playback with parametric EQ, gapless transitions, crossfade, and ReplayGain normalization.
+      <img src=".github/icons/feat-library.svg" width="46" height="46" alt=""><br/>
+      <b>Local & streaming</b><br/>
+      Play your own music, find something new, and bring it all in one place (with SponsorBlock built in!)
     </td>
     <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset=".github/icons/feat-library-light.svg">
-        <img src=".github/icons/feat-library.svg" width="40" height="40" alt="">
-      </picture><br/>
-      <b>Local & streaming</b><br/>
-      Play offline files right alongside online streaming and downloads, with SponsorBlock built in.
+      <img src=".github/icons/feat-audio.svg" width="46" height="46" alt=""><br/>
+      <b>Sound your way</b><br/>
+      Full lossless quality, custom EQ, gapless transitions, crossfade, with volume balancing.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset=".github/icons/feat-customization-light.svg">
-        <img src=".github/icons/feat-customization.svg" width="40" height="40" alt="">
-      </picture><br/>
-      <b>REALLY deep customization</b><br/>
-      With more than 90+ layout, lyric and theme controls, what more could you want?
+      <img src=".github/icons/feat-customization.svg" width="46" height="46" alt=""><br/>
+      <b>Make it feel yours</b><br/>
+      Over 90 ways to change the layout, lyrics and themes, make it feel right.
     </td>
     <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset=".github/icons/feat-earbuds-light.svg">
-        <img src=".github/icons/feat-earbuds.svg" width="40" height="40" alt="">
-      </picture><br/>
-      <b>Better earbud control</b><br/>
-      Hands-free head gestures and ambient sound mixing for your comfort
+      <img src=".github/icons/feat-earbuds.svg" width="46" height="46" alt=""><br/>
+      <b>Full earbud support</b><br/>
+      Hands-free head gestures* with ambient sound whenever you need them
     </td>
   </tr>
 </table>
+<sub>* Requires a compatible device</sub>
 <br/>
 
 ## 🤝 Credits & Attributions
 
-Screens, player presets, codes and UI elements are inspired by or adapted from these open-source projects.
+Screens, player presets and UI elements are inspired by or adapted from these open-source projects.
 
 #### Where it comes from
 
-| Project                                                                 | By                                                                            | For                                                                                         |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Auxio](https://github.com/OxygenCobalt/Auxio)                          | [OxygenCobalt](https://github.com/OxygenCobalt)                               | The theme the app learns from; the Tracks and Artists screens start here                    |
-| [InnerTune](https://github.com/z-huang/innertune)                       | [z-huang](https://github.com/z-huang)                                         | Search screen, Player UI preset                                                             |
-| [LastWave](https://github.com/Clash-Projects/LastWave-native) (GPL-3.0) | [Duxtami](https://github.com/duxtami) · [Ajisth](https://github.com/ajisth69) | The Glass player look, artwork background, liquid-glass controls and theme swatches         |
-| [BitChord](https://github.com/kushagrasinghx/BitChord) (GPL-3.0)        | [Kushagra Singh](https://github.com/kushagrasinghx)                           | The Spotlight and Gradient card players, their mesh and blurred backdrops and player glyphs |
-| [Pano Scrobbler](https://github.com/kawaiiDango/pano-scrobbler)         | [kawaiiDango](https://github.com/kawaiiDango)                                 | The user modal theming, and the layout it took light cues from                              |
+| Project                                                                                                                     | By                                                                            | For                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [Auxio](https://github.com/OxygenCobalt/Auxio)                                                                              | [OxygenCobalt](https://github.com/OxygenCobalt)                               | The Tracks and Artists screens use this as base                                                    |
+| [InnerTune](https://github.com/z-huang/innertune)                                                                           | [z-huang](https://github.com/z-huang)                                         | Search screen, player preset                                                                       |
+| [LastWave](https://github.com/Clash-Projects/LastWave-native) (GPL-3.0)                                                     | [Duxtami](https://github.com/duxtami) · [Ajisth](https://github.com/ajisth69) | Glass player preset (includes artwork background, liquid-glass controls and theme swatches)        |
+| [BitChord](https://github.com/TeamBitChord/BitChord) (GPL-3.0)                                                              | [Kushagra Singh](https://github.com/kushagrasinghx)                           | Frosted and Spotlight player presets (includes their mesh and blurred backdrops and player glyphs) |
+| [Pano Scrobbler](https://github.com/kawaiiDango/pano-scrobbler)                                                             | [kawaiiDango](https://github.com/kawaiiDango)                                 | The user modal theming, and the layout it took light cues from                                     |
+| [PixelMusic](https://github.com/ianshulyadav/PixelMusic)                                                                    | [ianshulyadav](https://github.com/ianshulyadav)                               | Equalizer and device capabilities screens, and the idea for the storage screen                     |
+| [Rhythm](https://github.com/cromaguy/Rhythm)                                                                                | [cromaguy](https://github.com/cromaguy)                                       | The Music Insight screen                                                                           |
+| [Levyra](https://github.com/LUC4N3X/Levyra-deepsound)                                                                       | [LUC4N3X](https://github.com/LUC4N3X)                                         | Year-over-year and other details in the yearly recap                                               |
+| [Essentials](https://github.com/sameerasw/essentials) (MIT)                                                                 | [sameerasw](https://github.com/sameerasw)                                     | Tab swipe haptics                                                                                  |
+| [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0)                                                | [Tim Schneeberger](https://github.com/timschneeb)                             | The Galaxy Buds protocol behind the head gestures                                                  |
+| [Linux snd-usb-audio](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/sound/usb) (GPL-2.0-or-later) | The Linux sound developers                                                    | USB DAC workarounds and descriptor parsing                                                         |
+| [Mochy Music](https://github.com/realidkroo/Mochy-Music) (GPL-3.0)                                                          | [realidkroo](https://github.com/realidkroo)                                   | How the Discord status signs in and connects                                                       |
+| [Nicotine+](https://github.com/nicotine-plus/nicotine-plus) · [slskd](https://github.com/slskd/slskd)                       | Their teams                                                                   | Soulseek protocol documentation and behaviour reference                                            |
+| [BgUtils](https://github.com/LuanRT/BgUtils) (MIT)                                                                          | [LuanRT](https://github.com/LuanRT)                                           | The YouTube token generator is modelled on it                                                      |
 
 #### Libraries and data
 
-| Project                                                  | By                                 | For                                                 |
-| -------------------------------------------------------- | ---------------------------------- | --------------------------------------------------- |
-| [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) | [Kyant](https://github.com/Kyant0) | The liquid-glass effects in the player (Apache-2.0) |
-| [Last.fm](https://www.last.fm)                           | AudioScrobbler                     | Scrobbling and listening data                       |
-| [SponsorBlock](https://sponsor.ajay.app)                 | The SponsorBlock team              | Segment data (CC BY-NC-SA 4.0)                      |
+| Project                                                                                                                                                                       | By                                                                                        | For                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass)                                                                                                                      | [Kyant](https://github.com/Kyant0)                                                        | The liquid-glass effects in the player            |
+| [Last.fm](https://www.last.fm)                                                                                                                                                | AudioScrobbler                                                                            | Scrobbling and listening data                     |
+| [SponsorBlock](https://sponsor.ajay.app)                                                                                                                                      | The SponsorBlock team                                                                     | Segment data (CC BY-NC-SA 4.0)                    |
+| [SpotAI](https://spot-the-ai.com/list/) · [aimusic-blocklist](https://github.com/mankidev/aimusic-blocklist) (MIT) · [surasshu](https://surasshu.com)                         | The SpotAI team · [mankidev](https://github.com/mankidev) · surasshu                      | Lists of AI music artists, for Hide AI music      |
+| [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0)                                                                                                 | [Team NewPipe](https://github.com/TeamNewPipe)                                            | YouTube and SoundCloud streaming                  |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp)                                                                                                                                    | The yt-dlp team                                                                           | Downloads, and streaming when the other ways fail |
+| [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0)                                                                                                | [yausername](https://github.com/yausername) · [JunkFood02](https://github.com/JunkFood02) | Running yt-dlp on Android                         |
+| [Jellyfin FFmpeg decoder](https://github.com/jellyfin/jellyfin-androidx-media) (GPL-3.0)                                                                                      | The Jellyfin and FFmpeg teams                                                             | Audio formats Android cannot decode itself        |
+| [AutoEq](https://github.com/jaakkopasanen/AutoEq)                                                                                                                             | [Jaakko Pasanen](https://github.com/jaakkopasanen)                                        | Headphone equalizer profiles                      |
+| [LRCLIB](https://lrclib.net)                                                                                                                                                  | [tranxuanthang](https://github.com/tranxuanthang)                                         | Synced lyrics                                     |
+| [Unison](https://unison.betterlyrics.org) · [Better Lyrics](https://github.com/better-lyrics/better-lyrics)                                                                   | The Better Lyrics community                                                               | Synced and word-synced lyrics                     |
+| [LyricsPlus](https://lyricsplus.binimum.org) · [PaxSenix](https://lyrics.paxsenix.org) · [lrc.red](https://lrc.red)                                                           | Their maintainers                                                                         | Word-synced lyrics                                |
+| [MusicBrainz](https://musicbrainz.org) · [Cover Art Archive](https://coverartarchive.org) · [VocaDB](https://vocadb.net) · [Wikimedia Commons](https://commons.wikimedia.org) | Their contributors                                                                        | Tags, covers, lyrics and artist photos            |
+| [Freesound](https://freesound.org) (CC0)                                                                                                                                      | be-steele · klau78 · pblzr · skrafft · speakwithanimals                                   | Ambient sounds                                    |
+| [Invidious](https://invidious.io)                                                                                                                                             | The Invidious team and instance hosts                                                     | Optional private YouTube streaming                |
+| [Mozhi](https://mozhi.adminforge.de) · [MyMemory](https://mymemory.translated.net)                                                                                            | Their maintainers                                                                         | Lyric translations                                |
+| [Litterbox](https://litterbox.catbox.moe) by [Catbox](https://catbox.moe) · [tmpfiles.org](https://tmpfiles.org)                                                              | Their maintainers                                                                         | Temporary file hosting for Move my data           |
+| [MaterialKolor](https://github.com/jordond/MaterialKolor)                                                                                                                     | [jordond](https://github.com/jordond)                                                     | Building the theme from any colour                |
+| [jaudiotagger](https://github.com/Kaned1as/jaudiotagger)                                                                                                                      | [Kaned1as](https://github.com/Kaned1as) and the original authors                          | Reading and writing song tags                     |
+| [libsoxr](https://github.com/chirlu/soxr) · [Xiph](https://xiph.org)                                                                                                          | The SoX Resampler and Xiph.Org teams                                                      | Resampling, and decoding Vorbis and Opus          |
 
 > _If you are the author of any referenced project and have concerns about its use, open an issue. I do not endorse any misuse of the referenced work._
 
@@ -97,7 +112,7 @@ Inami is released under the **GNU General Public License v3.0 (GPLv3)**. See the
 
 ---
 
-<br>
+<div style="margin-bottom: 1em;"></div>
 <div align="center">
   <img src=".github/Kotlin.svg" alt="Kotlin" height="36" />
   <img src=".github/Android.svg" alt="Android" height="36" />

@@ -85,10 +85,3 @@ lint/tmp/
 
 # macOS
 .DS_Store
-
-# Local follow-up notes and artifacts
-/[Ff]ollowup/
-s/
-
-# Local AI agent instructions
-/AGENTS.md
