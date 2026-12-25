@@ -42,13 +42,14 @@ import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.headgesture.GalaxyBudsSeen
 import com.tanos.inami.remote.android.RemoteHostController
+import com.tanos.inami.remote.android.client.ActiveBackend
 import com.tanos.inami.remote.session.InamiSession
-import com.tanos.inami.remote.session.InamiSessionManager
 import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -88,7 +90,7 @@ internal class SettingsDirectoryViewModel @Inject constructor(
     discord: DiscordPresenceRepository,
     accounts: OnlineAccounts,
     soulseek: Optional<Lazy<SoulseekStandingSource>>,
-    sessions: InamiSessionManager,
+    remoteDevices: ActiveBackend,
     private val remoteHost: Lazy<RemoteHostController>,
     phone: PhoneMemory,
     buds: GalaxyBudsSeen,
@@ -97,6 +99,12 @@ internal class SettingsDirectoryViewModel @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val settings = settingsRepository.observeSettings()
+
+    /** Null while this phone shows its own library, and until Remote has started. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val controlledDevice: Flow<String?> = remoteDevices.clientSettings.flatMapLatest { client ->
+        client?.sessionManager?.activeSession?.map { (it as? InamiSession.Remote)?.device?.displayName } ?: flowOf(null)
+    }.distinctUntilChanged()
 
     val galaxyBudsSeen: StateFlow<Boolean> =
         buds.seen.stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_MS), false)
@@ -161,8 +169,8 @@ internal class SettingsDirectoryViewModel @Inject constructor(
             // Building the host opens its key store, so it never happens on the main thread.
             val host = remoteHost.get()
             emitAll(
-                combine(sessions.activeSession, host.settingsStore.settings, host.status) { session, remote, status ->
-                    remoteLine((session as? InamiSession.Remote)?.device?.displayName, remote.enabled, status.connectedClients)
+                combine(controlledDevice, host.settingsStore.settings, host.status) { device, remote, status ->
+                    remoteLine(device, remote.enabled, status.connectedClients)
                 },
             )
         }.flowOn(ioDispatcher),
