@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -81,6 +82,7 @@ import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.RepositoryState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.PluginType
 import com.tanos.inami.provider.ui.LocalProviders
 
@@ -128,9 +130,9 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
         onInstallLink = { showLink = true },
     )
 
-    SettingsSubheader("Repositories")
+    SettingsSubheader(stringResource(R.string.settings_repositories))
     if (catalog.repositories.isEmpty()) {
-        SettingsNote(if (canAdd) "No repositories yet. Add one you trust to browse its plugins." else "No repositories.")
+        SettingsNote(if (canAdd) stringResource(R.string.settings_no_repositories_yet_add_one_you_trust) else stringResource(R.string.settings_no_repositories))
     }
     catalog.repositories.forEach { repository ->
         key(repository.source.url) {
@@ -154,7 +156,7 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     }
 
     if (plugins.isNotEmpty() || loading) {
-        SettingsSubheader("Browse")
+        SettingsSubheader(stringResource(R.string.settings_browse))
         PluginFilterRow(selected = filter, onSelect = { filter = it })
         val groups = remember(plugins, filter) {
             plugins.filter { filter.types.isEmpty() || it.entry.type in filter.types }
@@ -190,7 +192,7 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
 
     val linked = catalog.fromLinks
     if (linked.isNotEmpty()) {
-        SettingsSubheader("From links")
+        SettingsSubheader(stringResource(R.string.settings_from_links))
         linked.forEach { installed ->
             key(installed.repositoryUrl, installed.id) {
                 val busy = "${installed.repositoryUrl}/${installed.id}" in state.busyIds
@@ -199,7 +201,7 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
                     icon = pluginIcon(installed.type),
                     leading = { PluginAvatar(look, installed = true) },
                     title = installed.name,
-                    subtitle = "Installed · ${installed.repositoryUrl.removePrefix("https://")}",
+                    subtitle = stringResource(R.string.settings_installed, installed.repositoryUrl.removePrefix("https://")),
                     onClick = { details = "${installed.repositoryUrl}/${installed.id}" },
                     iconContainer = MaterialTheme.colorScheme.primaryContainer,
                     iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -283,10 +285,10 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     if (canAdd && (showAdd || incoming != null)) {
         AddressDialog(
             icon = Icons.Rounded.AddLink,
-            title = "Add repository",
-            message = "Only add repositories you trust.",
-            label = "Repository address",
-            confirmLabel = "Add",
+            title = stringResource(R.string.settings_add_repository),
+            message = stringResource(R.string.settings_only_add_repositories_you_trust),
+            label = stringResource(R.string.settings_repository_address),
+            confirmLabel = stringResource(R.string.settings_add_2),
             initialUrl = incoming.orEmpty(),
             working = state.addingRepository,
             error = state.addError,
@@ -303,10 +305,10 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     if (canAdd && showLink && state.linkPreview == null) {
         AddressDialog(
             icon = Icons.Rounded.Link,
-            title = "Install from link",
+            title = stringResource(R.string.settings_install_from_link),
             message = null,
-            label = "Plugin file link",
-            confirmLabel = "Check",
+            label = stringResource(R.string.settings_plugin_file_link),
+            confirmLabel = stringResource(R.string.settings_check),
             initialUrl = "",
             working = state.checkingLink,
             error = state.linkError,
@@ -360,18 +362,18 @@ private fun PluginsHero(
                 Icon(Icons.Rounded.Extension, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(26.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text("Plugins", style = MaterialTheme.typography.headlineSmallEmphasized, color = colors.onPrimaryContainer)
+                Text(stringResource(R.string.settings_plugins), style = MaterialTheme.typography.headlineSmallEmphasized, color = colors.onPrimaryContainer)
                 Text(
                     text = when {
-                        installedCount == 0 -> "Nothing installed yet"
+                        installedCount == 0 -> stringResource(R.string.settings_nothing_installed_yet)
                         updateCount == 0 -> "$installedCount installed"
-                        else -> "$installedCount installed · $updateCount ${if (updateCount == 1) "update" else "updates"}"
+                        else -> stringResource(R.string.settings_installed_2, installedCount, updateCount, if (updateCount == 1) "update" else "updates")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onPrimaryContainer.copy(alpha = 0.8f),
                 )
                 Text(
-                    text = "Sources for song info. Themes are here too.",
+                    text = stringResource(R.string.settings_sources_for_song_info_themes_are_here),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onPrimaryContainer.copy(alpha = 0.8f),
                 )
@@ -380,12 +382,12 @@ private fun PluginsHero(
                 if (loading) {
                     LoadingIndicator(Modifier.size(32.dp), color = colors.primary)
                 } else {
-                    InamiTooltip("Check for updates") {
+                    InamiTooltip(stringResource(R.string.settings_check_for_updates)) {
                         IconButton(
                             onClick = { haptic.quickClick(); onRefresh() },
                             shapes = IconButtonDefaults.shapes(),
                             colors = IconButtonDefaults.iconButtonColors(contentColor = colors.onPrimaryContainer),
-                        ) { Icon(Icons.Rounded.Refresh, contentDescription = "Check for updates") }
+                        ) { Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.settings_check_for_updates)) }
                     }
                 }
             }
@@ -396,7 +398,7 @@ private fun PluginsHero(
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
-                ButtonIconLabel(Icons.Rounded.SystemUpdateAlt, if (updateCount == 1) "Update" else "Update all")
+                ButtonIconLabel(Icons.Rounded.SystemUpdateAlt, if (updateCount == 1) stringResource(R.string.settings_update_2) else stringResource(R.string.settings_update_all))
             }
         }
         if (canAdd) {
@@ -405,12 +407,12 @@ private fun PluginsHero(
                     onClick = { haptic.quickClick(); onAddRepository() },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { ButtonIconLabel(Icons.Rounded.AddLink, "Repository") }
+                ) { ButtonIconLabel(Icons.Rounded.AddLink, stringResource(R.string.settings_repository)) }
                 FilledTonalButton(
                     onClick = { haptic.quickClick(); onInstallLink() },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { ButtonIconLabel(Icons.Rounded.Link, "From link") }
+                ) { ButtonIconLabel(Icons.Rounded.Link, stringResource(R.string.settings_from_link)) }
             }
         }
     }
@@ -442,14 +444,14 @@ private fun RepositoryCard(
     val surface = rememberSettingsCardSurface()
     val failed = repository.error != null
     val subtitle = when {
-        repository.loading -> "Checking…"
+        repository.loading -> stringResource(R.string.settings_checking)
         failed -> "Couldn't reach · ${repository.error}"
         else -> {
             val count = repository.plugins.size
             val installed = repository.plugins.count { it.installed != null }
             buildString {
-                append(if (count == 1) "1 plugin" else "$count plugins")
-                if (installed > 0) append(" · $installed installed")
+                append(if (count == 1) stringResource(R.string.settings_1_plugin) else "$count plugins")
+                if (installed > 0) append(stringResource(R.string.settings_installed_3, installed))
             }
         }
     }
@@ -484,7 +486,7 @@ private fun RepositoryCard(
                 if (repository.loading) {
                     LoadingIndicator(Modifier.size(28.dp))
                 } else {
-                    InamiTooltip(if (failed) "Retry" else "Refresh") {
+                    InamiTooltip(if (failed) stringResource(R.string.settings_retry) else stringResource(R.string.settings_refresh)) {
                         IconButton(
                             onClick = { haptic.quickClick(); onRefresh() },
                             shapes = IconButtonDefaults.shapes(),
@@ -492,7 +494,7 @@ private fun RepositoryCard(
                         ) {
                             Icon(
                                 Icons.Rounded.Refresh,
-                                contentDescription = if (failed) "Retry" else "Refresh",
+                                contentDescription = if (failed) stringResource(R.string.settings_retry) else stringResource(R.string.settings_refresh),
                                 tint = if (failed) colors.onSecondaryContainer else colors.onSurfaceVariant,
                             )
                         }
@@ -519,10 +521,10 @@ private fun RepositoryCard(
                                 downloading -> {
                                     LoadingIndicator(Modifier.size(ButtonDefaults.IconSize))
                                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                                    Text("Downloading…", maxLines = 1)
+                                    Text(stringResource(R.string.settings_downloading_2), maxLines = 1)
                                 }
-                                pendingCount == 0 -> ButtonIconLabel(Icons.Rounded.DoneAll, "All installed")
-                                else -> ButtonIconLabel(Icons.Rounded.Download, "Download everything")
+                                pendingCount == 0 -> ButtonIconLabel(Icons.Rounded.DoneAll, stringResource(R.string.settings_all_installed))
+                                else -> ButtonIconLabel(Icons.Rounded.Download, stringResource(R.string.settings_download_everything_2))
                             }
                         }
                     }
@@ -531,7 +533,7 @@ private fun RepositoryCard(
                             onClick = { haptic.quickClick(); onRemove() },
                             shapes = ButtonDefaults.shapes(),
                             colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                        ) { ButtonIconLabel(Icons.Rounded.DeleteOutline, "Remove") }
+                        ) { ButtonIconLabel(Icons.Rounded.DeleteOutline, stringResource(R.string.settings_remove)) }
                     }
                 }
             }
@@ -591,10 +593,10 @@ private fun PluginRow(
     val updated = remember(entry.updated) { formatPluginDate(entry.updated) }
     val look = remember(entry) { entry.look() }
     val subtitle = when {
-        !plugin.compatible -> "Needs a newer Inami"
-        installed == null -> entry.description.ifBlank { entry.hosts.joinToString().ifBlank { "Built into Inami" } }
-        plugin.updatable -> updated?.let { "Update ready · $it" } ?: "Update ready"
-        else -> updated?.let { "Installed · updated $it" } ?: "Installed"
+        !plugin.compatible -> stringResource(R.string.settings_needs_a_newer_inami)
+        installed == null -> entry.description.ifBlank { entry.hosts.joinToString().ifBlank { stringResource(R.string.settings_built_into_inami) } }
+        plugin.updatable -> updated?.let { stringResource(R.string.settings_update_ready, it) } ?: stringResource(R.string.settings_update_ready_2)
+        else -> updated?.let { stringResource(R.string.settings_installed_updated, it) } ?: stringResource(R.string.settings_installed_4)
     }
     SettingsNavigationRow(
         icon = pluginIcon(entry.type),
@@ -612,9 +614,9 @@ private fun PluginRow(
                     onClick = { haptic.quickClick(); onInstall() },
                     enabled = plugin.compatible,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Install") }
+                ) { Text(stringResource(R.string.settings_install_2)) }
                 plugin.updatable -> Button(onClick = { haptic.quickClick(); onInstall() }, shapes = ButtonDefaults.shapes()) {
-                    Text("Update")
+                    Text(stringResource(R.string.settings_update_2))
                 }
                 else -> InstalledActions(busy = false, onApply = onApply, onRemove = onRemove)
             }
@@ -636,7 +638,7 @@ private fun PluginGroupHeader(group: String, members: List<AvailablePlugin>) {
             modifier = Modifier.weight(1f),
         )
         Text(
-            if (installed == 0) "${members.size}" else "$installed of ${members.size} installed",
+            if (installed == 0) "${members.size}" else stringResource(R.string.settings_of_installed, installed, members.size),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -653,17 +655,17 @@ private fun InstalledActions(busy: Boolean, onApply: (() -> Unit)?, onRemove: ()
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (onApply != null) {
-            InamiTooltip("Apply") {
+            InamiTooltip(stringResource(R.string.settings_apply)) {
                 IconButton(
                     onClick = { haptic.quickClick(); onApply() },
                     shapes = IconButtonDefaults.shapes(),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                ) { Icon(Icons.Rounded.Brush, contentDescription = "Apply") }
+                ) { Icon(Icons.Rounded.Brush, contentDescription = stringResource(R.string.settings_apply)) }
             }
         }
-        InamiTooltip("Remove") {
+        InamiTooltip(stringResource(R.string.settings_remove)) {
             IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.settings_remove), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -697,7 +699,7 @@ private fun AddressDialog(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text(label) },
-                    placeholder = { Text("https://…") },
+                    placeholder = { Text(stringResource(R.string.settings_https)) },
                     singleLine = true,
                     enabled = !working,
                     isError = error != null,
@@ -706,9 +708,9 @@ private fun AddressDialog(
                     keyboardActions = KeyboardActions(onDone = { if (url.isNotBlank() && !working) onConfirm(url) }),
                     trailingIcon = launchScan?.let { launch ->
                         {
-                            InamiTooltip("Scan a QR code") {
+                            InamiTooltip(stringResource(R.string.settings_scan_a_qr_code)) {
                                 IconButton(onClick = launch, enabled = !working, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan a QR code")
+                                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = stringResource(R.string.settings_scan_a_qr_code))
                                 }
                             }
                         }
@@ -726,6 +728,6 @@ private fun AddressDialog(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !working, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !working, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }

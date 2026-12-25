@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsTitleRow
 import com.tanos.inami.model.LYRICS_TIMING_OFFSET_LIMIT_MS
 import com.tanos.inami.model.LYRICS_TIMING_OFFSET_STEP_MS
@@ -51,8 +53,8 @@ internal fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit)
     }
     Column(Modifier.fillMaxWidth()) {
         SettingsTitleRow(
-            title = "Timing offset",
-            subtitle = "Shift lyrics earlier or later",
+            title = stringResource(R.string.settings_timing_offset),
+            subtitle = stringResource(R.string.settings_shift_lyrics_earlier_or_later),
         )
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -71,11 +73,11 @@ internal fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit)
                         commit(0)
                     },
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Reset") }
+                ) { Text(stringResource(R.string.settings_reset)) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            InamiTooltip("Show lyrics later") {
+            InamiTooltip(stringResource(R.string.settings_show_lyrics_later)) {
                 FilledTonalIconButton(
                     onClick = {
                         haptic.microDialPrecision()
@@ -83,7 +85,7 @@ internal fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit)
                     },
                     enabled = draft > -LYRICS_TIMING_OFFSET_LIMIT_MS,
                     shapes = IconButtonDefaults.shapes(),
-                ) { Icon(Icons.Filled.Remove, contentDescription = "Show lyrics later") }
+                ) { Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.settings_show_lyrics_later)) }
             }
             Slider(
                 value = draft.toFloat(),
@@ -103,7 +105,7 @@ internal fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit)
                         stateDescription = timingOffsetLabel(draft)
                     },
             )
-            InamiTooltip("Show lyrics earlier") {
+            InamiTooltip(stringResource(R.string.settings_show_lyrics_earlier)) {
                 FilledTonalIconButton(
                     onClick = {
                         haptic.microDialPrecision()
@@ -111,7 +113,7 @@ internal fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit)
                     },
                     enabled = draft < LYRICS_TIMING_OFFSET_LIMIT_MS,
                     shapes = IconButtonDefaults.shapes(),
-                ) { Icon(Icons.Filled.Add, contentDescription = "Show lyrics earlier") }
+                ) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_show_lyrics_earlier)) }
             }
         }
     }

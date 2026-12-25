@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +34,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
 import com.tanos.inami.feature.shell.health.SheetHeader
 import com.tanos.inami.model.CustomProviderCategory
@@ -48,7 +50,7 @@ internal fun EnrichSheet(viewModel: SongInfoViewModel) {
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            SheetHeader(icon = Icons.Rounded.AutoAwesome, title = "What should be enriched?", body = shown.explanation())
+            SheetHeader(icon = Icons.Rounded.AutoAwesome, title = stringResource(R.string.settings_what_should_be_enriched), body = shown.explanation())
             InamiConnectedChoiceGroup(
                 options = EnrichChoice.entries,
                 selected = shown.choice,
@@ -77,12 +79,12 @@ internal fun EnrichSheet(viewModel: SongInfoViewModel) {
         val target = shown.target
         SheetButtons(
             confirm = when {
-                shown.choice == EnrichChoice.KINDS && shown.kinds.none { it.picked } -> "Tick a kind"
-                target == null -> "Enrich"
-                target == 0 -> "Nothing missing"
-                else -> "Enrich ${songs(target)}"
+                shown.choice == EnrichChoice.KINDS && shown.kinds.none { it.picked } -> stringResource(R.string.settings_tick_a_kind)
+                target == null -> stringResource(R.string.settings_enrich)
+                target == 0 -> stringResource(R.string.settings_nothing_missing)
+                else -> stringResource(R.string.settings_enrich_2, songs(target))
             },
-            decline = "Not now",
+            decline = stringResource(R.string.shell_not_now),
             enabled = (target ?: 0) > 0,
             busy = false,
             onConfirm = {
@@ -114,7 +116,7 @@ private fun KindList(kinds: List<KindChoice>, onToggle: (CustomProviderCategory)
                 shapes = ListItemDefaults.segmentedShapes(index = index, count = kinds.size),
                 colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 leadingContent = { Checkbox(checked = choice.picked, onCheckedChange = null) },
-                supportingContent = { Text(if (choice.missing == 0) "Nothing missing" else "Missing in ${songs(choice.missing)}") },
+                supportingContent = { Text(if (choice.missing == 0) stringResource(R.string.settings_nothing_missing) else stringResource(R.string.settings_missing_in, songs(choice.missing))) },
             ) { Text(choice.kind.title) }
         }
     }
@@ -132,9 +134,9 @@ private fun AgainSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Also songs that have them", style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.settings_also_songs_that_have_them), style = MaterialTheme.typography.bodyLarge)
             Text(
-                "Looks them up again. Your own edits stay",
+                stringResource(R.string.settings_looks_them_up_again_your_own_edits),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -151,13 +153,12 @@ internal fun WholeLibraryQuestion(viewModel: SongInfoViewModel) {
     ClosingSheet(state = question, onDismiss = { viewModel.answerQuestion(false) }) { missing ->
         SheetHeader(
             icon = Icons.Rounded.AutoAwesome,
-            title = "Enrich your whole library now?",
-            body = "${songs(missing)} ${if (missing == 1) "has" else "have"} something missing. " +
-                "This runs in the background and you can pause it at any time.",
+            title = stringResource(R.string.settings_enrich_your_whole_library_now),
+            body = stringResource(R.string.settings_something_missing_this_runs_in_the, songs(missing), if (missing == 1) "has" else "have"),
         )
         SheetButtons(
-            confirm = "Enrich ${songs(missing)}",
-            decline = "Not now",
+            confirm = stringResource(R.string.settings_enrich_2, songs(missing)),
+            decline = stringResource(R.string.shell_not_now),
             enabled = true,
             busy = false,
             onConfirm = {

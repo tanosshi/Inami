@@ -47,12 +47,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.hasPermission
 import com.tanos.inami.feature.shell.rememberAudioAccess
 import java.text.NumberFormat
@@ -97,8 +99,8 @@ internal fun SetupLibraryPage(
 
     SetupPageLayout(
         page = SetupPage.LIBRARY,
-        title = "Where's your music?",
-        subtitle = "Inami plays what's on this phone. Allow access to all of it, or pick only the folders you want.",
+        title = stringResource(R.string.setup_wheres_your_music),
+        subtitle = stringResource(R.string.setup_inami_plays_whats_on_this_phone_allow),
         modifier = modifier,
     ) {
         SetupSegmentedColumn {
@@ -107,14 +109,14 @@ internal fun SetupLibraryPage(
                 corners = OuterCorners.stacked(1, 3),
                 selected = audio.allowed,
                 icon = Icons.Rounded.LibraryMusic,
-                title = if (audio.allowed) "Music access allowed" else "Allow music access",
-                description = if (audio.allowed) "Inami finds new songs on its own." else "Finds every song stored on this phone.",
+                title = if (audio.allowed) stringResource(R.string.setup_music_access_allowed) else stringResource(R.string.setup_allow_music_access),
+                description = if (audio.allowed) stringResource(R.string.setup_inami_finds_new_songs_on_its_own) else stringResource(R.string.setup_finds_every_song_stored_on_this_phone),
                 onClick = audio.ask,
                 enabled = !audio.allowed,
                 extra = if (audio.declined && !audio.allowed) {
                     {
                         Text(
-                            "Access was declined. Tap again to open Android's app settings, or choose folders below.",
+                            stringResource(R.string.setup_access_was_declined_tap_again_to_open),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -126,8 +128,8 @@ internal fun SetupLibraryPage(
                 corners = OuterCorners.stacked(2, 3),
                 selected = folders.isNotEmpty(),
                 icon = Icons.Rounded.CreateNewFolder,
-                title = if (folders.isEmpty()) "Choose folders" else "Add another folder",
-                description = "Only the folders you pick. Works without music access.",
+                title = if (folders.isEmpty()) stringResource(R.string.setup_choose_folders) else stringResource(R.string.setup_add_another_folder),
+                description = stringResource(R.string.setup_only_the_folders_you_pick_works_without),
                 onClick = { folderLauncher.launch(null) },
                 extra = if (folders.isEmpty()) {
                     null
@@ -145,7 +147,7 @@ internal fun SetupLibraryPage(
                                     shapes = IconButtonDefaults.shapes(),
                                     modifier = Modifier.size(36.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove ${folder.name}", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.shell_remove, folder.name), modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -159,14 +161,14 @@ internal fun SetupLibraryPage(
             exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
         ) {
             Column {
-                SetupGroupTitle("Notifications")
+                SetupGroupTitle(stringResource(R.string.shell_notifications))
                 SetupSegmentedColumn {
                     SetupSwitchItem(
                         index = 0,
                         count = 1,
                         icon = Icons.Rounded.NotificationsActive,
-                        title = "Playback controls",
-                        description = "Lock screen controls and download progress.",
+                        title = stringResource(R.string.setup_playback_controls),
+                        description = stringResource(R.string.setup_lock_screen_controls_and_download),
                         checked = notificationsGranted,
                         onCheckedChange = { wanted ->
                             if (wanted && !notificationsGranted) {
@@ -218,9 +220,9 @@ private fun LibraryStatusCard(songCount: Int, scan: ScanState, onRescan: () -> U
                     ) { count ->
                         Text(
                             text = when (count) {
-                                0 -> "No songs yet"
-                                1 -> "1 song found"
-                                else -> "${formatter.format(count)} songs found"
+                                0 -> stringResource(R.string.shell_no_songs_yet)
+                                1 -> stringResource(R.string.setup_1_song_found)
+                                else -> stringResource(R.string.setup_songs_found, formatter.format(count))
                             },
                             style = MaterialTheme.typography.titleMediumEmphasized,
                         )
@@ -228,12 +230,12 @@ private fun LibraryStatusCard(songCount: Int, scan: ScanState, onRescan: () -> U
                     Text(
                         text = when (scan) {
                             is ScanState.Scanning -> if (scan.total > 0) {
-                                "Scanning ${formatter.format(scan.scanned)} of ${formatter.format(scan.total)}"
+                                stringResource(R.string.setup_scanning_of, formatter.format(scan.scanned), formatter.format(scan.total))
                             } else {
-                                "Scanning your music"
+                                stringResource(R.string.setup_scanning_your_music)
                             }
-                            is ScanState.Error -> "The last scan failed. Try again."
-                            else -> if (songCount > 0) "Your library is ready." else "Allow access or pick a folder to start."
+                            is ScanState.Error -> stringResource(R.string.setup_the_last_scan_failed_try_again)
+                            else -> if (songCount > 0) stringResource(R.string.setup_your_library_is_ready) else stringResource(R.string.setup_allow_access_or_pick_a_folder_to)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -249,7 +251,7 @@ private fun LibraryStatusCard(songCount: Int, scan: ScanState, onRescan: () -> U
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("Scan", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.setup_scan), modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import android.net.Uri
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +49,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.diagnostics.CrashReport
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import com.tanos.inami.designsystem.LocalHapticController
@@ -139,12 +141,12 @@ fun LogViewerScreen(
             onValueChange = { filter = it },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Filter by word or tag") },
+            label = { Text(stringResource(R.string.settings_filter_by_word_or_tag)) },
             trailingIcon = {
                 if (filter.isNotEmpty()) {
-                    InamiTooltip("Clear filter") {
+                    InamiTooltip(stringResource(R.string.settings_clear_filter)) {
                         IconButton(onClick = { haptic.quickClick(); filter = "" }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear filter")
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.settings_clear_filter))
                         }
                     }
                 }
@@ -159,21 +161,21 @@ fun LogViewerScreen(
                 shape = MaterialTheme.shapes.extraLargeIncreased,
                 selected = errorsOnly,
                 onClick = { haptic.quickClick(); errorsOnly = !errorsOnly },
-                label = { Text("Errors only") },
+                label = { Text(stringResource(R.string.settings_errors_only)) },
             )
-            InamiTooltip("Refresh") {
+            InamiTooltip(stringResource(R.string.settings_refresh)) {
                 IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_refresh))
                 }
             }
-            InamiTooltip("Save logs to file") {
+            InamiTooltip(stringResource(R.string.settings_save_logs_to_file)) {
                 IconButton(onClick = { haptic.quickClick(); logSaver.launch("inami-logs.txt") }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Save, contentDescription = "Save logs to file")
+                    Icon(Icons.Filled.Save, contentDescription = stringResource(R.string.settings_save_logs_to_file))
                 }
             }
-            InamiTooltip("Clear") {
+            InamiTooltip(stringResource(R.string.settings_clear)) {
                 IconButton(onClick = { haptic.quickClick(); onClear() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Clear")
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_clear))
                 }
             }
         }
@@ -196,9 +198,9 @@ fun LogViewerScreen(
         }
         Text(
             text = when (saved) {
-                null -> "${filtered.size} / ${lines.size} lines"
-                is LogSave.Done -> "Saved ${saved.lines} lines to the file you picked"
-                LogSave.Failed -> "The file couldn't be written. Pick another place."
+                null -> stringResource(R.string.settings_lines, filtered.size, lines.size)
+                is LogSave.Done -> stringResource(R.string.settings_saved_lines_to_the_file_you_picked, saved.lines)
+                LogSave.Failed -> stringResource(R.string.settings_the_file_couldnt_be_written_pick_another)
             },
             style = MaterialTheme.typography.labelSmall,
             color = if (saved == LogSave.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

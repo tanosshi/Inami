@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,7 @@ import com.tanos.inami.data.TaildriveUris
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.TaildrivePath
 import com.tanos.inami.model.TaildriveSettings
 import com.tanos.inami.model.TaildriveTapAction
@@ -129,8 +131,8 @@ internal fun TaildriveSettings(
 
     SettingsNavigationRow(
         icon = Icons.Rounded.FolderShared,
-        title = "Browse Taildrive",
-        subtitle = "Folders your other devices share",
+        title = stringResource(R.string.settings_browse_taildrive),
+        subtitle = stringResource(R.string.settings_folders_your_other_devices_share),
         onClick = onOpenTaildrive,
     )
     Column(
@@ -143,10 +145,10 @@ internal fun TaildriveSettings(
             label = "taildriveTapAction",
         ) { action ->
             SettingsTitleRow(
-                title = "When you tap a song",
+                title = stringResource(R.string.settings_when_you_tap_a_song),
                 subtitle = when (action) {
-                    TaildriveTapAction.STREAM -> "Stream without saving"
-                    TaildriveTapAction.DOWNLOAD_FIRST -> "Save to downloads, then play"
+                    TaildriveTapAction.STREAM -> stringResource(R.string.settings_stream_without_saving)
+                    TaildriveTapAction.DOWNLOAD_FIRST -> stringResource(R.string.settings_save_to_downloads_then_play)
                 },
                 icon = Icons.Rounded.TouchApp,
             )
@@ -171,9 +173,9 @@ internal fun TaildriveSettings(
         )
     }
     SettingsActionRow(
-        title = "Start folder",
-        subtitle = startFolder?.segments?.joinToString(" › ") ?: "Top level",
-        actionLabel = "Change",
+        title = stringResource(R.string.settings_start_folder),
+        subtitle = startFolder?.segments?.joinToString(" › ") ?: stringResource(R.string.settings_top_level),
+        actionLabel = stringResource(R.string.settings_change),
         onClick = { editingStartFolder = true },
         icon = Icons.Rounded.PushPin,
     )
@@ -210,11 +212,11 @@ private fun TaildriveStartFolderDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
-        title = { Text("Start folder") },
+        title = { Text(stringResource(R.string.settings_start_folder)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "tailnet/device/share, or a 100.100.100.100:8080 address",
+                    stringResource(R.string.settings_tailnet_device_share_or_a_100_100),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 val failure = (check as? StartFolderCheck.Failed)?.message
@@ -244,7 +246,7 @@ private fun TaildriveStartFolderDialog(
                 enabled = !checking,
                 shapes = ButtonDefaults.shapes(),
             ) {
-                if (checking) LoadingIndicator(Modifier.size(20.dp)) else Text("Save")
+                if (checking) LoadingIndicator(Modifier.size(20.dp)) else Text(stringResource(R.string.settings_save))
             }
         },
         dismissButton = {
@@ -256,9 +258,9 @@ private fun TaildriveStartFolderDialog(
                     },
                     enabled = !checking,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Use the top") }
+                ) { Text(stringResource(R.string.settings_use_the_top)) }
             } else {
-                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
             }
         },
     )

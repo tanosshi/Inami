@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -74,6 +75,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.customFontFamily
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.CustomFont
 import kotlinx.coroutines.delay
@@ -138,9 +140,9 @@ internal fun AppFontSheet(
         ) {
             item(key = "header") {
                 Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
-                    Text("Font", style = MaterialTheme.typography.headlineSmallEmphasized)
+                    Text(stringResource(R.string.settings_font), style = MaterialTheme.typography.headlineSmallEmphasized)
                     Text(
-                        "Pick a built-in typeface, or bring your own. Fonts you add stay on this phone.",
+                        stringResource(R.string.settings_pick_a_built_in_typeface_or_bring),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -153,12 +155,12 @@ internal fun AppFontSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                 ) {
-                    FontSourceButton(Icons.Rounded.FileOpen, "Import font", enabled = !working) {
+                    FontSourceButton(Icons.Rounded.FileOpen, stringResource(R.string.settings_import_font), enabled = !working) {
                         picker.launch(FontMimeTypes)
                     }
-                    FontSourceButton(Icons.Rounded.Link, "From a link", enabled = !working) { showLinkDialog = true }
+                    FontSourceButton(Icons.Rounded.Link, stringResource(R.string.settings_from_a_link), enabled = !working) { showLinkDialog = true }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        FontSourceButton(Icons.Rounded.PhoneAndroid, "From this phone", enabled = !working) {
+                        FontSourceButton(Icons.Rounded.PhoneAndroid, stringResource(R.string.settings_from_this_phone), enabled = !working) {
                             viewModel.loadSystemFonts()
                             showSystemFonts = true
                         }
@@ -192,7 +194,7 @@ internal fun AppFontSheet(
             if (imported.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        "Fonts you import show up here. TTF and OTF files work, alone or inside a ZIP.",
+                        stringResource(R.string.settings_fonts_you_import_show_up_here_ttf),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -213,12 +215,12 @@ internal fun AppFontSheet(
                             viewModel.apply(font)
                         },
                         trailing = {
-                            InamiTooltip("Remove ${font.name}") {
+                            InamiTooltip(stringResource(R.string.shell_remove, font.name)) {
                                 IconButton(
                                     onClick = { haptic.quickClick(); viewModel.delete(font) },
                                     shapes = IconButtonDefaults.shapes(),
                                 ) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = "Remove ${font.name}")
+                                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.shell_remove, font.name))
                                 }
                             }
                         },
@@ -253,8 +255,8 @@ internal fun AppFontSheet(
     }
     (importState as? FontImportState.Choose)?.let { choice ->
         FontChoiceDialog(
-            title = "Pick a font",
-            body = "That import holds ${choice.candidates.size} families. Pick the one to use.",
+            title = stringResource(R.string.settings_pick_a_font),
+            body = stringResource(R.string.settings_that_import_holds_families_pick_the_one, choice.candidates.size),
             fonts = choice.candidates,
             onPick = viewModel::choose,
             onDismiss = viewModel::cancelChoice,
@@ -336,14 +338,14 @@ private fun ImportStatus(state: FontImportState, onDismiss: () -> Unit) {
                     }
                     is FontImportState.Applied -> {
                         Icon(Icons.Rounded.Check, contentDescription = null)
-                        Text("Now using ${current.name}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.settings_now_using, current.name), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     }
                     is FontImportState.Failed -> {
                         Icon(Icons.Rounded.ErrorOutline, contentDescription = null)
                         Text(current.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        InamiTooltip("Dismiss") {
+                        InamiTooltip(stringResource(R.string.settings_dismiss)) {
                             IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss")
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.settings_dismiss))
                             }
                         }
                     }
@@ -377,7 +379,7 @@ private fun FontRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                "Aa",
+                stringResource(R.string.settings_aa),
                 style = MaterialTheme.typography.headlineSmall.copy(fontFamily = family),
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
             )
@@ -390,7 +392,7 @@ private fun FontRow(
                 )
                 when {
                     family == null -> Text(
-                        "The font file is missing",
+                        stringResource(R.string.settings_the_font_file_is_missing),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -402,7 +404,7 @@ private fun FontRow(
                 }
             }
             Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                if (selected) Icon(Icons.Rounded.Check, contentDescription = "Selected")
+                if (selected) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.settings_selected))
             }
             trailing?.invoke()
         }
@@ -416,22 +418,22 @@ private fun FontLinkDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Link, contentDescription = null) },
-        title = { Text("Import from a link") },
+        title = { Text(stringResource(R.string.settings_import_from_a_link)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Paste a Google Fonts page, or a direct link to a TTF, OTF or ZIP file.",
+                    stringResource(R.string.settings_paste_a_google_fonts_page_or_a),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedTextField(
                     value = link,
                     onValueChange = { link = it },
-                    placeholder = { Text("fonts.google.com/specimen/…") },
+                    placeholder = { Text(stringResource(R.string.settings_fonts_google_com_specimen)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { if (link.isNotBlank()) onImport(link) }),
                     supportingText = {
-                        Text("Downloaded once from that site (for Google Fonts: fonts.google.com, which sees your IP address), then kept on this phone.")
+                        Text(stringResource(R.string.settings_downloaded_once_from_that_site_for_google))
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -439,11 +441,11 @@ private fun FontLinkDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
         },
         confirmButton = {
             Button(onClick = { onImport(link) }, enabled = link.isNotBlank(), shapes = ButtonDefaults.shapes()) {
-                Text("Import")
+                Text(stringResource(R.string.settings_import))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         },
     )
 }
@@ -484,7 +486,7 @@ private fun FontChoiceDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         },
     )
 }
@@ -503,9 +505,9 @@ private fun SystemFontsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Text("Fonts on this phone", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.settings_fonts_on_this_phone), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                "Inami uses the font straight from the system, so nothing is copied.",
+                stringResource(R.string.settings_inami_uses_the_font_straight_from_the),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
@@ -517,7 +519,7 @@ private fun SystemFontsSheet(
             }
             is SystemFontsState.Loaded -> if (current.fonts.isEmpty()) {
                 Text(
-                    "No usable fonts were found on this phone.",
+                    stringResource(R.string.settings_no_usable_fonts_were_found_on_this),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(24.dp),

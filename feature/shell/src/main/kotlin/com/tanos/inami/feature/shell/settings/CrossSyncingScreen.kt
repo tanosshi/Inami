@@ -1,7 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.common.timeAgo
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.provider.ui.accountServices
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.data.AccountConnections
@@ -90,7 +92,7 @@ fun CrossSyncingScreen(
     val scrollState = rememberScrollState()
     Scaffold(
         modifier = modifier,
-        topBar = { InamiTopBar(title = "Playlist sync", onNavigateUp = onNavigateUp) },
+        topBar = { InamiTopBar(title = stringResource(R.string.settings_playlist_sync), onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
         CrossSyncingSettingsContent(
             onOpenPlaylistSync = onOpenPlaylistSync,
@@ -154,7 +156,7 @@ fun CrossSyncingSettingsContent(
             exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
-                SegmentedListHeader("Synced playlists")
+                SegmentedListHeader(stringResource(R.string.settings_synced_playlists))
                 links.forEachIndexed { index, link ->
                     SyncedPlaylistRow(
                         index = index,
@@ -181,17 +183,17 @@ fun CrossSyncingSettingsContent(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                     Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-                    Text("Sync a playlist", style = ButtonDefaults.textStyleFor(height))
+                    Text(stringResource(R.string.settings_sync_a_playlist), style = ButtonDefaults.textStyleFor(height))
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
-            SegmentedListHeader("Options")
+            SegmentedListHeader(stringResource(R.string.settings_options))
             SegmentedListItem(index = 0, count = 2) {
                 Column(Modifier.weight(1f)) {
-                    Text("Playlist sync", style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(stringResource(R.string.settings_playlist_sync), style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
-                        if (settings.crossSyncEnabled) "Songs you add go online right away" else "Changes wait on this phone",
+                        if (settings.crossSyncEnabled) stringResource(R.string.settings_songs_you_add_go_online_right_away) else stringResource(R.string.settings_changes_wait_on_this_phone),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -207,7 +209,7 @@ fun CrossSyncingSettingsContent(
             }
             SegmentedListItem(index = 1, count = 2, enabled = settings.crossSyncEnabled) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Check for songs added online", style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(stringResource(R.string.settings_check_for_songs_added_online), style = MaterialTheme.typography.titleMediumEmphasized)
                     InamiConnectedChoiceGroup(
                         options = listOf(CrossSyncTrigger.ON_LAUNCH, CrossSyncTrigger.MANUAL),
                         selected = if (settings.crossSyncTrigger == CrossSyncTrigger.MANUAL) CrossSyncTrigger.MANUAL else CrossSyncTrigger.ON_LAUNCH,
@@ -320,8 +322,8 @@ private fun SyncedPlaylistRow(
     val haptic = LocalHapticController.current
     val problem = when {
         failure != null -> failure
-        openSongs == 1 -> "1 song needs you"
-        openSongs > 1 -> "$openSongs songs need you"
+        openSongs == 1 -> stringResource(R.string.settings_1_song_needs_you)
+        openSongs > 1 -> stringResource(R.string.settings_songs_need_you, openSongs)
         else -> null
     }
     SegmentedListItem(
@@ -331,7 +333,7 @@ private fun SyncedPlaylistRow(
             haptic.quickClick()
             onClick()
         },
-        onClickLabel = "Open sync details",
+        onClickLabel = stringResource(R.string.settings_open_sync_details),
     ) {
         ArtworkImage(
             model = playlist?.coverModel,
@@ -342,18 +344,18 @@ private fun SyncedPlaylistRow(
         )
         Column(Modifier.weight(1f)) {
             Text(
-                playlist?.name ?: "Playlist",
+                playlist?.name ?: stringResource(R.string.settings_playlist),
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = when {
-                    syncing -> "Syncing"
+                    syncing -> stringResource(R.string.settings_syncing)
                     problem != null -> problem
                     else -> listOfNotNull(
                         link.service.label.takeIf { showService },
-                        "Kept offline".takeIf { link.keepsOffline },
+                        stringResource(R.string.settings_kept_offline).takeIf { link.keepsOffline },
                         checkedLabel(link.lastSyncedAtSec),
                     ).joinToString(" · ")
                 },
@@ -388,13 +390,13 @@ private fun PlaylistPickSheet(playlists: List<Playlist>, onDismiss: () -> Unit, 
     val haptic = LocalHapticController.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
         Text(
-            "Which playlist?",
+            stringResource(R.string.settings_which_playlist),
             style = MaterialTheme.typography.headlineSmallEmphasized,
             modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp),
         )
         if (playlists.isEmpty()) {
             Text(
-                "All your playlists sync already. Create a new one in the Playlists tab first.",
+                stringResource(R.string.settings_all_your_playlists_sync_already_create_a),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp),

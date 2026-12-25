@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -30,6 +31,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
 import com.tanos.inami.feature.shell.settings.SettingsRowText
@@ -48,21 +50,21 @@ internal fun OwnSourcesScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     val own = remember(settings?.customMetadataProviders) { settings?.customMetadataProviders?.filter { it.isOwn } }
-    SongInfoScaffold(title = "Your own sources", onNavigateUp = onNavigateUp, snackbar = rememberUndoSnackbar(viewModel)) {
+    SongInfoScaffold(title = stringResource(R.string.settings_your_own_sources), onNavigateUp = onNavigateUp, snackbar = rememberUndoSnackbar(viewModel)) {
         val sources = own ?: return@SongInfoScaffold
         if (sources.isEmpty()) {
             SettingsPlainItem {
                 InamiEmptyState(
-                    message = "No sources of your own",
-                    hint = "Connect a web address that returns JSON, HTML or plain text. For people who know how it answers.",
+                    message = stringResource(R.string.settings_no_sources_of_your_own),
+                    hint = stringResource(R.string.settings_connect_a_web_address_that_returns_json),
                     icon = Icons.Rounded.Code,
-                    actionLabel = "Add a source",
+                    actionLabel = stringResource(R.string.settings_add_a_source),
                     onAction = { haptic.sectionOpen(); onAdd() },
                 )
             }
             return@SongInfoScaffold
         }
-        SettingsSubheader("Added by you")
+        SettingsSubheader(stringResource(R.string.settings_added_by_you))
         sources.forEach { source ->
             key(source.id) {
                 OwnSourceRow(
@@ -74,8 +76,8 @@ internal fun OwnSourcesScreen(
         }
         SettingsNavigationRow(
             icon = Icons.Rounded.Add,
-            title = "Add a source",
-            subtitle = "Any web address that returns JSON, HTML or plain text",
+            title = stringResource(R.string.settings_add_a_source),
+            subtitle = stringResource(R.string.settings_any_web_address_that_returns_json_html),
             onClick = onAdd,
         )
     }
@@ -108,9 +110,9 @@ private fun OwnSourceRow(source: CustomMetadataProvider, onToggle: (Boolean) -> 
             subtitle = listOfNotNull(source.category.title, host).joinToString(" · "),
             modifier = Modifier.weight(1f),
         )
-        InamiTooltip("Delete ${source.name}") {
+        InamiTooltip(stringResource(R.string.settings_delete_2, source.name)) {
             IconButton(onClick = { haptic.quickClick(); onDelete() }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Rounded.Delete, contentDescription = "Delete ${source.name}")
+                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.settings_delete_2, source.name))
             }
         }
         InamiSwitch(checked = source.enabled, onCheckedChange = null)

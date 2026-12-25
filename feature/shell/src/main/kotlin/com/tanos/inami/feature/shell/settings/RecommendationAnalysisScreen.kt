@@ -23,12 +23,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.RecommendationAnalysis
 import java.util.Locale
 import com.tanos.inami.designsystem.LocalHapticController
@@ -54,8 +56,8 @@ fun RecommendationAnalysisRoute(
         OutlinedTextField(
             value = input,
             onValueChange = { viewModel.input.value = it },
-            label = { Text("Song name or YouTube URL") },
-            placeholder = { Text("Song name, music.youtube.com, youtube.com, or youtu.be") },
+            label = { Text(stringResource(R.string.settings_song_name_or_youtube_url)) },
+            placeholder = { Text(stringResource(R.string.settings_song_name_music_youtube_com_youtube_com)) },
             singleLine = true,
             enabled = !loading,
             modifier = Modifier.fillMaxWidth(),
@@ -65,20 +67,20 @@ fun RecommendationAnalysisRoute(
             enabled = input.isNotBlank() && !loading,
             modifier = Modifier.fillMaxWidth(),
             shapes = ButtonDefaults.shapes(),
-        ) { Text("Analyse recommendations") }
+        ) { Text(stringResource(R.string.settings_analyse_recommendations)) }
         if (loading) LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
 
         when (val current = state) {
             RecommendationAnalysisUiState.Idle -> Text(
-                "No analysis run.",
+                stringResource(R.string.settings_no_analysis_run),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            RecommendationAnalysisUiState.Loading -> Text("Running real recommendation pipeline…")
+            RecommendationAnalysisUiState.Loading -> Text(stringResource(R.string.settings_running_real_recommendation_pipeline))
             is RecommendationAnalysisUiState.Failed -> {
                 Text(current.message, color = MaterialTheme.colorScheme.error)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze() }, shapes = ButtonDefaults.shapes()) { Text("Run again") }
-                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.clear() }, shapes = ButtonDefaults.shapes()) { Text("Clear") }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_run_again)) }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.clear() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_clear)) }
                 }
             }
             is RecommendationAnalysisUiState.Ready -> {
@@ -86,9 +88,9 @@ fun RecommendationAnalysisRoute(
                     Button(
                         onClick = { haptic.quickClick(); clipboard.setText(AnnotatedString(current.analysis.toDiagnosticText())) },
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Copy results") }
-                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze() }, shapes = ButtonDefaults.shapes()) { Text("Run again") }
-                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.clear() }, shapes = ButtonDefaults.shapes()) { Text("Clear") }
+                    ) { Text(stringResource(R.string.settings_copy_results)) }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_run_again)) }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.clear() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_clear)) }
                 }
                 AnalysisResults(
                     analysis = current.analysis,
@@ -110,7 +112,7 @@ private fun AnalysisResults(analysis: RecommendationAnalysis, modifier: Modifier
     ) {
         item {
             AnalysisCard(
-                title = "Pipeline summary",
+                title = stringResource(R.string.settings_pipeline_summary),
                 lines = listOf(
                     "Seed: ${analysis.seed.title} — ${analysis.seed.artist}",
                     "Video ID: ${analysis.seed.videoId.orEmpty()}",
@@ -124,7 +126,7 @@ private fun AnalysisResults(analysis: RecommendationAnalysis, modifier: Modifier
                 ),
             )
         }
-        item { Text("Ordered recommendations (${analysis.results.size})", style = MaterialTheme.typography.titleMedium) }
+        item { Text(stringResource(R.string.settings_ordered_recommendations, analysis.results.size), style = MaterialTheme.typography.titleMedium) }
         items(analysis.results, key = { "${it.finalRank}:${it.videoId}" }) { item ->
             AnalysisCard(
                 title = "${item.finalRank}. ${item.title}",
@@ -137,19 +139,19 @@ private fun AnalysisResults(analysis: RecommendationAnalysis, modifier: Modifier
             )
         }
         item { HorizontalDivider() }
-        item { Text("Duplicate or rejected items (${analysis.rejectedItems.size})", style = MaterialTheme.typography.titleMedium) }
+        item { Text(stringResource(R.string.settings_duplicate_or_rejected_items, analysis.rejectedItems.size), style = MaterialTheme.typography.titleMedium) }
         items(analysis.rejectedItems, key = { "${it.providerRank}:${it.videoId}:${it.reason}" }) { item ->
             AnalysisCard(
-                title = item.title.ifBlank { "Missing title" },
+                title = item.title.ifBlank { stringResource(R.string.settings_missing_title) },
                 lines = listOf(
-                    item.artist.ifBlank { "Unknown artist" },
+                    item.artist.ifBlank { stringResource(R.string.settings_unknown_artist) },
                     "Video ID: ${item.videoId.ifBlank { "Missing" }}",
                     "Provider rank: ${item.providerRank} · Rejected: ${item.reason.name}",
                 ),
             )
         }
         item { HorizontalDivider() }
-        item { Text("Provider errors (${analysis.providerErrors.size})", style = MaterialTheme.typography.titleMedium) }
+        item { Text(stringResource(R.string.settings_provider_errors, analysis.providerErrors.size), style = MaterialTheme.typography.titleMedium) }
         items(analysis.providerErrors, key = { "${it.provider}:${it.failure}" }) { error ->
             Text(
                 "${error.provider.name}: ${error.failure.name}",

@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.util.keyedUniquely
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +42,7 @@ import com.tanos.inami.data.ResolveItemState
 import com.tanos.inami.data.ResolveStatus
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.feature.shell.R
 import java.text.DateFormat
 import java.util.Date
 import com.tanos.inami.designsystem.LocalHapticController
@@ -61,17 +63,17 @@ fun ResolveProgressScreen(
 
     Scaffold(
         modifier = modifier,
-        topBar = { InamiTopBar(title = "Resolving songs", onNavigateUp = onNavigateUp) },
+        topBar = { InamiTopBar(title = stringResource(R.string.settings_resolving_songs), onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
         Column(Modifier.padding(innerPadding).fillMaxSize()) {
             Text(
                 text = when (val current = status) {
-                    ResolveStatus.Idle -> "No resolve run yet."
+                    ResolveStatus.Idle -> stringResource(R.string.settings_no_resolve_run_yet)
                     is ResolveStatus.Running ->
-                        "Resolving ${current.done + 1} of ${current.total}" +
+                        stringResource(R.string.settings_resolving_of, current.done + 1, current.total) +
                             current.currentTitle.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
                     is ResolveStatus.Completed ->
-                        "Finished — ${current.resolved} resolved, ${current.failed} failed"
+                        stringResource(R.string.settings_finished_resolved_failed, current.resolved, current.failed)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -93,7 +95,7 @@ fun ResolveProgressScreen(
                             modifier = Modifier.padding(horizontal = 8.dp),
                             shapes = ButtonDefaults.shapes(),
                         ) {
-                            Text(if (showLogs) "Hide logs" else "Show logs (${logs.size})")
+                            Text(if (showLogs) stringResource(R.string.settings_hide_logs) else stringResource(R.string.settings_show_logs, logs.size))
                         }
                     }
                     if (showLogs) {
@@ -131,11 +133,11 @@ private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
         headlineContent = { Text(item.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             when (val state = item.state) {
-                ResolveItemState.Pending -> Text("Waiting…")
-                ResolveItemState.Searching -> Text("Searching…")
-                ResolveItemState.AddedOnline -> Text("Added as online entry")
-                ResolveItemState.Downloading -> Text("Downloading…")
-                ResolveItemState.Downloaded -> Text("Downloaded to library")
+                ResolveItemState.Pending -> Text(stringResource(R.string.settings_waiting))
+                ResolveItemState.Searching -> Text(stringResource(R.string.settings_searching))
+                ResolveItemState.AddedOnline -> Text(stringResource(R.string.settings_added_as_online_entry))
+                ResolveItemState.Downloading -> Text(stringResource(R.string.settings_downloading_2))
+                ResolveItemState.Downloaded -> Text(stringResource(R.string.settings_downloaded_to_library))
                 is ResolveItemState.Failed -> Text(
                     state.reason,
                     color = MaterialTheme.colorScheme.error,
@@ -159,7 +161,7 @@ private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 12.dp),
                     )
-                    TextButton(onClick = { haptic.quickClick(); onRetry() }, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                    TextButton(onClick = { haptic.quickClick(); onRetry() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_retry)) }
                 }
                 ResolveItemState.Pending -> Unit
             }

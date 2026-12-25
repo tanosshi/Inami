@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.HeadGestureAction
 import com.tanos.inami.model.HeadGesturePreset
 import com.tanos.inami.playback.headgesture.HeadAngles
@@ -106,9 +108,9 @@ internal fun PresetSheet(
                     )
                     Text(
                         if (preset.scans == 0) {
-                            "Built-in · counts past $trigger°. Add scans so it learns your move."
+                            stringResource(R.string.head_built_in_counts_past_add_scans_so, trigger)
                         } else {
-                            "Learned from ${preset.sourceLabel()} · counts past $trigger°"
+                            stringResource(R.string.head_learned_from_counts_past, preset.sourceLabel(), trigger)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
@@ -154,7 +156,7 @@ internal fun PresetSheet(
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 ) {
                     Icon(Icons.Filled.TouchApp, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text("Try it", modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.shell_try_it), modifier = Modifier.padding(start = 8.dp))
                 }
                 FilledTonalButton(
                     onClick = {
@@ -166,18 +168,18 @@ internal fun PresetSheet(
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 ) {
                     Icon(Icons.Filled.AddCircle, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text("Add scans", modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.head_add_scans), modifier = Modifier.padding(start = 8.dp))
                 }
             }
             if (!live) {
                 Text(
-                    "Connect your buds on the Head gestures screen to try or scan this gesture.",
+                    stringResource(R.string.head_connect_your_buds_on_the_head_gestures),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
             Text(
-                "What it does",
+                stringResource(R.string.head_what_it_does),
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 color = colors.primary,
                 modifier = Modifier.semantics { heading() },
@@ -193,7 +195,7 @@ internal fun PresetSheet(
                 modifier = Modifier.align(Alignment.End),
             ) {
                 Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Text("Delete gesture", modifier = Modifier.padding(start = 8.dp))
+                Text(stringResource(R.string.head_delete_gesture), modifier = Modifier.padding(start = 8.dp))
             }
         }
     }
@@ -201,13 +203,13 @@ internal fun PresetSheet(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-            title = { Text("Delete ${preset.name.lowercase()}?") },
+            title = { Text(stringResource(R.string.head_delete, preset.name.lowercase())) },
             text = {
                 Text(
                     if (preset.scans > 0) {
-                        "Its ${preset.sourceLabel()} go with it. You can record it again any time."
+                        stringResource(R.string.head_its_go_with_it_you_can_record, preset.sourceLabel())
                     } else {
-                        "You can bring it back later with Defaults."
+                        stringResource(R.string.head_you_can_bring_it_back_later_with)
                     },
                 )
             },
@@ -220,10 +222,10 @@ internal fun PresetSheet(
                     },
                     shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                ) { Text("Delete") }
+                ) { Text(stringResource(R.string.shell_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }, shapes = ButtonDefaults.shapes()) { Text("Keep") }
+                TextButton(onClick = { confirmDelete = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_keep)) }
             },
         )
     }

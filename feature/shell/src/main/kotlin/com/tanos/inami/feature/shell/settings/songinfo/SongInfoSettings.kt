@@ -10,8 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
@@ -53,7 +55,7 @@ internal fun SongInfoSettings(
         )
     }
 
-    SettingsSubheader("Where it comes from")
+    SettingsSubheader(stringResource(R.string.settings_where_it_comes_from))
     SongInfoDestination.entries.forEach { page ->
         val kind = page.kind ?: return@forEach
         key(kind) {
@@ -67,15 +69,15 @@ internal fun SongInfoSettings(
     }
     SettingsNavigationRow(
         icon = settingsCategoryIcon(SettingsCategory.PLUGINS),
-        title = "Get more sources",
-        subtitle = if (installed == 0) "None installed yet" else "$installed installed",
+        title = stringResource(R.string.settings_get_more_sources),
+        subtitle = if (installed == 0) stringResource(R.string.settings_none_installed_yet) else "$installed installed",
         onClick = { onOpenCategory(SettingsCategory.PLUGINS) },
     )
 
-    SettingsSubheader("Automatic")
+    SettingsSubheader(stringResource(R.string.shell_automatic))
     SwitchRow(
-        title = "Enrich new songs by itself",
-        subtitle = "Right after they are added to this phone",
+        title = stringResource(R.string.settings_enrich_new_songs_by_itself),
+        subtitle = stringResource(R.string.settings_right_after_they_are_added_to_this),
         checked = settings.autoEnrichEnabled,
         onCheckedChange = viewModel::setAutomatic,
         feature = FeatureId.AUTO_SONG_INFO,
@@ -83,32 +85,32 @@ internal fun SongInfoSettings(
     if (providers.supports(ProviderCapability.STREAM)) {
         SettingsRevealedRows(settings.autoEnrichEnabled) {
             SwitchRow(
-                title = "Only songs from online",
-                subtitle = "For new songs only: downloads and streams, not your own files",
+                title = stringResource(R.string.settings_only_songs_from_online),
+                subtitle = stringResource(R.string.settings_for_new_songs_only_downloads_and_streams),
                 checked = settings.autoEnrichOnlineOnly,
                 onCheckedChange = onOnlineOnlyChange,
             )
         }
         SwitchRow(
-            title = "Better covers for streamed songs",
-            subtitle = "Sharper artwork while you stream",
+            title = stringResource(R.string.settings_better_covers_for_streamed_songs),
+            subtitle = stringResource(R.string.settings_sharper_artwork_while_you_stream),
             checked = settings.improveStreamedAlbumCovers,
             onCheckedChange = onBetterCoversChange,
         )
     }
     SettingsNavigationRow(
         icon = Icons.Rounded.Schedule,
-        title = "When to look things up",
+        title = stringResource(R.string.settings_when_to_look_things_up),
         subtitle = settings.lookupLevel()?.title
-            ?: "Your own mix, ${settings.enricherBehavior.contexts.size} of ${EnrichmentContext.entries.size} moments",
+            ?: stringResource(R.string.settings_your_own_mix_of_moments, settings.enricherBehavior.contexts.size, EnrichmentContext.entries.size),
         onClick = { onOpen(SongInfoDestination.SCHEDULE) },
     )
 
-    SettingsSubheader("Files")
+    SettingsSubheader(stringResource(R.string.settings_files))
     SettingsNavigationRow(
         icon = Icons.Rounded.SaveAs,
-        title = "Write info into your music files",
-        subtitle = "So other apps and players see it too",
+        title = stringResource(R.string.settings_write_info_into_your_music_files),
+        subtitle = stringResource(R.string.settings_so_other_apps_and_players_see_it),
         onClick = { onOpen(SongInfoDestination.FILES) },
     )
 
@@ -116,15 +118,15 @@ internal fun SongInfoSettings(
         val hasSources = remember(settings) { settings.songInfoKinds().isNotEmpty() }
         SettingsNavigationRow(
             icon = Icons.Rounded.NetworkCheck,
-            title = "Test sources",
-            subtitle = if (hasSources) "Check that each source answers" else "Choose a source first",
+            title = stringResource(R.string.settings_test_sources),
+            subtitle = if (hasSources) stringResource(R.string.settings_check_that_each_source_answers) else stringResource(R.string.settings_choose_a_source_first),
             onClick = { onOpen(SongInfoDestination.TEST_SOURCES) },
             enabled = hasSources,
         )
         SettingsNavigationRow(
             icon = Icons.Rounded.Search,
-            title = "Look inside a song's info",
-            subtitle = "Every field and where it came from",
+            title = stringResource(R.string.settings_look_inside_a_songs_info),
+            subtitle = stringResource(R.string.settings_every_field_and_where_it_came_from),
             onClick = onOpenInspector,
         )
         // Typed-in sources, scraping included, belong to the GitHub build.
@@ -132,8 +134,8 @@ internal fun SongInfoSettings(
             val own = settings.customMetadataProviders.count { it.isOwn }
             SettingsNavigationRow(
                 icon = Icons.Rounded.Code,
-                title = "Your own sources",
-                subtitle = if (own == 0) "Connect a web address yourself" else "$own added",
+                title = stringResource(R.string.settings_your_own_sources),
+                subtitle = if (own == 0) stringResource(R.string.settings_connect_a_web_address_yourself) else "$own added",
                 onClick = { onOpen(SongInfoDestination.OWN_SOURCES) },
             )
         }

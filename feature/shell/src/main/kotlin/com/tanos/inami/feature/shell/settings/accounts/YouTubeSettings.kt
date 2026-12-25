@@ -6,8 +6,10 @@ import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.OnlineAccountActions
 import com.tanos.inami.feature.shell.settings.OnlineAccountCard
 import com.tanos.inami.feature.shell.settings.OpenYouTubeLinksRow
@@ -40,65 +42,65 @@ internal fun YouTubeSettings(
     val connected = connection is YouTubeMusicConnection.Connected
     val turnOn = rememberTurnOnYouTube(viewModel)
     SwitchRow(
-        title = "YouTube",
-        subtitle = "Search, stream and download without an account",
+        title = stringResource(R.string.settings_youtube),
+        subtitle = stringResource(R.string.settings_search_stream_and_download_without_an),
         checked = on,
         onCheckedChange = { wantOn -> if (wantOn) turnOn {} else viewModel.setStreamingEnabled(false) },
         optimistic = false,
     )
     SettingsRevealedRows(visible = on || connection !is YouTubeMusicConnection.Disconnected) {
-        SettingsSubheader("Account")
+        SettingsSubheader(stringResource(R.string.settings_account))
         OnlineAccountCard(
             service = OnlineService.YOUTUBE_MUSIC,
             connection = connection,
             actions = account,
-            intro = "Optional. Adds your YouTube Music playlists and liked songs.",
+            intro = stringResource(R.string.settings_optional_adds_your_youtube_music),
         )
     }
     SettingsRevealedRows(visible = on) {
-        SettingsSubheader("Search results")
+        SettingsSubheader(stringResource(R.string.settings_search_results))
         SwitchRow(
-            title = "Strict search",
-            subtitle = "Stricter matching after the top 3 results",
+            title = stringResource(R.string.settings_strict_search),
+            subtitle = stringResource(R.string.settings_stricter_matching_after_the_top_3_results),
             checked = settings.strictYouTubeSearchEnabled,
             onCheckedChange = viewModel::setStrictYouTubeSearchEnabled,
         )
         SwitchRow(
-            title = "Ensure results are music",
-            subtitle = "Hide videos and non-songs",
+            title = stringResource(R.string.settings_ensure_results_are_music),
+            subtitle = stringResource(R.string.settings_hide_videos_and_non_songs),
             checked = settings.ensureYouTubeMusicResults,
             onCheckedChange = viewModel::setEnsureYouTubeMusicResults,
         )
         SponsorBlockSettingsRows(settings.sponsorBlock)
 
-        SettingsSubheader("More")
+        SettingsSubheader(stringResource(R.string.settings_more))
         OpenYouTubeLinksRow()
         SettingsNavigationRow(
             icon = Icons.Rounded.Healing,
             title = SettingsCategory.FALLBACKS.title,
-            subtitle = if (settings.streamingFallbacks.enabled) "Tries other sources" else "Stays with YouTube",
+            subtitle = if (settings.streamingFallbacks.enabled) stringResource(R.string.settings_tries_other_sources) else stringResource(R.string.settings_stays_with_youtube),
             onClick = { onOpen(SettingsCategory.FALLBACKS, null) },
         )
         SettingsNavigationRow(
             icon = Icons.Rounded.CloudDownload,
-            title = "Offline downloads",
+            title = stringResource(R.string.settings_offline_downloads),
             subtitle = when {
-                !connected -> "Available once your account is linked"
-                settings.youtubeMusicAutoDownloadPlaylists || settings.youtubeMusicAutoDownloadLiked -> "On · in Downloads"
-                else -> "Off · in Downloads"
+                !connected -> stringResource(R.string.settings_available_once_your_account_is_linked)
+                settings.youtubeMusicAutoDownloadPlaylists || settings.youtubeMusicAutoDownloadLiked -> stringResource(R.string.settings_on_in_downloads)
+                else -> stringResource(R.string.settings_off_in_downloads)
             },
             onClick = { onOpen(SettingsCategory.DOWNLOADS, SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS.name) },
         )
         SettingsNavigationRow(
             icon = Icons.Rounded.PlayCircle,
-            title = "Autoplay and mixes",
-            subtitle = if (settings.autoplaySimilarSongs) "On · in Playback" else "Off · in Playback",
+            title = stringResource(R.string.settings_autoplay_and_mixes),
+            subtitle = if (settings.autoplaySimilarSongs) stringResource(R.string.settings_on_in_playback) else stringResource(R.string.settings_off_in_playback),
             onClick = { onOpen(SettingsCategory.PLAYBACK, SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS.name) },
         )
         SettingsNavigationRow(
             icon = Icons.Rounded.Sync,
             title = SettingsCategory.CROSS_SYNCING.title,
-            subtitle = if (settings.crossSyncEnabled) "On" else "Off",
+            subtitle = if (settings.crossSyncEnabled) stringResource(R.string.settings_on_2) else stringResource(R.string.settings_off),
             onClick = { onOpen(SettingsCategory.CROSS_SYNCING, null) },
         )
 
@@ -106,13 +108,13 @@ internal fun YouTubeSettings(
             YtDlpUpdateRow()
             YtDlpCustomFlagsRow(value = settings.ytDlpCustomArguments, onValueChange = viewModel::setYtDlpCustomArguments)
             SettingsSliderRow(
-                title = "Songs prepared ahead",
+                title = stringResource(R.string.settings_songs_prepared_ahead),
                 value = settings.newPipeResolveAmount.toFloat(),
                 valueRange = 1f..24f,
                 steps = 22,
                 valueLabel = { "${it.roundToInt()}" },
                 onValueCommit = { viewModel.setNewPipeResolveAmount(it.roundToInt()) },
-                subtitle = "Search and playlist songs made ready before you tap one",
+                subtitle = stringResource(R.string.settings_search_and_playlist_songs_made_ready),
             )
         }
     }

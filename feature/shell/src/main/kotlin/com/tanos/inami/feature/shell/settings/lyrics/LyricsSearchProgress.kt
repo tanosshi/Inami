@@ -13,9 +13,11 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsActionRow
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 
@@ -32,17 +34,17 @@ internal fun LyricsSearchProgress(state: IndexState, onStart: () -> Unit, onPaus
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (shown) {
                 IndexState.Idle -> SettingsActionRow(
-                    title = "Getting ready",
-                    subtitle = "Starts in a moment and goes on in the background",
-                    actionLabel = "Start",
+                    title = stringResource(R.string.settings_getting_ready),
+                    subtitle = stringResource(R.string.settings_starts_in_a_moment_and_goes_on),
+                    actionLabel = stringResource(R.string.settings_start),
                     onClick = onStart,
                     icon = Icons.Rounded.Lyrics,
                 )
                 is IndexState.Indexing -> {
                     SettingsActionRow(
-                        title = "Reading your lyrics",
+                        title = stringResource(R.string.settings_reading_your_lyrics),
                         subtitle = readingLine(shown),
-                        actionLabel = "Pause",
+                        actionLabel = stringResource(R.string.settings_pause),
                         onClick = onPause,
                         icon = Icons.Rounded.Lyrics,
                     )
@@ -53,9 +55,9 @@ internal fun LyricsSearchProgress(state: IndexState, onStart: () -> Unit, onPaus
                 }
                 is IndexState.Paused -> {
                     SettingsActionRow(
-                        title = "Paused",
-                        subtitle = "${shown.indexedCount.grouped()} of ${shown.totalCount.grouped()} songs",
-                        actionLabel = "Resume",
+                        title = stringResource(R.string.settings_paused),
+                        subtitle = stringResource(R.string.settings_of_songs, shown.indexedCount.grouped(), shown.totalCount.grouped()),
+                        actionLabel = stringResource(R.string.settings_resume),
                         onClick = onResume,
                         icon = Icons.Rounded.Pause,
                     )
@@ -66,17 +68,17 @@ internal fun LyricsSearchProgress(state: IndexState, onStart: () -> Unit, onPaus
                     )
                 }
                 is IndexState.Completed -> SettingsActionRow(
-                    title = "Ready",
-                    subtitle = "${shown.indexedCount.grouped()} songs checked. New ones are added by themselves.",
-                    actionLabel = "Redo",
+                    title = stringResource(R.string.shell_ready),
+                    subtitle = stringResource(R.string.settings_songs_checked_new_ones_are_added_by, shown.indexedCount.grouped()),
+                    actionLabel = stringResource(R.string.settings_redo),
                     onClick = onStart,
                     icon = Icons.Rounded.DoneAll,
                 )
                 is IndexState.Error -> SettingsActionRow(
-                    title = "That didn't work",
+                    title = stringResource(R.string.settings_that_didnt_work),
                     subtitle = shown.error,
                     subtitleColor = MaterialTheme.colorScheme.error,
-                    actionLabel = "Try again",
+                    actionLabel = stringResource(R.string.shell_try_again),
                     onClick = onStart,
                     icon = Icons.Rounded.PriorityHigh,
                 )

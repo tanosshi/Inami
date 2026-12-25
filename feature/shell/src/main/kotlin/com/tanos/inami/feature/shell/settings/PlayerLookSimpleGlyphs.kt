@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -34,13 +33,14 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.player.style.PlayerBackdropSample
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.PlayButtonStyle
-import com.tanos.inami.model.PlayerBackdrop
 import com.tanos.inami.model.PlayerCoverShape
 import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.PlayerTitleSize
@@ -517,7 +517,7 @@ internal fun TitleSizeMini(
         // Sized from the art box in dp, so a large system font cannot push the specimen out of its tile.
         val glyph = with(LocalDensity.current) { (minOf(maxWidth, maxHeight) * share).toSp() }
         Text(
-            "Aa",
+            stringResource(R.string.settings_aa),
             style = MaterialTheme.typography.titleMediumEmphasized.copy(fontSize = glyph, lineHeight = glyph),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,

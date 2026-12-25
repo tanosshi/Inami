@@ -1,7 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
@@ -199,7 +201,7 @@ internal fun HomeSettingsContent(
         )
     }
     if (tips.isNotEmpty()) {
-        SettingsSubheader("Suggestions")
+        SettingsSubheader(stringResource(R.string.settings_suggestions))
         Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
             HomeTipList(
                 tips = tips,
@@ -215,12 +217,12 @@ internal fun HomeSettingsContent(
             )
         }
     }
-    SettingsSubheader("Where picks come from")
-    SettingsNote("Add sources to mix in songs from elsewhere")
+    SettingsSubheader(stringResource(R.string.settings_where_picks_come_from))
+    SettingsNote(stringResource(R.string.settings_add_sources_to_mix_in_songs_from))
     SwitchRow(
         icon = Icons.Rounded.LibraryMusic,
-        title = "Your library",
-        subtitle = "Songs on this device",
+        title = stringResource(R.string.settings_your_library),
+        subtitle = stringResource(R.string.settings_songs_on_this_device),
         checked = true,
         enabled = false,
         onCheckedChange = {},
@@ -240,8 +242,8 @@ internal fun HomeSettingsContent(
             onCheckedChange = { viewModel.setSourceEnabled(source, it) },
         )
     }
-    SettingsSubheader("Sections")
-    SettingsNote("Drag to reorder. Tap for details. On Home itself, hold a section's title to move or hide it.")
+    SettingsSubheader(stringResource(R.string.settings_sections))
+    SettingsNote(stringResource(R.string.settings_drag_to_reorder_tap_for_details_on))
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         HomeSectionList(
             sections = sections,
@@ -270,7 +272,7 @@ internal fun HomeSettingsContent(
         ) {
             Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-            Text("Reset to the default layout")
+            Text(stringResource(R.string.settings_reset_to_the_default_layout))
         }
     }
 }
@@ -339,7 +341,7 @@ private fun HomeSectionList(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged { if (!open) rowHeightPx = it.height.toFloat() }
-                            .clickable(onClickLabel = if (open) "Hide details" else "Show details") {
+                            .clickable(onClickLabel = if (open) stringResource(R.string.settings_hide_details) else stringResource(R.string.settings_show_details)) {
                                 haptic.quickClick()
                                 expanded = if (open) null else section
                             }
@@ -448,7 +450,7 @@ private fun SectionDetails(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        "Not on Home yet. ${status.hint}",
+                        stringResource(R.string.settings_not_on_home_yet, status.hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
@@ -456,7 +458,7 @@ private fun SectionDetails(
             }
         }
         if (range != null) {
-            Text("Looks at", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.settings_looks_at), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 HomeRange.entries.forEach { option ->
                     FilterChip(
@@ -473,7 +475,7 @@ private fun SectionDetails(
                 }
             }
             Text(
-                "Time range for ${section.label}. Home's range button overrides it.",
+                stringResource(R.string.settings_time_range_for_homes_range_button, section.label),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

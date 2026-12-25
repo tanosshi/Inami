@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import com.tanos.inami.designsystem.component.InamiSwitch
@@ -91,6 +92,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.delay
 
 internal val SetupContentMaxWidth = 560.dp
@@ -625,7 +627,7 @@ internal fun SetupTopBar(
                 enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
                 exit = scaleOut(motion.fastEffects()) + fadeOut(motion.fastEffects()),
             ) {
-                InamiTooltip("Back") {
+                InamiTooltip(stringResource(R.string.shell_back)) {
                     IconButton(
                         onClick = {
                             haptic.quickClick()
@@ -634,7 +636,7 @@ internal fun SetupTopBar(
                         enabled = enabled,
                         shapes = IconButtonDefaults.shapes(),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.shell_back))
                     }
                 }
             }
@@ -655,7 +657,7 @@ internal fun SetupTopBar(
                     },
                     enabled = enabled,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Skip") }
+                ) { Text(stringResource(R.string.setup_skip)) }
             }
         }
     }

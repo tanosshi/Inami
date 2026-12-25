@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.focus.FocusRequester
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.PlayerLookFile
 import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.SAVED_PLAYER_LOOK_NAME_MAX
@@ -107,7 +109,7 @@ internal fun PlayerLookManageSheet(
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Current player style", style = MaterialTheme.typography.titleLargeEmphasized)
+            Text(stringResource(R.string.settings_current_player_style), style = MaterialTheme.typography.titleLargeEmphasized)
             Text(
                 currentName,
                 style = MaterialTheme.typography.bodyMedium,
@@ -115,7 +117,7 @@ internal fun PlayerLookManageSheet(
             )
             Spacer(Modifier.size(4.dp))
             ManageAction(
-                title = "Save as a preset",
+                title = stringResource(R.string.settings_save_as_a_preset),
                 icon = Icons.Rounded.BookmarkAdd,
                 kind = ManageActionKind.PRIMARY,
             ) {
@@ -123,7 +125,7 @@ internal fun PlayerLookManageSheet(
                 dialog = ManageLookDialog.SAVE
             }
             ManageAction(
-                title = "Reset player look",
+                title = stringResource(R.string.settings_reset_player_look),
                 icon = Icons.Rounded.RestartAlt,
                 kind = ManageActionKind.TONAL,
             ) {
@@ -131,7 +133,7 @@ internal fun PlayerLookManageSheet(
                 dialog = ManageLookDialog.RESET
             }
             ManageAction(
-                title = "Clear saved presets",
+                title = stringResource(R.string.settings_clear_saved_presets),
                 icon = Icons.Rounded.DeleteSweep,
                 kind = ManageActionKind.DESTRUCTIVE,
                 enabled = savedNames.isNotEmpty(),
@@ -154,20 +156,20 @@ internal fun PlayerLookManageSheet(
                     Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 }
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Import a shared preset")
+                Text(stringResource(R.string.settings_import_a_shared_preset))
             }
         }
     }
 
     when (dialog) {
         ManageLookDialog.SAVE -> LookNameDialog(
-            title = "Save as a preset",
-            intro = "It joins the presets row, ready to come back to at any time.",
+            title = stringResource(R.string.settings_save_as_a_preset),
+            intro = stringResource(R.string.settings_it_joins_the_presets_row_ready_to),
             icon = Icons.Rounded.BookmarkAdd,
             initial = suggestedName,
             takenNames = savedNames,
             replaceAllowed = true,
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.settings_save),
             onConfirm = { name ->
                 haptic.successPulse()
                 closeAfter { onSave(name) }
@@ -176,13 +178,13 @@ internal fun PlayerLookManageSheet(
         )
         ManageLookDialog.IMPORT -> imported?.let { file ->
             LookNameDialog(
-                title = "Import preset",
-                intro = "Adds the shared look to your presets. Your current look doesn't change until you pick it.",
+                title = stringResource(R.string.settings_import_preset),
+                intro = stringResource(R.string.settings_adds_the_shared_look_to_your_presets),
                 icon = Icons.Rounded.FileOpen,
-                initial = file.name.ifEmpty { "Imported look" },
+                initial = file.name.ifEmpty { stringResource(R.string.settings_imported_look) },
                 takenNames = savedNames,
                 replaceAllowed = true,
-                confirmLabel = "Import",
+                confirmLabel = stringResource(R.string.settings_import),
                 onConfirm = { name ->
                     haptic.successPulse()
                     closeAfter { onImport(name, file.look) }
@@ -193,14 +195,14 @@ internal fun PlayerLookManageSheet(
         ManageLookDialog.IMPORT_FAILED -> AlertDialog(
             onDismissRequest = { dialog = null },
             icon = { Icon(Icons.Rounded.ErrorOutline, contentDescription = null) },
-            title = { Text("Couldn't import") },
-            text = { Text("That file isn't an Inami player look. Share one from a saved preset's menu to get a file that works.") },
-            confirmButton = { TextButton(onClick = { dialog = null }) { Text("OK") } },
+            title = { Text(stringResource(R.string.settings_couldnt_import)) },
+            text = { Text(stringResource(R.string.settings_that_file_isnt_an_inami_player_look)) },
+            confirmButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_ok)) } },
         )
         ManageLookDialog.RESET -> ConfirmLookDialog(
-            title = "Reset the player look?",
-            text = "Every player look setting goes back to Artwork first. Your saved presets stay; save this look as a preset first if you want to keep it.",
-            confirm = "Reset",
+            title = stringResource(R.string.settings_reset_the_player_look),
+            text = stringResource(R.string.settings_every_player_look_setting_goes_back_to),
+            confirm = stringResource(R.string.settings_reset),
             icon = Icons.Rounded.RestartAlt,
             destructive = false,
             onConfirm = {
@@ -210,13 +212,13 @@ internal fun PlayerLookManageSheet(
             onDismiss = { dialog = null },
         )
         ManageLookDialog.CLEAR -> ConfirmLookDialog(
-            title = "Delete all saved presets?",
+            title = stringResource(R.string.settings_delete_all_saved_presets),
             text = if (savedNames.size == 1) {
-                "“${savedNames.first()}” will be deleted. Built-in looks stay. This can't be undone."
+                stringResource(R.string.settings_will_be_deleted_built_in_looks_stay, savedNames.first())
             } else {
-                "All ${savedNames.size} saved presets will be deleted. Built-in looks stay. This can't be undone."
+                stringResource(R.string.settings_all_saved_presets_will_be_deleted_built, savedNames.size)
             },
-            confirm = "Delete",
+            confirm = stringResource(R.string.shell_delete),
             icon = Icons.Rounded.DeleteSweep,
             destructive = true,
             onConfirm = {
@@ -235,12 +237,12 @@ internal fun ManagePlayerStyleRow(viewModel: SettingsViewModel = hiltViewModel()
     var open by rememberSaveable { mutableStateOf(false) }
     val savedCount = settings.savedPlayerLooks.size
     SettingsNavigationRow(
-        icon = settingsIconFor("Manage current player style"),
-        title = "Manage current player style",
+        icon = settingsIconFor(stringResource(R.string.settings_manage_current_player_style)),
+        title = stringResource(R.string.settings_manage_current_player_style),
         subtitle = when (savedCount) {
-            0 -> "Save, reset or import"
-            1 -> "1 saved preset"
-            else -> "$savedCount saved presets"
+            0 -> stringResource(R.string.settings_save_reset_or_import)
+            1 -> stringResource(R.string.settings_1_saved_preset)
+            else -> stringResource(R.string.settings_saved_presets, savedCount)
         },
         onClick = { open = true },
     )
@@ -248,7 +250,7 @@ internal fun ManagePlayerStyleRow(viewModel: SettingsViewModel = hiltViewModel()
         val active = settings.activeLook()
         PlayerLookManageSheet(
             currentName = active.name(),
-            suggestedName = if (active.isCustom) "My look" else active.name(),
+            suggestedName = if (active.isCustom) stringResource(R.string.settings_my_look) else active.name(),
             savedNames = settings.savedPlayerLooks.map { it.name },
             onSave = viewModel::saveCurrentPlayerLook,
             onImport = viewModel::importPlayerLook,
@@ -327,14 +329,14 @@ internal fun LookNameDialog(
                 OutlinedTextField(
                     value = field,
                     onValueChange = { if (it.text.length <= SAVED_PLAYER_LOOK_NAME_MAX) field = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.settings_name)) },
                     singleLine = true,
                     isError = taken != null,
                     supportingText = {
                         Text(
                             when {
-                                taken != null && replaceAllowed -> "Replaces your saved preset “$taken”"
-                                taken != null -> "Another saved preset is already called “$taken”"
+                                taken != null && replaceAllowed -> stringResource(R.string.settings_replaces_your_saved_preset, taken)
+                                taken != null -> stringResource(R.string.settings_another_saved_preset_is_already_called, taken)
                                 else -> "${field.text.length} / $SAVED_PLAYER_LOOK_NAME_MAX"
                             },
                         )
@@ -347,10 +349,10 @@ internal fun LookNameDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(name) }, enabled = valid) {
-                Text(if (taken != null && replaceAllowed) "Replace" else confirmLabel)
+                Text(if (taken != null && replaceAllowed) stringResource(R.string.settings_replace) else confirmLabel)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }
 
@@ -379,6 +381,6 @@ internal fun ConfirmLookDialog(
                 },
             ) { Text(confirm) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }

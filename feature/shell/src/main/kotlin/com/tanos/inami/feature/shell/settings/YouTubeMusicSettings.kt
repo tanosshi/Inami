@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.FeatureId
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -27,27 +29,27 @@ internal fun YouTubeMusicAutoDownloadRows(
     val manualActivity = autoDownload.manual
     val health = LocalFeatureHealth.current
     SwitchRow(
-        title = "Keep YouTube Music playlists offline",
-        subtitle = autoDownloadSubtitle(autoDownload.playlists, "Download every playlist song"),
+        title = stringResource(R.string.settings_keep_youtube_music_playlists_offline),
+        subtitle = autoDownloadSubtitle(autoDownload.playlists, stringResource(R.string.settings_download_every_playlist_song)),
         checked = settings.youtubeMusicAutoDownloadPlaylists,
         onCheckedChange = actions.onAutoDownloadPlaylistsChange,
         feature = FeatureId.YOUTUBE_PLAYLIST_DOWNLOADS,
     )
     SwitchRow(
-        title = "Keep YouTube Music likes offline",
-        subtitle = autoDownloadSubtitle(autoDownload.liked, "Download your Liked songs playlist"),
+        title = stringResource(R.string.settings_keep_youtube_music_likes_offline),
+        subtitle = autoDownloadSubtitle(autoDownload.liked, stringResource(R.string.settings_download_your_liked_songs_playlist)),
         checked = settings.youtubeMusicAutoDownloadLiked,
         onCheckedChange = actions.onAutoDownloadLikedChange,
         feature = FeatureId.YOUTUBE_LIKE_DOWNLOADS,
     )
     SettingsActionRow(
-        title = "Download everything now",
+        title = stringResource(R.string.settings_download_everything_now),
         subtitle = when {
-            !connected -> "Needs a linked YouTube Music account"
+            !connected -> stringResource(R.string.settings_needs_a_linked_youtube_music_account)
             manualActivity is AutoDownloadActivity.Preparing -> manualActivity.progressLabel()
-            else -> "Queue missing playlist songs"
+            else -> stringResource(R.string.settings_queue_missing_playlist_songs)
         },
-        actionLabel = "Start",
+        actionLabel = stringResource(R.string.settings_start),
         onClick = { health.turnOn(FeatureId.DOWNLOADS) { actions.onStartDownloads() } },
         enabled = connected && manualActivity is AutoDownloadActivity.Idle,
         busy = manualActivity is AutoDownloadActivity.Preparing,

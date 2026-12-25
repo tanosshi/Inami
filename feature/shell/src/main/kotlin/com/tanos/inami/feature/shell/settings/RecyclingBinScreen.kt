@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 
 @Composable
 fun RecyclingBinScreen(
@@ -56,12 +58,12 @@ fun RecyclingBinScreen(
         modifier = modifier,
         topBar = {
             InamiTopBar(
-                title = "Recycling bin",
+                title = stringResource(R.string.shell_recycling_bin),
                 onNavigateUp = onNavigateUp,
                 actions = {
-                    InamiTooltip("Grant folder access") {
+                    InamiTooltip(stringResource(R.string.settings_grant_folder_access)) {
                         IconButton(onClick = { haptic.quickClick(); folderPicker.launch(null) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.CreateNewFolder, contentDescription = "Grant folder access")
+                            Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.settings_grant_folder_access))
                         }
                     }
                 },
@@ -75,7 +77,7 @@ fun RecyclingBinScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        "The recycling bin is empty.",
+                        stringResource(R.string.settings_the_recycling_bin_is_empty),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -85,14 +87,14 @@ fun RecyclingBinScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilledTonalButton(onClick = { haptic.quickClick(); viewModel.restoreAll() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
-                        Text("Restore all")
+                        Text(stringResource(R.string.settings_restore_all))
                     }
                     OutlinedButton(onClick = { haptic.quickClick(); viewModel.emptyNow() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
-                        Text("Empty now")
+                        Text(stringResource(R.string.settings_empty_now))
                     }
                 }
                 Text(
-                    "Android asks for confirmation before files on this device are deleted.",
+                    stringResource(R.string.settings_android_asks_for_confirmation_before),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -109,14 +111,14 @@ fun RecyclingBinScreen(
                             supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingContent = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    InamiTooltip("Restore") {
+                                    InamiTooltip(stringResource(R.string.settings_restore)) {
                                         IconButton(onClick = { haptic.quickClick(); viewModel.restore(song.id) }, shapes = IconButtonDefaults.shapes()) {
-                                            Icon(Icons.Filled.Restore, contentDescription = "Restore")
+                                            Icon(Icons.Filled.Restore, contentDescription = stringResource(R.string.settings_restore))
                                         }
                                     }
-                                    InamiTooltip("Delete forever") {
+                                    InamiTooltip(stringResource(R.string.settings_delete_forever)) {
                                         IconButton(onClick = { haptic.quickClick(); viewModel.purge(song.id) }, shapes = IconButtonDefaults.shapes()) {
-                                            Icon(Icons.Filled.DeleteForever, contentDescription = "Delete forever")
+                                            Icon(Icons.Filled.DeleteForever, contentDescription = stringResource(R.string.settings_delete_forever))
                                         }
                                     }
                                 }

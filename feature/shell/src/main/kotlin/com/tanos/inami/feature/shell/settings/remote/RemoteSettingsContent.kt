@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -72,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsSearchTargetTitle
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
 import com.tanos.inami.feature.shell.settings.SettingsIconTile
@@ -245,7 +247,7 @@ private fun RemoteStatusCard(
                     onClick = { haptic.quickClick(); perform("Couldn't switch back. Try again") { manager.useLocalDevice() } },
                     enabled = !busy,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Use this device") }
+                ) { Text(stringResource(R.string.settings_use_this_device)) }
             }
         }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
@@ -297,24 +299,24 @@ private fun RemoteClientPane(client: RemoteClientSettingsController, layoutMode:
         connecting = true
     }
 
-    SettingsSubheader("Other devices with Inami")
+    SettingsSubheader(stringResource(R.string.settings_other_devices_with_inami))
     if (model.paired.isEmpty()) {
-        SettingsNote("None connected yet. Pick one under Nearby, or add it by its address.")
-        SettingsNote("Works with Inami on other phones and tablets. Inami for PC is coming soon.")
+        SettingsNote(stringResource(R.string.settings_none_connected_yet_pick_one_under_nearby))
+        SettingsNote(stringResource(R.string.settings_works_with_inami_on_other_phones_and))
     }
     model.paired.forEach { entry ->
         key(entry.device.id) {
             RemoteDeviceRow(
                 name = entry.device.displayName,
                 platform = entry.device.platform,
-                status = listOfNotNull(entry.status, "In use".takeIf { entry.active }, "Playing".takeIf { entry.playing })
+                status = listOfNotNull(entry.status, stringResource(R.string.settings_in_use).takeIf { entry.active }, stringResource(R.string.settings_playing).takeIf { entry.playing })
                     .joinToString(" · "),
                 active = entry.active,
                 onClick = { detailsFor = entry.device.id },
             ) {
                 if (!entry.active) {
                     FilledTonalButton(onClick = { connect(entry.device) }, shapes = ButtonDefaults.shapes()) {
-                        Text(entry.action ?: "Connect")
+                        Text(entry.action ?: stringResource(R.string.shell_connect))
                     }
                 }
                 DetailsButton(entry.device.displayName) { detailsFor = entry.device.id }
@@ -322,7 +324,7 @@ private fun RemoteClientPane(client: RemoteClientSettingsController, layoutMode:
         }
     }
 
-    SettingsSubheader("Nearby")
+    SettingsSubheader(stringResource(R.string.settings_nearby))
     if (model.nearby.isEmpty()) SearchingRow()
     model.nearby.forEach { entry ->
         key(entry.device.id) {
@@ -334,31 +336,31 @@ private fun RemoteClientPane(client: RemoteClientSettingsController, layoutMode:
                 onClick = { connect(entry.device) },
             ) {
                 FilledTonalButton(onClick = { connect(entry.device) }, shapes = ButtonDefaults.shapes()) {
-                    Text(entry.action ?: "Pair")
+                    Text(entry.action ?: stringResource(R.string.settings_pair))
                 }
             }
         }
     }
     SettingsNavigationRow(
         icon = Icons.Filled.Add,
-        title = "Add by address",
-        subtitle = "For a device that doesn't show up, e.g. 192.168.1.20:3001",
+        title = stringResource(R.string.settings_add_by_address),
+        subtitle = stringResource(R.string.settings_for_a_device_that_doesnt_show_up),
         onClick = { connect(null) },
         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
         iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
     )
 
-    SettingsSubheader("Connection")
+    SettingsSubheader(stringResource(R.string.settings_connection))
     SwitchRow(
-        title = "Reconnect when Inami starts",
-        subtitle = "Go back to the last device you used",
+        title = stringResource(R.string.settings_reconnect_when_inami_starts),
+        subtitle = stringResource(R.string.settings_go_back_to_the_last_device_you),
         checked = restoreLast,
         onCheckedChange = { client.setRestoreLastDevice(it) },
         icon = Icons.Filled.Restore,
     )
     SwitchRow(
-        title = "Reconnect automatically",
-        subtitle = "Keep trying when the connection drops",
+        title = stringResource(R.string.settings_reconnect_automatically),
+        subtitle = stringResource(R.string.settings_keep_trying_when_the_connection_drops),
         checked = reconnect,
         onCheckedChange = { client.setReconnectAutomatically(it) },
         icon = Icons.Filled.Sync,
@@ -395,9 +397,9 @@ private fun SearchingRow() {
     ) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(40.dp)) }
         Column(Modifier.weight(1f)) {
-            Text("Looking for devices…", style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.settings_looking_for_devices), style = MaterialTheme.typography.bodyLarge)
             Text(
-                "Open Inami on the other device and turn on sharing there. Both need the same Wi-Fi.",
+                stringResource(R.string.settings_open_inami_on_the_other_device_and),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -409,8 +411,8 @@ private fun SearchingRow() {
 private fun RemoteUnavailable(pane: RemotePane) {
     SettingsNote(
         when (pane) {
-            RemotePane.USE -> "Using other devices isn't available on this device yet."
-            RemotePane.SHARE -> "Sharing this device isn't available here yet."
+            RemotePane.USE -> stringResource(R.string.settings_using_other_devices_isnt_available_on)
+            RemotePane.SHARE -> stringResource(R.string.settings_sharing_this_device_isnt_available_here)
         },
     )
 }
@@ -476,9 +478,9 @@ internal fun RemoteDeviceRow(
 @Composable
 private fun DetailsButton(name: String, onClick: () -> Unit) {
     val haptic = LocalHapticController.current
-    InamiTooltip("Details for $name") {
+    InamiTooltip(stringResource(R.string.settings_details_for, name)) {
         IconButton(onClick = { haptic.quickClick(); onClick() }, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Outlined.Info, contentDescription = "Details for $name")
+            Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.settings_details_for, name))
         }
     }
 }

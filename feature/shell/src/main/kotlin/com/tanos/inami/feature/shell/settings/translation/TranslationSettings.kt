@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.designsystem.LocalHapticController
@@ -24,6 +25,7 @@ import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.designsystem.health.FeatureLineContent
 import com.tanos.inami.designsystem.health.FeatureLineText
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LanguagePickerDialog
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
@@ -52,7 +54,7 @@ internal fun TranslationSettings(settings: AppSettings, viewModel: SettingsViewM
 
     if (!networking.translationsEnabled && !networking.offlineMode) {
         FeatureLineContent(
-            text = FeatureLineText("Online translations are off, so nothing here is translated", "Turn on"),
+            text = FeatureLineText(stringResource(R.string.settings_online_translations_are_off_so_nothing), stringResource(R.string.shell_turn_on)),
             modifier = settingsLineSurface(),
             paused = true,
         ) {
@@ -62,27 +64,27 @@ internal fun TranslationSettings(settings: AppSettings, viewModel: SettingsViewM
     }
     LanguageRow(settings.translationTargetLanguage, viewModel::setTranslationTargetLanguage)
 
-    SettingsSubheader("Translate by itself")
+    SettingsSubheader(stringResource(R.string.settings_translate_by_itself))
     SwitchRow(
-        title = "Automatically translate lyrics",
-        subtitle = "As soon as a song's lyrics are there",
+        title = stringResource(R.string.settings_automatically_translate_lyrics),
+        subtitle = stringResource(R.string.settings_as_soon_as_a_songs_lyrics_are),
         checked = settings.autoTranslateLyrics,
         onCheckedChange = viewModel::setAutoTranslateLyrics,
         feature = FeatureId.AUTO_TRANSLATE,
     )
     SwitchRow(
-        title = "Automatically translate comments",
-        subtitle = "As soon as you open them",
+        title = stringResource(R.string.settings_automatically_translate_comments),
+        subtitle = stringResource(R.string.settings_as_soon_as_you_open_them),
         checked = settings.autoTranslateComments,
         onCheckedChange = viewModel::setAutoTranslateComments,
         feature = FeatureId.AUTO_TRANSLATE_COMMENTS,
     )
     LibraryTranslationRows(settings.autoSaveTranslations)
 
-    SettingsSubheader("In the player")
+    SettingsSubheader(stringResource(R.string.settings_in_the_player))
     SwitchRow(
-        title = "Show translate icon on lyrics",
-        subtitle = "A button in the corner of the lyrics",
+        title = stringResource(R.string.settings_show_translate_icon_on_lyrics),
+        subtitle = stringResource(R.string.settings_a_button_in_the_corner_of_the),
         checked = settings.showTranslateIconOnLyrics,
         onCheckedChange = viewModel::setShowTranslateIconOnLyrics,
     )
@@ -91,8 +93,8 @@ internal fun TranslationSettings(settings: AppSettings, viewModel: SettingsViewM
 
     SettingsAdvancedSection(stateKey = "translation", titles = setOf("Online translations")) {
         SwitchRow(
-            title = "Online translations",
-            subtitle = "Off means Inami never sends lyrics or comments to a translator",
+            title = stringResource(R.string.settings_online_translations),
+            subtitle = stringResource(R.string.settings_off_means_inami_never_sends_lyrics_or),
             checked = networking.translationsEnabled,
             onCheckedChange = viewModel::setTranslationsEnabled,
         )
@@ -106,7 +108,7 @@ private fun LanguageRow(code: String, onSelect: (String) -> Unit) {
     SettingsNavigationRow(
         icon = settingsIconFor(TARGET_LANGUAGE_TITLE),
         title = TARGET_LANGUAGE_TITLE,
-        subtitle = if (code.isBlank()) "${languageDisplayName(deviceLanguage)}, like your phone" else languageDisplayName(code),
+        subtitle = if (code.isBlank()) stringResource(R.string.settings_like_your_phone, languageDisplayName(deviceLanguage)) else languageDisplayName(code),
         onClick = { choosing = true },
     )
     if (choosing) {
@@ -132,19 +134,19 @@ private fun TranslationEngines(settings: AppSettings, viewModel: SettingsViewMod
     val off = TranslationProvider.DEFAULT_ORDER.filter { it in installed && it !in used }
     var askMusixmatch by rememberSaveable { mutableStateOf(false) }
 
-    SettingsSubheader(if (used.size > 1) "Translators, asked in this order" else TRANSLATORS_TITLE, searchTitle = TRANSLATORS_TITLE)
+    SettingsSubheader(if (used.size > 1) stringResource(R.string.settings_translators_asked_in_this_order) else TRANSLATORS_TITLE, searchTitle = TRANSLATORS_TITLE)
     UsedEngines(used, viewModel::setTranslationEngines)
     if (used.size > 1) {
         SwitchRow(
             title = ASK_OTHERS_TITLE,
-            subtitle = if (settings.networking.singleTranslationEngine) "Only the top translator is asked" else "The next one steps in",
+            subtitle = if (settings.networking.singleTranslationEngine) stringResource(R.string.settings_only_the_top_translator_is_asked) else stringResource(R.string.settings_the_next_one_steps_in),
             checked = !settings.networking.singleTranslationEngine,
             onCheckedChange = { viewModel.setSingleTranslationEngine(!it) },
         )
     }
-    if (used.isEmpty()) SettingsNote("Tick at least one translator to translate anything.", MaterialTheme.colorScheme.error)
+    if (used.isEmpty()) SettingsNote(stringResource(R.string.settings_tick_at_least_one_translator_to_translate), MaterialTheme.colorScheme.error)
     if (off.isNotEmpty()) {
-        if (used.isNotEmpty()) SettingsSubheader("Off")
+        if (used.isNotEmpty()) SettingsSubheader(stringResource(R.string.settings_off))
         off.forEach { engine ->
             key(engine) {
                 CheckRow(
@@ -209,13 +211,13 @@ private fun MusixmatchDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Use Musixmatch?") },
-        text = { Text("It only translates lyrics it delivered itself, so this also adds it to your lyrics sources.") },
+        title = { Text(stringResource(R.string.settings_use_musixmatch)) },
+        text = { Text(stringResource(R.string.settings_it_only_translates_lyrics_it_delivered)) },
         dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Keep off") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_keep_off)) }
         },
         confirmButton = {
-            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text("Turn on") }
+            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_turn_on)) }
         },
     )
 }

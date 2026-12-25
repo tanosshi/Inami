@@ -1,9 +1,11 @@
 package com.tanos.inami.feature.shell.setup
 
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.health.OpenNeeds
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.colorSource
@@ -140,8 +142,8 @@ internal fun SetupRoundupPage(
         if (currentPage == SetupPage.ROUNDUP) ConfettiRain()
         SetupPageLayout(
             page = SetupPage.ROUNDUP,
-            title = "You're all set",
-            subtitle = "Here's what you picked. Tap a step to change it.",
+            title = stringResource(R.string.setup_youre_all_set),
+            subtitle = stringResource(R.string.setup_heres_what_you_picked_tap_a_step),
             hero = { compact ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     val size = if (compact) HeroMainSizeCompact * 0.8f else HeroMainSize * 0.8f
@@ -170,7 +172,7 @@ internal fun SetupRoundupPage(
                             haptic.quickClick()
                             viewModel.goTo(page)
                         },
-                        onClickLabel = "Change ${page.shortTitle}",
+                        onClickLabel = stringResource(R.string.setup_change, page.shortTitle),
                         contentPadding = SetupRowPadding,
                     ) {
                         SetupIconBadge(page.icon)
@@ -190,7 +192,7 @@ internal fun SetupRoundupPage(
                     }
                 }
             }
-            SetupGroupTitle("There's more")
+            SetupGroupTitle(stringResource(R.string.setup_theres_more))
             SegmentedListItem(
                 index = 0,
                 count = 1,
@@ -198,14 +200,14 @@ internal fun SetupRoundupPage(
                     haptic.quickClick()
                     onExplore()
                 },
-                onClickLabel = "Finish setup and open Explore Inami",
+                onClickLabel = stringResource(R.string.setup_finish_setup_and_open_explore_inami),
                 contentPadding = SetupRowPadding,
             ) {
                 SetupIconBadge(Icons.Rounded.Explore)
                 Column(Modifier.weight(1f)) {
-                    Text("See everything Inami can do", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.setup_see_everything_inami_can_do), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Always there as the first row in Settings",
+                        stringResource(R.string.setup_always_there_as_the_first_row_in),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

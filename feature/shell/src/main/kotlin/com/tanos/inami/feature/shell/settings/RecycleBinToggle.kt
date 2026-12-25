@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import kotlin.math.roundToInt
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,11 +29,11 @@ internal fun RecycleBinToggle(viewModel: LibraryDisplaySettingsViewModel = hiltV
     var confirmingOff by rememberSaveable { mutableStateOf(false) }
     val enabled = display?.recycleBinEnabled ?: true
     SwitchRow(
-        title = "Use the recycling bin",
+        title = stringResource(R.string.settings_use_the_recycling_bin),
         subtitle = if (enabled) {
-            "Deleted songs wait here first, so you can bring them back."
+            stringResource(R.string.settings_deleted_songs_wait_here_first_so_you)
         } else {
-            "Deleted songs are removed from this device straight away."
+            stringResource(R.string.settings_deleted_songs_are_removed_from_this)
         },
         checked = enabled,
         enabled = display != null,
@@ -44,11 +46,10 @@ internal fun RecycleBinToggle(viewModel: LibraryDisplaySettingsViewModel = hiltV
         AlertDialog(
             onDismissRequest = { confirmingOff = false },
             icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Delete songs for good?") },
+            title = { Text(stringResource(R.string.settings_delete_songs_for_good)) },
             text = {
                 Text(
-                    "Without the recycling bin, deleting a song removes its file from this device right away. " +
-                        "This is permanent and can't be undone. Songs already in the bin stay there until they expire.",
+                    stringResource(R.string.settings_without_the_recycling_bin_deleting_a_song),
                 )
             },
             confirmButton = {
@@ -63,10 +64,10 @@ internal fun RecycleBinToggle(viewModel: LibraryDisplaySettingsViewModel = hiltV
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Turn off") }
+                ) { Text(stringResource(R.string.settings_turn_off)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmingOff = false }, shapes = ButtonDefaults.shapes()) { Text("Keep it on") }
+                TextButton(onClick = { confirmingOff = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_keep_it_on)) }
             },
         )
     }
@@ -80,17 +81,17 @@ internal fun RecyclingBinSettingsBlock(
     val display by viewModel.display.collectAsStateWithLifecycle()
     val retention by viewModel.recycleBinRetentionDays.collectAsStateWithLifecycle()
     SettingsGroupedColumn {
-        SettingsSubheader("Recycling bin")
+        SettingsSubheader(stringResource(R.string.shell_recycling_bin))
         SettingsNavigationRow(
             icon = Icons.Filled.Delete,
-            title = "Open recycling bin",
-            subtitle = "Restore or remove deleted songs",
+            title = stringResource(R.string.settings_open_recycling_bin),
+            subtitle = stringResource(R.string.settings_restore_or_remove_deleted_songs),
             onClick = onOpenRecyclingBin,
         )
         RecycleBinToggle(viewModel)
         FallbackRowVisibility(display?.recycleBinEnabled ?: true) {
             SettingsSliderRow(
-                title = "Keep deleted songs for",
+                title = stringResource(R.string.settings_keep_deleted_songs_for),
                 value = (retention ?: RecycleBinDefaultDays).coerceIn(1, 14).toFloat(),
                 valueRange = 1f..14f,
                 steps = 12,

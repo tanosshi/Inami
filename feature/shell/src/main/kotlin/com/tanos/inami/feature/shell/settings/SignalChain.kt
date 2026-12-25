@@ -36,11 +36,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.playback.audio.AudioLevels
 import kotlinx.coroutines.delay
 import kotlin.math.log10
@@ -195,7 +197,7 @@ internal fun LiveLevelMeter(levels: State<AudioLevels>, playing: Boolean) {
             }
         }
         Text(
-            "Peak ${readout.peak.formatDb()} · RMS ${readout.rms.formatDb()} dBFS · Crest ${readout.crest} · Overs ${readout.overs}",
+            stringResource(R.string.settings_peak_rms_dbfs_crest_overs, readout.peak.formatDb(), readout.rms.formatDb(), readout.crest, readout.overs),
             style = MaterialTheme.typography.bodySmall.tabularFigures(),
             color = if (readout.overs > 0) scheme.error else scheme.onSurfaceVariant,
         )

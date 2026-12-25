@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -98,6 +99,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.theme.ResolvedThemePreset
 import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
@@ -267,21 +269,21 @@ internal fun AccentPaletteGrid(
     val activePlugin = customSeed?.let { seed -> pluginThemes.firstOrNull { it.seed == seed } }
     val tiles = listOfNotNull(wallpaperTile) + presetTiles + pluginTiles + AccentTile(
         key = "custom",
-        label = "Custom",
+        label = stringResource(R.string.settings_custom),
         presetId = null,
         palette = customPalette.orEmpty(),
     )
     val selectedLabel = if (activePlugin != null) {
         activePlugin.name
     } else if (customSeed != null) {
-        "Custom ${formatHex(customSeed)}"
+        stringResource(R.string.settings_custom_2, formatHex(customSeed))
     } else {
-        presetTiles.firstOrNull { it.presetId == selectedPreset }?.label ?: "Inami"
+        presetTiles.firstOrNull { it.presetId == selectedPreset }?.label ?: stringResource(R.string.shell_inami)
     }
     val hint = when (source) {
         ColorSource.MY_COLOR -> selectedLabel
-        ColorSource.WALLPAPER -> "Pick one to use it instead of your wallpaper"
-        ColorSource.ALBUM_COVER -> "${if (ownColour) selectedLabel else "Wallpaper"} while nothing plays"
+        ColorSource.WALLPAPER -> stringResource(R.string.settings_pick_one_to_use_it_instead_of)
+        ColorSource.ALBUM_COVER -> stringResource(R.string.settings_while_nothing_plays, if (ownColour) selectedLabel else "Wallpaper")
     }
 
     Column(
@@ -570,9 +572,9 @@ private fun CustomAccentSheet(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Custom accent", style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.settings_custom_accent), style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    text = "Inami builds the palette from this colour",
+                    text = stringResource(R.string.settings_inami_builds_the_palette_from_this_colour),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -580,14 +582,14 @@ private fun CustomAccentSheet(
             SchemePreview(scheme = scheme, seedColor = seedColor, hex = formatHex(seed))
             HueSlider(hue = hue, onHueChange = { hue = it })
             LabeledSlider(
-                label = "Saturation",
+                label = stringResource(R.string.settings_saturation),
                 value = saturation,
                 valueText = "${(saturation * 100).roundToInt()}%",
                 range = 0.2f..1f,
                 onValueChange = { saturation = it },
             )
             LabeledSlider(
-                label = "Lightness",
+                label = stringResource(R.string.settings_lightness),
                 value = lightness,
                 valueText = "${(lightness * 100).roundToInt()}%",
                 range = 0.25f..0.75f,
@@ -599,11 +601,11 @@ private fun CustomAccentSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (canRemove) {
-                    TextButton(onClick = onRemove, shapes = ButtonDefaults.shapes()) { Text("Remove") }
+                    TextButton(onClick = onRemove, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_remove)) }
                 }
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                Button(onClick = { onApply(seed) }, shapes = ButtonDefaults.shapes()) { Text("Apply") }
+                OutlinedButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
+                Button(onClick = { onApply(seed) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_apply)) }
             }
         }
     }
@@ -656,7 +658,7 @@ private fun SchemePreview(scheme: ColorScheme, seedColor: Color, hex: String) {
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Aa", style = MaterialTheme.typography.titleMedium, color = content)
+                        Text(stringResource(R.string.settings_aa), style = MaterialTheme.typography.titleMedium, color = content)
                     }
                 }
             }
@@ -688,7 +690,7 @@ private fun HueSlider(hue: Float, onHueChange: (Float) -> Unit) {
     val currentOnHueChange by rememberUpdatedState(onHueChange)
     Column {
         Row(Modifier.fillMaxWidth()) {
-            Text("Hue", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.settings_hue), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             Text(
                 "${hue.roundToInt()}°",
                 style = MaterialTheme.typography.labelLarge,

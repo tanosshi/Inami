@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -26,6 +27,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.PlayerAppearanceViewModel
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.LookPreview
 import com.tanos.inami.feature.shell.settings.ManagePlayerStyleRow
@@ -60,46 +62,46 @@ internal fun PlayerSettings(settings: AppSettings, viewModel: SettingsViewModel,
     SettingsPlainItem { CurrentLookCard(settings, links.playerLook) }
     ManagePlayerStyleRow()
     SettingsNavigationRow(
-        icon = settingsIconFor("Progress bar style"),
-        title = "Progress bar style",
+        icon = settingsIconFor(stringResource(R.string.settings_progress_bar_style)),
+        title = stringResource(R.string.settings_progress_bar_style),
         subtitle = settings.progressBarStyle.displayName(),
         onClick = links.progressStyles,
     )
 
-    SettingsSubheader("Mini player")
+    SettingsSubheader(stringResource(R.string.settings_mini_player))
     SwitchRow(
-        title = "Match album cover",
-        subtitle = "Takes the colours of the cover",
+        title = stringResource(R.string.settings_match_album_cover),
+        subtitle = stringResource(R.string.settings_takes_the_colours_of_the_cover),
         checked = settings.bottomBarAlbumBackdrop,
         onCheckedChange = viewModel::setBottomBarAlbumBackdrop,
     )
     SwitchRow(
-        title = "Skip button",
-        subtitle = "Next to the play button",
+        title = stringResource(R.string.settings_skip_button),
+        subtitle = stringResource(R.string.settings_next_to_the_play_button),
         checked = settings.miniPlayerSkipButton,
         onCheckedChange = viewModel::setMiniPlayerSkipButton,
     )
     SwitchRow(
-        title = "Play circle",
-        subtitle = "Round circle behind the play button",
+        title = stringResource(R.string.settings_play_circle),
+        subtitle = stringResource(R.string.settings_round_circle_behind_the_play_button),
         checked = settings.miniPlayerPlayButtonFilled,
         onCheckedChange = viewModel::setMiniPlayerPlayButtonFilled,
     )
 
-    SettingsSubheader("Gestures")
+    SettingsSubheader(stringResource(R.string.settings_gestures))
     SettingsChoiceCard(
-        title = "Swipe to change song",
-        subtitle = if (settings.playerSwipeMode == PlayerSwipeMode.ARTWORK) "Swipe over the cover" else "Swipe anywhere on the player",
+        title = stringResource(R.string.settings_swipe_to_change_song),
+        subtitle = if (settings.playerSwipeMode == PlayerSwipeMode.ARTWORK) stringResource(R.string.settings_swipe_over_the_cover) else stringResource(R.string.settings_swipe_anywhere_on_the_player),
         options = listOf(PlayerSwipeMode.ARTWORK, PlayerSwipeMode.FULL_PAGE),
         selected = settings.playerSwipeMode,
         onSelect = viewModel::setPlayerSwipeMode,
         label = { if (it == PlayerSwipeMode.ARTWORK) "Album art" else "Whole page" },
     )
 
-    SettingsSubheader("When you like a song")
+    SettingsSubheader(stringResource(R.string.settings_when_you_like_a_song))
     if (LocalProviders.current.supports(ProviderCapability.DOWNLOAD)) {
         SwitchRow(
-            title = "Download liked songs",
+            title = stringResource(R.string.settings_download_liked_songs),
             subtitle = likedDownloadLine(settings.downloadTreeUri?.let(::readableTreeUri), settings.downloadOnWifiOnly),
             checked = LikeAction.DOWNLOAD in settings.likeActions,
             onCheckedChange = { viewModel.setLikeAction(LikeAction.DOWNLOAD, it) },
@@ -107,14 +109,14 @@ internal fun PlayerSettings(settings: AppSettings, viewModel: SettingsViewModel,
         )
     }
     SwitchRow(
-        title = "Love on Last.fm",
-        subtitle = "Also marks the song as loved on your profile",
+        title = stringResource(R.string.settings_love_on_last_fm),
+        subtitle = stringResource(R.string.settings_also_marks_the_song_as_loved_on),
         checked = LikeAction.LAST_FM_LOVE in settings.likeActions,
         onCheckedChange = { viewModel.setLikeAction(LikeAction.LAST_FM_LOVE, it) },
         feature = FeatureId.LAST_FM_LOVE,
     )
 
-    SettingsSubheader("Notification")
+    SettingsSubheader(stringResource(R.string.settings_notification))
     SettingsNavigationRow(
         icon = settingsCategoryIcon(SettingsCategory.NOTIFICATIONS),
         title = SettingsCategory.NOTIFICATIONS.title,
@@ -165,7 +167,7 @@ private fun CurrentLookCard(
                     Text(LOOK_TITLE, style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
                     Text(name, style = MaterialTheme.typography.headlineMediumEmphasized)
                     Text(
-                        "Tap to change the style, the layout and the buttons",
+                        stringResource(R.string.settings_tap_to_change_the_style_the_layout),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -175,7 +177,7 @@ private fun CurrentLookCard(
             Box(
                 Modifier
                     .matchParentSize()
-                    .clickable(onClickLabel = "Change the player look", role = Role.Button) {
+                    .clickable(onClickLabel = stringResource(R.string.settings_change_the_player_look), role = Role.Button) {
                         haptic.quickClick()
                         onOpen()
                     }

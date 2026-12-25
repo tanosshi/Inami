@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.InamiMotion
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.player.PlaybackProgressBar
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.playback.analysis.WaveformData
@@ -119,9 +121,9 @@ fun ProgressBarStyleScreen(
                 ) {
                     Text(
                         if (customEnabled) {
-                            "Disable custom ${target.label.lowercase()} style"
+                            stringResource(R.string.settings_disable_custom_style, target.label.lowercase())
                         } else {
-                            "Enable custom ${target.label.lowercase()} style"
+                            stringResource(R.string.settings_enable_custom_style, target.label.lowercase())
                         },
                     )
                 }
@@ -140,9 +142,9 @@ fun ProgressBarStyleScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Fluid progress movement", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.settings_fluid_progress_movement), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Continuously glides between playback updates.",
+                            stringResource(R.string.settings_continuously_glides_between_playback),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -184,7 +186,7 @@ fun ProgressBarStyleScreen(
                                     if (style == selectedStyle) {
                                         Icon(
                                             Icons.Filled.Check,
-                                            contentDescription = "Selected ${style.displayName()}",
+                                            contentDescription = stringResource(R.string.settings_selected_2, style.displayName()),
                                         )
                                     }
                                 }

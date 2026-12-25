@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -89,8 +90,8 @@ import com.tanos.inami.designsystem.component.MorphingShapeBadge
 import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.component.scrollTopFade
-import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.feature.shell.LocalOverlayBottomClearance
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.storage.MetricTile
 import com.tanos.inami.feature.shell.storage.SectionCard
 import com.tanos.inami.feature.shell.storage.SectionGap
@@ -125,15 +126,15 @@ private fun DeviceCapabilitiesScreen(
     Scaffold(
         topBar = {
             InamiTopBar(
-                title = "Device capabilities",
+                title = stringResource(R.string.shell_device_capabilities),
                 onNavigateUp = onNavigateUp,
                 actions = {
-                    InamiTooltip("Check again") {
+                    InamiTooltip(stringResource(R.string.shell_check_again)) {
                         IconButton(
                             onClick = { haptic.quickClick(); onReload() },
                             enabled = !state.loading,
                             shapes = IconButtonDefaults.shapes(),
-                        ) { Icon(Icons.Filled.Refresh, contentDescription = "Check again") }
+                        ) { Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.shell_check_again)) }
                     }
                 },
             )
@@ -145,8 +146,8 @@ private fun DeviceCapabilitiesScreen(
             val listState = rememberLazyListState()
             when {
                 state.failed && state.formats.isEmpty() -> InamiErrorState(
-                    message = "Couldn't read this phone's audio capabilities",
-                    actionLabel = "Try again",
+                    message = stringResource(R.string.device_couldnt_read_this_phones_audio),
+                    actionLabel = stringResource(R.string.shell_try_again),
                     onAction = onReload,
                 )
                 state.loading && state.formats.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -227,21 +228,21 @@ private fun ReadinessHero(state: DeviceCapabilitiesUiState) {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricTile(
                     value = "$decodable/${state.formats.size}",
-                    label = "Formats it plays",
+                    label = stringResource(R.string.device_formats_it_plays),
                     container = content.copy(alpha = 0.08f),
                     content = content,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 MetricTile(
                     value = hardware.toString(),
-                    label = "Hardware decoders",
+                    label = stringResource(R.string.device_hardware_decoders),
                     container = content.copy(alpha = 0.08f),
                     content = content,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 MetricTile(
                     value = "$playablePercent%",
-                    label = "Of your library plays",
+                    label = stringResource(R.string.device_of_your_library_plays),
                     container = content.copy(alpha = 0.08f),
                     content = content,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -258,8 +259,8 @@ private fun OutputCard(state: DeviceCapabilitiesUiState, onOpenExternalAudio: ()
     val audio = state.audio
     val colors = MaterialTheme.colorScheme
     SectionCard(
-        title = route?.name ?: "Phone speaker",
-        subtitle = "Playing through · ${route?.kind?.label() ?: "Speaker"}",
+        title = route?.name ?: stringResource(R.string.device_phone_speaker),
+        subtitle = stringResource(R.string.device_playing_through, route?.kind?.label() ?: "Speaker"),
         icon = route?.kind?.icon() ?: Icons.Filled.Speaker,
         iconShape = MaterialShapes.Clover8Leaf.toShape(),
         iconContainer = colors.primaryContainer,
@@ -267,14 +268,14 @@ private fun OutputCard(state: DeviceCapabilitiesUiState, onOpenExternalAudio: ()
     ) {
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
-                value = audio?.mixerRateHz?.let(::khz) ?: "Unknown",
-                label = "Output rate",
-                supporting = audio?.framesPerBuffer?.let { "$it-frame buffer" },
+                value = audio?.mixerRateHz?.let(::khz) ?: stringResource(R.string.shell_unknown),
+                label = stringResource(R.string.device_output_rate),
+                supporting = audio?.framesPerBuffer?.let { stringResource(R.string.device_frame_buffer, it) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             MetricTile(
-                value = if (audio?.usbDriverVersion != null) "Ready" else "Not loaded",
-                label = "Inami USB engine",
+                value = if (audio?.usbDriverVersion != null) stringResource(R.string.shell_ready) else stringResource(R.string.device_not_loaded),
+                label = stringResource(R.string.device_inami_usb_engine),
                 supporting = audio?.usbDriverVersion,
                 container = if (audio?.usbDriverVersion != null) colors.tertiaryContainer else colors.surfaceContainerHigh,
                 content = if (audio?.usbDriverVersion != null) colors.onTertiaryContainer else colors.onSurface,
@@ -285,18 +286,18 @@ private fun OutputCard(state: DeviceCapabilitiesUiState, onOpenExternalAudio: ()
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CapabilityPill("32-bit float DSP", true)
-            CapabilityPill("Low latency", audio?.lowLatency == true)
-            CapabilityPill("Pro audio", audio?.proAudio == true)
+            CapabilityPill(stringResource(R.string.device_32_bit_float_dsp), true)
+            CapabilityPill(stringResource(R.string.device_low_latency), audio?.lowLatency == true)
+            CapabilityPill(stringResource(R.string.device_pro_audio), audio?.proAudio == true)
             CapabilityPill(
                 when (audio?.spatialAudio) {
-                    SpatialAudio.ON -> "Spatial audio on"
-                    SpatialAudio.AVAILABLE -> "Spatial audio off"
-                    else -> "No spatial audio"
+                    SpatialAudio.ON -> stringResource(R.string.device_spatial_audio_on)
+                    SpatialAudio.AVAILABLE -> stringResource(R.string.device_spatial_audio_off)
+                    else -> stringResource(R.string.device_no_spatial_audio)
                 },
                 audio?.spatialAudio == SpatialAudio.ON,
             )
-            CapabilityPill("Bit-perfect mixer", state.outputs.any { it.bitPerfect })
+            CapabilityPill(stringResource(R.string.device_bit_perfect_mixer), state.outputs.any { it.bitPerfect })
         }
         FilledTonalButton(
             onClick = { haptic.screenTransition(); onOpenExternalAudio() },
@@ -305,7 +306,7 @@ private fun OutputCard(state: DeviceCapabilitiesUiState, onOpenExternalAudio: ()
         ) {
             Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-            Text("External audio settings")
+            Text(stringResource(R.string.device_external_audio_settings))
         }
     }
 }
@@ -334,8 +335,8 @@ private fun FindingsCard(findings: List<Finding>) {
     val colors = MaterialTheme.colorScheme
     val problems = findings.count { it.tone == FindingTone.PROBLEM || it.tone == FindingTone.WARNING }
     SectionCard(
-        title = "Your library on this phone",
-        subtitle = if (problems == 0) "No problems found" else "$problems to look at",
+        title = stringResource(R.string.device_your_library_on_this_phone),
+        subtitle = if (problems == 0) stringResource(R.string.device_no_problems_found) else stringResource(R.string.device_to_look_at, problems),
         icon = if (problems == 0) Icons.Filled.CheckCircle else Icons.Filled.Warning,
         iconShape = MaterialShapes.Cookie6Sided.toShape(),
         iconContainer = if (problems == 0) colors.secondaryContainer else colors.tertiaryContainer,
@@ -373,13 +374,13 @@ private fun FormatsCard(state: DeviceCapabilitiesUiState, twoColumns: Boolean) {
     val (music, surround) = state.formats.partition { !it.surround }
     val columns = if (twoColumns) 3 else 2
     SectionCard(
-        title = "Formats",
-        subtitle = "What this phone decodes, and how",
+        title = stringResource(R.string.shell_formats),
+        subtitle = stringResource(R.string.device_what_this_phone_decodes_and_how),
         icon = Icons.Filled.GraphicEq,
         iconShape = MaterialShapes.Pill.toShape(),
     ) {
         FormatGrid(music, columns, songsByLabel)
-        Text("Surround", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+        Text(stringResource(R.string.device_surround), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
         FormatGrid(surround, columns, songsByLabel)
     }
 }
@@ -402,11 +403,11 @@ private fun FormatGrid(formats: List<FormatSupport>, columns: Int, songsByLabel:
 private fun FormatTile(format: FormatSupport, librarySongs: Int, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val (dot, status) = when {
-        !format.decoder && format.passthrough -> colors.tertiary to "Passthrough"
-        !format.decoder -> colors.error to "Not supported"
-        format.inamiEngine -> colors.tertiary to "Inami engine"
-        format.hardware -> colors.primary to "Hardware"
-        else -> colors.secondary to "Software"
+        !format.decoder && format.passthrough -> colors.tertiary to stringResource(R.string.device_passthrough)
+        !format.decoder -> colors.error to stringResource(R.string.device_not_supported)
+        format.inamiEngine -> colors.tertiary to stringResource(R.string.device_inami_engine)
+        format.hardware -> colors.primary to stringResource(R.string.device_hardware)
+        else -> colors.secondary to stringResource(R.string.device_software)
     }
     Surface(shape = SectionTileShape, color = colors.surfaceContainerHigh, modifier = modifier) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -421,10 +422,10 @@ private fun FormatTile(format: FormatSupport, librarySongs: Int, modifier: Modif
             }
             Text(status, style = MaterialTheme.typography.labelMedium, color = dot)
             val details = buildList {
-                format.maxSampleRate?.takeIf { format.decoder }?.let { add("up to ${khz(it)}") }
+                format.maxSampleRate?.takeIf { format.decoder }?.let { add(stringResource(R.string.device_up_to, khz(it))) }
                 if (format.offload) add("offload")
                 if (format.passthrough && format.decoder) add("passthrough")
-                if (librarySongs > 0) add("$librarySongs in library")
+                if (librarySongs > 0) add(stringResource(R.string.device_in_library, librarySongs))
             }
             if (details.isNotEmpty()) {
                 Text(
@@ -441,8 +442,8 @@ private fun FormatTile(format: FormatSupport, librarySongs: Int, modifier: Modif
 private fun OutputsCard(outputs: List<OutputDevice>) {
     val colors = MaterialTheme.colorScheme
     SectionCard(
-        title = "Connected outputs",
-        subtitle = "${outputs.size} available right now",
+        title = stringResource(R.string.device_connected_outputs),
+        subtitle = stringResource(R.string.device_available_right_now, outputs.size),
         icon = Icons.Filled.Headphones,
         iconShape = MaterialShapes.Arch.toShape(),
     ) {
@@ -463,7 +464,7 @@ private fun OutputsCard(outputs: List<OutputDevice>) {
                         Text(output.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val details = buildList {
                             add(output.kind.label())
-                            add(output.maxSampleRate?.let { "up to ${khz(it)}" } ?: "any rate")
+                            add(output.maxSampleRate?.let { stringResource(R.string.device_up_to, khz(it)) } ?: stringResource(R.string.device_any_rate))
                             output.maxChannels?.takeIf { it > 2 }?.let { add("$it channels") }
                             if (output.floatOutput) add("float")
                             if (output.bitPerfect) add("bit-perfect")
@@ -489,14 +490,14 @@ private fun DeviceCard(device: DeviceFacts) {
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
                 value = formatBytes(context, device.availableRamBytes),
-                label = "Free memory",
+                label = stringResource(R.string.device_free_memory),
                 supporting = "of ${formatBytes(context, device.totalRamBytes)}",
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             MetricTile(
                 value = "${device.cores} cores",
-                label = device.chipset ?: "Processor",
-                supporting = device.mediaPerformanceClass?.let { "Media class $it" },
+                label = device.chipset ?: stringResource(R.string.device_processor),
+                supporting = device.mediaPerformanceClass?.let { stringResource(R.string.device_media_class, it) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
@@ -514,8 +515,8 @@ private fun ReportCard(state: DeviceCapabilitiesUiState) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticController.current
     SectionCard(
-        title = "Share a report",
-        subtitle = "Plain text for bug reports and forums",
+        title = stringResource(R.string.device_share_a_report),
+        subtitle = stringResource(R.string.device_plain_text_for_bug_reports_and_forums),
         icon = Icons.Filled.Share,
         iconShape = MaterialShapes.Bun.toShape(),
     ) {
@@ -531,7 +532,7 @@ private fun ReportCard(state: DeviceCapabilitiesUiState) {
             ) {
                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Copy")
+                Text(stringResource(R.string.shell_copy))
             }
             Button(
                 onClick = {
@@ -548,7 +549,7 @@ private fun ReportCard(state: DeviceCapabilitiesUiState) {
             ) {
                 Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Share")
+                Text(stringResource(R.string.shell_share))
             }
         }
     }

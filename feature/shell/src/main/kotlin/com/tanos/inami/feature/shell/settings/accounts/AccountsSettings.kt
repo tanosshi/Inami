@@ -9,9 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.DiscordLogo
 import com.tanos.inami.feature.shell.settings.DiscordSettingsViewModel
 import com.tanos.inami.feature.shell.settings.LastFmAccessViewModel
@@ -62,12 +64,12 @@ internal fun AccountsSettings(
     val discordProblem by discord.problem.collectAsStateWithLifecycle()
     OpenDiscordSignInPages(discord)
 
-    SettingsNote("All optional. Your own music plays without any of them.")
+    SettingsNote(stringResource(R.string.settings_all_optional_your_own_music_plays_without))
 
-    SettingsSubheader("Find and play music")
+    SettingsSubheader(stringResource(R.string.settings_find_and_play_music))
     if (providers.has(ProviderIds.YOUTUBE)) {
         ServiceRow(
-            status = youTubeState(settings.streamingEnabled, youTube).status("YouTube", YouTubeLogo) { next ->
+            status = youTubeState(settings.streamingEnabled, youTube).status(stringResource(R.string.settings_youtube), YouTubeLogo) { next ->
                 if (next == NextStep.TURN_ON) turnOnYouTube {} else accountActions(OnlineService.YOUTUBE_MUSIC).onBrowserLogin()
             },
             onOpen = { onOpen(SettingsCategory.YOUTUBE_MUSIC) },
@@ -80,7 +82,7 @@ internal fun AccountsSettings(
     }
     if (providers.has(ProviderIds.SPOTIFY)) {
         ServiceRow(
-            status = spotifyState(settings.streamingEnabled, spotify).status("Spotify", SpotifyLogo) { next ->
+            status = spotifyState(settings.streamingEnabled, spotify).status(stringResource(R.string.settings_spotify), SpotifyLogo) { next ->
                 when {
                     next == NextStep.TURN_ON -> turnOnYouTube {}
                     // The page says that signing in turns YouTube on too, so the first sign-in starts there.
@@ -95,43 +97,43 @@ internal fun AccountsSettings(
         status = ServiceStatus(
             title = SettingsCategory.TAILDRIVE.title,
             icon = Icons.Rounded.FolderShared,
-            line = taildriveSettings?.startFolder?.segments?.lastOrNull()?.let { "Starts in $it" }
-                ?: "Music on your other devices, over Tailscale",
+            line = taildriveSettings?.startFolder?.segments?.lastOrNull()?.let { stringResource(R.string.settings_starts_in, it) }
+                ?: stringResource(R.string.settings_music_on_your_other_devices_over),
             tone = if (taildriveSettings?.startFolder != null) ServiceTone.ON else ServiceTone.OFF,
         ),
         onOpen = { onOpen(SettingsCategory.TAILDRIVE) },
     )
 
-    SettingsSubheader("Share what you play")
+    SettingsSubheader(stringResource(R.string.settings_share_what_you_play))
     ServiceRow(
-        status = lastFmState(profile, settings.scrobblingEnabled, lastFmAccess.keyProblem).status("Last.fm", LastFmLogo) { next ->
+        status = lastFmState(profile, settings.scrobblingEnabled, lastFmAccess.keyProblem).status(stringResource(R.string.shell_last_fm), LastFmLogo) { next ->
             if (next == NextStep.CONNECT) onConnectLastFm() else onOpen(SettingsCategory.LAST_FM)
         },
         onOpen = { onOpen(SettingsCategory.LAST_FM) },
     )
     ServiceRow(
-        status = discordState(discordState, discordProblem).status("Discord", DiscordLogo) { discord.connect() },
+        status = discordState(discordState, discordProblem).status(stringResource(R.string.settings_discord), DiscordLogo) { discord.connect() },
         onOpen = { onOpen(SettingsCategory.DISCORD) },
     )
 
     if (providers.supports(ProviderCapability.SEARCH)) {
-        SettingsSubheader("Online search")
+        SettingsSubheader(stringResource(R.string.settings_online_search))
         SwitchRow(
-            title = "Deezer artist search",
-            subtitle = "Up to three online artist matches",
+            title = stringResource(R.string.settings_deezer_artist_search),
+            subtitle = stringResource(R.string.settings_up_to_three_online_artist_matches),
             checked = settings.deezerArtistSearchActive,
             onCheckedChange = viewModel::setDeezerArtistSearchEnabled,
             feature = FeatureId.DEEZER_ARTISTS,
         )
         SwitchRow(
-            title = "Show resolving status",
-            subtitle = "What Search is resolving or playing",
+            title = stringResource(R.string.settings_show_resolving_status),
+            subtitle = stringResource(R.string.settings_what_search_is_resolving_or_playing),
             checked = settings.showExtraSearchInformation,
             onCheckedChange = viewModel::setShowExtraSearchInformation,
         )
     }
 
-    SettingsSubheader("More")
+    SettingsSubheader(stringResource(R.string.settings_more))
     listOf(
         SettingsCategory.FALLBACKS to Icons.Rounded.Healing,
         SettingsCategory.CROSS_SYNCING to Icons.Rounded.Sync,
@@ -143,9 +145,9 @@ internal fun AccountsSettings(
                     icon = icon,
                     title = page.title,
                     subtitle = when (page) {
-                        SettingsCategory.CROSS_SYNCING -> if (settings.crossSyncEnabled) "On" else "Off"
+                        SettingsCategory.CROSS_SYNCING -> if (settings.crossSyncEnabled) stringResource(R.string.settings_on_2) else stringResource(R.string.settings_off)
                         SettingsCategory.FALLBACKS ->
-                            if (settings.streamingFallbacks.enabled) "Tries other sources" else "Stays with the song's own source"
+                            if (settings.streamingFallbacks.enabled) stringResource(R.string.settings_tries_other_sources) else stringResource(R.string.settings_stays_with_the_songs_own_source)
                         else -> page.description
                     },
                     onClick = { onOpen(page) },

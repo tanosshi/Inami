@@ -19,10 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.AdaptiveSourceUi
 import com.tanos.inami.feature.shell.settings.AdaptiveViewModel
 import com.tanos.inami.feature.shell.settings.FallbackRowVisibility
@@ -52,22 +54,22 @@ internal fun FallbackSettings(
     val target = LocalSettingsSearchTargetTitle.current
     if (!hasSource) {
         SettingsActionRow(
-            title = "No online source is on",
-            subtitle = "These start to matter once YouTube or SoundCloud is on",
-            actionLabel = "Choose",
+            title = stringResource(R.string.settings_no_online_source_is_on),
+            subtitle = stringResource(R.string.settings_these_start_to_matter_once_youtube_or),
+            actionLabel = stringResource(R.string.settings_choose),
             onClick = onOpenSources,
             icon = settingsCategoryIcon(SettingsCategory.PROVIDERS),
         )
     }
     SwitchRow(
-        title = "Try other sources",
-        subtitle = "Look for the same song elsewhere when its own source fails",
+        title = stringResource(R.string.settings_try_other_sources),
+        subtitle = stringResource(R.string.settings_look_for_the_same_song_elsewhere_when),
         checked = fallbacks.enabled,
         onCheckedChange = { on -> viewModel.updateStreamingFallbacks { it.copy(enabled = on) } },
     )
     SwitchRow(
-        title = "Skip songs that can't play",
-        subtitle = "Go on with the queue instead of stopping",
+        title = stringResource(R.string.settings_skip_songs_that_cant_play),
+        subtitle = stringResource(R.string.settings_go_on_with_the_queue_instead_of),
         checked = fallbacks.skipUnplayable,
         onCheckedChange = { on -> viewModel.updateStreamingFallbacks { it.copy(skipUnplayable = on) } },
     )
@@ -120,27 +122,27 @@ private fun SourceRows(
     if (settings.streamingEnabled) {
         source(
             name = StreamFallbackSource.ALTERNATE_CLIENT,
-            title = "Alternate YouTube client",
-            subtitle = "Starts faster and skips the bot check",
+            title = stringResource(R.string.settings_alternate_youtube_client),
+            subtitle = stringResource(R.string.settings_starts_faster_and_skips_the_bot_check),
             checked = fallbacks.directClientFallback,
         ) { copy(directClientFallback = it) }
         SwitchRow(
-            title = "YouTube Music search fallback",
-            subtitle = "Repeats a refused search on YouTube Music",
+            title = stringResource(R.string.settings_youtube_music_search_fallback),
+            subtitle = stringResource(R.string.settings_repeats_a_refused_search_on_youtube_music),
             checked = fallbacks.youTubeMusicSearchFallback,
             enabled = fallbacks.enabled,
             onCheckedChange = { on -> onChange { it.copy(youTubeMusicSearchFallback = on) } },
         )
         source(
             name = StreamFallbackSource.SOUNDCLOUD,
-            title = "SoundCloud fallback",
-            subtitle = "Only uploads with the same title, artist and length",
+            title = stringResource(R.string.settings_soundcloud_fallback),
+            subtitle = stringResource(R.string.settings_only_uploads_with_the_same_title_artist),
             checked = fallbacks.soundCloudFallback,
         ) { copy(soundCloudFallback = it) }
         source(
             name = StreamFallbackSource.INVIDIOUS,
-            title = "Invidious fallback",
-            subtitle = "Hides your address from YouTube. The instance sees what you play.",
+            title = stringResource(R.string.settings_invidious_fallback),
+            subtitle = stringResource(R.string.settings_hides_your_address_from_youtube_the),
             checked = fallbacks.invidiousFallback,
         ) { copy(invidiousFallback = it) }
         FallbackRowVisibility(fallbacks.enabled && fallbacks.invidiousFallback) {
@@ -154,7 +156,7 @@ private fun SourceRows(
         source(
             name = StreamFallbackSource.YOUTUBE,
             title = YOUTUBE_FOR_SOUNDCLOUD,
-            subtitle = "Finds the song on YouTube when SoundCloud fails",
+            subtitle = stringResource(R.string.settings_finds_the_song_on_youtube_when_soundcloud),
             checked = fallbacks.youTubeFallbackForSoundCloud,
         ) { copy(youTubeFallbackForSoundCloud = it) }
     }
@@ -183,8 +185,8 @@ private fun InvidiousInstancesField(value: String, onValueChange: (String) -> Un
             onValueChange = { draft = it },
             leadingIcon = { Icon(Icons.Filled.Cloud, contentDescription = null) },
             modifier = Modifier.weight(1f),
-            label = { Text("Invidious instances") },
-            supportingText = { Text("Comma or line separated. Empty uses the public list.") },
+            label = { Text(stringResource(R.string.settings_invidious_instances)) },
+            supportingText = { Text(stringResource(R.string.settings_comma_or_line_separated_empty_uses_the)) },
             minLines = 1,
             maxLines = 4,
         )
@@ -195,7 +197,7 @@ private fun InvidiousInstancesField(value: String, onValueChange: (String) -> Un
             },
             enabled = draft.trim() != value,
             shapes = ButtonDefaults.shapes(),
-        ) { Text("Apply") }
+        ) { Text(stringResource(R.string.settings_apply)) }
     }
 }
 

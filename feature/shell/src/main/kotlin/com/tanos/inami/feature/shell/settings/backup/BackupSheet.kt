@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -46,6 +45,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.BackupCatalog
@@ -57,6 +57,7 @@ import com.tanos.inami.data.BackupResult
 import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.OpenNeeds
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.BackupUiState
 
 @Composable
@@ -105,9 +106,9 @@ private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Backup restored", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.settings_backup_restored), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                restored.ifEmpty { "Nothing new was in the parts you picked" },
+                restored.ifEmpty { stringResource(R.string.settings_nothing_new_was_in_the_parts_you) },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -118,7 +119,7 @@ private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
             onClick = { haptic.quickClick(); onDone() },
             modifier = Modifier.fillMaxWidth().heightIn(min = height),
             shapes = ButtonDefaults.shapesFor(height),
-        ) { Text("Done", style = ButtonDefaults.textStyleFor(height)) }
+        ) { Text(stringResource(R.string.shell_done), style = ButtonDefaults.textStyleFor(height)) }
     }
 }
 
@@ -145,8 +146,8 @@ private fun ExportBackupContent(
 
     BackupSheetFrame(
         icon = Icons.Filled.Backup,
-        title = "Create a backup",
-        subtitle = "Pick exactly what travels with this file.",
+        title = stringResource(R.string.settings_create_a_backup),
+        subtitle = stringResource(R.string.settings_pick_exactly_what_travels_with_this_file),
         action = "Back up",
         actionEnabled = any,
         onAction = {
@@ -172,8 +173,8 @@ private fun ExportBackupContent(
             },
         )
         BackupGroup(
-            title = "Settings",
-            subtitle = "${settings.size} of ${availableSettings.size} groups",
+            title = stringResource(R.string.settings_settings),
+            subtitle = stringResource(R.string.settings_of_groups, settings.size, availableSettings.size),
             selectedCount = settings.size,
             totalCount = availableSettings.size,
         ) {
@@ -185,37 +186,37 @@ private fun ExportBackupContent(
             }
         }
         BackupGroup(
-            title = "Playlists",
+            title = stringResource(R.string.settings_playlists),
             subtitle = "${playlists.size + smartPlaylists.size} selected",
             selectedCount = playlists.size + smartPlaylists.size,
             totalCount = catalog.playlists.size + catalog.smartPlaylists.size,
         ) {
             catalog.playlists.forEach { item -> BackupChoice(item.name, item.id in playlists) { haptic.microDialPrecision(); playlists = playlists.toggle(item.id) } }
-            catalog.smartPlaylists.forEach { item -> BackupChoice("${item.name} • Smart", item.id in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(item.id) } }
-            if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup("No playlists yet")
+            catalog.smartPlaylists.forEach { item -> BackupChoice(stringResource(R.string.settings_smart, item.name), item.id in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(item.id) } }
+            if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup(stringResource(R.string.settings_no_playlists_yet))
         }
         BackupGroup(
-            title = "Listening stats",
-            subtitle = "${listOf(stats, telemetry).count { it }} of 2 selected",
+            title = stringResource(R.string.shell_listening_stats),
+            subtitle = stringResource(R.string.settings_of_2_selected, listOf(stats, telemetry).count { it }),
             selectedCount = listOf(stats, telemetry).count { it },
             totalCount = 2,
         ) {
-            BackupChoice("Play counts and listening history", stats) {
+            BackupChoice(stringResource(R.string.settings_play_counts_and_listening_history), stats) {
                 haptic.microDialPrecision()
                 stats = !stats
             }
             BackupChoice(
-                "What you use in Inami",
+                stringResource(R.string.settings_what_you_use_in_inami),
                 telemetry,
-                supporting = "Counted on this phone. Only for backups you keep.",
+                supporting = stringResource(R.string.settings_counted_on_this_phone_only_for_backups),
             ) {
                 haptic.microDialPrecision()
                 telemetry = !telemetry
             }
         }
         BackupGroup(
-            title = "Metadata cache",
-            subtitle = "${metadata.size} of ${BackupMetadataField.entries.size} types",
+            title = stringResource(R.string.settings_metadata_cache),
+            subtitle = stringResource(R.string.settings_of_types, metadata.size, BackupMetadataField.entries.size),
             selectedCount = metadata.size,
             totalCount = BackupMetadataField.entries.size,
         ) {
@@ -241,8 +242,8 @@ private fun ImportBackupContent(
 
     BackupSheetFrame(
         icon = Icons.Filled.Restore,
-        title = "Restore a backup",
-        subtitle = "Turn off anything to keep as is",
+        title = stringResource(R.string.settings_restore_a_backup),
+        subtitle = stringResource(R.string.settings_turn_off_anything_to_keep_as_is),
         action = "Restore selected",
         actionEnabled = any,
         onAction = { 
@@ -266,7 +267,7 @@ private fun ImportBackupContent(
             },
         )
         if (preview.settingsGroups.isNotEmpty()) BackupGroup(
-            title = "Settings",
+            title = stringResource(R.string.settings_settings),
             subtitle = "${settings.size} selected",
             selectedCount = settings.size,
             totalCount = preview.settingsGroups.size,
@@ -276,27 +277,27 @@ private fun ImportBackupContent(
             }
         }
         if (preview.playlists.isNotEmpty() || preview.smartPlaylists.isNotEmpty()) BackupGroup(
-            title = "Playlists",
+            title = stringResource(R.string.settings_playlists),
             subtitle = "${playlists.size + smartPlaylists.size} selected",
             selectedCount = playlists.size + smartPlaylists.size,
             totalCount = preview.playlists.size + preview.smartPlaylists.size,
         ) {
             preview.playlists.forEachIndexed { i, name -> BackupChoice(name, i in playlists) { haptic.microDialPrecision(); playlists = playlists.toggle(i) } }
-            preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice("$name • Smart", i in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(i) } }
+            preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice(stringResource(R.string.settings_smart, name), i in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(i) } }
         }
         if (preview.hasStats) BackupGroup(
-            title = "Listening stats",
-            subtitle = if (stats) "Included" else "Not included",
+            title = stringResource(R.string.shell_listening_stats),
+            subtitle = if (stats) stringResource(R.string.settings_included) else stringResource(R.string.settings_not_included),
             selectedCount = if (stats) 1 else 0,
             totalCount = 1,
         ) {
-            BackupChoice("Play counts, listening history and what you use", stats) {
+            BackupChoice(stringResource(R.string.settings_play_counts_listening_history_and_what), stats) {
                 haptic.microDialPrecision()
                 stats = !stats
             }
         }
         if (preview.metadataFields.isNotEmpty()) BackupGroup(
-            title = "Metadata cache",
+            title = stringResource(R.string.settings_metadata_cache),
             subtitle = "${metadata.size} selected",
             selectedCount = metadata.size,
             totalCount = preview.metadataFields.size,
@@ -348,7 +349,7 @@ private fun BackupSheetFrame(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
             Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text(action) }
         }
         Spacer(Modifier.height(10.dp))
@@ -358,8 +359,8 @@ private fun BackupSheetFrame(
 @Composable
 private fun BackupAllControls(onAll: () -> Unit, onNone: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = onNone, shapes = ButtonDefaults.shapes()) { Text("Clear") }
-        TextButton(onClick = onAll, shapes = ButtonDefaults.shapes()) { Text("Select all") }
+        TextButton(onClick = onNone, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_clear)) }
+        TextButton(onClick = onAll, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_select_all)) }
     }
 }
 

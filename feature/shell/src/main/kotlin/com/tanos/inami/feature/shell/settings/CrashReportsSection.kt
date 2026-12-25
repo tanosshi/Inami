@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.tanos.inami.common.diagnostics.CrashKind
 import com.tanos.inami.common.diagnostics.CrashReport
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,12 +115,12 @@ internal fun CrashReportsCard(
                     alert = hasReports,
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Crash reports", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.settings_crash_reports), style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = if (hasReports) {
-                            "${reports.size} recorded · latest ${relativeTime(reports.first().timeMillis)}"
+                            stringResource(R.string.settings_recorded_latest, reports.size, relativeTime(reports.first().timeMillis))
                         } else {
-                            "No crashes or freezes recorded"
+                            stringResource(R.string.settings_no_crashes_or_freezes_recorded)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -127,7 +129,7 @@ internal fun CrashReportsCard(
                 if (hasReports) {
                     Icon(
                         Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Hide crash reports" else "Show crash reports",
+                        contentDescription = if (expanded) stringResource(R.string.settings_hide_crash_reports) else stringResource(R.string.settings_show_crash_reports),
                         modifier = Modifier.padding(end = 8.dp).rotate(chevronTurn),
                     )
                 }
@@ -155,7 +157,7 @@ internal fun CrashReportsCard(
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.align(Alignment.End).padding(end = 8.dp),
                     ) {
-                        Text("Clear all")
+                        Text(stringResource(R.string.settings_clear_all))
                     }
                 }
             }
@@ -242,7 +244,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                InamiTooltip("Delete report") {
+                InamiTooltip(stringResource(R.string.settings_delete_report)) {
                     IconButton(
                         onClick = {
                             haptics.quickClick()
@@ -250,7 +252,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
                         },
                         shapes = IconButtonDefaults.shapes(),
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete report", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_delete_report), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -268,7 +270,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text("Share", modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.shell_share), modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
                 }
                 OutlinedButton(
                     onClick = {
@@ -279,7 +281,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text("Save", modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.settings_save), modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
                 }
             }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest) {

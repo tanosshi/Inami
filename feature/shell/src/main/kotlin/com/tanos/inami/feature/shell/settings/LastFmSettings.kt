@@ -4,6 +4,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
 import com.tanos.inami.feature.shell.health.SheetHeader
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
@@ -138,7 +140,7 @@ internal fun LastFmSettings(
         )
     }
 
-    SettingsSubheader("Scrobbling")
+    SettingsSubheader(stringResource(R.string.shell_scrobbling))
     ScrobbleMasterSwitch(
         enabled = settings.scrobblingEnabled,
         connected = profile.isLoggedIn,
@@ -150,7 +152,7 @@ internal fun LastFmSettings(
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN).then(searchTargetModifier(HISTORY_TITLE, MaterialTheme.shapes.extraLarge))) {
         LastFmHistorySettings(username = profile.username.takeIf { profile.isLoggedIn }, connected = profile.isLoggedIn)
     }
-    SettingsSubheader("Last.fm in your library")
+    SettingsSubheader(stringResource(R.string.settings_last_fm_in_your_library))
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         LastFmSurfacesCard(
             enabled = settings.networking.lastFmTrackingEnabled,
@@ -166,14 +168,14 @@ internal fun LastFmSettings(
     }
 
     if (LocalProviders.current.supports(ProviderCapability.STREAM)) {
-        SettingsSubheader("Your Last.fm favourites")
+        SettingsSubheader(stringResource(R.string.settings_your_last_fm_favourites))
         LastFmLibraryImportSettings(connected = profile.isLoggedIn && settings.networking.lastFmTrackingEnabled)
     }
 
-    SettingsSubheader("Profile")
+    SettingsSubheader(stringResource(R.string.settings_profile))
     SwitchRow(
-        title = "Profile picture in top bar",
-        subtitle = "Replaces the settings button while you're signed in",
+        title = stringResource(R.string.settings_profile_picture_in_top_bar),
+        subtitle = stringResource(R.string.settings_replaces_the_settings_button_while_youre),
         checked = settings.replaceSettingsWithProfile && profile.isLoggedIn,
         onCheckedChange = settingsViewModel::setReplaceSettingsWithProfile,
         feature = FeatureId.PROFILE_BUTTON,
@@ -218,16 +220,16 @@ private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, on
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (profile.isLoggedIn) profile.username else "Last.fm",
+                        text = if (profile.isLoggedIn) profile.username else stringResource(R.string.shell_last_fm),
                         style = MaterialTheme.typography.headlineSmallEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = if (profile.isLoggedIn) {
-                            "${NumberFormat.getIntegerInstance().format(profile.totalScrobbles)} scrobbles · ${profile.scrobblesToday} today"
+                            stringResource(R.string.settings_scrobbles_today, NumberFormat.getIntegerInstance().format(profile.totalScrobbles), profile.scrobblesToday)
                         } else {
-                            "Connect to scrobble, sync loves and bring your listening into Home."
+                            stringResource(R.string.settings_connect_to_scrobble_sync_loves_and_bring)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -246,7 +248,7 @@ private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, on
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                         Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text("Profile")
+                        Text(stringResource(R.string.settings_profile))
                     }
                     OutlinedButton(
                         onClick = {
@@ -259,7 +261,7 @@ private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, on
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                         Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text("Log out")
+                        Text(stringResource(R.string.settings_log_out))
                     }
                 }
             } else {
@@ -271,7 +273,7 @@ private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, on
                     },
                     modifier = Modifier.fillMaxWidth().height(height),
                     shapes = ButtonDefaults.shapesFor(height),
-                ) { Text("Connect Last.fm", style = ButtonDefaults.textStyleFor(height)) }
+                ) { Text(stringResource(R.string.settings_connect_last_fm), style = ButtonDefaults.textStyleFor(height)) }
             }
         }
     }
@@ -289,12 +291,12 @@ private fun SignOutSheet(onSignOut: () -> Unit, onDismiss: () -> Unit) {
         ) {
             SheetHeader(
                 icon = Icons.AutoMirrored.Rounded.Logout,
-                title = "Log out of Last.fm?",
-                body = "Inami stops sending your plays and forgets your profile on this phone. Your Last.fm account stays as it is.",
+                title = stringResource(R.string.settings_log_out_of_last_fm),
+                body = stringResource(R.string.settings_inami_stops_sending_your_plays_and),
             )
             SheetButtons(
-                confirm = "Log out",
-                decline = "Stay",
+                confirm = stringResource(R.string.settings_log_out),
+                decline = stringResource(R.string.settings_stay),
                 enabled = true,
                 busy = false,
                 onConfirm = {
@@ -332,7 +334,7 @@ private fun LastFmSurfacesCard(
                 Column(Modifier.weight(1f)) {
                     Text(LASTFM_DATA_TITLE, style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
-                        if (enabled) "Shown in the places picked below." else "Inami only uses this device's plays.",
+                        if (enabled) stringResource(R.string.settings_shown_in_the_places_picked_below) else stringResource(R.string.settings_inami_only_uses_this_devices_plays),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -362,7 +364,7 @@ private fun LastFmSurfacesCard(
                 }
             }
             if (!connected) {
-                Text("Connect Last.fm to choose where its data shows up.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.settings_connect_last_fm_to_choose_where_its), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -405,9 +407,9 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
                 Text(SCROBBLE_TITLE, style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
                     text = when {
-                        !connected -> "Plays are saved and sent once you connect Last.fm."
-                        enabled -> "Plays are sent to Last.fm using the rules below."
-                        else -> "Nothing is sent to Last.fm."
+                        !connected -> stringResource(R.string.settings_plays_are_saved_and_sent_once_you)
+                        enabled -> stringResource(R.string.settings_plays_are_sent_to_last_fm_using)
+                        else -> stringResource(R.string.settings_nothing_is_sent_to_last_fm)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

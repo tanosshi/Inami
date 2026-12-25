@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import android.Manifest
 import android.app.Activity
@@ -28,7 +29,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BluetoothDisabled
@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Earbuds
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -47,7 +46,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -68,6 +66,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.playback.headgesture.HeadGestureEngine
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.background
@@ -78,8 +77,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -287,12 +284,12 @@ fun HeadGesturesRoute(
                 modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                 topBar = {
                     LargeFlexibleTopAppBar(
-                        title = { Text("Head gestures", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        title = { Text(stringResource(R.string.shell_head_gestures), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         subtitle = { Text(compatibility.subtitle(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         navigationIcon = {
-                            InamiTooltip("Back") {
+                            InamiTooltip(stringResource(R.string.shell_back)) {
                                 IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.shell_back))
                                 }
                             }
                         },
@@ -387,15 +384,15 @@ fun HeadGesturesRoute(
                         SettingsGroupedColumn(
                             Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = budsHighlight), MaterialTheme.shapes.extraLarge),
                         ) {
-                            SettingsSubheader("Your buds")
+                            SettingsSubheader(stringResource(R.string.head_your_buds))
                             SettingsNavigationRow(
                                 icon = Icons.Filled.Earbuds,
-                                title = device?.name ?: settings.budsName ?: "No buds found",
+                                title = device?.name ?: settings.budsName ?: stringResource(R.string.head_no_buds_found),
                                 subtitle = when {
-                                    device == null -> "Pair Galaxy Buds in Bluetooth settings first."
-                                    candidates.size > 1 -> "Tap to choose other buds."
-                                    device?.advertisesService == true -> "Shares head tracking."
-                                    else -> "Head tracking not confirmed yet."
+                                    device == null -> stringResource(R.string.head_pair_galaxy_buds_in_bluetooth_settings)
+                                    candidates.size > 1 -> stringResource(R.string.head_tap_to_choose_other_buds)
+                                    device?.advertisesService == true -> stringResource(R.string.head_shares_head_tracking)
+                                    else -> stringResource(R.string.head_head_tracking_not_confirmed_yet)
                                 },
                                 enabled = candidates.size > 1,
                                 onClick = { showPicker = true },
@@ -403,8 +400,8 @@ fun HeadGesturesRoute(
                             if (settings.enabled) {
                                 SettingsNavigationRow(
                                     icon = Icons.Filled.SwapVert,
-                                    title = "Re-sync now",
-                                    subtitle = if (compatibility.isLive) "Look ahead, nod once." else "Available once head tracking is live.",
+                                    title = stringResource(R.string.head_re_sync_now),
+                                    subtitle = if (compatibility.isLive) stringResource(R.string.head_look_ahead_nod_once) else stringResource(R.string.head_available_once_head_tracking_is_live),
                                     enabled = compatibility.isLive,
                                     onClick = viewModel::startSync,
                                 )
@@ -412,15 +409,15 @@ fun HeadGesturesRoute(
                             if (isSamsungPhone()) {
                                 SettingsNavigationRow(
                                     icon = Icons.Filled.GraphicEq,
-                                    title = "Sound quality and effects",
-                                    subtitle = "Keep Dolby Atmos off and EQ on Normal",
+                                    title = stringResource(R.string.head_sound_quality_and_effects),
+                                    subtitle = stringResource(R.string.head_keep_dolby_atmos_off_and_eq_on),
                                     onClick = { openSoundEffectsSettings(context) },
                                 )
                             }
                             SettingsNavigationRow(
                                 icon = Icons.Filled.IosShare,
-                                title = "Share diagnostics",
-                                subtitle = "Raw buds data for bug reports",
+                                title = stringResource(R.string.head_share_diagnostics),
+                                subtitle = stringResource(R.string.head_raw_buds_data_for_bug_reports),
                                 onClick = {
                                     scope.launch { shareHeadTrackingLog(context, viewModel.rawFrameLog()) }
                                 },
@@ -601,9 +598,9 @@ private fun Unavailable(modifier: Modifier) {
         ) {
             Icon(Icons.Filled.BluetoothDisabled, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(40.dp))
         }
-        Text("This device can't talk to earbuds.", style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.head_this_device_cant_talk_to_earbuds), style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
         Text(
-            "Head gestures read motion from Galaxy Buds over Bluetooth, which this device doesn't have.",
+            stringResource(R.string.head_head_gestures_read_motion_from_galaxy),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,

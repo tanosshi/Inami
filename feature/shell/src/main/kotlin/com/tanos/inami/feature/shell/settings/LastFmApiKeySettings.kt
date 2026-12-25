@@ -56,6 +56,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,12 +79,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LastFmAccessState
 import com.tanos.inami.model.LastFmKeyCheck
 import com.tanos.inami.model.LastFmKeyProblem
@@ -213,7 +214,7 @@ private fun KeyProblemNotice(problem: LastFmKeyProblem, usingOwnKey: Boolean, on
                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                 Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
                 Text(
-                    if (usingOwnKey && problem != LastFmKeyProblem.MISSING) "Fix my key" else "Add my own key",
+                    if (usingOwnKey && problem != LastFmKeyProblem.MISSING) stringResource(R.string.settings_fix_my_key) else stringResource(R.string.settings_add_my_own_key),
                     style = ButtonDefaults.textStyleFor(height),
                 )
             }
@@ -240,12 +241,12 @@ private fun PauseNotice(access: LastFmAccessState, onResume: () -> Unit) {
                     Icon(Icons.Rounded.HourglassTop, contentDescription = null, tint = colors.onTertiary)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Last.fm is paused until $until", style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(stringResource(R.string.settings_last_fm_is_paused_until, until), style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
                         if (access.longPause) {
-                            "It kept failing after the last pause, so Adapt Inami to me turned it off for a day. Plays still queue for scrobbling."
+                            stringResource(R.string.settings_it_kept_failing_after_the_last_pause)
                         } else {
-                            "5 requests failed within an hour, so Adapt Inami to me rests it for 4 hours. Plays still queue for scrobbling."
+                            stringResource(R.string.settings_5_requests_failed_within_an_hour_so)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -259,7 +260,7 @@ private fun PauseNotice(access: LastFmAccessState, onResume: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 shapes = ButtonDefaults.shapes(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onTertiaryContainer),
-            ) { Text("Try Last.fm now") }
+            ) { Text(stringResource(R.string.settings_try_last_fm_now)) }
         }
     }
 }
@@ -297,9 +298,9 @@ internal fun LastFmApiKeyCard(
                     label = "apiKeySource",
                 ) { (own, hint) ->
                     Column {
-                        Text(if (own) "Your own key" else "Inami's shared key", style = MaterialTheme.typography.titleMediumEmphasized)
+                        Text(if (own) stringResource(R.string.settings_your_own_key) else stringResource(R.string.settings_inamis_shared_key), style = MaterialTheme.typography.titleMediumEmphasized)
                         Text(
-                            if (own) "Ends in ${hint.orEmpty()}" else "Shared by everyone using Inami",
+                            if (own) stringResource(R.string.settings_ends_in, hint.orEmpty()) else stringResource(R.string.settings_shared_by_everyone_using_inami),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
                             fontFamily = if (own) FontFamily.Monospace else null,
@@ -309,8 +310,7 @@ internal fun LastFmApiKeyCard(
             }
             if (access.recentFailures > 0 && !access.isPaused(System.currentTimeMillis())) {
                 Text(
-                    "Last.fm failed ${access.recentFailures} of ${access.failureLimit} times this hour. " +
-                        "At ${access.failureLimit}, Adapt Inami to me pauses it.",
+                    stringResource(R.string.settings_last_fm_failed_of_times_this_hour, access.recentFailures, access.failureLimit),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -323,7 +323,7 @@ internal fun LastFmApiKeyCard(
                     },
                     modifier = Modifier.weight(1f),
                     shapes = ButtonDefaults.shapes(),
-                ) { Text(if (access.usingOwnKey) "Change key" else "Use my own key") }
+                ) { Text(if (access.usingOwnKey) stringResource(R.string.settings_change_key) else stringResource(R.string.settings_use_my_own_key)) }
                 if (access.usingOwnKey) {
                     TextButton(
                         onClick = {
@@ -331,7 +331,7 @@ internal fun LastFmApiKeyCard(
                             onUseBuiltIn()
                         },
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Use Inami's key") }
+                    ) { Text(stringResource(R.string.settings_use_inamis_key)) }
                 }
             }
         }
@@ -402,10 +402,9 @@ internal fun LastFmApiKeySheet(
                 rotation = if (checking) 45f else 0f,
             ) { Icon(Icons.Rounded.Key, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(28.dp)) }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Bring your own Last.fm key", style = MaterialTheme.typography.headlineSmallEmphasized)
+                Text(stringResource(R.string.settings_bring_your_own_last_fm_key), style = MaterialTheme.typography.headlineSmallEmphasized)
                 Text(
-                    "A free key from Last.fm keeps scrobbling, loves and stats working when the shared key doesn't. " +
-                        "Any app name works, and the callback URL can stay empty.",
+                    stringResource(R.string.settings_a_free_key_from_last_fm_keeps),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )
@@ -419,28 +418,28 @@ internal fun LastFmApiKeySheet(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Create a key on Last.fm")
+                Text(stringResource(R.string.settings_create_a_key_on_last_fm))
             }
 
             val keyError = rejected?.takeIf { it.field == LastFmKeyField.KEY }?.message
-                ?: "32 letters and numbers".takeIf { keyShapeError }
+                ?: stringResource(R.string.settings_32_letters_and_numbers).takeIf { keyShapeError }
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = {
                     apiKey = it.filterNot(Char::isWhitespace)
                     onEdited()
                 },
-                label = { Text("API key") },
+                label = { Text(stringResource(R.string.settings_api_key)) },
                 singleLine = true,
                 enabled = !checking,
                 isError = keyError != null,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                supportingText = { Text(keyError ?: "Shown as \"API key\" on your Last.fm API account") },
+                supportingText = { Text(keyError ?: stringResource(R.string.settings_shown_as_api_key_on_your_last)) },
                 trailingIcon = {
                     when {
-                        keyError != null -> Icon(Icons.Rounded.ErrorOutline, contentDescription = "Error")
+                        keyError != null -> Icon(Icons.Rounded.ErrorOutline, contentDescription = stringResource(R.string.settings_error))
                         apiKey.isNotEmpty() && !checking -> IconButton(onClick = { apiKey = ""; onEdited() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear API key")
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.settings_clear_api_key))
                         }
                     }
                 },
@@ -449,28 +448,28 @@ internal fun LastFmApiKeySheet(
             )
 
             val secretError = rejected?.takeIf { it.field == LastFmKeyField.SECRET }?.message
-                ?: "32 letters and numbers".takeIf { secretShapeError }
+                ?: stringResource(R.string.settings_32_letters_and_numbers).takeIf { secretShapeError }
             OutlinedTextField(
                 value = secret,
                 onValueChange = {
                     secret = it.filterNot(Char::isWhitespace)
                     onEdited()
                 },
-                label = { Text("Shared secret") },
+                label = { Text(stringResource(R.string.settings_shared_secret)) },
                 singleLine = true,
                 enabled = !checking,
                 isError = secretError != null,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
-                supportingText = { Text(secretError ?: "Stays encrypted on this device") },
+                supportingText = { Text(secretError ?: stringResource(R.string.settings_stays_encrypted_on_this_device)) },
                 trailingIcon = {
                     if (secretError != null) {
-                        Icon(Icons.Rounded.ErrorOutline, contentDescription = "Error")
+                        Icon(Icons.Rounded.ErrorOutline, contentDescription = stringResource(R.string.settings_error))
                     } else {
                         IconButton(onClick = { showSecret = !showSecret }) {
                             Icon(
                                 if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = if (showSecret) "Hide secret" else "Show secret",
+                                contentDescription = if (showSecret) stringResource(R.string.settings_hide_secret) else stringResource(R.string.settings_show_secret),
                             )
                         }
                     }
@@ -494,8 +493,7 @@ internal fun LastFmApiKeySheet(
             }
             if (signedIn) {
                 Text(
-                    "Saving signs you out, since a Last.fm sign-in belongs to the key it was made with. " +
-                        "Sign in again afterwards; queued plays wait.",
+                    stringResource(R.string.settings_saving_signs_you_out_since_a_last),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -517,10 +515,10 @@ internal fun LastFmApiKeySheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             LoadingIndicator(Modifier.size(ButtonDefaults.iconSizeFor(height) + 8.dp), color = LocalContentColor.current)
                             Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-                            Text("Checking with Last.fm", style = ButtonDefaults.textStyleFor(height))
+                            Text(stringResource(R.string.settings_checking_with_last_fm), style = ButtonDefaults.textStyleFor(height))
                         }
                     } else {
-                        Text("Check and save", style = ButtonDefaults.textStyleFor(height))
+                        Text(stringResource(R.string.settings_check_and_save), style = ButtonDefaults.textStyleFor(height))
                     }
                 }
             }
@@ -532,7 +530,7 @@ internal fun LastFmApiKeySheet(
                     },
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.shell_cancel)) }
             }
         }
     }

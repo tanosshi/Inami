@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
@@ -58,6 +59,7 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.withPlayerLook
 import com.tanos.inami.model.ArtworkPalette
@@ -126,16 +128,16 @@ internal fun PlayerLookGallerySheet(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Looks", style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text(stringResource(R.string.settings_looks), style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
-                        "Pick a layout and a look, or keep the one you built.",
+                        stringResource(R.string.settings_pick_a_layout_and_a_look_or),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FilledTonalButton(onClick = onSaveCurrent, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                         Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.size(10.dp))
-                        Text("Save current look")
+                        Text(stringResource(R.string.settings_save_current_look))
                     }
                 }
             }
@@ -148,7 +150,7 @@ internal fun PlayerLookGallerySheet(
             }
             item {
                 Text(
-                    "Built in",
+                    stringResource(R.string.settings_built_in),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 24.dp, top = 6.dp),
@@ -177,8 +179,8 @@ internal fun PlayerLookGallerySheet(
             if (customLook != null) {
                 item {
                     GalleryRow(
-                        title = "Custom",
-                        subtitle = "Your look before you picked a preset",
+                        title = stringResource(R.string.settings_custom),
+                        subtitle = stringResource(R.string.settings_your_look_before_you_picked_a_preset),
                         selected = active.isCustom,
                         onClick = { if (!active.isCustom) onApplyCustom(customLook) },
                         modifier = Modifier.padding(horizontal = 24.dp),
@@ -188,7 +190,7 @@ internal fun PlayerLookGallerySheet(
             if (savedLooks.isNotEmpty()) {
                 item {
                     Text(
-                        "Yours",
+                        stringResource(R.string.settings_yours),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 24.dp, top = 6.dp),
@@ -198,7 +200,7 @@ internal fun PlayerLookGallerySheet(
                     Box(Modifier.padding(horizontal = 24.dp)) {
                         GalleryRow(
                             title = saved.name,
-                            subtitle = "Saved preset",
+                            subtitle = stringResource(R.string.settings_saved_preset),
                             selected = active.saved?.id == saved.id,
                             badge = Icons.Rounded.Bookmark,
                             onClick = { if (active.saved?.id != saved.id) onApplySaved(saved) },
@@ -242,7 +244,7 @@ private fun LayoutChoiceGroup(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Layout", style = MaterialTheme.typography.titleSmallEmphasized)
+            Text(stringResource(R.string.settings_layout), style = MaterialTheme.typography.titleSmallEmphasized)
             InamiConnectedChoiceGroup(
                 options = PlayerControlStyle.entries,
                 selected = controlStyle,
@@ -363,29 +365,29 @@ private fun SavedLookMenu(
 ) {
     InamiDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         InamiDropdownMenuItem(
-            text = if (applied) "Applied" else "Apply",
+            text = if (applied) stringResource(R.string.settings_applied) else stringResource(R.string.settings_apply),
             leadingIcon = { Icon(if (applied) Icons.Filled.Check else Icons.Rounded.Brush, contentDescription = null) },
             enabled = !applied,
             onClick = { onAction(LookRowAction.APPLY) },
         )
         InamiDropdownMenuItem(
-            text = "Rename",
+            text = stringResource(R.string.settings_rename),
             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
             onClick = { onAction(LookRowAction.RENAME) },
         )
         InamiDropdownMenuItem(
-            text = "Duplicate",
+            text = stringResource(R.string.settings_duplicate),
             leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
             onClick = { onAction(LookRowAction.DUPLICATE) },
         )
         InamiDropdownMenuItem(
-            text = "Share",
+            text = stringResource(R.string.shell_share),
             leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
             onClick = { onAction(LookRowAction.SHARE) },
         )
         HorizontalDivider()
         InamiDropdownMenuItem(
-            text = "Delete",
+            text = stringResource(R.string.shell_delete),
             leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             onClick = { onAction(LookRowAction.DELETE) },
         )
@@ -418,7 +420,7 @@ private fun GalleryRow(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (badge != null) {
-                        Icon(badge, contentDescription = "Saved preset", modifier = Modifier.size(14.dp))
+                        Icon(badge, contentDescription = stringResource(R.string.settings_saved_preset), modifier = Modifier.size(14.dp))
                     }
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -431,11 +433,11 @@ private fun GalleryRow(
                 )
             }
             if (selected) {
-                Icon(Icons.Filled.Check, contentDescription = "Applied", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.settings_applied), tint = MaterialTheme.colorScheme.primary)
             }
             if (onMenu != null) {
                 IconButton(onClick = onMenu) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "More ways to use “$title”")
+                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.settings_more_ways_to_use, title))
                 }
             }
         }

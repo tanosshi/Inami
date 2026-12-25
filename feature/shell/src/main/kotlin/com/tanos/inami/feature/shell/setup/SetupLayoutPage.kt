@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.availablePlayerLooks
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -17,7 +19,6 @@ import com.tanos.inami.feature.shell.settings.PresetTile
 import com.tanos.inami.feature.shell.settings.PreviewArtist
 import com.tanos.inami.feature.shell.settings.PreviewTitle
 import com.tanos.inami.feature.shell.settings.activeLook
-import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.layout.Arrangement
@@ -69,43 +70,43 @@ internal fun SetupLayoutPage(
     val previewArtwork by viewModel.previewArtwork.collectAsStateWithLifecycle()
     SetupPageLayout(
         page = SetupPage.LAYOUT,
-        title = "Pick your layout",
-        subtitle = "How you move around Inami and how its player looks.",
+        title = stringResource(R.string.setup_pick_your_layout),
+        subtitle = stringResource(R.string.setup_how_you_move_around_inami_and_how),
         modifier = modifier,
     ) {
-        SetupGroupTitle("Navigation")
+        SetupGroupTitle(stringResource(R.string.setup_navigation))
         Row(horizontalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap), modifier = Modifier.height(IntrinsicSize.Min)) {
             PreviewTile(
                 corners = OuterCorners.grid(0, 0, 1, 2),
                 selected = settings.navMode == NavMode.BOTTOM,
-                title = "Bottom bar",
-                description = "Standard, album colours",
+                title = stringResource(R.string.shell_bottom_bar),
+                description = stringResource(R.string.setup_standard_album_colours),
                 onClick = { viewModel.setNavMode(NavMode.BOTTOM) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) { NavPreview(bottom = true) }
             PreviewTile(
                 corners = OuterCorners.grid(0, 1, 1, 2),
                 selected = settings.navMode == NavMode.TOP_AUXIO,
-                title = "Top tabs",
-                description = "Swipe between tabs",
+                title = stringResource(R.string.shell_top_tabs),
+                description = stringResource(R.string.setup_swipe_between_tabs),
                 onClick = { viewModel.setNavMode(NavMode.TOP_AUXIO) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) { NavPreview(bottom = false) }
         }
-        SetupGroupTitle("How your player looks")
+        SetupGroupTitle(stringResource(R.string.setup_how_your_player_looks))
         PlayerLookPresets(settings = settings, artworkUri = previewArtwork, onSelect = viewModel::applyPlayerLook)
-        SetupGroupTitle("Motion")
+        SetupGroupTitle(stringResource(R.string.setup_motion))
         SetupSegmentedColumn {
             SetupSegment(index = 0, count = 1) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SetupIconBadge(Icons.Rounded.Animation)
                     Column(Modifier.weight(1f)) {
-                        Text("Animations", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.setup_animations), style = MaterialTheme.typography.titleSmall)
                         Text(
                             when (settings.animationSpeed) {
-                                AnimationSpeed.FAST -> "Springy and quick."
-                                AnimationSpeed.SLOW -> "Slower, calmer movement."
-                                AnimationSpeed.NONE -> "Everything snaps into place."
+                                AnimationSpeed.FAST -> stringResource(R.string.setup_springy_and_quick)
+                                AnimationSpeed.SLOW -> stringResource(R.string.setup_slower_calmer_movement)
+                                AnimationSpeed.NONE -> stringResource(R.string.setup_everything_snaps_into_place)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -270,7 +271,7 @@ private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSele
             }
         }
         Text(
-            active.preset?.description ?: "Your own look. Pick a preset to start from it.",
+            active.preset?.description ?: stringResource(R.string.setup_your_own_look_pick_a_preset_to),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp),

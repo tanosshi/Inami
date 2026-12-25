@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -87,6 +88,7 @@ import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.feature.shell.LocalOverlayBottomClearance
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.RecyclingBinSettingsBlock
 import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.CleanRisk
@@ -175,16 +177,16 @@ private fun StorageScreen(
     Scaffold(
         topBar = {
             InamiTopBar(
-                title = "Storage",
+                title = stringResource(R.string.shell_storage),
                 onNavigateUp = onNavigateUp,
                 actions = {
-                    InamiTooltip("Measure again") {
+                    InamiTooltip(stringResource(R.string.storage_measure_again)) {
                         IconButton(
                             onClick = { haptic.quickClick(); viewModel.refresh() },
                             enabled = !state.measuring,
                             shapes = IconButtonDefaults.shapes(),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Measure again")
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.storage_measure_again))
                         }
                     }
                 },
@@ -358,12 +360,12 @@ private fun StorageHero(
                     }
                 }
                 Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Text("Inami uses", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.storage_inami_uses), style = MaterialTheme.typography.labelLarge)
                     AnimatedContent(
                         targetState = when {
                             snapshot != null -> formatBytes(context, inamiBytes)
-                            failed -> "Unknown"
-                            else -> "Measuring"
+                            failed -> stringResource(R.string.shell_unknown)
+                            else -> stringResource(R.string.storage_measuring)
                         },
                         transitionSpec = {
                             (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 3 }) togetherWith
@@ -375,7 +377,7 @@ private fun StorageHero(
                     }
                     if (device != null) {
                         Text(
-                            "Music ${formatBytes(context, musicBytes)} · ${formatBytes(context, device.freeBytes)} free of " +
+                            stringResource(R.string.storage_music_free_of, formatBytes(context, musicBytes), formatBytes(context, device.freeBytes)) +
                                 formatBytes(context, device.totalBytes),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onPrimaryContainer.copy(alpha = 0.8f),
@@ -389,24 +391,24 @@ private fun StorageHero(
                 val others = (device.usedBytes - inamiBytes - musicBytes).coerceAtLeast(0L)
                 StackedBar(
                     segments = listOf(
-                        BarSegment(inamiBytes / total, colors.tertiary, "Inami"),
-                        BarSegment(musicBytes / total, colors.primary, "Music"),
-                        BarSegment(others / total, colors.secondary.copy(alpha = 0.55f), "Other apps"),
+                        BarSegment(inamiBytes / total, colors.tertiary, stringResource(R.string.shell_inami)),
+                        BarSegment(musicBytes / total, colors.primary, stringResource(R.string.storage_music)),
+                        BarSegment(others / total, colors.secondary.copy(alpha = 0.55f), stringResource(R.string.storage_other_apps)),
                     ),
                     track = colors.onPrimaryContainer.copy(alpha = 0.12f),
                     height = 24.dp,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LegendDot(colors.tertiary, "Inami", formatBytes(context, inamiBytes))
-                    LegendDot(colors.primary, "Music", formatBytes(context, musicBytes))
-                    LegendDot(colors.secondary.copy(alpha = 0.55f), "Other apps", formatBytes(context, others))
-                    LegendDot(colors.onPrimaryContainer.copy(alpha = 0.2f), "Free", formatBytes(context, device.freeBytes))
+                    LegendDot(colors.tertiary, stringResource(R.string.shell_inami), formatBytes(context, inamiBytes))
+                    LegendDot(colors.primary, stringResource(R.string.storage_music), formatBytes(context, musicBytes))
+                    LegendDot(colors.secondary.copy(alpha = 0.55f), stringResource(R.string.storage_other_apps), formatBytes(context, others))
+                    LegendDot(colors.onPrimaryContainer.copy(alpha = 0.2f), stringResource(R.string.storage_free), formatBytes(context, device.freeBytes))
                 }
                 if (device.freeBytes < LOW_SPACE_BYTES) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.error, modifier = Modifier.size(18.dp))
                         Text(
-                            "Your phone is almost full. Downloads and stream caching may fail.",
+                            stringResource(R.string.storage_your_phone_is_almost_full_downloads_and),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.error,
                         )
@@ -417,11 +419,11 @@ private fun StorageHero(
             when {
                 failed && snapshot == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Couldn't measure storage.",
+                        stringResource(R.string.storage_couldnt_measure_storage),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { haptic.quickClick(); onRetry() }, shapes = ButtonDefaults.shapes()) { Text("Try again") }
+                    TextButton(onClick = { haptic.quickClick(); onRetry() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_try_again)) }
                 }
                 snapshot == null -> Unit
                 safeBytes > 0L -> Button(
@@ -437,13 +439,13 @@ private fun StorageHero(
                     }
                     Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                     Text(
-                        if (cleaning) "Cleaning" else "Free up ${formatBytes(context, safeBytes)} safely",
+                        if (cleaning) stringResource(R.string.storage_cleaning) else stringResource(R.string.storage_free_up_safely, formatBytes(context, safeBytes)),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
                 else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text("Caches are tidy. Nothing safe left to clear.", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.storage_caches_are_tidy_nothing_safe_left_to), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -457,8 +459,8 @@ private fun CleanUpCard(
     onClean: (StorageCleanTarget) -> Unit,
 ) {
     SectionCard(
-        title = "Clean up",
-        subtitle = "Each one tells you what happens before anything is deleted",
+        title = stringResource(R.string.shell_clean_up),
+        subtitle = stringResource(R.string.storage_each_one_tells_you_what_happens_before),
         icon = Icons.Filled.CleaningServices,
         iconShape = MaterialShapes.Sunny.toShape(),
         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
@@ -482,8 +484,8 @@ private fun CleanRow(item: CleanableItem, cleaning: Boolean, busy: Boolean, onCl
         CleanRisk.DESTRUCTIVE -> colors.errorContainer to colors.onErrorContainer
     }
     val amount = when {
-        empty -> "Nothing to clean"
-        else -> item.bytes?.let { formatBytes(context, it) } ?: "%,d entries".format(item.entries ?: 0)
+        empty -> stringResource(R.string.storage_nothing_to_clean)
+        else -> item.bytes?.let { formatBytes(context, it) } ?: stringResource(R.string.storage_d_entries).format(item.entries ?: 0)
     }
     Surface(shape = SectionTileShape, color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -518,7 +520,7 @@ private fun CleanRow(item: CleanableItem, cleaning: Boolean, busy: Boolean, onCl
                     onClick = { haptic.quickClick(); onClean() },
                     enabled = !empty && !busy,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Clean") }
+                ) { Text(stringResource(R.string.storage_clean)) }
             }
         }
     }
@@ -533,8 +535,8 @@ private fun FootprintCard(inami: InamiFootprint) {
     val shown = if (showAll) visible else visible.take(COLLAPSED_AREAS)
     val largest = visible.maxOfOrNull { it.bytes }?.coerceAtLeast(1L) ?: 1L
     SectionCard(
-        title = "What Inami keeps",
-        subtitle = if (inami.systemMeasured) "Measured by Android" else "Estimated from Inami's folders",
+        title = stringResource(R.string.storage_what_inami_keeps),
+        subtitle = if (inami.systemMeasured) stringResource(R.string.storage_measured_by_android) else stringResource(R.string.storage_estimated_from_inamis_folders),
         icon = Icons.Filled.Inventory2,
         iconShape = MaterialShapes.Clover4Leaf.toShape(),
     ) {
@@ -571,7 +573,7 @@ private fun FootprintCard(inami: InamiFootprint) {
                 onClick = { haptic.sectionOpen(); showAll = !showAll },
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.align(Alignment.End),
-            ) { Text(if (showAll) "Show less" else "Show all ${visible.size}") }
+            ) { Text(if (showAll) stringResource(R.string.shell_show_less) else stringResource(R.string.shell_show_all, visible.size)) }
         }
     }
 }
@@ -583,8 +585,8 @@ private fun MusicCard(music: MusicFootprint, binEnabled: Boolean, onEmptyBin: ()
     val colors = MaterialTheme.colorScheme
     val hours = music.durationMs / 3_600_000L
     SectionCard(
-        title = "Your music",
-        subtitle = "${songCount(music.songs)} · ${if (hours > 0) "$hours hours" else "under an hour"} of listening",
+        title = stringResource(R.string.storage_your_music),
+        subtitle = stringResource(R.string.storage_of_listening, songCount(music.songs), if (hours > 0) "$hours hours" else "under an hour"),
         icon = Icons.Filled.LibraryMusic,
         iconShape = MaterialShapes.Pill.toShape(),
         iconContainer = colors.primaryContainer,
@@ -593,14 +595,14 @@ private fun MusicCard(music: MusicFootprint, binEnabled: Boolean, onEmptyBin: ()
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
                 value = formatBytes(context, music.bytes),
-                label = "Music footprint",
+                label = stringResource(R.string.storage_music_footprint),
                 container = colors.primaryContainer,
                 content = colors.onPrimaryContainer,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             MetricTile(
                 value = formatBytes(context, music.downloadedBytes),
-                label = "Downloaded by Inami",
+                label = stringResource(R.string.storage_downloaded_by_inami),
                 supporting = songCount(music.downloadedSongs),
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -611,28 +613,28 @@ private fun MusicCard(music: MusicFootprint, binEnabled: Boolean, onEmptyBin: ()
             val restBytes = music.formats.drop(top.size).sumOf { it.bytes }
             val segments = top.mapIndexed { index, format ->
                 BarSegment(format.bytes.toFloat() / music.bytes, palette[index], mimeLabel(format.mimeType))
-            } + if (restBytes > 0L) listOf(BarSegment(restBytes.toFloat() / music.bytes, palette.last(), "Other")) else emptyList()
-            Text("By format", style = MaterialTheme.typography.titleSmall)
+            } + if (restBytes > 0L) listOf(BarSegment(restBytes.toFloat() / music.bytes, palette.last(), stringResource(R.string.storage_other))) else emptyList()
+            Text(stringResource(R.string.storage_by_format), style = MaterialTheme.typography.titleSmall)
             StackedBar(segments = segments, height = 14.dp)
             top.forEachIndexed { index, format ->
                 LegendDot(
                     color = palette[index],
-                    label = mimeLabel(format.mimeType) + if (format.hiResSongs > 0) " · ${format.hiResSongs} hi-res" else "",
+                    label = mimeLabel(format.mimeType) + if (format.hiResSongs > 0) stringResource(R.string.storage_hi_res, format.hiResSongs) else "",
                     value = "${songCount(format.songs)} · ${formatBytes(context, format.bytes)}",
                 )
             }
-            if (restBytes > 0L) LegendDot(palette.last(), "Other formats", formatBytes(context, restBytes))
+            if (restBytes > 0L) LegendDot(palette.last(), stringResource(R.string.storage_other_formats), formatBytes(context, restBytes))
         }
         if (music.onlineSongs > 0) {
             Text(
-                "${songCount(music.onlineSongs)} in your library stream online and take no space.",
+                stringResource(R.string.storage_in_your_library_stream_online_and_take, songCount(music.onlineSongs)),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
         }
         if (music.unavailableSongs > 0) {
             Text(
-                "${songCount(music.unavailableSongs)} can't be read right now, so their size isn't counted.",
+                stringResource(R.string.storage_cant_be_read_right_now_so_their, songCount(music.unavailableSongs)),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.error,
             )
@@ -646,10 +648,10 @@ private fun MusicCard(music: MusicFootprint, binEnabled: Boolean, onEmptyBin: ()
                 ) {
                     Icon(Icons.Filled.DeleteForever, contentDescription = null, tint = colors.onErrorContainer)
                     Column(Modifier.weight(1f)) {
-                        Text("Recycling bin", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.shell_recycling_bin), style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "${songCount(music.recycledSongs)} still hold ${formatBytes(context, music.recycledBytes)}" +
-                                if (binEnabled) "" else " from before the bin was turned off",
+                            stringResource(R.string.storage_still_hold, songCount(music.recycledSongs), formatBytes(context, music.recycledBytes)) +
+                                if (binEnabled) "" else stringResource(R.string.storage_from_before_the_bin_was_turned_off),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -657,7 +659,7 @@ private fun MusicCard(music: MusicFootprint, binEnabled: Boolean, onEmptyBin: ()
                         onClick = { haptic.quickClick(); onEmptyBin() },
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
-                    ) { Text("Empty") }
+                    ) { Text(stringResource(R.string.storage_empty)) }
                 }
             }
         }
@@ -685,9 +687,9 @@ private fun CleanConfirmDialog(items: List<CleanableItem>, onConfirm: () -> Unit
         title = {
             Text(
                 when {
-                    items.size == 1 -> "Clean ${items.first().target.label().lowercase()}?"
-                    totalBytes > 0L -> "Free up ${formatBytes(context, totalBytes)}?"
-                    else -> "Clean ${items.size} items?"
+                    items.size == 1 -> stringResource(R.string.storage_clean_2, items.first().target.label().lowercase())
+                    totalBytes > 0L -> stringResource(R.string.storage_free_up, formatBytes(context, totalBytes))
+                    else -> stringResource(R.string.storage_clean_items, items.size)
                 },
             )
         },
@@ -713,7 +715,7 @@ private fun CleanConfirmDialog(items: List<CleanableItem>, onConfirm: () -> Unit
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = acknowledged, onCheckedChange = null)
-                        Text("I understand this can't be undone", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.storage_i_understand_this_cant_be_undone), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -728,10 +730,10 @@ private fun CleanConfirmDialog(items: List<CleanableItem>, onConfirm: () -> Unit
                 } else {
                     ButtonDefaults.buttonColors()
                 },
-            ) { Text(if (destructive) "Delete" else "Clean") }
+            ) { Text(if (destructive) stringResource(R.string.shell_delete) else stringResource(R.string.storage_clean)) }
         },
         dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         },
     )
 }
@@ -745,11 +747,10 @@ private fun EmptyBinDialog(music: MusicFootprint, onConfirm: () -> Unit, onDismi
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.DeleteForever, contentDescription = null, tint = colors.error) },
-        title = { Text("Empty the recycling bin?") },
+        title = { Text(stringResource(R.string.storage_empty_the_recycling_bin)) },
         text = {
             Text(
-                "${songCount(music.recycledSongs)} (${formatBytes(context, music.recycledBytes)}) will be deleted from " +
-                    "your phone for good. Android asks you to confirm before anything goes.",
+                stringResource(R.string.storage_will_be_deleted_from_your_phone_for, songCount(music.recycledSongs), formatBytes(context, music.recycledBytes)),
             )
         },
         confirmButton = {
@@ -757,10 +758,10 @@ private fun EmptyBinDialog(music: MusicFootprint, onConfirm: () -> Unit, onDismi
                 onClick = { haptic.quickClick(); onConfirm() },
                 shapes = ButtonDefaults.shapes(),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-            ) { Text("Delete for good") }
+            ) { Text(stringResource(R.string.storage_delete_for_good)) }
         },
         dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Keep them") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.storage_keep_them)) }
         },
     )
 }

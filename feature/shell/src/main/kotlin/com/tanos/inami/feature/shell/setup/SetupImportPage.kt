@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.YouTubeLogo
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
@@ -150,8 +152,8 @@ internal fun SetupImportPage(
 
     SetupPageLayout(
         page = SetupPage.IMPORT,
-        title = "Coming from another app?",
-        subtitle = "Bring your playlists, equalizer presets or an Inami backup with you. Nothing is changed in the other app.",
+        title = stringResource(R.string.setup_coming_from_another_app),
+        subtitle = stringResource(R.string.setup_bring_your_playlists_equalizer_presets_or),
         modifier = modifier,
     ) {
         // The question collapses away once answered with yes, and the import tools grow in where it was.
@@ -168,8 +170,8 @@ internal fun SetupImportPage(
                     selected = false,
                     radio = true,
                     icon = Icons.Rounded.SwapHoriz,
-                    title = "Yes, bring my music over",
-                    description = "Import exports from Spotify, YouTube Music, Apple Music, Poweramp and more.",
+                    title = stringResource(R.string.setup_yes_bring_my_music_over),
+                    description = stringResource(R.string.setup_import_exports_from_spotify_youtube_music),
                     onClick = { migrating = true },
                 )
                 SetupChoiceCard(
@@ -177,8 +179,8 @@ internal fun SetupImportPage(
                     selected = false,
                     radio = true,
                     icon = Icons.Rounded.NewReleases,
-                    title = "No, I'm starting fresh",
-                    description = "Skip this step. Settings › Backup & import does the same later.",
+                    title = stringResource(R.string.setup_no_im_starting_fresh),
+                    description = stringResource(R.string.setup_skip_this_step_settings_backup_import),
                     onClick = onNext,
                 )
             }
@@ -213,13 +215,13 @@ internal fun SetupImportPage(
                         corners = OuterCorners.stacked(cardCount - 1, cardCount),
                         selected = false,
                         icon = Icons.AutoMirrored.Rounded.Undo,
-                        title = "Not switching apps",
-                        description = "Go back to the question.",
+                        title = stringResource(R.string.setup_not_switching_apps),
+                        description = stringResource(R.string.setup_go_back_to_the_question),
                         onClick = { migrating = false },
                     )
                 }
                 state.receipts.asReversed().forEach { receipt -> ReceiptRow(receipt) }
-                SetupGroupTitle("How to export from your old app")
+                SetupGroupTitle(stringResource(R.string.setup_how_to_export_from_your_old_app))
                 ExportGuides()
             }
         }
@@ -246,14 +248,14 @@ private fun YouTubeLoginCard(
                 SetupMorphBadge(selected = connected != null, icon = Icons.Rounded.SmartDisplay)
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (connected != null) "YouTube Music connected" else "Log in to YouTube",
+                        if (connected != null) stringResource(R.string.setup_youtube_music_connected) else stringResource(R.string.setup_log_in_to_youtube),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
                         if (connected != null) {
-                            "${plural(connected.library.playlists.size, "playlist")} and your library are loaded in."
+                            stringResource(R.string.setup_and_your_library_are_loaded_in, plural(connected.library.playlists.size, "playlist"))
                         } else {
-                            "Connecting your account loads your playlists, liked songs and library into Inami."
+                            stringResource(R.string.setup_connecting_your_account_loads_your)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -270,7 +272,7 @@ private fun YouTubeLoginCard(
                 label = "setupYouTubeLogin",
             ) { state ->
                 when (state) {
-                    YouTubeCardState.LOADING -> BusyLine("Loading your YouTube Music library")
+                    YouTubeCardState.LOADING -> BusyLine(stringResource(R.string.setup_loading_your_youtube_music_library))
                     YouTubeCardState.CONNECTED -> Unit
                     YouTubeCardState.SIGNED_OUT -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val message = error ?: (connection as? YouTubeMusicConnection.Error)?.message
@@ -284,7 +286,7 @@ private fun YouTubeLoginCard(
                             },
                             shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (message != null) "Try again" else "Log in to YouTube") }
+                        ) { Text(if (message != null) stringResource(R.string.shell_try_again) else stringResource(R.string.setup_log_in_to_youtube)) }
                     }
                 }
             }
@@ -320,7 +322,7 @@ internal fun ImportStepCard(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (current) {
                     ImportStep.Idle -> PickPrompt(onPick, mainAction)
-                    ImportStep.Reading -> BusyLine("Reading the file")
+                    ImportStep.Reading -> BusyLine(stringResource(R.string.setup_reading_the_file))
                     is ImportStep.Importing -> BusyLine(current.message)
                     is ImportStep.Failed -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -328,8 +330,8 @@ internal fun ImportStepCard(
                             Text(current.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") }
-                            FilledTonalButton(onClick = onPick, shapes = ButtonDefaults.shapes()) { Text("Try another file") }
+                            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_close)) }
+                            FilledTonalButton(onClick = onPick, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.setup_try_another_file)) }
                         }
                     }
                     is ImportStep.Review -> ReviewContent(current, onToggle, onToggleAll, onConfirm, onDismiss)
@@ -345,9 +347,9 @@ private fun PickPrompt(onPick: () -> Unit, mainAction: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         SetupIconBadge(Icons.Rounded.FileOpen)
         Column(Modifier.weight(1f)) {
-            Text("Pick an export", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.setup_pick_an_export), style = MaterialTheme.typography.titleSmall)
             Text(
-                "M3U, PLS, XSPF, WPL, CSV, XML, JSON or ZIP. Inami works out the rest.",
+                stringResource(R.string.setup_m3u_pls_xspf_wpl_csv_xml_json),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -361,7 +363,7 @@ private fun PickPrompt(onPick: () -> Unit, mainAction: Boolean) {
         shapes = ButtonDefaults.shapes(),
         colors = if (mainAction) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
         modifier = Modifier.fillMaxWidth(),
-    ) { Text("Choose a file") }
+    ) { Text(stringResource(R.string.setup_choose_a_file)) }
 }
 
 @Composable
@@ -392,7 +394,7 @@ private fun ReviewContent(
             )
             if (source.playlists.size > 1) {
                 TextButton(onClick = onToggleAll, shapes = ButtonDefaults.shapes()) {
-                    Text(if (review.selected.size == source.playlists.size) "Select none" else "Select all")
+                    Text(if (review.selected.size == source.playlists.size) stringResource(R.string.shell_select_none) else stringResource(R.string.shell_select_all))
                 }
             }
             val visible = if (showAll) source.playlists else source.playlists.take(COLLAPSED_PLAYLISTS)
@@ -416,31 +418,31 @@ private fun ReviewContent(
             }
             if (source.playlists.size > COLLAPSED_PLAYLISTS) {
                 TextButton(onClick = { showAll = !showAll }, shapes = ButtonDefaults.shapes()) {
-                    Text(if (showAll) "Show fewer" else "Show all ${source.playlists.size}")
+                    Text(if (showAll) stringResource(R.string.setup_show_fewer) else stringResource(R.string.shell_show_all, source.playlists.size))
                 }
             }
-            ReviewActions("Import ${plural(review.selected.size, "playlist")}", review.selected.isNotEmpty(), onConfirm, onDismiss)
+            ReviewActions(stringResource(R.string.shell_import, plural(review.selected.size, "playlist")), review.selected.isNotEmpty(), onConfirm, onDismiss)
         }
         is MigrationSource.InamiBackup -> {
             val preview = source.preview
-            ReviewHeader(Icons.Rounded.Inventory2, "Inami backup", source.fileName)
+            ReviewHeader(Icons.Rounded.Inventory2, stringResource(R.string.setup_inami_backup), source.fileName)
             listOfNotNull(
-                plural(preview.settingsGroups.size, "settings group").takeIf { preview.settingsGroups.isNotEmpty() },
+                plural(preview.settingsGroups.size, stringResource(R.string.setup_settings_group)).takeIf { preview.settingsGroups.isNotEmpty() },
                 plural(preview.playlists.size, "playlist").takeIf { preview.playlists.isNotEmpty() },
-                plural(preview.smartPlaylists.size, "smart playlist").takeIf { preview.smartPlaylists.isNotEmpty() },
-                "Play stats".takeIf { preview.hasStats },
-                "Saved metadata".takeIf { preview.metadataFields.isNotEmpty() },
+                plural(preview.smartPlaylists.size, stringResource(R.string.setup_smart_playlist)).takeIf { preview.smartPlaylists.isNotEmpty() },
+                stringResource(R.string.setup_play_stats).takeIf { preview.hasStats },
+                stringResource(R.string.setup_saved_metadata).takeIf { preview.metadataFields.isNotEmpty() },
             ).forEach { line -> SetupFeatureLine(Icons.Rounded.CheckCircle, line) }
-            ReviewActions("Restore everything", true, onConfirm, onDismiss)
+            ReviewActions(stringResource(R.string.setup_restore_everything), true, onConfirm, onDismiss)
         }
         is MigrationSource.EqualizerPresets -> {
             val preview = source.preview
-            ReviewHeader(Icons.Rounded.GraphicEq, plural(preview.presets.size, "equalizer preset"), "${preview.formatName} · ${source.fileName}")
+            ReviewHeader(Icons.Rounded.GraphicEq, plural(preview.presets.size, stringResource(R.string.setup_equalizer_preset)), "${preview.formatName} · ${source.fileName}")
             preview.presets.take(COLLAPSED_PLAYLISTS).forEach { preset -> SetupFeatureLine(Icons.Rounded.Tune, preset.name) }
             preview.warnings.take(2).forEach { warning ->
                 Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            ReviewActions("Save presets", true, onConfirm, onDismiss)
+            ReviewActions(stringResource(R.string.shell_save_presets), true, onConfirm, onDismiss)
         }
     }
 }
@@ -460,7 +462,7 @@ private fun ReviewHeader(icon: ImageVector, title: String, detail: String) {
 private fun ReviewActions(label: String, enabled: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val haptic = LocalHapticController.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
-        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         Button(
             onClick = {
                 haptic.successPulse()
@@ -512,7 +514,7 @@ private fun GuideRow(index: Int, count: Int, guide: ExportGuide) {
         }
         Icon(
             Icons.Rounded.ExpandMore,
-            contentDescription = if (expanded) "Collapse" else "Expand",
+            contentDescription = if (expanded) stringResource(R.string.shell_collapse) else stringResource(R.string.shell_expand),
             modifier = Modifier.graphicsLayer { rotationZ = turn },
         )
     }

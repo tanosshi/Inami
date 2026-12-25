@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
@@ -113,16 +114,16 @@ internal fun AutoEqSheet(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("AutoEq profiles", style = MaterialTheme.typography.headlineSmallEmphasized)
+                    Text(stringResource(R.string.settings_autoeq_profiles), style = MaterialTheme.typography.headlineSmallEmphasized)
                     Text(
-                        "Measured corrections for your headphones and earbuds",
+                        stringResource(R.string.settings_measured_corrections_for_your_headphones),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                InamiTooltip("Close") {
+                InamiTooltip(stringResource(R.string.shell_close)) {
                     IconButton(onClick = { haptic.quickClick(); close() }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.shell_close))
                     }
                 }
             }
@@ -132,7 +133,7 @@ internal fun AutoEqSheet(
             TextField(
                 value = state.query,
                 onValueChange = viewModel::setQuery,
-                placeholder = { Text("Search headphones or earbuds") },
+                placeholder = { Text(stringResource(R.string.settings_search_headphones_or_earbuds)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     AnimatedVisibility(
@@ -140,9 +141,9 @@ internal fun AutoEqSheet(
                         enter = fadeIn(motion.effects()),
                         exit = fadeOut(motion.effects()),
                     ) {
-                        InamiTooltip("Clear search") {
+                        InamiTooltip(stringResource(R.string.settings_clear_search)) {
                             IconButton(onClick = { viewModel.setQuery("") }, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.settings_clear_search))
                             }
                         }
                     }
@@ -199,8 +200,8 @@ internal fun AutoEqSheet(
                         )
                     }
                     AutoEqStage.Failed -> InamiErrorState(
-                        message = state.error ?: "Couldn't reach autoeq.app",
-                        actionLabel = "Try again",
+                        message = state.error ?: stringResource(R.string.settings_couldnt_reach_autoeq_app),
+                        actionLabel = stringResource(R.string.shell_try_again),
                         onAction = viewModel::retry,
                         compact = true,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
@@ -211,12 +212,12 @@ internal fun AutoEqSheet(
                         onApply = viewModel::apply,
                     )
                     AutoEqStage.Idle -> InamiEmptyState(
-                        message = if (state.query.isBlank()) "Search AutoEq" else "No match for “${state.query.trim()}”",
+                        message = if (state.query.isBlank()) stringResource(R.string.settings_search_autoeq) else stringResource(R.string.settings_no_match_for, state.query.trim()),
                         hint = if (state.query.isBlank()) {
-                            state.detectedName?.let { "Your output is “$it”. Type a model to see its profiles." }
-                                ?: "Type a model name to see its published correction."
+                            state.detectedName?.let { stringResource(R.string.settings_your_output_is_type_a_model_to, it) }
+                                ?: stringResource(R.string.settings_type_a_model_name_to_see_its)
                         } else {
-                            "Try the brand and model together, or a shorter spelling."
+                            stringResource(R.string.settings_try_the_brand_and_model_together_or)
                         },
                         icon = Icons.Rounded.SearchOff,
                         compact = true,
@@ -230,7 +231,7 @@ internal fun AutoEqSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Profiles from AutoEq",
+                    stringResource(R.string.settings_profiles_from_autoeq),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -238,7 +239,7 @@ internal fun AutoEqSheet(
                 TextButton(
                     onClick = { haptic.quickClick(); uriHandler.openUri(AUTO_EQ_SITE) },
                     shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-                ) { Text("Open autoeq.app") }
+                ) { Text(stringResource(R.string.settings_open_autoeq_app)) }
             }
         }
     }
@@ -315,7 +316,7 @@ private fun MatchList(
                         )
                     } else {
                         Text(
-                            "Apply",
+                            stringResource(R.string.settings_apply),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )

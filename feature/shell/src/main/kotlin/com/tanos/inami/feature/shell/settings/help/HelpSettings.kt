@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -30,6 +31,7 @@ import com.tanos.inami.diagnostics.ProfiledDiagnostics
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.feature.shell.BuildConfig
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.ActivityDemoSettings
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -79,9 +81,9 @@ internal fun HelpSettings(
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 StateHeader(
                     icon = Icons.Rounded.BugReport,
-                    title = "Something not working?",
-                    detail = crash?.let { "Inami last crashed ${timeAgo(it.timeMillis)}. The report has what is needed to find out why." }
-                        ?: "Inami puts a report together. You read it first, then decide where it goes.",
+                    title = stringResource(R.string.settings_something_not_working),
+                    detail = crash?.let { stringResource(R.string.settings_inami_last_crashed_the_report_has_what, timeAgo(it.timeMillis)) }
+                        ?: stringResource(R.string.settings_inami_puts_a_report_together_you_read),
                 )
                 PrimaryButton(REPORT_TITLE, report::open)
             }
@@ -89,17 +91,17 @@ internal fun HelpSettings(
     }
     SettingsNavigationRow(
         icon = Icons.AutoMirrored.Filled.Article,
-        title = "View logs",
-        subtitle = "App logs and crash reports",
+        title = stringResource(R.string.settings_view_logs),
+        subtitle = stringResource(R.string.settings_app_logs_and_crash_reports),
         onClick = onOpenLogs,
     )
 
-    SettingsSubheader("Stats")
+    SettingsSubheader(stringResource(R.string.settings_stats))
     StatsRow(statsOn, onStatsChange)
     SettingsNavigationRow(
         icon = Icons.Filled.QueryStats,
-        title = "Look at the stats",
-        subtitle = "Everything Inami counted so far",
+        title = stringResource(R.string.settings_look_at_the_stats),
+        subtitle = stringResource(R.string.settings_everything_inami_counted_so_far),
         onClick = onOpenStats,
     )
     SettingsNavigationRow(
@@ -116,7 +118,7 @@ private fun StatsRow(on: Boolean, onChange: (Boolean) -> Unit) {
     var confirming by remember { mutableStateOf(false) }
     SwitchRow(
         title = STATS_TITLE,
-        subtitle = "Counts what you use, so Inami can adapt to you. Nothing is sent anywhere.",
+        subtitle = stringResource(R.string.settings_counts_what_you_use_so_inami_can),
         checked = on,
         onCheckedChange = { wantOn -> if (wantOn) onChange(true) else confirming = true },
         optimistic = false,
@@ -140,51 +142,51 @@ private fun ForDevelopers(tools: DeveloperTools) {
     SettingsAdvancedSection(
         stateKey = "developers",
         titles = buildSet {
-            add("Look inside a song's info")
-            if (analysis) add("Recommendation analysis")
-            if (ProfiledDiagnostics.available) add("Profiled diagnostics")
-            if (testing) add("Performance lab")
-            if (debugging) add("Debug")
+            add(stringResource(R.string.settings_look_inside_a_songs_info))
+            if (analysis) add(stringResource(R.string.settings_recommendation_analysis))
+            if (ProfiledDiagnostics.available) add(stringResource(R.string.settings_profiled_diagnostics))
+            if (testing) add(stringResource(R.string.settings_performance_lab))
+            if (debugging) add(stringResource(R.string.settings_debug))
         },
-        title = "For developers",
-        subtitle = "How Inami decides things on the inside",
+        title = stringResource(R.string.settings_for_developers),
+        subtitle = stringResource(R.string.settings_how_inami_decides_things_on_the_inside),
         icon = Icons.Rounded.Code,
     ) {
         SettingsNavigationRow(
             icon = Icons.AutoMirrored.Filled.ManageSearch,
-            title = "Look inside a song's info",
-            subtitle = "Every field and where it came from",
+            title = stringResource(R.string.settings_look_inside_a_songs_info),
+            subtitle = stringResource(R.string.settings_every_field_and_where_it_came_from),
             onClick = tools.openMetadataInspector,
         )
         if (analysis) {
             SettingsNavigationRow(
                 icon = Icons.Filled.Insights,
-                title = "Recommendation analysis",
-                subtitle = "How related songs are scored and picked",
+                title = stringResource(R.string.settings_recommendation_analysis),
+                subtitle = stringResource(R.string.settings_how_related_songs_are_scored_and_picked),
                 onClick = tools.openRecommendationAnalysis,
             )
         }
         if (ProfiledDiagnostics.available) {
             SettingsNavigationRow(
                 icon = Icons.Filled.MonitorHeart,
-                title = "Profiled diagnostics",
-                subtitle = "Recording session, sampling and ZIP export",
+                title = stringResource(R.string.settings_profiled_diagnostics),
+                subtitle = stringResource(R.string.settings_recording_session_sampling_and_zip_export),
                 onClick = { ProfiledDiagnostics.openScreen() },
             )
         }
         if (testing) {
             SettingsNavigationRow(
                 icon = Icons.Filled.Science,
-                title = "Performance lab",
-                subtitle = "Fake 10,000+ song libraries, query benchmarks, frame HUD and stress tools",
+                title = stringResource(R.string.settings_performance_lab),
+                subtitle = stringResource(R.string.settings_fake_10_000_song_libraries_query),
                 onClick = tools.openPerformanceLab,
             )
         }
         if (debugging) {
             SettingsNavigationRow(
                 icon = Icons.Filled.BugReport,
-                title = "Debug",
-                subtitle = "Internal state and developer tools",
+                title = stringResource(R.string.settings_debug),
+                subtitle = stringResource(R.string.settings_internal_state_and_developer_tools),
                 onClick = tools.openDebug,
             )
             ActivityDemoSettings()

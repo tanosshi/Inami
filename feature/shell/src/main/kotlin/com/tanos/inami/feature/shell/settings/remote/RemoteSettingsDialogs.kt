@@ -28,11 +28,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.RemoteAccessLevel
 import com.tanos.inami.model.RemotePermission
 
@@ -63,7 +65,7 @@ internal fun <T> ChoiceDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }
 
@@ -79,7 +81,7 @@ internal fun AccessDialog(
     val customEmpty = level == RemoteAccessLevel.CUSTOM && custom.isEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("What can ${device.name} do?") },
+        title = { Text(stringResource(R.string.settings_what_can_do, device.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 RemoteAccessLevel.entries.forEach { option ->
@@ -128,9 +130,9 @@ internal fun AccessDialog(
                 onClick = { onConfirm(level, if (level == RemoteAccessLevel.CUSTOM) custom else emptySet()) },
                 enabled = !customEmpty,
                 shapes = ButtonDefaults.shapes(),
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.settings_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }
 
@@ -162,10 +164,10 @@ internal fun TextEntryDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(text) }, enabled = problem == null && text != initial, shapes = ButtonDefaults.shapes()) {
-                Text("Save")
+                Text(stringResource(R.string.settings_save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }
 
@@ -181,7 +183,7 @@ internal fun ConfirmDialog(title: String, text: String, confirmLabel: String, on
                 Text(confirmLabel, color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }
 

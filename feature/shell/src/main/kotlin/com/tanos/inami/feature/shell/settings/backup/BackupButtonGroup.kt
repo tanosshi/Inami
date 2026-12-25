@@ -22,8 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -51,11 +53,11 @@ internal fun BackupButtonGroup(onBackUp: () -> Unit, onRestore: () -> Unit) {
                     shapes = ButtonDefaults.shapes(),
                     interactionSource = backUpInteraction,
                     modifier = Modifier.weight(1f).animateWidth(backUpInteraction),
-                ) { BackupButtonLabel(Icons.Filled.FileUpload, "Back up") }
+                ) { BackupButtonLabel(Icons.Filled.FileUpload, stringResource(R.string.settings_back_up)) }
             },
             menuContent = { menuState ->
                 DropdownMenuItem(
-                    text = { Text("Back up") },
+                    text = { Text(stringResource(R.string.settings_back_up)) },
                     leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                     onClick = {
                         menuState.dismiss()
@@ -71,11 +73,11 @@ internal fun BackupButtonGroup(onBackUp: () -> Unit, onRestore: () -> Unit) {
                     shapes = ButtonDefaults.shapes(),
                     interactionSource = restoreInteraction,
                     modifier = Modifier.weight(1f).animateWidth(restoreInteraction),
-                ) { BackupButtonLabel(Icons.Filled.FileDownload, "Restore") }
+                ) { BackupButtonLabel(Icons.Filled.FileDownload, stringResource(R.string.settings_restore)) }
             },
             menuContent = { menuState ->
                 DropdownMenuItem(
-                    text = { Text("Restore") },
+                    text = { Text(stringResource(R.string.settings_restore)) },
                     leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
                     onClick = {
                         menuState.dismiss()

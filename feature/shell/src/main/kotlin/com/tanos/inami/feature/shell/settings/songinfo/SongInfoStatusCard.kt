@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -58,6 +59,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 import com.tanos.inami.model.CustomProviderCategory
 import kotlinx.coroutines.delay
@@ -99,9 +101,9 @@ internal fun SongInfoStatusCard(
                     is SongInfoCard.Running -> RunningBody(shown, viewModel)
                     is SongInfoCard.Busy -> BusyBody(shown, viewModel)
                     is SongInfoCard.Offline -> OfflineBody(shown, viewModel)
-                    is SongInfoCard.Paused -> PausedBody("Paused", progressText(shown.done, shown.total), viewModel)
+                    is SongInfoCard.Paused -> PausedBody(stringResource(R.string.settings_paused), progressText(shown.done, shown.total), viewModel)
                     is SongInfoCard.Stopped ->
-                        PausedBody("Stopped early", "${shown.reason} · ${progressText(shown.done, shown.total)}", viewModel, failed = true)
+                        PausedBody(stringResource(R.string.settings_stopped_early), "${shown.reason} · ${progressText(shown.done, shown.total)}", viewModel, failed = true)
                     is SongInfoCard.NotFound -> NotFoundBody(shown, viewModel, onOpenMisses)
                     is SongInfoCard.Complete -> CompleteBody(shown, viewModel)
                 }
@@ -126,12 +128,12 @@ private fun LoadingBody() {
 @Composable
 private fun NoSongsBody(adding: Boolean, onOpenLibrary: () -> Unit) {
     if (adding) {
-        StateHeader(icon = null, title = "Your music is being added", detail = "You can enrich it as soon as the first songs are here.")
+        StateHeader(icon = null, title = stringResource(R.string.settings_your_music_is_being_added), detail = stringResource(R.string.settings_you_can_enrich_it_as_soon_as))
         return
     }
-    StateHeader(Icons.Rounded.LibraryMusic, "Add music first", "Then Inami can fill in covers, lyrics and more.")
+    StateHeader(Icons.Rounded.LibraryMusic, stringResource(R.string.settings_add_music_first), stringResource(R.string.settings_then_inami_can_fill_in_covers_lyrics))
     CardActions {
-        PrimaryButton("Open Library", onOpenLibrary)
+        PrimaryButton(stringResource(R.string.settings_open_library), onOpenLibrary)
     }
 }
 
@@ -139,19 +141,19 @@ private fun NoSongsBody(adding: Boolean, onOpenLibrary: () -> Unit) {
 private fun NoSourcesBody(viewModel: SongInfoViewModel) {
     StateHeader(
         Icons.Rounded.AutoAwesome,
-        "Choose where song info comes from",
-        "Inami asks nobody until you do. Then it fills in covers, lyrics and genres.",
+        stringResource(R.string.settings_choose_where_song_info_comes_from),
+        stringResource(R.string.settings_inami_asks_nobody_until_you_do_then),
     )
     CardActions {
-        QuietButton("Choose myself", viewModel::chooseSources)
-        PrimaryButton("Use recommended", viewModel::useRecommended)
+        QuietButton(stringResource(R.string.settings_choose_myself), viewModel::chooseSources)
+        PrimaryButton(stringResource(R.string.settings_use_recommended), viewModel::useRecommended)
     }
 }
 
 @Composable
 private fun MissingBody(card: SongInfoCard.Missing, sheetOpen: Boolean, viewModel: SongInfoViewModel, onOpenMisses: () -> Unit) {
     val haptic = LocalHapticController.current
-    BigNumber(card.missing, "of ${songs(card.songs)} ${if (card.missing == 1) "has" else "have"} something missing")
+    BigNumber(card.missing, stringResource(R.string.settings_of_something_missing, songs(card.songs), if (card.missing == 1) "has" else "have"))
     val kinds = SongInfoKinds.filter(card.byKind::containsKey)
     if (kinds.size > 1) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -162,7 +164,7 @@ private fun MissingBody(card: SongInfoCard.Missing, sheetOpen: Boolean, viewMode
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         EnrichButton(
-            label = "Enrich ${songs(card.missing)}",
+            label = stringResource(R.string.settings_enrich_2, songs(card.missing)),
             open = sheetOpen,
             onEnrich = {
                 haptic.successPulse()
@@ -174,12 +176,12 @@ private fun MissingBody(card: SongInfoCard.Missing, sheetOpen: Boolean, viewMode
             },
         )
         Text(
-            "Fills in missing ${kinds.inWords()}",
+            stringResource(R.string.settings_fills_in_missing, kinds.inWords()),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (card.notFound > 0) QuietButton("${songs(card.notFound)} not found", onOpenMisses)
+    if (card.notFound > 0) QuietButton(stringResource(R.string.settings_not_found_2, songs(card.notFound)), onOpenMisses)
 }
 
 @Composable
@@ -247,7 +249,7 @@ private fun EnrichButton(label: String, open: Boolean, onEnrich: () -> Unit, onM
 @Composable
 private fun RunningBody(card: SongInfoCard.Running, viewModel: SongInfoViewModel) {
     if (card.canStop) {
-        BigNumber(card.done, if (card.total > 0) "of ${songs(card.total)} enriched" else "Starting")
+        BigNumber(card.done, if (card.total > 0) stringResource(R.string.settings_of_enriched, songs(card.total)) else stringResource(R.string.settings_starting_3))
         val progress by animateFloatAsState(
             targetValue = if (card.total > 0) card.done.toFloat() / card.total else 0f,
             animationSpec = InamiMotion.current.slowEffects(),
@@ -259,7 +261,7 @@ private fun RunningBody(card: SongInfoCard.Running, viewModel: SongInfoViewModel
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         }
     } else {
-        StateHeader(icon = null, title = "Enriching one song", detail = null)
+        StateHeader(icon = null, title = stringResource(R.string.settings_enriching_one_song), detail = null)
     }
     // Songs come and go every few seconds; the card keeps the room it needed before so it doesn't jump.
     val mostActive = remember { intArrayOf(0) }
@@ -274,8 +276,8 @@ private fun RunningBody(card: SongInfoCard.Running, viewModel: SongInfoViewModel
     }
     if (card.canStop) {
         CardActions {
-            QuietButton("Stop", viewModel::stop)
-            TonalButton("Pause", viewModel::pause, Icons.Rounded.Pause)
+            QuietButton(stringResource(R.string.settings_stop), viewModel::stop)
+            TonalButton(stringResource(R.string.settings_pause), viewModel::pause, Icons.Rounded.Pause)
         }
     }
 }
@@ -300,9 +302,9 @@ private fun ActiveSongRow(active: EnrichingSong, onSkip: (() -> Unit)?) {
             )
         }
         if (onSkip != null) {
-            InamiTooltip("Skip this song") {
+            InamiTooltip(stringResource(R.string.settings_skip_this_song)) {
                 IconButton(onClick = { haptic.quickClick(); onSkip() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Skip ${active.song.title}")
+                    Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.settings_skip, active.song.title))
                 }
             }
         }
@@ -318,14 +320,14 @@ private fun BusyBody(card: SongInfoCard.Busy, viewModel: SongInfoViewModel) {
         }
     }
     val wait = when {
-        seconds <= 0 -> "Trying again now"
-        seconds < 100 -> "Trying again in $seconds s"
-        else -> "Trying again in ${(seconds + 59) / 60} min"
+        seconds <= 0 -> stringResource(R.string.settings_trying_again_now)
+        seconds < 100 -> stringResource(R.string.settings_trying_again_in_s, seconds)
+        else -> stringResource(R.string.settings_trying_again_in_min, (seconds + 59) / 60)
     }
-    StateHeader(icon = null, title = "${card.source ?: "A source"} is busy", detail = "$wait · ${progressText(card.done, card.total)}")
+    StateHeader(icon = null, title = stringResource(R.string.settings_is_busy, card.source ?: "A source"), detail = "$wait · ${progressText(card.done, card.total)}")
     CardActions {
-        QuietButton("Stop", viewModel::stop)
-        TonalButton(card.source?.let { "Skip $it" } ?: "Skip it", viewModel::skipBusySources, Icons.Rounded.SkipNext)
+        QuietButton(stringResource(R.string.settings_stop), viewModel::stop)
+        TonalButton(card.source?.let { stringResource(R.string.settings_skip, it) } ?: stringResource(R.string.settings_skip_it), viewModel::skipBusySources, Icons.Rounded.SkipNext)
     }
 }
 
@@ -333,25 +335,25 @@ private fun secondsUntil(millis: Long): Int = ((millis - System.currentTimeMilli
 
 @Composable
 private fun OfflineBody(card: SongInfoCard.Offline, viewModel: SongInfoViewModel) {
-    StateHeader(icon = null, title = "Waiting for a connection", detail = "Goes on by itself · ${progressText(card.done, card.total)}")
-    CardActions { QuietButton("Stop", viewModel::stop) }
+    StateHeader(icon = null, title = stringResource(R.string.settings_waiting_for_a_connection), detail = stringResource(R.string.settings_goes_on_by_itself, progressText(card.done, card.total)))
+    CardActions { QuietButton(stringResource(R.string.settings_stop), viewModel::stop) }
 }
 
 @Composable
 private fun PausedBody(title: String, detail: String, viewModel: SongInfoViewModel, failed: Boolean = false) {
     StateHeader(if (failed) Icons.Rounded.PriorityHigh else Icons.Rounded.Pause, title, detail, failed = failed)
     CardActions {
-        QuietButton("Stop", viewModel::stop)
-        PrimaryButton("Resume", viewModel::resume)
+        QuietButton(stringResource(R.string.settings_stop), viewModel::stop)
+        PrimaryButton(stringResource(R.string.settings_resume), viewModel::resume)
     }
 }
 
 @Composable
 private fun NotFoundBody(card: SongInfoCard.NotFound, viewModel: SongInfoViewModel, onOpenMisses: () -> Unit) {
-    StateHeader(Icons.Rounded.SearchOff, "Done", "${songs(card.notFound)} of ${card.songs.grouped()} ${if (card.notFound == 1) "wasn't" else "weren't"} found")
+    StateHeader(Icons.Rounded.SearchOff, stringResource(R.string.shell_done), stringResource(R.string.settings_of_found, songs(card.notFound), card.songs.grouped(), if (card.notFound == 1) "wasn't" else "weren't"))
     CardActions {
-        QuietButton("Try again", viewModel::retryMisses)
-        TonalButton("See them", onOpenMisses)
+        QuietButton(stringResource(R.string.shell_try_again), viewModel::retryMisses)
+        TonalButton(stringResource(R.string.settings_see_them), onOpenMisses)
     }
 }
 
@@ -359,10 +361,10 @@ private fun NotFoundBody(card: SongInfoCard.NotFound, viewModel: SongInfoViewMod
 private fun CompleteBody(card: SongInfoCard.Complete, viewModel: SongInfoViewModel) {
     StateHeader(
         Icons.Rounded.DoneAll,
-        "Every song has its info",
+        stringResource(R.string.settings_every_song_has_its_info),
         "${card.kinds.inWords().replaceFirstChar(Char::uppercase)} for ${songs(card.songs)}",
     )
-    CardActions { TonalButton("Enrich everything again…", { viewModel.openEnrichSheet(EnrichChoice.EVERYTHING) }) }
+    CardActions { TonalButton(stringResource(R.string.settings_enrich_everything_again), { viewModel.openEnrichSheet(EnrichChoice.EVERYTHING) }) }
 }
 
 private fun progressText(done: Int, total: Int): String = "${done.grouped()} of ${songs(total)} done"

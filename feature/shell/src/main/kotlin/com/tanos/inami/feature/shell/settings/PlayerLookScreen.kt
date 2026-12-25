@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -54,7 +53,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -82,13 +80,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -110,6 +108,7 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.withPlayerLook
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
@@ -211,7 +210,7 @@ internal fun PlayerLookScreen(
         if (stop == LookSheetStop.PEEK) stop = LookSheetStop.HALF
     }
 
-    val previewTitle = if (longTitle) "$songTitle — Extended Nightcore Remix (Deluxe Edition)" else songTitle
+    val previewTitle = if (longTitle) stringResource(R.string.settings_extended_nightcore_remix_deluxe_edition, songTitle) else songTitle
     val previewArtwork = if (noArtwork) null else artworkUri
     val shownLook = if (comparing && baseline != null) baseline else previewLook
     val hostLook = if (lyrics) shownLook.copy(playerAlwaysShowLyrics = true) else shownLook
@@ -381,17 +380,17 @@ internal fun PlayerLookScreen(
     }
     if (savePrompt) {
         LookNameDialog(
-            title = "Save as a preset",
-            intro = "It joins the presets, ready to come back to at any time.",
+            title = stringResource(R.string.settings_save_as_a_preset),
+            intro = stringResource(R.string.settings_it_joins_the_presets_ready_to_come),
             icon = Icons.Rounded.BookmarkAdd,
             initial = when {
                 saveAsNew -> uniqueSavedName(active.name(), savedLooks)
-                active.isCustom -> "My look"
+                active.isCustom -> stringResource(R.string.settings_my_look)
                 else -> active.name()
             },
             takenNames = savedLooks.map { it.name },
             replaceAllowed = true,
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.settings_save),
             onConfirm = { name ->
                 haptic.successPulse()
                 onSaveCurrent(name)
@@ -402,13 +401,13 @@ internal fun PlayerLookScreen(
     }
     renaming?.let { saved ->
         LookNameDialog(
-            title = "Rename preset",
-            intro = "Only the name changes; the look stays as saved.",
+            title = stringResource(R.string.settings_rename_preset),
+            intro = stringResource(R.string.settings_only_the_name_changes_the_look_stays),
             icon = Icons.Rounded.Edit,
             initial = saved.name,
             takenNames = savedLooks.filter { it.id != saved.id }.map { it.name },
             replaceAllowed = false,
-            confirmLabel = "Rename",
+            confirmLabel = stringResource(R.string.settings_rename),
             onConfirm = { name ->
                 onRenameSaved(saved.id, name)
                 renaming = null
@@ -418,13 +417,13 @@ internal fun PlayerLookScreen(
     }
     deleting?.let { saved ->
         ConfirmLookDialog(
-            title = "Delete “${saved.name}”?",
+            title = stringResource(R.string.settings_delete, saved.name),
             text = if (active.saved?.id == saved.id) {
-                "The preset is removed. The player keeps this look until you change it. This can't be undone."
+                stringResource(R.string.settings_the_preset_is_removed_the_player_keeps)
             } else {
-                "The preset is removed from your presets. This can't be undone."
+                stringResource(R.string.settings_the_preset_is_removed_from_your_presets)
             },
-            confirm = "Delete",
+            confirm = stringResource(R.string.shell_delete),
             icon = Icons.Rounded.Delete,
             destructive = true,
             onConfirm = {
@@ -485,7 +484,7 @@ private fun LookHeader(
                 Modifier
                     .weight(1f)
                     .clip(MaterialTheme.shapes.medium)
-                    .clickable(onClickLabel = "Open presets and saved looks", role = Role.Button, onClick = onOpenGallery)
+                    .clickable(onClickLabel = stringResource(R.string.settings_open_presets_and_saved_looks), role = Role.Button, onClick = onOpenGallery)
                     .padding(vertical = 4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -505,9 +504,9 @@ private fun LookHeader(
                 }
                 Text(
                     when {
-                        comparing -> "Before the changes"
-                        edited -> "Edited"
-                        else -> "Applied"
+                        comparing -> stringResource(R.string.settings_before_the_changes)
+                        edited -> stringResource(R.string.settings_edited)
+                        else -> stringResource(R.string.settings_applied)
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (edited || comparing) {
@@ -523,7 +522,7 @@ private fun LookHeader(
             ) {
                 Icon(
                     Icons.Rounded.AutoAwesome,
-                    contentDescription = "Simple editor",
+                    contentDescription = stringResource(R.string.settings_simple_editor),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -601,9 +600,9 @@ private fun LookActionGroup(
             GroupActionButton(
                 icon = Icons.AutoMirrored.Filled.Undo,
                 description = if (undoLabels.size > 1) {
-                    "Undo last change. Hold for the undo history"
+                    stringResource(R.string.settings_undo_last_change_hold_for_the_undo)
                 } else {
-                    "Undo last change"
+                    stringResource(R.string.settings_undo_last_change)
                 },
                 enabled = canUndo,
                 shape = ButtonGroupDefaults.connectedLeadingButtonShape,
@@ -624,7 +623,7 @@ private fun LookActionGroup(
                 ),
             ) {
                 Text(
-                    "Undo history",
+                    stringResource(R.string.settings_undo_history),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
@@ -643,7 +642,7 @@ private fun LookActionGroup(
                         trailingIcon = if (index == 0) {
                             {
                                 Text(
-                                    "Next",
+                                    stringResource(R.string.settings_next),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -661,7 +660,7 @@ private fun LookActionGroup(
         }
         GroupActionButton(
             icon = Icons.AutoMirrored.Filled.Redo,
-            description = "Redo the change",
+            description = stringResource(R.string.settings_redo_the_change),
             enabled = canRedo,
             shape = ShapeDefaults.Small,
             pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
@@ -669,7 +668,7 @@ private fun LookActionGroup(
         )
         GroupActionButton(
             icon = Icons.Rounded.SettingsBackupRestore,
-            description = "Go back to the applied look",
+            description = stringResource(R.string.settings_go_back_to_the_applied_look),
             enabled = edited,
             shape = ShapeDefaults.Small,
             pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
@@ -711,7 +710,7 @@ private fun GroupActionButton(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 enabled = enabled,
-                onLongClickLabel = onLongClick?.let { "Show the undo history" },
+                onLongClickLabel = onLongClick?.let { stringResource(R.string.settings_show_the_undo_history) },
                 onLongClick = onLongClick,
                 onClick = {
                     haptic.quickClick()
@@ -804,9 +803,9 @@ private fun SaveSplitButton(
                     modifier = Modifier.height(48.dp),
                 ) {
                     if (compact) {
-                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Save look", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = stringResource(R.string.settings_save_look), modifier = Modifier.size(20.dp))
                     } else {
-                        Text("Save", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.settings_save), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                     }
                 }
             },
@@ -818,7 +817,7 @@ private fun SaveSplitButton(
                 ) {
                     Icon(
                         Icons.Rounded.ExpandMore,
-                        contentDescription = "More save options",
+                        contentDescription = stringResource(R.string.settings_more_save_options),
                         modifier = Modifier.size(18.dp).rotate(turn),
                     )
                 }
@@ -826,14 +825,14 @@ private fun SaveSplitButton(
         )
         InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             InamiDropdownMenuItem(
-                text = "Save as new",
+                text = stringResource(R.string.settings_save_as_new),
                 onClick = {
                     open = false
                     onSaveAsNew()
                 },
             )
             InamiDropdownMenuItem(
-                text = "Open your looks",
+                text = stringResource(R.string.settings_open_your_looks),
                 onClick = {
                     open = false
                     onOpenLooks()
@@ -869,32 +868,32 @@ private fun PreviewStateButton(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("Preview", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.settings_preview), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
         InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
-                "Preview",
+                stringResource(R.string.settings_preview),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
             )
             InamiDropdownMenuItem(
-                text = "Playing",
+                text = stringResource(R.string.settings_playing),
                 selected = playing,
                 onClick = { open = false; onTogglePlaying() },
             )
             InamiDropdownMenuItem(
-                text = "Long title",
+                text = stringResource(R.string.settings_long_title),
                 selected = longTitle,
                 onClick = { open = false; onToggleLongTitle() },
             )
             InamiDropdownMenuItem(
-                text = "No artwork",
+                text = stringResource(R.string.settings_no_artwork),
                 selected = noArtwork,
                 onClick = { open = false; onToggleArtwork() },
             )
             InamiDropdownMenuItem(
-                text = "Lyrics open",
+                text = stringResource(R.string.settings_lyrics_open),
                 selected = lyrics,
                 onClick = { open = false; onToggleLyrics() },
             )
@@ -971,7 +970,7 @@ private fun LookBody(
                     contentDescription = "Restore the ${section.title} section to its defaults"
                 },
             ) {
-                Text("Reset section", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.settings_reset_section), style = MaterialTheme.typography.labelLarge)
             }
         }
         val motion = InamiMotion.current

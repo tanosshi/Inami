@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -80,6 +81,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.health.displayName
 import com.tanos.inami.designsystem.health.line
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppPermission
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.FolderState
@@ -179,11 +181,11 @@ internal fun FeatureSheetContent(
         val loadFailed = need is Need.Source && state.choices?.isEmpty() == true
         SheetButtons(
             confirm = when {
-                loadFailed -> "Try again"
-                need is Need.Source && !online && state.pickedChoices.any { !it.isInstalled } -> "Turn on later"
+                loadFailed -> stringResource(R.string.shell_try_again)
+                need is Need.Source && !online && state.pickedChoices.any { !it.isInstalled } -> stringResource(R.string.shell_turn_on_later)
                 else -> texts.confirm
             },
-            decline = "Not now",
+            decline = stringResource(R.string.shell_not_now),
             enabled = need !is Need.Source || loadFailed || state.picked.isNotEmpty(),
             busy = state.busy,
             onConfirm = if (loadFailed) onRetry else onConfirm,
@@ -195,7 +197,7 @@ internal fun FeatureSheetContent(
                 enabled = !state.busy,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) { Text("Download from YouTube instead") }
+            ) { Text(stringResource(R.string.health_download_from_youtube_instead)) }
         }
         if (state.id == FeatureId.LIKE_DOWNLOADS && state.moment == PromptMoment.USE) {
             TextButton(
@@ -203,7 +205,7 @@ internal fun FeatureSheetContent(
                 enabled = !state.busy,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) { Text("Don't download likes") }
+            ) { Text(stringResource(R.string.health_dont_download_likes)) }
         }
     }
 }
@@ -274,12 +276,12 @@ internal fun SourceFootnote(picked: List<SourceChoice>, online: Boolean) {
     ) {
         Text(
             text = buildString {
-                append("Inami will contact ").append(hosts.joinToString()).append('.')
+                append(stringResource(R.string.health_inami_will_contact)).append(hosts.joinToString()).append('.')
                 if (picked.any { it.contactsYouTube }) {
-                    append(" You're responsible for following YouTube's rules where you live.")
+                    append(stringResource(R.string.health_youre_responsible_for_following_youtubes))
                 }
                 if (!online && picked.any { !it.isInstalled }) {
-                    append("\n\nYou're offline. Inami can finish this when you're back.")
+                    append(stringResource(R.string.health_youre_offline_inami_can_finish_this_when))
                 }
             },
             style = MaterialTheme.typography.bodySmall,

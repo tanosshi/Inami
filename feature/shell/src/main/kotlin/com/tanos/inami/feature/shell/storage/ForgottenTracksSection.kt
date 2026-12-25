@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -73,6 +74,7 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ForgottenReason
 import com.tanos.inami.model.ForgottenSort
 import com.tanos.inami.model.ForgottenTrack
@@ -158,8 +160,8 @@ private fun ForgottenHeader(
     val haptic = LocalHapticController.current
     val result = state.result
     SectionCard(
-        title = "Forgotten tracks",
-        subtitle = "Songs with no plays, streams, scrobbles or listening stats for ${state.query.window.label}",
+        title = stringResource(R.string.storage_forgotten_tracks),
+        subtitle = stringResource(R.string.storage_songs_with_no_plays_streams_scrobbles_or, state.query.window.label),
         icon = Icons.Filled.HistoryToggleOff,
         iconShape = MaterialShapes.Ghostish.toShape(),
         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
@@ -188,14 +190,14 @@ private fun ForgottenHeader(
             FilterChip(
                 selected = state.query.includePlaylistTracks,
                 onClick = { haptic.toggleSwitch(); onIncludePlaylists(!state.query.includePlaylistTracks) },
-                label = { Text("Playlist songs") },
+                label = { Text(stringResource(R.string.storage_playlist_songs)) },
                 leadingIcon = checkIcon(state.query.includePlaylistTracks),
                 shape = MaterialTheme.shapes.extraLargeIncreased,
             )
             FilterChip(
                 selected = state.query.onlyDownloadedByInami,
                 onClick = { haptic.toggleSwitch(); onOnlyDownloaded(!state.query.onlyDownloadedByInami) },
-                label = { Text("Only Inami downloads") },
+                label = { Text(stringResource(R.string.storage_only_inami_downloads)) },
                 leadingIcon = checkIcon(state.query.onlyDownloadedByInami),
                 shape = MaterialTheme.shapes.extraLargeIncreased,
             )
@@ -211,7 +213,7 @@ private fun ForgottenHeader(
                         style = MaterialTheme.typography.titleMediumEmphasized.tabularFigures(),
                     )
                     Text(
-                        "could leave your phone",
+                        stringResource(R.string.storage_could_leave_your_phone),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -224,7 +226,7 @@ private fun ForgottenHeader(
                         if (allSelected) onClearSelection() else onSelectAll()
                     },
                     shapes = ButtonDefaults.shapes(),
-                ) { Text(if (allSelected) "Select none" else "Select all") }
+                ) { Text(if (allSelected) stringResource(R.string.shell_select_none) else stringResource(R.string.shell_select_all)) }
             }
         }
     }
@@ -246,11 +248,11 @@ private fun SignalSources(lastFm: Boolean, lastFmPartial: Boolean, telemetry: Bo
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Signals", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-        SignalPill("Plays", true)
-        SignalPill("Streams", true)
-        SignalPill(if (lastFm && lastFmPartial) "Last.fm · partial" else "Last.fm", lastFm)
-        SignalPill("Listening stats", telemetry)
+        Text(stringResource(R.string.storage_signals), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        SignalPill(stringResource(R.string.storage_plays), true)
+        SignalPill(stringResource(R.string.storage_streams), true)
+        SignalPill(if (lastFm && lastFmPartial) stringResource(R.string.storage_last_fm_partial) else stringResource(R.string.shell_last_fm), lastFm)
+        SignalPill(stringResource(R.string.shell_listening_stats), telemetry)
     }
 }
 
@@ -338,8 +340,8 @@ private fun ForgottenTrackRow(
                 )
                 val tags = buildList {
                     track.reasons.drop(1).forEach { add(it.text(nowSec)) }
-                    if (track.playlistCount > 0) add(if (track.playlistCount == 1) "In a playlist" else "In ${track.playlistCount} playlists")
-                    if (track.downloadedByInami) add("Downloaded by Inami")
+                    if (track.playlistCount > 0) add(if (track.playlistCount == 1) stringResource(R.string.storage_in_a_playlist) else stringResource(R.string.storage_in_playlists, track.playlistCount))
+                    if (track.downloadedByInami) add(stringResource(R.string.storage_downloaded_by_inami))
                     if (track.scrobbles > 0) add("${track.scrobbles} scrobbles")
                 }
                 if (tags.isNotEmpty()) {
@@ -392,7 +394,7 @@ private fun ForgottenFooter(protectedCount: Int, keptCount: Int, onResetKept: ()
     ) {
         if (protectedCount > 0) {
             Text(
-                "${songCount(protectedCount)} you liked here or loved on Last.fm are never suggested.",
+                stringResource(R.string.storage_you_liked_here_or_loved_on_last, songCount(protectedCount)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -400,13 +402,13 @@ private fun ForgottenFooter(protectedCount: Int, keptCount: Int, onResetKept: ()
         if (keptCount > 0) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${songCount(keptCount)} kept on purpose.",
+                    stringResource(R.string.storage_kept_on_purpose, songCount(keptCount)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { haptic.quickClick(); onResetKept() }, shapes = ButtonDefaults.shapes()) {
-                    Text("Show them again")
+                    Text(stringResource(R.string.storage_show_them_again))
                 }
             }
         }
@@ -446,7 +448,7 @@ internal fun ForgottenSelectionBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 IconButton(onClick = { haptic.quickClick(); onClear() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear selection")
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.storage_clear_selection))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -463,7 +465,7 @@ internal fun ForgottenSelectionBar(
                 if (state.busy) {
                     LoadingIndicator(Modifier.size(40.dp))
                 } else {
-                    TextButton(onClick = { haptic.quickClick(); onKeep() }, shapes = ButtonDefaults.shapes()) { Text("Keep") }
+                    TextButton(onClick = { haptic.quickClick(); onKeep() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_keep)) }
                     if (binEnabled) {
                         FilledTonalButton(onClick = { haptic.quickClick(); onRecycle() }, shapes = ButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Recycling, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
@@ -474,7 +476,7 @@ internal fun ForgottenSelectionBar(
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
                     ) {
-                        Icon(Icons.Filled.DeleteForever, contentDescription = "Delete from device", modifier = Modifier.size(ButtonDefaults.IconSize))
+                        Icon(Icons.Filled.DeleteForever, contentDescription = stringResource(R.string.storage_delete_from_device), modifier = Modifier.size(ButtonDefaults.IconSize))
                     }
                 }
             }
@@ -504,9 +506,9 @@ internal fun ForgottenActionDialog(
     val downloaded = tracks.count { it.downloadedByInami }
     val wellLoved = tracks.count { it.scrobbles >= HEAVY_SCROBBLES || it.completedPlays >= HEAVY_SCROBBLES }
     val warnings = buildList {
-        if (inPlaylists > 0) add("$inPlaylists ${if (inPlaylists == 1) "is" else "are"} in playlists and will leave them.")
-        if (downloaded > 0) add("$downloaded came from Inami downloads. Getting them back means downloading again.")
-        if (wellLoved > 0) add("$wellLoved used to be heavy rotation, with $HEAVY_SCROBBLES or more plays or scrobbles.")
+        if (inPlaylists > 0) add(stringResource(R.string.storage_in_playlists_and_will_leave_them, inPlaylists, if (inPlaylists == 1) "is" else "are"))
+        if (downloaded > 0) add(stringResource(R.string.storage_came_from_inami_downloads_getting_them, downloaded))
+        if (wellLoved > 0) add(stringResource(R.string.storage_used_to_be_heavy_rotation_with_or, wellLoved, HEAVY_SCROBBLES))
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -519,18 +521,17 @@ internal fun ForgottenActionDialog(
         },
         title = {
             Text(
-                if (permanent) "Delete ${songCount(tracks.size)} from your phone?"
-                else "Move ${songCount(tracks.size)} to the recycling bin?",
+                if (permanent) stringResource(R.string.storage_delete_from_your_phone, songCount(tracks.size))
+                else stringResource(R.string.storage_move_to_the_recycling_bin, songCount(tracks.size)),
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (permanent) {
-                        "$size of music will be deleted for good. Android asks you to confirm before anything goes."
+                        stringResource(R.string.storage_of_music_will_be_deleted_for_good, size)
                     } else {
-                        "They leave your library now and stay restorable from Settings › Storage › Recycling bin until it empties. " +
-                            "Their $size is freed when the bin empties."
+                        stringResource(R.string.storage_they_leave_your_library_now_and_stay, size)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -552,7 +553,7 @@ internal fun ForgottenActionDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = acknowledged, onCheckedChange = null)
-                        Text("I understand this can't be undone", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.storage_i_understand_this_cant_be_undone), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -567,10 +568,10 @@ internal fun ForgottenActionDialog(
                 } else {
                     ButtonDefaults.buttonColors()
                 },
-            ) { Text(if (permanent) "Delete" else "Move to bin") }
+            ) { Text(if (permanent) stringResource(R.string.shell_delete) else stringResource(R.string.storage_move_to_bin)) }
         },
         dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         },
     )
 }

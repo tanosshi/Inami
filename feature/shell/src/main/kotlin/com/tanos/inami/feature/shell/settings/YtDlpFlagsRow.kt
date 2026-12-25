@@ -35,11 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
 
 /**
@@ -73,7 +75,7 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
             Column(modifier = Modifier.weight(1f)) {
                 Text(TITLE, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    value.ifBlank { "None, yt-dlp runs as it comes" },
+                    value.ifBlank { stringResource(R.string.settings_none_yt_dlp_runs_as_it_comes) },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = if (value.isBlank()) FontFamily.Default else FontFamily.Monospace,
                     ),
@@ -84,7 +86,7 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
             }
             Icon(
                 Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "Hide the flag editor" else "Edit the flags",
+                contentDescription = if (expanded) stringResource(R.string.settings_hide_the_flag_editor) else stringResource(R.string.settings_edit_the_flags),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.graphicsLayer { rotationZ = chevronTurn },
             )
@@ -101,11 +103,11 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    label = { Text("Flags") },
+                    label = { Text(stringResource(R.string.settings_flags)) },
                     placeholder = { Text(DEFAULT_YT_DLP_CUSTOM_ARGUMENTS) },
                     isError = validationError != null,
                     supportingText = {
-                        Text(validationError ?: "Applied to every stream and download once they pass validation.")
+                        Text(validationError ?: stringResource(R.string.settings_applied_to_every_stream_and_download_once))
                     },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     shape = MaterialTheme.shapes.large,
@@ -121,7 +123,7 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
                         },
                         enabled = value != DEFAULT_YT_DLP_CUSTOM_ARGUMENTS || draft != value,
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Reset to defaults") }
+                    ) { Text(stringResource(R.string.settings_reset_to_defaults)) }
                     Spacer(Modifier.weight(1f))
                     Button(
                         onClick = {
@@ -130,7 +132,7 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
                         },
                         enabled = validationError == null && draft.trim() != value,
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Apply") }
+                    ) { Text(stringResource(R.string.settings_apply)) }
                 }
             }
         }
@@ -139,8 +141,8 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
     if (showResetConfirmation) {
         AlertDialog(
             onDismissRequest = { showResetConfirmation = false },
-            title = { Text("Reset custom yt-dlp flags?") },
-            text = { Text("Your flags are replaced with the defaults: $DEFAULT_YT_DLP_CUSTOM_ARGUMENTS") },
+            title = { Text(stringResource(R.string.settings_reset_custom_yt_dlp_flags)) },
+            text = { Text(stringResource(R.string.settings_your_flags_are_replaced_with_the_defaults, DEFAULT_YT_DLP_CUSTOM_ARGUMENTS)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -150,11 +152,11 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
                         showResetConfirmation = false
                     },
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Reset") }
+                ) { Text(stringResource(R.string.settings_reset)) }
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirmation = false }, shapes = ButtonDefaults.shapes()) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.shell_cancel))
                 }
             },
         )

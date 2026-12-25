@@ -25,10 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.player.ambience.SleepSheet
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsGroupTint
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
@@ -80,7 +82,7 @@ private fun ExploreCount(viewModel: ExploreViewModel = hiltViewModel()) {
         } else {
             val on = states.count { it == FeatureState.On }
             val toTry = states.count { it == FeatureState.SetUp || it == FeatureState.Ready }
-            BigNumber(on, if (toTry == 0) "features on, that's all of them" else "features on, $toTry more to try")
+            BigNumber(on, if (toTry == 0) stringResource(R.string.settings_features_on_thats_all_of_them) else stringResource(R.string.settings_features_on_more_to_try, toTry))
         }
     }
 }
@@ -123,10 +125,10 @@ private fun FeatureStateLabel(state: FeatureState?) {
     when (state) {
         FeatureState.On -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-            Text("On", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.settings_on_2), style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
         }
         FeatureState.SetUp -> Text(
-            "Set up",
+            stringResource(R.string.shell_set_up),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

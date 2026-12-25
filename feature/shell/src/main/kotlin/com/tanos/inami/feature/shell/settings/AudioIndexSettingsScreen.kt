@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -50,6 +51,7 @@ import com.tanos.inami.data.audio.AudioIndexController
 import com.tanos.inami.data.audio.AudioIndexStatus
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -142,9 +144,9 @@ fun AudioIndexScreen(
                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(
                     text = when {
-                        status.isWorking -> "Working"
-                        status.isComplete -> "Everything measured"
-                        else -> "Index now"
+                        status.isWorking -> stringResource(R.string.settings_working)
+                        status.isComplete -> stringResource(R.string.settings_everything_measured)
+                        else -> stringResource(R.string.settings_index_now)
                     },
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -153,28 +155,26 @@ fun AudioIndexScreen(
                 onClick = { haptic.quickClick(); onStop() },
                 shapes = ButtonDefaults.shapes(),
                 enabled = status.isWorking,
-            ) { Text("Stop") }
+            ) { Text(stringResource(R.string.settings_stop)) }
         }
         TextButton(
             onClick = { haptic.quickClick(); confirmReset = true },
             enabled = !resetting && !status.running,
         ) {
             Icon(Icons.Filled.Waves, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Clear measurements", modifier = Modifier.padding(start = 8.dp))
+            Text(stringResource(R.string.settings_clear_measurements), modifier = Modifier.padding(start = 8.dp))
         }
         SettingsExplainer(
-            "Analysis reads a few short windows of each song on this device. It keeps running while the app is in the " +
-                "background, resumes after a restart, and never decodes a song twice unless the way it is measured changes.",
+            stringResource(R.string.settings_analysis_reads_a_few_short_windows_of),
         )
     }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Clear measurements?") },
+            title = { Text(stringResource(R.string.settings_clear_measurements_2)) },
             text = {
                 Text(
-                    "Every loudness, tempo, impact, brightness and density value is deleted and measured again. " +
-                        "Smart Shuffle falls back to genre and level until the pass finishes.",
+                    stringResource(R.string.settings_every_loudness_tempo_impact_brightness),
                 )
             },
             confirmButton = {
@@ -182,9 +182,9 @@ fun AudioIndexScreen(
                     confirmReset = false
                     haptic.quickClick()
                     onReset()
-                }) { Text("Clear") }
+                }) { Text(stringResource(R.string.settings_clear)) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.shell_cancel)) } },
         )
     }
 }
@@ -239,7 +239,7 @@ private fun IndexHero(status: AudioIndexStatus) {
                         )
                     }
                     Text(
-                        text = "${status.done} of ${status.total} songs",
+                        text = stringResource(R.string.settings_of_songs, status.done, status.total),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onPrimaryContainer.copy(alpha = 0.78f),
                     )
@@ -252,20 +252,20 @@ private fun IndexHero(status: AudioIndexStatus) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        if (status.remaining > 0) "Analysing now · ${status.remaining} left" else "Finishing up",
+                        if (status.remaining > 0) stringResource(R.string.settings_analysing_now_left, status.remaining) else stringResource(R.string.settings_finishing_up),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 status.passActive && status.queued -> {
                     LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text("Queued · ${status.queuedLabel}", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.settings_queued, status.queuedLabel), style = MaterialTheme.typography.bodyMedium)
                 }
                 status.isComplete && status.skipped > 0 -> Text(
-                    "Every song is handled. ${status.skipped} could not be read and stay on genre and level.",
+                    stringResource(R.string.settings_every_song_is_handled_could_not_be, status.skipped),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                status.isComplete -> Text("Every song is measured.", style = MaterialTheme.typography.bodyMedium)
-                else -> Text("${status.remaining} songs still to measure.", style = MaterialTheme.typography.bodyMedium)
+                status.isComplete -> Text(stringResource(R.string.settings_every_song_is_measured), style = MaterialTheme.typography.bodyMedium)
+                else -> Text(stringResource(R.string.settings_songs_still_to_measure, status.remaining), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -284,9 +284,9 @@ private fun EmptyIndexCard() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Filled.GraphicEq, contentDescription = null, modifier = Modifier.size(32.dp))
-            Text("No songs to analyse yet", style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(stringResource(R.string.settings_no_songs_to_analyse_yet), style = MaterialTheme.typography.titleMediumEmphasized)
             Text(
-                "Import or scan your library and analysis starts on its own, in the background.",
+                stringResource(R.string.settings_import_or_scan_your_library_and_analysis),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -332,17 +332,17 @@ internal fun AudioIndexSummaryRow(
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val subtitle = when {
-        status == null -> "Reading the library"
-        status!!.total == 0 -> "Starts after a library scan"
-        status!!.running -> "Analysing ${status!!.done.grouped()} of ${status!!.total.grouped()} songs"
-        status!!.isComplete -> "All ${status!!.total.grouped()} songs measured"
-        status!!.passActive -> "${status!!.remaining.grouped()} songs queued"
-        else -> "${status!!.remaining.grouped()} of ${status!!.total.grouped()} songs left"
+        status == null -> stringResource(R.string.settings_reading_the_library)
+        status!!.total == 0 -> stringResource(R.string.settings_starts_after_a_library_scan)
+        status!!.running -> stringResource(R.string.settings_analysing_of_songs, status!!.done.grouped(), status!!.total.grouped())
+        status!!.isComplete -> stringResource(R.string.settings_all_songs_measured, status!!.total.grouped())
+        status!!.passActive -> stringResource(R.string.settings_songs_queued, status!!.remaining.grouped())
+        else -> stringResource(R.string.settings_of_songs_left, status!!.remaining.grouped(), status!!.total.grouped())
     }
     val running = status?.running == true
     SettingsNavigationRow(
         icon = Icons.Filled.GraphicEq,
-        title = "Audio analysis",
+        title = stringResource(R.string.settings_audio_analysis),
         subtitle = subtitle,
         onClick = onOpen,
         trailing = {

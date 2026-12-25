@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -65,6 +66,7 @@ import com.tanos.inami.feature.lyrics.EmbeddedLyricsContent
 import com.tanos.inami.feature.lyrics.LyricsPlaybackClock
 import com.tanos.inami.feature.lyrics.LyricWordStylePreview
 import com.tanos.inami.feature.lyrics.LyricsUiState
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsAlignment
@@ -345,32 +347,32 @@ private fun ColumnScope.LyricsSectionControls(
     when (section) {
         LyricsLookSection.TEXT -> LookGroup {
             LookPercentSlider(
-                title = "Text size",
+                title = stringResource(R.string.settings_text_size),
                 value = fontScalePercent,
                 range = PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT..PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
                 onDraft = onFontDraft,
                 onCommit = onFontScaleChange,
             )
             LookStepSlider(
-                title = "Weight",
+                title = stringResource(R.string.settings_weight),
                 value = style.weight.ordinal,
                 range = LyricsWeight.entries.indices,
                 valueLabel = { LyricsWeight.entries[it].label() },
                 onDraft = { step -> onStyleDraft { it.copy(weight = LyricsWeight.entries[step]) } },
                 onCommit = { step -> onStyleChange { it.copy(weight = LyricsWeight.entries[step]) } },
-                supporting = "Auto follows ${look.label}",
+                supporting = stringResource(R.string.settings_auto_follows, look.label),
             )
             LookStepSlider(
-                title = "Other lines weight",
+                title = stringResource(R.string.settings_other_lines_weight),
                 value = style.inactiveWeight.ordinal,
                 range = LyricsWeight.entries.indices,
                 valueLabel = { LyricsWeight.entries[it].label() },
                 onDraft = { step -> onStyleDraft { it.copy(inactiveWeight = LyricsWeight.entries[step]) } },
                 onCommit = { step -> onStyleChange { it.copy(inactiveWeight = LyricsWeight.entries[step]) } },
-                supporting = "Lines that aren't playing go by this. Auto follows ${look.label}",
+                supporting = stringResource(R.string.settings_lines_that_arent_playing_go_by_this, look.label),
             )
             LookChoice(
-                title = "Alignment",
+                title = stringResource(R.string.settings_alignment),
                 options = LyricsAlignment.entries,
                 selected = style.alignment,
                 label = { it.label() },
@@ -380,7 +382,7 @@ private fun ColumnScope.LyricsSectionControls(
 
         LyricsLookSection.COLOR -> LookGroup {
             LookChoice(
-                title = "Text colour",
+                title = stringResource(R.string.settings_text_colour),
                 options = LyricsTextColor.entries,
                 selected = style.textColor,
                 label = { it.label() },
@@ -392,7 +394,7 @@ private fun ColumnScope.LyricsSectionControls(
                         )
                     }
                 },
-                supporting = if (look == LyricsLook.KARAOKE) "Karaoke fills sung words with your accent." else null,
+                supporting = if (look == LyricsLook.KARAOKE) stringResource(R.string.settings_karaoke_fills_sung_words_with_your_accent) else null,
             )
             LookReveal(style.textColor == LyricsTextColor.CUSTOM) {
                 LookItem {
@@ -403,23 +405,23 @@ private fun ColumnScope.LyricsSectionControls(
                 }
             }
             LookPercentSlider(
-                title = "Other lines",
+                title = stringResource(R.string.settings_other_lines),
                 value = style.inactiveOpacityPercent,
                 range = LYRICS_INACTIVE_OPACITY_MIN_PERCENT..LYRICS_INACTIVE_OPACITY_MAX_PERCENT,
                 onDraft = { value -> onStyleDraft { it.copy(inactiveOpacityPercent = value) } },
                 onCommit = { value -> onStyleChange { it.copy(inactiveOpacityPercent = value) } },
             )
             LookChoice(
-                title = "Background",
+                title = stringResource(R.string.settings_background),
                 options = LyricsBackground.entries,
                 selected = style.background,
                 label = { it.label() },
                 onSelect = { background -> onStyleChange { it.copy(background = background) } },
-                supporting = "Auto adds a card when ${look.label} needs one",
+                supporting = stringResource(R.string.settings_auto_adds_a_card_when_needs_one, look.label),
             )
             LookReveal(style.background == LyricsBackground.CARD || style.background == LyricsBackground.TINTED) {
                 LookPercentSlider(
-                    title = "Background opacity",
+                    title = stringResource(R.string.settings_background_opacity),
                     value = style.backgroundOpacityPercent,
                     range = 0..100,
                     onDraft = { value -> onStyleDraft { it.copy(backgroundOpacityPercent = value) } },
@@ -428,8 +430,8 @@ private fun ColumnScope.LyricsSectionControls(
             }
             LookReveal(style.hasNoBackground(look)) {
                 LookStepSlider(
-                    title = "Reach left",
-                    supporting = "Start further left without a card",
+                    title = stringResource(R.string.settings_reach_left),
+                    supporting = stringResource(R.string.settings_start_further_left_without_a_card),
                     value = style.leftShiftDp / LEFT_SHIFT_STEP_DP,
                     range = 0..(LYRICS_LEFT_SHIFT_MAX_DP / LEFT_SHIFT_STEP_DP),
                     valueLabel = { if (it == 0) "Off" else "${it * LEFT_SHIFT_STEP_DP} dp" },
@@ -441,14 +443,14 @@ private fun ColumnScope.LyricsSectionControls(
 
         LyricsLookSection.LAYOUT -> LookGroup {
             LookChoice(
-                title = "Current line position",
+                title = stringResource(R.string.settings_current_line_position),
                 options = LyricsAnchor.entries,
                 selected = style.anchor,
                 label = { it.label() },
                 onSelect = { anchor -> onStyleChange { it.copy(anchor = anchor) } },
             )
             LookChoice(
-                title = "Line spacing",
+                title = stringResource(R.string.settings_line_spacing),
                 options = LyricsSpacing.entries,
                 selected = style.spacing,
                 label = { it.label() },
@@ -458,7 +460,7 @@ private fun ColumnScope.LyricsSectionControls(
 
         LyricsLookSection.MOTION -> LookGroup {
             LookItem {
-                Text("Line movement", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.settings_line_movement), style = MaterialTheme.typography.titleSmall)
                 Text(look.animationHint(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 MotionChoiceGrid(
                     options = LyricsAnimation.entries,
@@ -471,9 +473,9 @@ private fun ColumnScope.LyricsSectionControls(
                 )
             }
             LookItem {
-                Text("Word by word", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.shell_word_by_word), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "How words light up when sung",
+                    stringResource(R.string.settings_how_words_light_up_when_sung),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -488,8 +490,8 @@ private fun ColumnScope.LyricsSectionControls(
                 )
             }
             LookSwitch(
-                title = "Grow the current line",
-                supporting = "Other lines shrink slightly until they're sung.",
+                title = stringResource(R.string.settings_grow_the_current_line),
+                supporting = stringResource(R.string.settings_other_lines_shrink_slightly_until_theyre),
                 checked = style.growActiveLine,
                 onCheckedChange = { grow -> onStyleChange { it.copy(growActiveLine = grow) } },
             )
@@ -500,35 +502,35 @@ private fun ColumnScope.LyricsSectionControls(
             if (!blurSupported) {
                 LookItem {
                     Text(
-                        "Blur needs Android 12 or newer, so these lines stay sharp on this device.",
+                        stringResource(R.string.settings_blur_needs_android_12_or_newer_so),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             LookSwitch(
-                title = "Blur passed lines",
-                supporting = "Lines you've already heard go soft.",
+                title = stringResource(R.string.settings_blur_passed_lines),
+                supporting = stringResource(R.string.settings_lines_youve_already_heard_go_soft),
                 checked = style.blurPassed,
                 onCheckedChange = { blur -> onStyleChange { it.copy(blurPassed = blur) } },
             )
             LookSwitch(
-                title = "Blur upcoming lines",
-                supporting = if (look == LyricsLook.STATIC) "Softens the next line under the current one." else "Lines still to come stay soft until they're sung.",
+                title = stringResource(R.string.settings_blur_upcoming_lines),
+                supporting = if (look == LyricsLook.STATIC) stringResource(R.string.settings_softens_the_next_line_under_the_current) else stringResource(R.string.settings_lines_still_to_come_stay_soft_until),
                 checked = style.blurUpcoming,
                 onCheckedChange = { blur -> onStyleChange { it.copy(blurUpcoming = blur) } },
             )
             LookReveal(style.blurPassed || style.blurUpcoming) {
                 LookPercentSlider(
-                    title = "Blur strength",
+                    title = stringResource(R.string.settings_blur_strength),
                     value = style.blurStrengthPercent,
                     range = LYRICS_BLUR_STRENGTH_MIN_PERCENT..100,
                     onDraft = { value -> onStyleDraft { it.copy(blurStrengthPercent = value) } },
                     onCommit = { value -> onStyleChange { it.copy(blurStrengthPercent = value) } },
                 )
                 LookStepSlider(
-                    title = "Blur reach",
-                    supporting = "Lines until full blur",
+                    title = stringResource(R.string.settings_blur_reach),
+                    supporting = stringResource(R.string.settings_lines_until_full_blur),
                     value = style.blurReachLines,
                     range = LYRICS_BLUR_REACH_MIN_LINES..LYRICS_BLUR_REACH_MAX_LINES,
                     valueLabel = { if (it == 1) "1 line" else "$it lines" },

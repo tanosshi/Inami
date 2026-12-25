@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DashboardCustomize
@@ -47,6 +48,7 @@ import com.tanos.inami.feature.player.ambience.AmbiencePanel
 import com.tanos.inami.feature.player.ambience.AmbienceViewModel
 import com.tanos.inami.ambience.R as AmbienceR
 import com.tanos.inami.feature.player.ambience.SleepSheet
+import com.tanos.inami.feature.shell.R
 
 @Composable
 internal fun AmbienceCategoryContent(
@@ -66,54 +68,53 @@ internal fun AmbienceCategoryContent(
     var sleeping by rememberSaveable { mutableStateOf(false) }
     SettingsNavigationRow(
         icon = Icons.Rounded.Bedtime,
-        title = "Fall asleep",
-        subtitle = "Pick a sound and when it fades out",
+        title = stringResource(R.string.settings_fall_asleep),
+        subtitle = stringResource(R.string.settings_pick_a_sound_and_when_it_fades),
         onClick = { sleeping = true },
     )
     if (sleeping) SleepSheet(onDismiss = { sleeping = false })
-    SettingsSubheader("Playback")
+    SettingsSubheader(stringResource(R.string.settings_playback))
         SwitchRow(
-            title = "Keep playing with media",
-            subtitle = "Quieter under music and videos",
+            title = stringResource(R.string.settings_keep_playing_with_media),
+            subtitle = stringResource(R.string.settings_quieter_under_music_and_videos),
             checked = settings.keepPlayingWithMedia,
             onCheckedChange = { checked -> viewModel.update { it.copy(keepPlayingWithMedia = checked) } },
             icon = Icons.Rounded.Headphones,
         )
         SwitchRow(
-            title = "Stop when locked",
-            subtitle = "Turn off when the screen goes dark",
+            title = stringResource(R.string.settings_stop_when_locked),
+            subtitle = stringResource(R.string.settings_turn_off_when_the_screen_goes_dark),
             checked = settings.stopWhenLocked,
             onCheckedChange = { checked -> viewModel.update { it.copy(stopWhenLocked = checked) } },
             icon = Icons.Rounded.Lock,
         )
 
-        SettingsSubheader("Quick access")
+        SettingsSubheader(stringResource(R.string.shell_quick_access))
         QuickSettingsTileRow(context)
         SwitchRow(
-            title = "Player button",
-            subtitle = "On the now-playing screen",
+            title = stringResource(R.string.settings_player_button),
+            subtitle = stringResource(R.string.settings_on_the_now_playing_screen),
             checked = settings.showInPlayer,
             onCheckedChange = { checked -> viewModel.update { it.copy(showInPlayer = checked) } },
             icon = Icons.Rounded.PlayCircle,
         )
         SwitchRow(
-            title = "Media card",
-            subtitle = "Controls when no music plays",
+            title = stringResource(R.string.settings_media_card),
+            subtitle = stringResource(R.string.settings_controls_when_no_music_plays),
             checked = settings.mediaCard,
             onCheckedChange = { checked -> viewModel.update { it.copy(mediaCard = checked) } },
             icon = Icons.Rounded.Notifications,
         )
         AmbienceLinkRow(
             icon = Icons.Rounded.NotificationAdd,
-            title = "Music notification button",
-            subtitle = "Set it up in Notification style",
+            title = stringResource(R.string.settings_music_notification_button),
+            subtitle = stringResource(R.string.settings_set_it_up_in_notification_style),
             trailing = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             onClick = onOpenNotificationStyle,
         )
 
     Text(
-        "Rain, ocean and stream are CC0 field recordings from Freesound by speakwithanimals, pblzr, be-steele, " +
-            "SKrafft and klau78. The noises are generated for Inami.",
+        stringResource(R.string.settings_rain_ocean_and_stream_are_cc0_field),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
@@ -129,11 +130,11 @@ private fun QuickSettingsTileRow(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         AmbienceLinkRow(
             icon = Icons.Rounded.DashboardCustomize,
-            title = "Quick Settings tile",
+            title = stringResource(R.string.settings_quick_settings_tile),
             subtitle = when (added) {
-                true -> "Added to Quick Settings"
-                false -> "Not added · tap to try again"
-                null -> "Tap to add"
+                true -> stringResource(R.string.settings_added_to_quick_settings)
+                false -> stringResource(R.string.settings_not_added_tap_to_try_again)
+                null -> stringResource(R.string.settings_tap_to_add)
             },
             trailing = if (added == true) Icons.Rounded.Check else Icons.Rounded.Add,
             onClick = { requestAddTile(context) { added = it } },
@@ -141,8 +142,8 @@ private fun QuickSettingsTileRow(context: Context) {
     } else {
         AmbienceLinkRow(
             icon = Icons.Rounded.DashboardCustomize,
-            title = "Quick Settings tile",
-            subtitle = "Edit Quick Settings and drag Ambience in",
+            title = stringResource(R.string.settings_quick_settings_tile),
+            subtitle = stringResource(R.string.settings_edit_quick_settings_and_drag_ambience_in),
             trailing = null,
             onClick = null,
         )

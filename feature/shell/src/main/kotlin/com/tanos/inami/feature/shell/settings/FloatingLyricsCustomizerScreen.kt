@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +66,7 @@ import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricLine
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsCard
 import com.tanos.inami.feature.lyrics.overlay.floatingLyricLines
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.FLOATING_LYRICS_CORNER_DP
 import com.tanos.inami.model.FLOATING_LYRICS_EDGE_GAP_DP
 import com.tanos.inami.model.FLOATING_LYRICS_FONT_SP
@@ -191,7 +193,7 @@ private fun CustomizerHeader(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                sample?.title ?: "Floating lyrics",
+                sample?.title ?: stringResource(R.string.settings_floating_lyrics),
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -204,7 +206,7 @@ private fun CustomizerHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        InamiTooltip("Reset floating lyrics") {
+        InamiTooltip(stringResource(R.string.settings_reset_floating_lyrics)) {
             FilledTonalIconButton(
                 onClick = {
                     haptic.quickClick()
@@ -213,10 +215,10 @@ private fun CustomizerHeader(
                 enabled = canReset,
                 shapes = IconButtonDefaults.shapes(),
             ) {
-                Icon(Icons.Filled.RestartAlt, contentDescription = "Reset floating lyrics")
+                Icon(Icons.Filled.RestartAlt, contentDescription = stringResource(R.string.settings_reset_floating_lyrics))
             }
         }
-        InamiTooltip("Undo last change") {
+        InamiTooltip(stringResource(R.string.settings_undo_last_change)) {
             FilledTonalIconButton(
                 onClick = {
                     haptic.quickClick()
@@ -225,7 +227,7 @@ private fun CustomizerHeader(
                 enabled = canUndo,
                 shapes = IconButtonDefaults.shapes(),
             ) {
-                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
+                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.settings_undo_last_change))
             }
         }
     }
@@ -251,8 +253,8 @@ private fun ColumnScope.PermissionBanner(visible: Boolean, onAllow: () -> Unit) 
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Lyrics can't show yet", style = MaterialTheme.typography.titleSmallEmphasized)
-                    Text("Allow Inami to display over other apps.", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.settings_lyrics_cant_show_yet), style = MaterialTheme.typography.titleSmallEmphasized)
+                    Text(stringResource(R.string.settings_allow_inami_to_display_over_other_apps), style = MaterialTheme.typography.bodyMedium)
                 }
                 Button(
                     onClick = {
@@ -265,7 +267,7 @@ private fun ColumnScope.PermissionBanner(visible: Boolean, onAllow: () -> Unit) 
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text("Allow")
+                    Text(stringResource(R.string.shell_allow))
                 }
             }
         }
@@ -359,7 +361,7 @@ private fun PositionControls(settings: FloatingLyricsSettings, onDraft: Change, 
     LookGroup {
         DockGrid(layout) { side, permille -> onChange.layout { it.copy(side = side, verticalPermille = permille) } }
         LookSlider(
-            title = "Height",
+            title = stringResource(R.string.settings_height),
             value = layout.verticalPermille / 10,
             range = 0..100,
             valueLabel = { heightLabel(it * 10) },
@@ -368,7 +370,7 @@ private fun PositionControls(settings: FloatingLyricsSettings, onDraft: Change, 
         )
         LookReveal(layout.side != FloatingLyricsSide.CENTER) {
             LookSlider(
-                title = "Gap to the edge",
+                title = stringResource(R.string.settings_gap_to_the_edge),
                 value = layout.edgeGapDp,
                 range = FLOATING_LYRICS_EDGE_GAP_DP,
                 valueLabel = { if (it == 0) "None" else "$it dp" },
@@ -377,18 +379,18 @@ private fun PositionControls(settings: FloatingLyricsSettings, onDraft: Change, 
             )
         }
         LookPercentSlider(
-            title = "Widest size",
+            title = stringResource(R.string.settings_widest_size),
             value = layout.maxWidthPercent,
             range = FLOATING_LYRICS_WIDTH_PERCENT,
             onDraft = { value -> onDraft.layout { it.copy(maxWidthPercent = value) } },
             onCommit = { value -> onChange.layout { it.copy(maxWidthPercent = value) } },
         )
         LookSwitch(
-            title = "Lock in place",
+            title = stringResource(R.string.settings_lock_in_place),
             supporting = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                "Touches go to the app underneath. Android needs locked lyrics to be slightly see-through."
+                stringResource(R.string.settings_touches_go_to_the_app_underneath_android)
             } else {
-                "Touches go to the app underneath."
+                stringResource(R.string.settings_touches_go_to_the_app_underneath)
             },
             checked = settings.locked,
             onCheckedChange = { locked -> onChange { it.copy(locked = locked) } },
@@ -402,7 +404,7 @@ private fun TextControls(settings: FloatingLyricsSettings, canTranslate: Boolean
     LookGroup {
         LookFontRow(settings.font) { font -> onChange { it.copy(font = font) } }
         LookSlider(
-            title = "Text size",
+            title = stringResource(R.string.settings_text_size),
             value = settings.fontSizeSp,
             range = FLOATING_LYRICS_FONT_SP,
             valueLabel = { "$it sp" },
@@ -410,42 +412,42 @@ private fun TextControls(settings: FloatingLyricsSettings, canTranslate: Boolean
             onCommit = { value -> onChange { it.copy(fontSizeSp = value) } },
         )
         LookChoice(
-            title = "Alignment",
+            title = stringResource(R.string.settings_alignment),
             options = FloatingLyricsTextAlign.entries,
             selected = layout.textAlign,
             label = { it.label() },
             onSelect = { align -> onChange.layout { it.copy(textAlign = align) } },
-            supporting = "Auto follows the side the lyrics rest on",
+            supporting = stringResource(R.string.settings_auto_follows_the_side_the_lyrics_rest),
         )
         LookSwitch(
-            title = "Auto contrast",
+            title = stringResource(R.string.settings_auto_contrast),
             supporting = if (settings.noBackground) {
-                "White text with a dark outline, readable over any app."
+                stringResource(R.string.settings_white_text_with_a_dark_outline_readable)
             } else {
-                "Black or white text, whichever reads best on the card."
+                stringResource(R.string.settings_black_or_white_text_whichever_reads_best)
             },
             checked = settings.autoContrast,
             onCheckedChange = { on -> onChange { it.copy(autoContrast = on) } },
         )
         LookColorChoice(
-            title = "Text colour",
-            automaticHint = "Follows the card",
+            title = stringResource(R.string.settings_text_colour),
+            automaticHint = stringResource(R.string.settings_follows_the_card),
             selected = settings.textColor,
             onDraft = { color -> onDraft { it.copy(textColor = color) } },
             onCommit = { color -> onChange { it.copy(textColor = color) } },
             disabledReason = CONTRAST_OWNS_COLOR.takeIf { settings.autoContrast },
-            disabledFix = LookFix("Choose my own") { onChange { it.copy(autoContrast = false) } },
+            disabledFix = LookFix(stringResource(R.string.settings_choose_my_own)) { onChange { it.copy(autoContrast = false) } },
         )
         LookChoice(
-            title = "Translation",
+            title = stringResource(R.string.shell_translation),
             options = FloatingLyricsTranslation.entries,
             selected = layout.translation,
             label = { it.label() },
             onSelect = { translation -> onChange.layout { it.copy(translation = translation) } },
             supporting = if (canTranslate) {
-                "Uses the language chosen for lyrics translation"
+                stringResource(R.string.settings_uses_the_language_chosen_for_lyrics)
             } else {
-                "Shows saved translations only. Turn on an engine in Settings › Lyrics › Translation to get new ones."
+                stringResource(R.string.settings_shows_saved_translations_only_turn_on_an)
             },
         )
     }
@@ -456,35 +458,35 @@ private fun LineControls(settings: FloatingLyricsSettings, onDraft: Change, onCh
     val layout = settings.layout
     LookGroup {
         LookStepSlider(
-            title = "Lines shown",
+            title = stringResource(R.string.settings_lines_shown),
             value = settings.lineCount,
             range = FLOATING_LYRICS_LINES,
             valueLabel = { if (it == 1) "1 line" else "$it lines" },
             onDraft = { value -> onDraft { it.copy(lineCount = value) } },
             onCommit = { value -> onChange { it.copy(lineCount = value) } },
-            supporting = if (settings.lineCount == 1) "Only the current line. Add more to style the others." else null,
+            supporting = if (settings.lineCount == 1) stringResource(R.string.settings_only_the_current_line_add_more_to) else null,
         )
         LookReveal(settings.lineCount > 1) {
             LookChoice(
-                title = "Other lines",
+                title = stringResource(R.string.settings_other_lines),
                 options = FloatingLyricsOtherLines.entries,
                 selected = layout.otherLines,
                 label = { if (it == FloatingLyricsOtherLines.UPCOMING) "Next ones" else "Both sides" },
                 onSelect = { lines -> onChange.layout { it.copy(otherLines = lines) } },
-                disabledReason = "Showing both sides needs at least 3 lines".takeIf { settings.lineCount < 3 },
-                disabledFix = LookFix("Show 3 lines") {
+                disabledReason = stringResource(R.string.settings_showing_both_sides_needs_at_least_3).takeIf { settings.lineCount < 3 },
+                disabledFix = LookFix(stringResource(R.string.settings_show_3_lines)) {
                     onChange { it.copy(lineCount = 3, layout = it.layout.copy(otherLines = FloatingLyricsOtherLines.AROUND)) }
                 },
             )
             LookPercentSlider(
-                title = "Size of other lines",
+                title = stringResource(R.string.settings_size_of_other_lines),
                 value = layout.otherSizePercent,
                 range = FLOATING_LYRICS_OTHER_SIZE_PERCENT,
                 onDraft = { value -> onDraft.layout { it.copy(otherSizePercent = value) } },
                 onCommit = { value -> onChange.layout { it.copy(otherSizePercent = value) } },
             )
             LookPercentSlider(
-                title = "Opacity of other lines",
+                title = stringResource(R.string.settings_opacity_of_other_lines),
                 value = layout.otherOpacityPercent,
                 range = FLOATING_LYRICS_OTHER_OPACITY_PERCENT,
                 onDraft = { value -> onDraft.layout { it.copy(otherOpacityPercent = value) } },
@@ -495,13 +497,13 @@ private fun LineControls(settings: FloatingLyricsSettings, onDraft: Change, onCh
     if (settings.lineCount > 1) {
         LookGroup {
             LookColorChoice(
-                title = "Colour of other lines",
-                automaticHint = "Same as the current line",
+                title = stringResource(R.string.settings_colour_of_other_lines),
+                automaticHint = stringResource(R.string.settings_same_as_the_current_line),
                 selected = layout.otherColor,
                 onDraft = { color -> onDraft.layout { it.copy(otherColor = color) } },
                 onCommit = { color -> onChange.layout { it.copy(otherColor = color) } },
                 disabledReason = CONTRAST_OWNS_COLOR.takeIf { settings.autoContrast },
-                disabledFix = LookFix("Choose my own") { onChange { it.copy(autoContrast = false) } },
+                disabledFix = LookFix(stringResource(R.string.settings_choose_my_own)) { onChange { it.copy(autoContrast = false) } },
             )
         }
     }
@@ -511,9 +513,9 @@ private fun LineControls(settings: FloatingLyricsSettings, onDraft: Change, onCh
 private fun CardControls(settings: FloatingLyricsSettings, onDraft: Change, onChange: Change) {
     LookGroup {
         LookSwitch(
-            title = "Card behind the lyrics",
+            title = stringResource(R.string.settings_card_behind_the_lyrics),
             supporting = if (settings.noBackground && !settings.autoContrast) {
-                "Without a card, auto contrast keeps the text readable over any app."
+                stringResource(R.string.settings_without_a_card_auto_contrast_keeps_the)
             } else {
                 null
             },
@@ -522,14 +524,14 @@ private fun CardControls(settings: FloatingLyricsSettings, onDraft: Change, onCh
         )
         LookReveal(!settings.noBackground) {
             LookColorChoice(
-                title = "Card colour",
-                automaticHint = "Follows the app theme",
+                title = stringResource(R.string.settings_card_colour),
+                automaticHint = stringResource(R.string.settings_follows_the_app_theme),
                 selected = settings.cardColor,
                 onDraft = { color -> onDraft { it.copy(cardColor = color) } },
                 onCommit = { color -> onChange { it.copy(cardColor = color) } },
             )
             LookSlider(
-                title = "Corners",
+                title = stringResource(R.string.settings_corners),
                 value = settings.cornerRadiusDp,
                 range = FLOATING_LYRICS_CORNER_DP,
                 valueLabel = { if (it == 0) "Square" else "$it dp" },
@@ -538,7 +540,7 @@ private fun CardControls(settings: FloatingLyricsSettings, onDraft: Change, onCh
             )
         }
         LookSlider(
-            title = "Padding",
+            title = stringResource(R.string.settings_padding),
             value = settings.paddingDp,
             range = FLOATING_LYRICS_PADDING_DP,
             valueLabel = { if (it == 0) "None" else "$it dp" },
@@ -546,7 +548,7 @@ private fun CardControls(settings: FloatingLyricsSettings, onDraft: Change, onCh
             onCommit = { value -> onChange { it.copy(paddingDp = value) } },
         )
         LookPercentSlider(
-            title = "Opacity",
+            title = stringResource(R.string.settings_opacity),
             value = settings.opacityPercent,
             range = FLOATING_LYRICS_OPACITY_PERCENT,
             onDraft = { value -> onDraft { it.copy(opacityPercent = value) } },

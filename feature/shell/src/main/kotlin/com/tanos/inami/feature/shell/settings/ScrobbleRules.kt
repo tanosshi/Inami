@@ -16,7 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LastFmPreferences
 import com.tanos.inami.model.ScrobbleRule
 import kotlin.math.roundToInt
@@ -40,7 +42,7 @@ internal fun ScrobbleRules(
     val custom = customOpen || !preferences.hasStandardRules
     SettingsChoiceCard(
         title = SCROBBLE_RULES_TITLE,
-        subtitle = if (custom) scrobblePreview(preferences) else "After half the song or 4 minutes, whichever comes first",
+        subtitle = if (custom) scrobblePreview(preferences) else stringResource(R.string.settings_after_half_the_song_or_4_minutes),
         icon = Icons.Rounded.Rule,
         options = RuleSet.entries,
         selected = if (custom) RuleSet.CUSTOM else RuleSet.STANDARD,
@@ -53,7 +55,7 @@ internal fun ScrobbleRules(
     )
     SettingsRevealedRows(custom && enabled) {
         SettingsChoiceCard(
-            title = "Which limit decides",
+            title = stringResource(R.string.settings_which_limit_decides),
             icon = Icons.Rounded.CallMerge,
             subtitle = preferences.scrobbleRule.description,
             options = ScrobbleRule.entries,
@@ -64,7 +66,7 @@ internal fun ScrobbleRules(
         )
         LimitRow(visible = preferences.scrobbleRule != ScrobbleRule.TIME_ONLY) {
             SettingsSliderRow(
-                title = "After this much of the song",
+                title = stringResource(R.string.settings_after_this_much_of_the_song),
                 icon = Icons.Rounded.Percent,
                 value = preferences.scrobblePercent.toFloat(),
                 valueRange = 10f..100f,
@@ -75,7 +77,7 @@ internal fun ScrobbleRules(
         }
         LimitRow(visible = preferences.scrobbleRule != ScrobbleRule.PERCENT_ONLY) {
             SettingsSliderRow(
-                title = "After listening for",
+                title = stringResource(R.string.settings_after_listening_for),
                 icon = Icons.Rounded.Timer,
                 value = preferences.scrobbleAfterSeconds.toFloat(),
                 valueRange = SecondsRange,
@@ -85,7 +87,7 @@ internal fun ScrobbleRules(
             )
         }
         SettingsSliderRow(
-            title = "Skip songs shorter than",
+            title = stringResource(R.string.settings_skip_songs_shorter_than),
             icon = Icons.Rounded.FilterAlt,
             value = preferences.minTrackSeconds.toFloat(),
             valueRange = SecondsRange,

@@ -24,7 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.WifiTethering
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.common.timeAgo
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.weekdayName
 import com.tanos.inami.model.CacheWarmReport
 import com.tanos.inami.model.WeeklyHabit
@@ -78,7 +80,7 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
 
     SwitchRow(
         title = AdaptiveSearchTitle,
-        subtitle = "Learns from how you use Inami on this device and tunes it. Every change shows up here and can be undone.",
+        subtitle = stringResource(R.string.settings_learns_from_how_you_use_inami_on),
         checked = current.enabled,
         enabled = "enabled" !in current.busy,
         onCheckedChange = viewModel::setEnabled,
@@ -86,10 +88,10 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
     )
     when {
         !current.enabled -> SettingsExplainer(
-            "Inami keeps everything as you set it. Changes it already made stay until you undo them below.",
+            stringResource(R.string.settings_inami_keeps_everything_as_you_set_it),
         )
         !current.telemetryEnabled -> SettingsExplainer(
-            "Listening stats are off, so Inami can only keep an eye on lyrics sources. Turn them on in Help & diagnostics to let it learn your habits too.",
+            stringResource(R.string.settings_listening_stats_are_off_so_inami_can),
         )
     }
 
@@ -106,18 +108,18 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
     SettingsAdvancedSection(
         stateKey = "adaptive",
         titles = setOf("What changed", "Weekly habits", "Slow hours") + current.sourceAreas.map { it.title },
-        title = "What's changed?",
+        title = stringResource(R.string.settings_whats_changed),
         subtitle = when {
-            newChanges > 0 -> "$newChanges new since you last looked"
-            current.changes.isEmpty() -> "Changes, habits and source checks"
-            else -> "${current.changes.size} changes, habits and source checks"
+            newChanges > 0 -> stringResource(R.string.settings_new_since_you_last_looked, newChanges)
+            current.changes.isEmpty() -> stringResource(R.string.settings_changes_habits_and_source_checks)
+            else -> stringResource(R.string.settings_changes_habits_and_source_checks_2, current.changes.size)
         },
         icon = Icons.Rounded.AutoAwesome,
     ) {
-        SettingsSubheader("What changed")
+        SettingsSubheader(stringResource(R.string.settings_what_changed))
         if (current.changes.isEmpty()) {
             Text(
-                text = "Nothing yet. As you listen, Inami watches how lookups and playback go and tunes itself here.",
+                text = stringResource(R.string.settings_nothing_yet_as_you_listen_inami_watches),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -132,11 +134,10 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
             }
         }
 
-        SettingsSubheader("Weekly habits")
+        SettingsSubheader(stringResource(R.string.settings_weekly_habits))
         if (current.habits.isEmpty()) {
             Text(
-                text = "None yet. A playlist you open on the same weekday and time for at least four weeks, and rarely at " +
-                    "that time on other days, is offered right when you open Inami then.",
+                text = stringResource(R.string.settings_none_yet_a_playlist_you_open_on),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -147,7 +148,7 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
         }
 
         if (current.roughHours.isNotEmpty()) {
-            SettingsSubheader("Slow hours")
+            SettingsSubheader(stringResource(R.string.settings_slow_hours))
             AdaptiveSlowHoursRow(
                 roughHours = current.roughHours,
                 warming = current.cacheWarming,
@@ -168,13 +169,7 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
         }
         if (current.sourceAreas.isNotEmpty()) {
             SettingsExplainer(
-                "A source that keeps coming back empty while others in its group answer starts later than they do, once " +
-                    "it has missed about 30 lookups. If it still finds nothing after 25 more, it sits out for a week and then gets " +
-                    "another try. Tag lookups (iTunes, MusicBrainz, Last.fm, Discogs) are not gated yet. " +
-                    "Stream fallbacks are judged per play: one that keeps failing while another plays starts 1 s late, " +
-                    "then sits out for a week after 12 more failures. A song a fallback cannot match never counts. No verdict is " +
-                    "permanent: after three weeks every source starts fresh, including \"Always use\", so things that " +
-                    "broke or got fixed are noticed again.",
+                stringResource(R.string.settings_a_source_that_keeps_coming_back_empty),
             )
         }
     }
@@ -213,7 +208,7 @@ private fun AdaptiveSuggestionCard(
                     onClick = { haptic.quickClick(); onDecline() },
                     enabled = !busy,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Not now") }
+                ) { Text(stringResource(R.string.shell_not_now)) }
                 Button(
                     onClick = { haptic.successPulse(); onApply() },
                     enabled = !busy,
@@ -262,7 +257,7 @@ private fun AdaptiveChangeRow(
                 )
                 AnimatedVisibility(visible = isNew, enter = fadeIn(motion.effects()), exit = fadeOut(motion.effects())) {
                     Text(
-                        text = "New",
+                        text = stringResource(R.string.settings_new),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onPrimary,
                         modifier = Modifier.background(colors.primary, MaterialTheme.shapes.small).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -287,7 +282,7 @@ private fun AdaptiveChangeRow(
                 ) { reverted ->
                     when {
                         reverted -> Text(
-                            "Undone",
+                            stringResource(R.string.settings_undone),
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp, horizontal = 12.dp),
@@ -299,7 +294,7 @@ private fun AdaptiveChangeRow(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (change.kind == AdaptiveChangeKind.SOURCE_OFF) "Turn back on" else "Undo")
+                            Text(if (change.kind == AdaptiveChangeKind.SOURCE_OFF) stringResource(R.string.settings_turn_back_on) else stringResource(R.string.settings_undo))
                         }
                         else -> Spacer(Modifier.size(1.dp))
                     }
@@ -327,8 +322,7 @@ private fun AdaptiveHabitRow(habit: WeeklyHabit, busy: Boolean, onStop: () -> Un
         Column(Modifier.weight(1f)) {
             Text(habit.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                text = "${weekdayName(habit.weekday)} ${habit.part.label}s · opened on ${habit.hits} of ${habit.chances}, " +
-                    "${habit.otherPercent} % of other ${habit.part.label}s",
+                text = stringResource(R.string.settings_s_opened_on_of_of_other_s, weekdayName(habit.weekday), habit.part.label, habit.hits, habit.chances, habit.otherPercent),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -337,7 +331,7 @@ private fun AdaptiveHabitRow(habit: WeeklyHabit, busy: Boolean, onStop: () -> Un
             onClick = { haptic.quickClick(); onStop() },
             enabled = !busy,
             shapes = ButtonDefaults.shapes(),
-        ) { Text("Stop") }
+        ) { Text(stringResource(R.string.settings_stop)) }
     }
 }
 
@@ -356,15 +350,15 @@ private fun AdaptiveSlowHoursRow(roughHours: List<Int>, warming: Boolean, report
         )
         Column(Modifier.weight(1f)) {
             Text(
-                text = "Online songs are slow around " + roughHours.joinToString { "%02d:00".format(it) },
+                text = stringResource(R.string.settings_online_songs_are_slow_around) + roughHours.joinToString { "%02d:00".format(it) },
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
                 text = when {
-                    !warming -> "Saving songs ahead for these hours is off."
-                    report == null -> "Inami saves your favourites from these hours an hour before, once you're on Wi-Fi."
-                    else -> "Saved ${report.songs} songs (${formatBytes(report.bytes)}) " + timeAgo(report.atMs) +
-                        ". Next save is an hour before the next slow hour, on Wi-Fi."
+                    !warming -> stringResource(R.string.settings_saving_songs_ahead_for_these_hours_is)
+                    report == null -> stringResource(R.string.settings_inami_saves_your_favourites_from_these)
+                    else -> stringResource(R.string.settings_saved_songs, report.songs, formatBytes(report.bytes)) + timeAgo(report.atMs) +
+                        stringResource(R.string.settings_next_save_is_an_hour_before_the)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
@@ -390,10 +384,10 @@ private fun AdaptiveSourceRow(
     val colors = MaterialTheme.colorScheme
     val health = source.health
     val (label, chipColor, chipContent) = when {
-        health.pinned -> Triple("Always used", colors.primaryContainer, colors.onPrimaryContainer)
-        health.status == SourceHealthStatus.OFF -> Triple("Off for now", colors.errorContainer, colors.onErrorContainer)
-        health.status == SourceHealthStatus.SLOWED -> Triple("Waits its turn", colors.tertiaryContainer, colors.onTertiaryContainer)
-        else -> Triple("Full speed", colors.secondaryContainer, colors.onSecondaryContainer)
+        health.pinned -> Triple(stringResource(R.string.settings_always_used), colors.primaryContainer, colors.onPrimaryContainer)
+        health.status == SourceHealthStatus.OFF -> Triple(stringResource(R.string.settings_off_for_now), colors.errorContainer, colors.onErrorContainer)
+        health.status == SourceHealthStatus.SLOWED -> Triple(stringResource(R.string.settings_waits_its_turn), colors.tertiaryContainer, colors.onTertiaryContainer)
+        else -> Triple(stringResource(R.string.settings_full_speed), colors.secondaryContainer, colors.onSecondaryContainer)
     }
     val chip by animateColorAsState(chipColor, InamiMotion.current.effects(), label = "Source status")
     Row(
@@ -422,12 +416,12 @@ private fun AdaptiveSourceRow(
                 onClick = { haptic.quickClick(); onLetInamiDecide() },
                 enabled = !busy,
                 shapes = ButtonDefaults.shapes(),
-            ) { Text("Let Inami decide") }
+            ) { Text(stringResource(R.string.settings_let_inami_decide)) }
             health.status != SourceHealthStatus.HEALTHY -> FilledTonalButton(
                 onClick = { haptic.successPulse(); onKeepOn() },
                 enabled = !busy,
                 shapes = ButtonDefaults.shapes(),
-            ) { Text("Always use") }
+            ) { Text(stringResource(R.string.settings_always_use)) }
         }
     }
 }
@@ -470,7 +464,7 @@ internal fun AdaptiveDirectoryItems(
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.onTertiary)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Inami adapted to you", style = MaterialTheme.typography.titleMediumEmphasized)
+                        Text(stringResource(R.string.settings_inami_adapted_to_you), style = MaterialTheme.typography.titleMediumEmphasized)
                         Text(
                             text = current?.let { pendingSummary(it.unseenChanges, it.suggestions.size) }.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium,
@@ -487,7 +481,7 @@ internal fun AdaptiveDirectoryItems(
         ) {
             Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 Text(
-                    text = "Jump back in",
+                    text = stringResource(R.string.settings_jump_back_in),
                     style = MaterialTheme.typography.titleSmallEmphasized,
                     color = colors.primary,
                     modifier = Modifier.padding(horizontal = 8.dp),

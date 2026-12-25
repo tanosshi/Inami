@@ -33,9 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
 import com.tanos.inami.feature.shell.health.SheetHeader
 import com.tanos.inami.feature.shell.settings.SettingsIconTile
@@ -102,7 +104,7 @@ internal fun HiFiCard(
                             onTurnOff()
                         },
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Turn off") }
+                    ) { Text(stringResource(R.string.settings_turn_off)) }
                 }
             }
             if (!on) {
@@ -113,7 +115,7 @@ internal fun HiFiCard(
                     },
                     enabled = unavailableReason == null,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Set up Hi-Fi") }
+                ) { Text(stringResource(R.string.settings_set_up_hi_fi)) }
             }
         }
     }
@@ -178,18 +180,18 @@ internal fun HiFiSheetContent(
     ) {
         SheetHeader(
             icon = Icons.Rounded.HighQuality,
-            title = if (needsConfirmation) "Turn your amplifier down first" else "Turn on Hi-Fi?",
-            body = "Your DAC gets the music at full level. Use the knob on the DAC, amplifier or headphones for volume.",
+            title = if (needsConfirmation) stringResource(R.string.settings_turn_your_amplifier_down_first) else stringResource(R.string.settings_turn_on_hi_fi),
+            body = stringResource(R.string.settings_your_dac_gets_the_music_at_full),
         )
-        if (changes.isNotEmpty()) HiFiList("What changes", Icons.Rounded.Check, changes.map(HiFiChange::label))
+        if (changes.isNotEmpty()) HiFiList(stringResource(R.string.settings_what_changes), Icons.Rounded.Check, changes.map(HiFiChange::label))
         HiFiList(
-            "What pauses while a DAC plays",
+            stringResource(R.string.settings_what_pauses_while_a_dac_plays),
             Icons.Rounded.Pause,
-            listOfNotNull("Equalizer", "Volume normalization", "Crossfade", "Inami's volume control".takeUnless { fixedVolume }),
+            listOfNotNull(stringResource(R.string.settings_equalizer), stringResource(R.string.shell_volume_normalization), stringResource(R.string.settings_crossfade), stringResource(R.string.settings_inamis_volume_control).takeUnless { fixedVolume }),
         )
         SheetButtons(
-            confirm = if (needsConfirmation) "I've turned it down" else "Turn on",
-            decline = "Not now",
+            confirm = if (needsConfirmation) stringResource(R.string.settings_ive_turned_it_down) else stringResource(R.string.shell_turn_on),
+            decline = stringResource(R.string.shell_not_now),
             enabled = true,
             busy = false,
             onConfirm = onConfirm,

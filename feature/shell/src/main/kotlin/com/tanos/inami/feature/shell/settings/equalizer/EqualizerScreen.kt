@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.health.FeatureLine
 import com.tanos.inami.model.FeatureId
 import androidx.compose.animation.AnimatedContent
@@ -201,9 +202,9 @@ fun EqualizerScreen(
     Scaffold(
         topBar = {
             InamiTopBar(
-                title = "Equalizer",
+                title = stringResource(R.string.settings_equalizer),
                 onNavigateUp = onNavigateUp,
-                navigationLabel = "Navigate up",
+                navigationLabel = stringResource(R.string.settings_navigate_up),
                 actions = {
                     AutoEqButton(onOpenAutoEq)
                     PowerToggle(enabled, onEnabledChange)
@@ -273,7 +274,7 @@ fun EqualizerScreen(
 @Composable
 private fun AutoEqButton(onClick: () -> Unit) {
     val haptic = LocalHapticController.current
-    InamiTooltip("Browse AutoEq profiles") {
+    InamiTooltip(stringResource(R.string.settings_browse_autoeq_profiles)) {
         Surface(
             onClick = { haptic.quickClick(); onClick() },
             shape = MaterialTheme.shapes.small,
@@ -286,7 +287,7 @@ private fun AutoEqButton(onClick: () -> Unit) {
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_autoeq_logo),
-                    contentDescription = "Browse AutoEq profiles",
+                    contentDescription = stringResource(R.string.settings_browse_autoeq_profiles),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.height(18.dp),
                 )
@@ -299,7 +300,7 @@ private fun AutoEqButton(onClick: () -> Unit) {
 @Composable
 private fun PowerToggle(enabled: Boolean, onEnabledChange: (Boolean) -> Unit) {
     val haptic = LocalHapticController.current
-    val label = if (enabled) "Turn equalizer off" else "Turn equalizer on"
+    val label = if (enabled) stringResource(R.string.settings_turn_equalizer_off) else stringResource(R.string.settings_turn_equalizer_on)
     InamiTooltip(label) {
         FilledIconToggleButton(
             checked = enabled,
@@ -363,7 +364,7 @@ private fun EqualizerHero(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (enabled) "Now shaping your sound" else "Equalizer is off",
+                        if (enabled) stringResource(R.string.settings_now_shaping_your_sound) else stringResource(R.string.settings_equalizer_is_off),
                         style = MaterialTheme.typography.labelLarge,
                     )
                     AnimatedContent(
@@ -405,8 +406,8 @@ private fun EqualizerHero(
             ) {
                 HeroChip(Icons.Filled.Tune, "${preset.bands.size} bands", content)
                 HeroChip(Icons.Filled.Headphones, state.outputRoute.label, content)
-                HeroChip(Icons.AutoMirrored.Filled.VolumeDown, "Preamp ${formatGain(preset.preamp.userPreampDb)}", content)
-                if (state.settings.assignmentAutomationEnabled) HeroChip(Icons.Filled.AutoMode, "Follows output", content)
+                HeroChip(Icons.AutoMirrored.Filled.VolumeDown, stringResource(R.string.settings_preamp, formatGain(preset.preamp.userPreampDb)), content)
+                if (state.settings.assignmentAutomationEnabled) HeroChip(Icons.Filled.AutoMode, stringResource(R.string.settings_follows_output), content)
             }
 
             AnimatedVisibility(
@@ -421,7 +422,7 @@ private fun EqualizerHero(
                 ) {
                     Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text("Turn on to hear your edits")
+                    Text(stringResource(R.string.settings_turn_on_to_hear_your_edits))
                 }
             }
 
@@ -438,16 +439,16 @@ private fun EqualizerHero(
                     ) {
                         Box(Modifier.size(8.dp).background(colors.tertiary, CircleShape))
                         Text(
-                            "Unsaved changes",
+                            stringResource(R.string.settings_unsaved_changes),
                             style = MaterialTheme.typography.titleSmallEmphasized,
                             color = colors.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = { haptic.quickClick(); onRevert() }, shapes = ButtonDefaults.shapes()) {
-                            Text("Revert")
+                            Text(stringResource(R.string.settings_revert))
                         }
                         Button(onClick = { haptic.successPulse(); onSave() }, shapes = ButtonDefaults.shapes()) {
-                            Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save as new" else "Save")
+                            Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) stringResource(R.string.settings_save_as_new) else stringResource(R.string.settings_save))
                         }
                     }
                 }
@@ -522,7 +523,7 @@ private fun PresetToggleRow(
         if (selectedIndex >= 0) listState.animateScrollToItem(selectedIndex)
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Presets", style = MaterialTheme.typography.titleMediumEmphasized)
+        Text(stringResource(R.string.settings_presets), style = MaterialTheme.typography.titleMediumEmphasized)
         LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.presets, key = EqualizerPreset::id) { preset ->
                 val selected = preset.id == state.sourcePresetId
@@ -567,20 +568,20 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
     }
     AlertDialog(
         onDismissRequest = viewModel::dismissSaveDialog,
-        title = { Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save preset" else "Save changes") },
+        title = { Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) stringResource(R.string.settings_save_preset) else stringResource(R.string.settings_save_changes)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.settings_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Description") },
+                    label = { Text(stringResource(R.string.settings_description)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -596,7 +597,7 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                             viewModel.saveWorkingPreset(name, description, PresetSaveMode.SAVE_AS_NEW)
                         },
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Save as new") }
+                    ) { Text(stringResource(R.string.settings_save_as_new)) }
                 }
                 Button(
                     enabled = name.isNotBlank(),
@@ -614,13 +615,13 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                     },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save" else "Save changes")
+                    Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) stringResource(R.string.settings_save) else stringResource(R.string.settings_save_changes))
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = { haptic.quickClick(); viewModel.dismissSaveDialog() }, shapes = ButtonDefaults.shapes()) {
-                Text("Cancel")
+                Text(stringResource(R.string.shell_cancel))
             }
         },
     )
@@ -631,28 +632,28 @@ private fun UnsavedChangesDialog(state: EqualizerUiState, viewModel: EqualizerVi
     val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = viewModel::cancelPendingNavigation,
-        title = { Text("Unsaved changes") },
+        title = { Text(stringResource(R.string.settings_unsaved_changes)) },
         text = {
             Text(
                 if (state.sourcePresetKind == PresetKind.BUILT_IN) {
-                    "Save this edited built-in as a new preset, discard the draft, or stay here."
+                    stringResource(R.string.settings_save_this_edited_built_in_as_a)
                 } else {
-                    "Save changes to this preset, discard the draft, or stay here."
+                    stringResource(R.string.settings_save_changes_to_this_preset_discard_the)
                 },
             )
         },
         confirmButton = {
             Button(onClick = { haptic.quickClick(); viewModel.requestSave() }, shapes = ButtonDefaults.shapes()) {
-                Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save as new preset" else "Save changes")
+                Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) stringResource(R.string.settings_save_as_new_preset) else stringResource(R.string.settings_save_changes))
             }
         },
         dismissButton = {
             Row {
                 TextButton(onClick = { haptic.quickClick(); viewModel.discardPendingNavigation() }, shapes = ButtonDefaults.shapes()) {
-                    Text("Discard changes")
+                    Text(stringResource(R.string.settings_discard_changes))
                 }
                 TextButton(onClick = { haptic.quickClick(); viewModel.cancelPendingNavigation() }, shapes = ButtonDefaults.shapes()) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.shell_cancel))
                 }
             }
         },

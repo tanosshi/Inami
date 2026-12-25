@@ -18,11 +18,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.LyricsExportUiState
 import com.tanos.inami.feature.shell.settings.LyricsLivePreview
@@ -53,75 +55,75 @@ internal const val FAST_LYRICS_SEARCH_TITLE = "Make lyrics search faster"
 internal fun LyricsSettings(settings: AppSettings, viewModel: SettingsViewModel, onOpen: (SettingsCategory) -> Unit) {
     val links = LocalSettingsLinks.current
 
-    SettingsSubheader("Look")
+    SettingsSubheader(stringResource(R.string.settings_look))
     LyricsLookCard(settings, viewModel::setLyricsLook, links.lyricsAppearance)
     SettingsNavigationRow(
-        icon = settingsIconFor("Lyrics look"),
-        title = "Customize lyrics",
-        subtitle = "Fonts, colours, spacing and motion",
+        icon = settingsIconFor(stringResource(R.string.settings_lyrics_look)),
+        title = stringResource(R.string.settings_customize_lyrics),
+        subtitle = stringResource(R.string.settings_fonts_colours_spacing_and_motion),
         onClick = links.lyricsAppearance,
     )
     SwitchRow(
-        title = "Word-by-word lyrics",
-        subtitle = "Words light up as they're sung",
+        title = stringResource(R.string.settings_word_by_word_lyrics),
+        subtitle = stringResource(R.string.settings_words_light_up_as_theyre_sung),
         checked = settings.wordSyncedLyrics,
         onCheckedChange = viewModel::setWordSyncedLyrics,
     )
 
-    SettingsSubheader("Source")
+    SettingsSubheader(stringResource(R.string.settings_source))
     LyricsSourceChoice(settings.lyricsSource, viewModel::setLyricsSource)
     SettingsFeatureLine(FeatureId.ONLINE_LYRICS)
     if (settings.lyricsSource.asksOnline) {
         SettingsNavigationRow(
-            icon = settingsIconFor("Lyrics sources"),
-            title = "Lyrics sources",
-            subtitle = "Which services Inami asks for lyrics",
+            icon = settingsIconFor(stringResource(R.string.settings_lyrics_sources)),
+            title = stringResource(R.string.settings_lyrics_sources),
+            subtitle = stringResource(R.string.settings_which_services_inami_asks_for_lyrics),
             onClick = { links.songInfo(SongInfoDestination.LYRICS) },
         )
     }
 
-    SettingsSubheader("Translation")
+    SettingsSubheader(stringResource(R.string.shell_translation))
     SettingsNavigationRow(
         icon = settingsCategoryIcon(SettingsCategory.TRANSLATION),
         title = SettingsCategory.TRANSLATION.title,
         subtitle = when {
-            settings.networking.offlineMode -> "Off while offline mode is on"
-            !settings.networking.translationsEnabled -> "Off"
-            settings.autoTranslateLyrics -> "Translates lyrics by itself"
-            else -> "Only when you ask"
+            settings.networking.offlineMode -> stringResource(R.string.settings_off_while_offline_mode_is_on)
+            !settings.networking.translationsEnabled -> stringResource(R.string.settings_off)
+            settings.autoTranslateLyrics -> stringResource(R.string.settings_translates_lyrics_by_itself)
+            else -> stringResource(R.string.settings_only_when_you_ask)
         },
         onClick = { onOpen(SettingsCategory.TRANSLATION) },
     )
     SettingsFeatureLine(FeatureId.AUTO_TRANSLATE)
 
-    SettingsSubheader("Floating lyrics")
+    SettingsSubheader(stringResource(R.string.settings_floating_lyrics))
     SwitchRow(
-        title = "Floating lyrics",
-        subtitle = "Lyrics over other apps",
+        title = stringResource(R.string.settings_floating_lyrics),
+        subtitle = stringResource(R.string.settings_lyrics_over_other_apps),
         checked = settings.floatingLyricsEnabled,
         onCheckedChange = viewModel::setFloatingLyricsEnabled,
         feature = FeatureId.FLOATING_LYRICS,
     )
     SettingsRevealedRows(settings.floatingLyricsEnabled) {
         SettingsNavigationRow(
-            icon = settingsIconFor("Customize floating lyrics"),
-            title = "Customize floating lyrics",
-            subtitle = "Position, text, lines and motion",
+            icon = settingsIconFor(stringResource(R.string.settings_customize_floating_lyrics)),
+            title = stringResource(R.string.settings_customize_floating_lyrics),
+            subtitle = stringResource(R.string.settings_position_text_lines_and_motion),
             onClick = links.floatingLyrics,
         )
     }
 
-    SettingsSubheader("Search")
+    SettingsSubheader(stringResource(R.string.settings_search))
     SwitchRow(
-        title = "Search by lyrics",
-        subtitle = "Find a song by a line you remember",
+        title = stringResource(R.string.settings_search_by_lyrics),
+        subtitle = stringResource(R.string.settings_find_a_song_by_a_line_you),
         checked = settings.searchByLyricsEnabled,
         onCheckedChange = viewModel::setSearchByLyricsEnabled,
     )
     val prepared = settings.lyricsPreIndexEnabled && settings.searchByLyricsEnabled
     SwitchRow(
         title = FAST_LYRICS_SEARCH_TITLE,
-        subtitle = "Prepares all lyrics once. Takes 25 MB per 1,000 songs.",
+        subtitle = stringResource(R.string.settings_prepares_all_lyrics_once_takes_25_mb),
         checked = prepared,
         onCheckedChange = viewModel::setFastLyricsSearch,
     )
@@ -146,11 +148,11 @@ internal fun LyricsSettings(settings: AppSettings, viewModel: SettingsViewModel,
         ),
     ) {
         SwitchRow(
-            title = "Predictive word-by-word",
+            title = stringResource(R.string.settings_predictive_word_by_word),
             subtitle = if (settings.wordSyncedLyrics) {
-                "Guesses when each word is sung if the lyrics only know the line"
+                stringResource(R.string.settings_guesses_when_each_word_is_sung_if)
             } else {
-                "Also turns on Word-by-word lyrics"
+                stringResource(R.string.settings_also_turns_on_word_by_word_lyrics)
             },
             checked = settings.predictiveWordLyrics && settings.wordSyncedLyrics,
             onCheckedChange = { on ->
@@ -160,14 +162,14 @@ internal fun LyricsSettings(settings: AppSettings, viewModel: SettingsViewModel,
         )
         LyricsTimingOffsetRow(settings.lyricsTimingOffsetMs, viewModel::setLyricsTimingOffsetMs)
         SwitchRow(
-            title = "Match similar file names",
-            subtitle = "Uses .lrc and .txt files with a name close to the song's",
+            title = stringResource(R.string.settings_match_similar_file_names),
+            subtitle = stringResource(R.string.settings_uses_lrc_and_txt_files_with_a),
             checked = settings.lyricsLooseFileMatching,
             onCheckedChange = viewModel::setLyricsLooseFileMatching,
         )
         SwitchRow(
-            title = "Clean up lyrics",
-            subtitle = "Leaves out credits and section markers",
+            title = stringResource(R.string.settings_clean_up_lyrics),
+            subtitle = stringResource(R.string.settings_leaves_out_credits_and_section_markers),
             checked = settings.processLyrics,
             onCheckedChange = viewModel::setProcessLyrics,
         )
@@ -181,7 +183,7 @@ private val LyricsSource.asksOnline: Boolean get() = this == LyricsSource.PREFER
 private fun LyricsLookCard(settings: AppSettings, onSelect: (LyricsLook) -> Unit, onOpen: () -> Unit) {
     val haptic = LocalHapticController.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Lyrics look", subtitle = settings.lyricsLook.description)
+        SettingsTitleRow(title = stringResource(R.string.settings_lyrics_look), subtitle = settings.lyricsLook.description)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -219,10 +221,10 @@ private fun LyricsSourceChoice(selected: LyricsSource, onSelect: (LyricsSource) 
     SettingsChoiceCard(
         title = LYRICS_SOURCE_TITLE,
         subtitle = when (selected) {
-            LyricsSource.PREFER_ONLINE -> "Synced lyrics from your files, otherwise from the internet"
-            LyricsSource.PREFER_LOCAL -> "Your files first. The internet only when a song has no lyrics."
-            LyricsSource.LOCAL_ONLY -> "Only lyrics inside or next to your music files"
-            LyricsSource.NONE -> "No lyrics for any song"
+            LyricsSource.PREFER_ONLINE -> stringResource(R.string.settings_synced_lyrics_from_your_files_otherwise)
+            LyricsSource.PREFER_LOCAL -> stringResource(R.string.settings_your_files_first_the_internet_only_when)
+            LyricsSource.LOCAL_ONLY -> stringResource(R.string.settings_only_lyrics_inside_or_next_to_your)
+            LyricsSource.NONE -> stringResource(R.string.settings_no_lyrics_for_any_song)
         },
         options = listOf(LyricsSource.PREFER_ONLINE, LyricsSource.PREFER_LOCAL, LyricsSource.LOCAL_ONLY, LyricsSource.NONE),
         selected = selected,
@@ -235,7 +237,7 @@ private fun LyricsSourceChoice(selected: LyricsSource, onSelect: (LyricsSource) 
                 LyricsSource.NONE -> "Off"
             }
         },
-        icon = settingsIconFor("Lyrics sources"),
+        icon = settingsIconFor(stringResource(R.string.settings_lyrics_sources)),
         maxPerLine = 2,
     )
 }
@@ -256,10 +258,10 @@ private fun LyricsExportRow(viewModel: SettingsViewModel) {
     }
     val exporting = state is LyricsExportUiState.Exporting
     SettingsActionRow(
-        title = "Export synced lyrics",
+        title = stringResource(R.string.settings_export_synced_lyrics),
         subtitle = when (val shown = state) {
-            LyricsExportUiState.Idle -> "Saves them as .lrc files in a folder you pick"
-            LyricsExportUiState.Exporting -> "Writing the files"
+            LyricsExportUiState.Idle -> stringResource(R.string.settings_saves_them_as_lrc_files_in_a)
+            LyricsExportUiState.Exporting -> stringResource(R.string.settings_writing_the_files)
             is LyricsExportUiState.Success -> shown.message
             is LyricsExportUiState.Failed -> shown.message
         },
@@ -268,7 +270,7 @@ private fun LyricsExportRow(viewModel: SettingsViewModel) {
             is LyricsExportUiState.Failed -> MaterialTheme.colorScheme.error
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
-        actionLabel = if (exporting) "Cancel" else "Export",
+        actionLabel = if (exporting) stringResource(R.string.shell_cancel) else stringResource(R.string.settings_export),
         onClick = { if (exporting) viewModel.cancelLyricsExport() else picker.launch(null) },
         busy = exporting,
     )

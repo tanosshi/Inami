@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +42,7 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -64,7 +66,7 @@ internal fun MorphingOutputBadge(
     level: () -> Float,
     modifier: Modifier = Modifier,
     size: Dp = 72.dp,
-    description: String = "Output shape",
+    description: String = stringResource(R.string.settings_output_shape),
 ) {
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current

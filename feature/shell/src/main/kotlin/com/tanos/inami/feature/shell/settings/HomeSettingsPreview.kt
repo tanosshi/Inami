@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.home.HomeSectionAvailability
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.HomeDataSource
 import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeSection
@@ -76,13 +78,13 @@ internal fun HomePreviewCard(
                     Text("$ready", style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onPrimary)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Your Home", style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(stringResource(R.string.settings_your_home), style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
                         text = when {
-                            !loaded -> "Checking your sections…"
-                            visible.isEmpty() -> "Every section is hidden"
-                            ready == visible.size -> "All ${visible.size} sections showing"
-                            else -> "$ready of ${visible.size} sections showing"
+                            !loaded -> stringResource(R.string.settings_checking_your_sections)
+                            visible.isEmpty() -> stringResource(R.string.settings_every_section_is_hidden)
+                            ready == visible.size -> stringResource(R.string.settings_all_sections_showing, visible.size)
+                            else -> stringResource(R.string.settings_of_sections_showing, ready, visible.size)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )

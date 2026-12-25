@@ -39,6 +39,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.common.timeAgo
@@ -46,6 +47,7 @@ import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.OnlineService
 
 class OnlineAccountActions(
@@ -112,17 +114,17 @@ private fun AccountCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         when (connection) {
-                            YouTubeMusicConnection.Disconnected -> "Sign in to ${service.label}"
-                            YouTubeMusicConnection.Loading -> "Loading your library…"
-                            is YouTubeMusicConnection.Error -> "Couldn't reach your account"
-                            is YouTubeMusicConnection.Connected -> "Signed in"
+                            YouTubeMusicConnection.Disconnected -> stringResource(R.string.settings_sign_in_to, service.label)
+                            YouTubeMusicConnection.Loading -> stringResource(R.string.settings_loading_your_library)
+                            is YouTubeMusicConnection.Error -> stringResource(R.string.settings_couldnt_reach_your_account)
+                            is YouTubeMusicConnection.Connected -> stringResource(R.string.settings_signed_in)
                         },
                         style = MaterialTheme.typography.titleLargeEmphasized,
                     )
                     Text(
                         when (connection) {
                             YouTubeMusicConnection.Disconnected -> intro
-                            YouTubeMusicConnection.Loading -> "Fetching playlists from ${service.label}."
+                            YouTubeMusicConnection.Loading -> stringResource(R.string.settings_fetching_playlists_from, service.label)
                             is YouTubeMusicConnection.Error -> connection.message
                             is YouTubeMusicConnection.Connected -> connectedSummary(connection)
                         },
@@ -159,7 +161,7 @@ private fun AccountCard(
                     }
                 }
                 connection.refreshError?.let {
-                    Text("Last refresh failed: $it", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.settings_last_refresh_failed, it), style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -176,7 +178,7 @@ private fun AccountCard(
                     ) {
                         Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                         Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-                        Text("Sign in", style = ButtonDefaults.textStyleFor(height))
+                        Text(stringResource(R.string.settings_sign_in), style = ButtonDefaults.textStyleFor(height))
                     }
                     TextButton(
                         onClick = {
@@ -188,7 +190,7 @@ private fun AccountCard(
                     ) {
                         Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                         Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text("Use a cookies file instead")
+                        Text(stringResource(R.string.settings_use_a_cookies_file_instead))
                     }
                 }
                 YouTubeMusicConnection.Loading -> Unit
@@ -204,7 +206,7 @@ private fun AccountCard(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shapes = ButtonDefaults.shapes(),
-                        ) { Text("Sign in again") }
+                        ) { Text(stringResource(R.string.settings_sign_in_again)) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
@@ -218,7 +220,7 @@ private fun AccountCard(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text(if (connection is YouTubeMusicConnection.Error) "Try again" else "Refresh")
+                            Text(if (connection is YouTubeMusicConnection.Error) stringResource(R.string.shell_try_again) else stringResource(R.string.settings_refresh))
                         }
                         OutlinedButton(
                             onClick = {
@@ -231,7 +233,7 @@ private fun AccountCard(
                         ) {
                             Icon(Icons.Rounded.LinkOff, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text("Disconnect")
+                            Text(stringResource(R.string.settings_disconnect))
                         }
                     }
                 }

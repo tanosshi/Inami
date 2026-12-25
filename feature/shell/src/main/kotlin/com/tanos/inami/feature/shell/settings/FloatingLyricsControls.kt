@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +48,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.FLOATING_LYRICS_MIDDLE
 import com.tanos.inami.model.FloatingLyricsLayout
@@ -64,7 +66,7 @@ private enum class DockRow(val label: String, val permille: Int) {
 internal fun DockGrid(layout: FloatingLyricsLayout, onSelect: (FloatingLyricsSide, Int) -> Unit) {
     val haptic = LocalHapticController.current
     LookItem {
-        Text("Snap to", style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.settings_snap_to), style = MaterialTheme.typography.titleSmall)
         Text(
             layout.placeLabel(),
             style = MaterialTheme.typography.bodyMedium,
@@ -172,7 +174,7 @@ internal fun LookFontRow(selected: AppFont, onSelect: (AppFont) -> Unit) {
         },
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Font", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.settings_font), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Box {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -243,7 +245,7 @@ internal fun ColumnScope.LookColorChoice(
             ColorSwatch(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 selected = selected == null,
-                label = "Automatic",
+                label = stringResource(R.string.shell_automatic),
                 icon = Icons.Filled.AutoAwesome,
                 onClick = { onCommit(null) },
             )
@@ -259,7 +261,7 @@ internal fun ColumnScope.LookColorChoice(
             ColorSwatch(
                 color = mixed?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceContainerHighest,
                 selected = mixed != null,
-                label = "Mix your own colour",
+                label = stringResource(R.string.settings_mix_your_own_colour),
                 icon = Icons.Filled.Tune,
                 selectable = false,
                 onClick = {
@@ -287,9 +289,9 @@ private fun ColorMixer(selected: Long?, onDraft: (Long) -> Unit, onCommit: (Long
         mix = next
         onCommit(next.toArgbLong())
     }
-    LookSlider("Hue", mix.hue, 0..359, { "$it°" }, { draft(mix.copy(hue = it)) }, { commit(mix.copy(hue = it)) })
-    LookPercentSlider("Saturation", mix.saturation, 0..100, { draft(mix.copy(saturation = it)) }, { commit(mix.copy(saturation = it)) })
-    LookPercentSlider("Brightness", mix.brightness, 0..100, { draft(mix.copy(brightness = it)) }, { commit(mix.copy(brightness = it)) })
+    LookSlider(stringResource(R.string.settings_hue), mix.hue, 0..359, { "$it°" }, { draft(mix.copy(hue = it)) }, { commit(mix.copy(hue = it)) })
+    LookPercentSlider(stringResource(R.string.settings_saturation), mix.saturation, 0..100, { draft(mix.copy(saturation = it)) }, { commit(mix.copy(saturation = it)) })
+    LookPercentSlider(stringResource(R.string.settings_brightness), mix.brightness, 0..100, { draft(mix.copy(brightness = it)) }, { commit(mix.copy(brightness = it)) })
 }
 
 private data class Hsv(val hue: Int, val saturation: Int, val brightness: Int) {

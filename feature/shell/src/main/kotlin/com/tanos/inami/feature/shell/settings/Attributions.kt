@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -60,6 +61,7 @@ import com.tanos.inami.data.ImageCreditsRepository
 import com.tanos.inami.data.WikimediaCredit
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -139,9 +141,9 @@ internal fun WikimediaCreditsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Text("Artist photo credits", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.settings_artist_photo_credits), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                "Photos from Wikimedia Commons, each under its author's licence. Tap one to see its page.",
+                stringResource(R.string.settings_photos_from_wikimedia_commons_each_under),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
@@ -154,18 +156,18 @@ internal fun WikimediaCreditsSheet(
             label = "imageCredits",
         ) { current ->
             when (current) {
-                ImageCreditsState.Loading -> CreditsMessage(icon = null, title = "Looking up authors…", body = null)
+                ImageCreditsState.Loading -> CreditsMessage(icon = null, title = stringResource(R.string.settings_looking_up_authors), body = null)
                 is ImageCreditsState.Failed -> CreditsMessage(
                     icon = Icons.Rounded.ErrorOutline,
-                    title = "Couldn't load the credits",
+                    title = stringResource(R.string.settings_couldnt_load_the_credits),
                     body = current.message,
                     action = "Try again" to { viewModel.load(force = true) },
                 )
                 is ImageCreditsState.Loaded -> if (current.credits.isEmpty()) {
                     CreditsMessage(
                         icon = Icons.Rounded.PhotoLibrary,
-                        title = "No Wikimedia photos yet",
-                        body = "Artist photos found on Wikimedia Commons will be credited here.",
+                        title = stringResource(R.string.settings_no_wikimedia_photos_yet),
+                        body = stringResource(R.string.settings_artist_photos_found_on_wikimedia_commons),
                     )
                 } else {
                     CreditsList(current.credits)
@@ -249,7 +251,7 @@ private fun CreditsList(credits: List<WikimediaCredit>) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(credit.artist ?: credit.fileName, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Photo: ${credit.author ?: "author not listed"}",
+                            stringResource(R.string.settings_photo, credit.author ?: "author not listed"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -269,7 +271,7 @@ private fun CreditsList(credits: List<WikimediaCredit>) {
                     }
                     Icon(
                         Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = "Open on Wikimedia Commons",
+                        contentDescription = stringResource(R.string.settings_open_on_wikimedia_commons),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -285,7 +287,7 @@ internal fun WikimediaCreditsButton() {
     var show by rememberSaveable { mutableStateOf(false) }
     AssistChip(
         onClick = { haptic.quickClick(); show = true },
-        label = { Text("Photo credits") },
+        label = { Text(stringResource(R.string.settings_photo_credits)) },
         leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
         shape = MaterialTheme.shapes.extraLargeIncreased,
     )

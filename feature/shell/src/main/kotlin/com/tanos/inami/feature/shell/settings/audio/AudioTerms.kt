@@ -20,9 +20,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 
 internal const val AUDIO_TERMS_TITLE = "What the words mean"
@@ -34,7 +36,7 @@ internal fun AudioTermsRow() {
     SettingsNavigationRow(
         icon = Icons.AutoMirrored.Rounded.MenuBook,
         title = AUDIO_TERMS_TITLE,
-        subtitle = "Bit-perfect, DoP, DSD rate, SACD level",
+        subtitle = stringResource(R.string.settings_bit_perfect_dop_dsd_rate_sacd_level),
         onClick = { open = true },
     )
     if (open) {

@@ -2,8 +2,10 @@ package com.tanos.inami.feature.shell.settings.playback
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.SettingsChoiceCard
@@ -37,30 +39,30 @@ internal fun PlaybackSettings(
 
     SleepTimerSettings(settings, viewModel)
 
-    SettingsSubheader("Sound")
+    SettingsSubheader(stringResource(R.string.settings_sound))
     SettingsNavigationRow(
-        icon = settingsIconFor("Equalizer"),
-        title = "Equalizer",
-        subtitle = if (settings.equalizer.enabled) "On" else "Off",
+        icon = settingsIconFor(stringResource(R.string.settings_equalizer)),
+        title = stringResource(R.string.settings_equalizer),
+        subtitle = if (settings.equalizer.enabled) stringResource(R.string.settings_on_2) else stringResource(R.string.settings_off),
         onClick = links.equalizer,
     )
     SettingsFeatureLine(FeatureId.EQUALIZER)
     SwitchRow(
-        title = "Volume normalization",
-        subtitle = "Quiet and loud songs play about equally loud",
+        title = stringResource(R.string.shell_volume_normalization),
+        subtitle = stringResource(R.string.settings_quiet_and_loud_songs_play_about_equally),
         checked = settings.volumeNormalizationEnabled,
         onCheckedChange = viewModel::setVolumeNormalizationEnabled,
         feature = FeatureId.VOLUME_LEVELLING,
     )
 
-    SettingsSubheader("Between songs")
+    SettingsSubheader(stringResource(R.string.shell_between_songs))
     val transition = settings.songTransition
     SettingsChoiceCard(
         title = TRANSITION_TITLE,
         subtitle = when (transition) {
-            SongTransition.NONE -> "The next song starts after a short pause"
-            SongTransition.GAPLESS -> "No silence between songs, so albums play as recorded"
-            SongTransition.CROSSFADE -> "Songs fade into each other, shaped by how each one ends"
+            SongTransition.NONE -> stringResource(R.string.settings_the_next_song_starts_after_a_short)
+            SongTransition.GAPLESS -> stringResource(R.string.settings_no_silence_between_songs_so_albums_play)
+            SongTransition.CROSSFADE -> stringResource(R.string.settings_songs_fade_into_each_other_shaped_by)
         },
         options = SongTransition.entries,
         selected = transition,
@@ -69,20 +71,20 @@ internal fun PlaybackSettings(
     )
     SettingsRevealedRows(transition == SongTransition.CROSSFADE) {
         SettingsSliderRow(
-            title = "Crossfade duration",
+            title = stringResource(R.string.settings_crossfade_duration),
             value = settings.crossfadeDurationMs.toFloat(),
             valueRange = 1_000f..12_000f,
             steps = 10,
             valueLabel = { "${(it / 1_000f).roundToInt()} s" },
             onValueCommit = { viewModel.setCrossfadeDurationMs(it.roundToInt()) },
-            icon = settingsIconFor("Crossfade duration"),
+            icon = settingsIconFor(stringResource(R.string.settings_crossfade_duration)),
         )
     }
 
-    SettingsSubheader("What plays next")
+    SettingsSubheader(stringResource(R.string.settings_what_plays_next))
     SwitchRow(
-        title = "Smart shuffle",
-        subtitle = "Shuffle keeps songs together that fit",
+        title = stringResource(R.string.shell_smart_shuffle),
+        subtitle = stringResource(R.string.settings_shuffle_keeps_songs_together_that_fit),
         checked = settings.smartShuffleEnabled,
         onCheckedChange = viewModel::setSmartShuffleEnabled,
     )
@@ -90,23 +92,23 @@ internal fun PlaybackSettings(
     if (LocalProviders.current.has(ProviderIds.YOUTUBE)) {
         val autoplay = settings.autoplaySimilarSongs && settings.streamingEnabled
         SwitchRow(
-            title = "Autoplay online recommendations",
-            subtitle = "Similar songs go on when the queue ends",
+            title = stringResource(R.string.settings_autoplay_online_recommendations),
+            subtitle = stringResource(R.string.settings_similar_songs_go_on_when_the_queue),
             checked = autoplay,
             onCheckedChange = viewModel::setAutoplaySimilarSongs,
             feature = FeatureId.AUTOPLAY,
         )
         SwitchRow(
-            title = "Fresh mix suggestions",
-            subtitle = "Offers a new mix after a few skips or a long break",
+            title = stringResource(R.string.settings_fresh_mix_suggestions),
+            subtitle = stringResource(R.string.settings_offers_a_new_mix_after_a_few),
             checked = settings.freshMixSuggestions && autoplay,
             onCheckedChange = viewModel::setFreshMixSuggestions,
             feature = FeatureId.FRESH_MIX,
         )
     }
     SwitchRow(
-        title = "Improve Song Radio with Last.fm",
-        subtitle = "Songs close to your taste come first",
+        title = stringResource(R.string.settings_improve_song_radio_with_last_fm),
+        subtitle = stringResource(R.string.settings_songs_close_to_your_taste_come_first),
         checked = settings.lastFmRecommendationImprovementEnabled && profile.isLoggedIn,
         onCheckedChange = viewModel::setLastFmRecommendationImprovementEnabled,
         feature = FeatureId.LAST_FM_RADIO,

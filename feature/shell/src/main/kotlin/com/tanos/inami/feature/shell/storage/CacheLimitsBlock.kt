@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell.storage
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
 import com.tanos.inami.feature.shell.settings.SettingsNote
 import com.tanos.inami.feature.shell.settings.SettingsSliderRow
@@ -19,10 +21,10 @@ internal fun CacheLimitsBlock(limits: CacheLimits?, onChange: (CacheLimits) -> U
     val shown = limits ?: CacheLimits()
     val streams = LocalProviders.current.supports(ProviderCapability.STREAM)
     SettingsGroupedColumn {
-        SettingsSubheader("Limits")
+        SettingsSubheader(stringResource(R.string.storage_limits))
         LimitRow(
             title = COVER_LIMIT_TITLE,
-            subtitle = "Covers you've seen show right away",
+            subtitle = stringResource(R.string.storage_covers_youve_seen_show_right_away),
             steps = CacheLimits.COVER_STEPS,
             limitMb = shown.coversMb,
             enabled = limits != null,
@@ -31,7 +33,7 @@ internal fun CacheLimitsBlock(limits: CacheLimits?, onChange: (CacheLimits) -> U
         if (streams) {
             LimitRow(
                 title = STREAM_LIMIT_TITLE,
-                subtitle = "Playing one again needs no internet",
+                subtitle = stringResource(R.string.storage_playing_one_again_needs_no_internet),
                 steps = CacheLimits.STREAM_STEPS,
                 limitMb = shown.streamsMb,
                 enabled = limits != null,
@@ -40,9 +42,9 @@ internal fun CacheLimitsBlock(limits: CacheLimits?, onChange: (CacheLimits) -> U
         }
         SettingsNote(
             if (streams) {
-                "When it's full, what you haven't used for longest goes first. Downloads don't count and stay."
+                stringResource(R.string.storage_when_its_full_what_you_havent_used)
             } else {
-                "When it's full, covers you haven't seen for longest go first."
+                stringResource(R.string.storage_when_its_full_covers_you_havent_seen)
             },
         )
     }

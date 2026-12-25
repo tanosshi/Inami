@@ -6,9 +6,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.isDynamicColorSupported
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.AccentPaletteGrid
 import com.tanos.inami.feature.shell.settings.LookAndFeelSettingsContent
 import com.tanos.inami.feature.shell.settings.PluginThemesViewModel
@@ -42,21 +44,21 @@ internal fun LookSettings(
 
     SettingsPlainItem { LookPreviewStrip() }
 
-    SettingsSubheader("Colours")
+    SettingsSubheader(stringResource(R.string.settings_colours))
     ThemeModeSelector(selected = settings.themeMode, onSelect = viewModel::setThemeMode)
     SwitchRow(
-        title = "AMOLED dark",
-        subtitle = if (settings.themeMode == ThemeMode.LIGHT) "Kept for when Inami is dark" else "True black whenever Inami is dark",
+        title = stringResource(R.string.shell_amoled_dark),
+        subtitle = if (settings.themeMode == ThemeMode.LIGHT) stringResource(R.string.settings_kept_for_when_inami_is_dark) else stringResource(R.string.settings_true_black_whenever_inami_is_dark),
         checked = settings.amoledDark,
         onCheckedChange = viewModel::setAmoledDark,
     )
     SettingsChoiceCard(
         title = COLOURS_FROM_TITLE,
         subtitle = when {
-            source == ColorSource.ALBUM_COVER -> "Inami takes the colours of the song that plays"
-            source == ColorSource.WALLPAPER -> "Inami matches the rest of your phone"
-            isDynamicColorSupported -> "One colour you pick, and it stays"
-            else -> "One colour you pick, and it stays. Wallpaper colours need Android 12."
+            source == ColorSource.ALBUM_COVER -> stringResource(R.string.settings_inami_takes_the_colours_of_the_song)
+            source == ColorSource.WALLPAPER -> stringResource(R.string.settings_inami_matches_the_rest_of_your_phone)
+            isDynamicColorSupported -> stringResource(R.string.settings_one_colour_you_pick_and_it_stays)
+            else -> stringResource(R.string.settings_one_colour_you_pick_and_it_stays_2)
         },
         options = ColorSource.entries,
         selected = source,
@@ -69,9 +71,9 @@ internal fun LookSettings(
         SettingsChoiceCard(
             title = COVER_TINT_TITLE,
             subtitle = when (settings.coverTint) {
-                CoverTint.OFF -> "Backgrounds stay plain, only buttons and accents take the colour"
-                CoverTint.APP -> "Backgrounds take a faint wash of the cover, the player keeps its own"
-                CoverTint.APP_AND_PLAYER -> "Backgrounds take a faint wash of the cover, the player too"
+                CoverTint.OFF -> stringResource(R.string.settings_backgrounds_stay_plain_only_buttons_and)
+                CoverTint.APP -> stringResource(R.string.settings_backgrounds_take_a_faint_wash_of_the)
+                CoverTint.APP_AND_PLAYER -> stringResource(R.string.settings_backgrounds_take_a_faint_wash_of_the_2)
             },
             options = CoverTint.entries,
             selected = settings.coverTint,

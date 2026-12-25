@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.FeatureId
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -78,9 +80,9 @@ fun NotificationsSettingsRoute(
     ) {
         item(key = "header") {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
-                Text("Notifications", style = MaterialTheme.typography.headlineMediumEmphasized)
+                Text(stringResource(R.string.shell_notifications), style = MaterialTheme.typography.headlineMediumEmphasized)
                 Text(
-                    "What you hear about, and how the player card looks",
+                    stringResource(R.string.settings_what_you_hear_about_and_how_the),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -122,13 +124,13 @@ private fun NotificationsSettingsContent(
 ) {
     SettingsFeatureLine(FeatureId.NOTIFICATIONS)
     NotificationKindRows()
-    SettingsSubheader("Notification buttons")
-    SettingsNote("${settings.notificationPlayerActions.size} of $MAX_ACTIONS · shown around play and pause")
+    SettingsSubheader(stringResource(R.string.settings_notification_buttons))
+    SettingsNote(stringResource(R.string.settings_of_shown_around_play_and_pause, settings.notificationPlayerActions.size, MAX_ACTIONS))
     NotificationButtonsEditor(
         actions = settings.notificationPlayerActions,
         onActionsChange = onActionsChange,
     )
-    SettingsSubheader("Notification icon")
+    SettingsSubheader(stringResource(R.string.settings_notification_icon))
     NotificationIconPicker(selected = settings.notificationSmallIcon, onSelect = onIconChange)
 }
 
@@ -249,7 +251,7 @@ private fun NotificationButtonsEditor(
         )
     }
     if (available.isNotEmpty()) {
-        SettingsSubheader(if (enabled.size >= MAX_ACTIONS) "Remove one to add another" else "More buttons")
+        SettingsSubheader(if (enabled.size >= MAX_ACTIONS) stringResource(R.string.settings_remove_one_to_add_another) else stringResource(R.string.settings_more_buttons))
         available.forEach { action ->
             AvailableActionRow(
                 action = action,
@@ -292,15 +294,15 @@ private fun SelectedActionRow(
             Text(action.label(), style = MaterialTheme.typography.titleMedium)
             Text(action.description(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        RowIconButton(Icons.Rounded.KeyboardArrowUp, "Move ${action.label()} up", canMoveUp) {
+        RowIconButton(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.settings_move_up, action.label()), canMoveUp) {
             haptic.quickClick()
             onMoveUp()
         }
-        RowIconButton(Icons.Rounded.KeyboardArrowDown, "Move ${action.label()} down", canMoveDown) {
+        RowIconButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.settings_move_down, action.label()), canMoveDown) {
             haptic.quickClick()
             onMoveDown()
         }
-        RowIconButton(Icons.Rounded.RemoveCircleOutline, "Remove ${action.label()}", canRemove) {
+        RowIconButton(Icons.Rounded.RemoveCircleOutline, stringResource(R.string.shell_remove, action.label()), canRemove) {
             haptic.quickClick()
             onRemove()
         }
@@ -343,7 +345,7 @@ private fun AvailableActionRow(
             enabled = enabled,
             shapes = IconButtonDefaults.shapes(),
         ) {
-            Icon(Icons.Rounded.Check, contentDescription = "Add ${action.label()}")
+            Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.settings_add, action.label()))
         }
     }
 }

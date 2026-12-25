@@ -7,6 +7,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import kotlin.math.absoluteValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -146,14 +148,14 @@ internal fun SetupFlow(
                 ) {
                     SetupPrimaryButton(
                         label = when (page) {
-                            SetupPage.WELCOME -> "Get started"
-                            SetupPage.GOALS -> if (goals.isEmpty()) "Just play my music" else "Continue"
-                            SetupPage.SOULSEEK -> if (settings.soulseekEnabled) "Continue" else "Not now"
-                            SetupPage.LIBRARY -> if (songCount > 0 || folders.isNotEmpty()) "Continue" else "Skip for now"
-                            SetupPage.IMPORT -> if (importState.receipts.isEmpty()) "Skip" else "Continue"
-                            SetupPage.LAST_FM -> if (profile.isLoggedIn) "Continue" else "Not now"
-                            SetupPage.ROUNDUP -> "Finish setup"
-                            else -> "Continue"
+                            SetupPage.WELCOME -> stringResource(R.string.setup_get_started)
+                            SetupPage.GOALS -> if (goals.isEmpty()) stringResource(R.string.setup_just_play_my_music) else stringResource(R.string.setup_continue)
+                            SetupPage.SOULSEEK -> if (settings.soulseekEnabled) stringResource(R.string.setup_continue) else stringResource(R.string.shell_not_now)
+                            SetupPage.LIBRARY -> if (songCount > 0 || folders.isNotEmpty()) stringResource(R.string.setup_continue) else stringResource(R.string.setup_skip_for_now)
+                            SetupPage.IMPORT -> if (importState.receipts.isEmpty()) stringResource(R.string.setup_skip) else stringResource(R.string.setup_continue)
+                            SetupPage.LAST_FM -> if (profile.isLoggedIn) stringResource(R.string.setup_continue) else stringResource(R.string.shell_not_now)
+                            SetupPage.ROUNDUP -> stringResource(R.string.setup_finish_setup)
+                            else -> stringResource(R.string.setup_continue)
                         },
                         onClick = { if (page == pages.last()) complete() else viewModel.next() },
                         enabled = !finishing,

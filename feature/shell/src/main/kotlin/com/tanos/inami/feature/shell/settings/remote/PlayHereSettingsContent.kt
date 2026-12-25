@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,6 +64,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsNote
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
@@ -90,10 +92,10 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
     // Always edit the newest settings, not the ones this composition started with.
     fun update(transform: (PlayHereSettings) -> PlayHereSettings) = controller.update(transform(controller.settings.value))
 
-    SettingsSubheader("When you pick a device")
+    SettingsSubheader(stringResource(R.string.settings_when_you_pick_a_device))
     RemoteCardBlock(
-        title = "Tapping a device",
-        subtitle = "Control it, or play its library on this device",
+        title = stringResource(R.string.settings_tapping_a_device),
+        subtitle = stringResource(R.string.settings_control_it_or_play_its_library_on),
         icon = Icons.Filled.TouchApp,
     ) {
         InamiConnectedChoiceGroup(
@@ -105,7 +107,7 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
         )
     }
 
-    SettingsSubheader("Playing other libraries here")
+    SettingsSubheader(stringResource(R.string.settings_playing_other_libraries_here))
     val all = PlayHereSettingsText.sources(controller.supportsOnline)
     val on = settings.priority.distinct().filter { it in all }
     (on + (all - on.toSet())).forEach { source ->
@@ -121,29 +123,29 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
         }
     }
     if (on.isEmpty()) {
-        SettingsNote("Turn on at least one source to play other devices' songs here.", color = MaterialTheme.colorScheme.error)
+        SettingsNote(stringResource(R.string.settings_turn_on_at_least_one_source_to), color = MaterialTheme.colorScheme.error)
     } else {
-        SettingsExplainer("Inami tries these in order and moves to the next one if a source can't play the song.")
+        SettingsExplainer(stringResource(R.string.settings_inami_tries_these_in_order_and_moves))
     }
     SwitchRow(
-        title = "Try the next source",
-        subtitle = if (settings.fallback) "Switch when a source fails, and tell you" else "Stop at the first source and show why",
+        title = stringResource(R.string.settings_try_the_next_source),
+        subtitle = if (settings.fallback) stringResource(R.string.settings_switch_when_a_source_fails_and_tell) else stringResource(R.string.settings_stop_at_the_first_source_and_show),
         checked = settings.fallback,
         onCheckedChange = { value -> update { it.copy(fallback = value) } },
         icon = Icons.Filled.LowPriority,
     )
     SwitchRow(
-        title = "Report plays",
-        subtitle = "Count songs played here in the other device's history",
+        title = stringResource(R.string.settings_report_plays),
+        subtitle = stringResource(R.string.settings_count_songs_played_here_in_the_other),
         checked = settings.reportPlays,
         onCheckedChange = { value -> update { it.copy(reportPlays = value) } },
         icon = Icons.Filled.Insights,
     )
 
-    SettingsSubheader("Saved songs")
+    SettingsSubheader(stringResource(R.string.settings_saved_songs_2))
     SwitchRow(
-        title = "Saved songs",
-        subtitle = "Keep copies from other devices to play while they're away",
+        title = stringResource(R.string.settings_saved_songs_2),
+        subtitle = stringResource(R.string.settings_keep_copies_from_other_devices_to_play),
         checked = settings.savedAudio,
         onCheckedChange = { value -> update { it.copy(savedAudio = value) } },
         icon = Icons.Filled.OfflinePin,
@@ -151,7 +153,7 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
     val showSpace = settings.savedAudio || (used ?: 0L) > 0L
     AnimatedVisibility(visible = showSpace) {
         RemoteCardBlock(
-            title = "Space for saved songs",
+            title = stringResource(R.string.settings_space_for_saved_songs),
             subtitle = PlayHereSettingsText.space(controller.savedAudioMaxBytes, used),
             icon = Icons.Filled.Storage,
         ) {
@@ -165,31 +167,31 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
                     onClick = { haptic.quickClick(); dialog = PlayHereDialog.Space },
                     enabled = settings.savedAudio,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Change limit") }
+                ) { Text(stringResource(R.string.settings_change_limit)) }
                 if ((used ?: 0L) > 0L) {
                     TextButton(
                         onClick = { haptic.quickClick(); dialog = PlayHereDialog.Clear },
                         enabled = !clearing,
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text(if (clearing) "Clearing…" else "Clear") }
+                    ) { Text(if (clearing) stringResource(R.string.settings_clearing) else stringResource(R.string.settings_clear)) }
                 }
             }
         }
     }
 
     if (controller.supportsOnline) {
-        SettingsSubheader("Online")
+        SettingsSubheader(stringResource(R.string.settings_online))
         SwitchRow(
-            title = "Online matches",
-            subtitle = "Play a matching song from this device's online providers",
+            title = stringResource(R.string.settings_online_matches),
+            subtitle = stringResource(R.string.settings_play_a_matching_song_from_this_devices),
             checked = settings.onlineMatching,
             onCheckedChange = { value -> update { it.copy(onlineMatching = value) } },
             icon = Icons.Filled.TravelExplore,
         )
         AnimatedVisibility(visible = settings.onlineMatching) {
             RemoteCardBlock(
-                title = "Match certainty",
-                subtitle = "Below this, Inami asks you to pick the right song",
+                title = stringResource(R.string.settings_match_certainty),
+                subtitle = stringResource(R.string.settings_below_this_inami_asks_you_to_pick),
                 icon = Icons.Filled.Verified,
             ) {
                 InamiConnectedChoiceGroup(
@@ -206,7 +208,7 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
     when (dialog) {
         null -> Unit
         PlayHereDialog.Space -> ChoiceDialog(
-            title = "Space for saved songs",
+            title = stringResource(R.string.settings_space_for_saved_songs),
             options = PlayHereSettingsText.SPACE_CHOICES,
             selected = controller.savedAudioMaxBytes,
             label = PlayHereSettingsText::size,
@@ -214,9 +216,9 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
             onDismiss = { dialog = null },
         )
         PlayHereDialog.Clear -> ConfirmDialog(
-            title = "Clear saved songs?",
-            text = "Songs saved from other devices are removed from this device. The other devices keep theirs.",
-            confirmLabel = "Clear",
+            title = stringResource(R.string.settings_clear_saved_songs),
+            text = stringResource(R.string.settings_songs_saved_from_other_devices_are),
+            confirmLabel = stringResource(R.string.settings_clear),
             onConfirm = {
                 dialog = null
                 if (clearing) return@ConfirmDialog
@@ -299,14 +301,14 @@ private fun SourceRow(
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
             Text(
-                if (enabled) PlayHereSettingsText.description(source) else "Off · tap to use",
+                if (enabled) PlayHereSettingsText.description(source) else stringResource(R.string.settings_off_tap_to_use),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
         }
         if (enabled) {
-            MoveButton("Try $name earlier", Icons.Filled.KeyboardArrowUp, onUp)
-            MoveButton("Try $name later", Icons.Filled.KeyboardArrowDown, onDown)
+            MoveButton(stringResource(R.string.settings_try_earlier, name), Icons.Filled.KeyboardArrowUp, onUp)
+            MoveButton(stringResource(R.string.settings_try_later, name), Icons.Filled.KeyboardArrowDown, onDown)
         }
     }
 }

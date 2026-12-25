@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.feature.shell.BuildConfig
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.designsystem.InamiMotion
@@ -66,6 +67,7 @@ import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmImportFailure
 import com.tanos.inami.data.LastFmImportNetworkPolicy
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import java.text.NumberFormat
 
 private enum class HistoryTone { NEUTRAL, ACTIVE, SUCCESS, WARNING, ERROR }
@@ -139,9 +141,9 @@ internal fun LastFmHistorySettings(
 
         Text(
             text = if (connected) {
-                "Keep your full history on this device. Pause or delete any time."
+                stringResource(R.string.settings_keep_your_full_history_on_this_device)
             } else {
-                "Connect Last.fm before downloading your listening history."
+                stringResource(R.string.settings_connect_last_fm_before_downloading_your)
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,7 +158,7 @@ internal fun LastFmHistorySettings(
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(state.errorMessage.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = viewModel::clearError, shapes = ButtonDefaults.shapes()) { Text("Dismiss") }
+                    TextButton(onClick = viewModel::clearError, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_dismiss)) }
                 }
             }
         }
@@ -166,7 +168,7 @@ internal fun LastFmHistorySettings(
                 onClick = { showMercyDebug = true },
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.align(Alignment.End),
-            ) { Text("Music Mercy debug") }
+            ) { Text(stringResource(R.string.settings_music_mercy_debug)) }
         }
     }
 
@@ -181,9 +183,9 @@ internal fun LastFmHistorySettings(
     }
     if (showDeleteConfirmation && username != null) {
         DestructiveHistorySheet(
-            title = "Delete downloaded history?",
-            body = "$username's downloaded history and Music Mercy picks are removed. Your music and plays stay.",
-            actionLabel = "Delete history",
+            title = stringResource(R.string.settings_delete_downloaded_history),
+            body = stringResource(R.string.settings_s_downloaded_history_and_music_mercy, username),
+            actionLabel = stringResource(R.string.settings_delete_history),
             onDismiss = { showDeleteConfirmation = false },
             onConfirm = {
                 showDeleteConfirmation = false
@@ -193,9 +195,9 @@ internal fun LastFmHistorySettings(
     }
     if (showRestartConfirmation && username != null) {
         DestructiveHistorySheet(
-            title = "Restart history download?",
-            body = "$username's history is removed and downloaded again. Your music and plays stay.",
-            actionLabel = "Restart download",
+            title = stringResource(R.string.settings_restart_history_download),
+            body = stringResource(R.string.settings_s_history_is_removed_and_downloaded_again, username),
+            actionLabel = stringResource(R.string.settings_restart_download),
             onDismiss = { showRestartConfirmation = false },
             onConfirm = {
                 showRestartConfirmation = false
@@ -449,23 +451,23 @@ private fun DownloadConfirmationSheet(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Download your Last.fm history?", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.settings_download_your_last_fm_history), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
                 if (state.metered) {
-                    "You're on metered data. A full history needs hundreds of requests."
+                    stringResource(R.string.settings_youre_on_metered_data_a_full_history)
                 } else {
-                    "Downloads every scrobble for $username in the background. Pause or delete any time."
+                    stringResource(R.string.settings_downloads_every_scrobble_for_in_the, username)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Surface(shape = MaterialTheme.shapes.largeIncreased, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EstimateRow("Account", username)
-                    EstimateRow("Scrobbles", state.estimate?.reportedScrobbles?.let(::formatCount) ?: "Unknown")
-                    EstimateRow("Requests", state.estimate?.estimatedRequests?.let { "About $it" } ?: "Unknown")
-                    EstimateRow("Storage", state.estimate?.estimatedStoredBytes?.let { "About ${formatBytes(it)}" } ?: "Unknown")
-                    EstimateRow("Connection", state.connectionLabel)
+                    EstimateRow(stringResource(R.string.settings_account), username)
+                    EstimateRow(stringResource(R.string.settings_scrobbles), state.estimate?.reportedScrobbles?.let(::formatCount) ?: stringResource(R.string.shell_unknown))
+                    EstimateRow(stringResource(R.string.settings_requests), state.estimate?.estimatedRequests?.let { stringResource(R.string.settings_about, it) } ?: stringResource(R.string.shell_unknown))
+                    EstimateRow(stringResource(R.string.shell_storage), state.estimate?.estimatedStoredBytes?.let { stringResource(R.string.settings_about, formatBytes(it)) } ?: stringResource(R.string.shell_unknown))
+                    EstimateRow(stringResource(R.string.settings_connection), state.connectionLabel)
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -474,9 +476,9 @@ private fun DownloadConfirmationSheet(
                 onClick = onDownloadNow,
                 modifier = Modifier.fillMaxWidth().height(height),
                 shapes = ButtonDefaults.shapesFor(height),
-            ) { Text("Download now", style = ButtonDefaults.textStyleFor(height)) }
-            OutlinedButton(onClick = onWaitForWifi, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Wait for Wi-Fi") }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Not now") }
+            ) { Text(stringResource(R.string.settings_download_now), style = ButtonDefaults.textStyleFor(height)) }
+            OutlinedButton(onClick = onWaitForWifi, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_wait_for_wi_fi)) }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_not_now)) }
         }
     }
 }
@@ -514,7 +516,7 @@ private fun DestructiveHistorySheet(
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
             ) { Text(actionLabel) }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         }
     }
 }

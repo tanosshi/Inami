@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +57,7 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerLookSnapshot
 import kotlin.math.abs
@@ -146,7 +148,7 @@ internal fun RowTitle(title: String, modified: Boolean, onReset: (() -> Unit)?, 
             IconButton(onClick = onReset, modifier = Modifier.size(32.dp).offset(x = 7.dp)) {
                 Icon(
                     Icons.Rounded.RestartAlt,
-                    contentDescription = "Restore $title to its default",
+                    contentDescription = stringResource(R.string.settings_restore_to_its_default, title),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
                 )
@@ -220,7 +222,7 @@ internal fun LookSwitch(
                 IconButton(onClick = onReset, modifier = Modifier.size(32.dp).offset(x = 7.dp)) {
                     Icon(
                         Icons.Rounded.RestartAlt,
-                        contentDescription = "Restore $title to its default",
+                        contentDescription = stringResource(R.string.settings_restore_to_its_default, title),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
@@ -380,7 +382,7 @@ internal fun LookSlider(
         )
         if (defaultValue != null && defaultValue != shown) {
             Text(
-                "Default ${valueLabel(defaultValue)}",
+                stringResource(R.string.settings_default, valueLabel(defaultValue)),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.outline,
             )
@@ -423,7 +425,7 @@ internal fun LookPlacedActions(
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(
                     if (actions.isEmpty()) {
-                        "Nothing sits here yet"
+                        stringResource(R.string.settings_nothing_sits_here_yet)
                     } else {
                         actions.joinToString(", ") { it.label() }
                     },
@@ -435,7 +437,7 @@ internal fun LookPlacedActions(
             }
             Icon(
                 Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = "Open Actions",
+                contentDescription = stringResource(R.string.settings_open_actions),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )

@@ -31,12 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ReorderHandle
 import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.designsystem.component.reorderableRow
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.nav.routeMeta
 import com.tanos.inami.feature.shell.nav.toNavKey
 import com.tanos.inami.model.LibraryTab
@@ -64,9 +66,9 @@ internal fun ManageTabsSheet(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Manage tabs", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.settings_manage_tabs), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                text = "Tap to show or hide a tab. Drag the handle to move it.",
+                text = stringResource(R.string.settings_tap_to_show_or_hide_a_tab),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
@@ -107,7 +109,7 @@ internal fun ManageTabsSheet(
                             Icon(if (shown) meta.icon else meta.outlinedIcon, contentDescription = null)
                         },
                         supportingContent = if (lastShown) {
-                            { Text("One tab always stays") }
+                            { Text(stringResource(R.string.settings_one_tab_always_stays)) }
                         } else {
                             null
                         },
@@ -143,7 +145,7 @@ internal fun ManageTabsSheet(
             modifier = Modifier.fillMaxWidth(),
             shapes = ButtonDefaults.shapes(),
         ) {
-            Text("Done")
+            Text(stringResource(R.string.shell_done))
         }
     }
 }

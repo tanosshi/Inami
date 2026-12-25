@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.settings.accounts.AccountsSettings
 import com.tanos.inami.feature.shell.settings.accounts.FallbackSettings
@@ -141,14 +143,14 @@ private fun AccountsPage(
 private fun AudioOutputPage(onOpen: (SettingsCategory) -> Unit) {
     SettingsNavigationRow(
         icon = settingsCategoryIcon(SettingsCategory.DEVICE_CAPABILITIES),
-        title = "Device capabilities",
-        subtitle = "Formats, outputs and hi-res readiness on this phone",
+        title = stringResource(R.string.shell_device_capabilities),
+        subtitle = stringResource(R.string.settings_formats_outputs_and_hi_res_readiness_on),
         onClick = { onOpen(SettingsCategory.DEVICE_CAPABILITIES) },
     )
     SettingsNavigationRow(
         icon = settingsCategoryIcon(SettingsCategory.HEAD_GESTURES),
-        title = "Head gestures",
-        subtitle = "Nod or tilt with Galaxy Buds to control music",
+        title = stringResource(R.string.shell_head_gestures),
+        subtitle = stringResource(R.string.settings_nod_or_tilt_with_galaxy_buds_to),
         onClick = { onOpen(SettingsCategory.HEAD_GESTURES) },
     )
     ExternalAudioCategoryContent()

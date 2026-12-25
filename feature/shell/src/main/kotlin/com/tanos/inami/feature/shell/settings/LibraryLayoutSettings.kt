@@ -21,11 +21,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ArtistGridShape
 import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.model.LibraryDisplaySettings
@@ -42,7 +44,7 @@ internal fun PlaylistDisplaySettings(
     val current = display ?: LibraryDisplaySettings()
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
-    PickerBlock("Playlist page", null) {
+    PickerBlock(stringResource(R.string.settings_playlist_page), null) {
         MotionChoiceGrid(
             options = PlaylistScreenStyle.entries,
             selected = current.playlistScreenStyle,
@@ -62,8 +64,8 @@ internal fun PlaylistDisplaySettings(
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
     ) {
         SwitchRow(
-            title = "Show album covers",
-            subtitle = "Covers instead of track numbers",
+            title = stringResource(R.string.settings_show_album_covers),
+            subtitle = stringResource(R.string.settings_covers_instead_of_track_numbers),
             checked = showCovers,
             onCheckedChange = onShowCoversChange,
         )
@@ -77,13 +79,13 @@ internal fun LibraryLayoutSettings(viewModel: LibraryDisplaySettingsViewModel = 
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     CollectionLayoutPicker(
-        title = "Albums tab",
+        title = stringResource(R.string.settings_albums_tab),
         selected = current.albumsLayout,
         artistShape = null,
         onSelect = { layout -> viewModel.update { it.copy(albumsLayout = layout) } },
     )
     CollectionLayoutPicker(
-        title = "Artists tab",
+        title = stringResource(R.string.settings_artists_tab),
         selected = current.artistsLayout,
         artistShape = current.artistGridShape,
         onSelect = { layout -> viewModel.update { it.copy(artistsLayout = layout) } },
@@ -93,7 +95,7 @@ internal fun LibraryLayoutSettings(viewModel: LibraryDisplaySettingsViewModel = 
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
     ) {
-        PickerBlock("Artist photo shape", "Used by the grid layouts") {
+        PickerBlock(stringResource(R.string.settings_artist_photo_shape), stringResource(R.string.settings_used_by_the_grid_layouts)) {
             MotionChoiceGrid(
                 options = ArtistGridShape.entries,
                 selected = current.artistGridShape,

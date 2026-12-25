@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,6 +26,7 @@ import com.tanos.inami.data.LibraryTranslationPlan
 import com.tanos.inami.data.TranslationBatchStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.SettingsActionRow
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
@@ -43,7 +45,7 @@ internal fun LibraryTranslationRows(on: Boolean, viewModel: LibraryTranslationVi
 
     SwitchRow(
         title = WHOLE_LIBRARY_TITLE,
-        subtitle = "Translations are saved ahead of time, for new songs too. They work offline.",
+        subtitle = stringResource(R.string.settings_translations_are_saved_ahead_of_time_for),
         checked = on,
         onCheckedChange = { if (it) viewModel.ask() else viewModel.turnOff() },
         feature = FeatureId.SAVE_TRANSLATIONS,
@@ -53,8 +55,8 @@ internal fun LibraryTranslationRows(on: Boolean, viewModel: LibraryTranslationVi
         if (status != TranslationBatchStatus.Idle) {
             SettingsNavigationRow(
                 icon = Icons.Rounded.Translate,
-                title = "Song by song",
-                subtitle = "What was translated and what wasn't",
+                title = stringResource(R.string.settings_song_by_song),
+                subtitle = stringResource(R.string.settings_what_was_translated_and_what_wasnt),
                 onClick = LocalSettingsLinks.current.translationProgress,
             )
         }
@@ -74,21 +76,21 @@ private fun ProgressRow(status: TranslationBatchStatus, onStart: () -> Unit, onR
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (shown) {
                 TranslationBatchStatus.Idle -> SettingsActionRow(
-                    title = "New songs are translated",
-                    subtitle = "As soon as they have lyrics",
-                    actionLabel = "Check all",
+                    title = stringResource(R.string.settings_new_songs_are_translated),
+                    subtitle = stringResource(R.string.settings_as_soon_as_they_have_lyrics),
+                    actionLabel = stringResource(R.string.settings_check_all),
                     onClick = onStart,
                     icon = Icons.Rounded.Translate,
                 )
                 is TranslationBatchStatus.Running -> {
                     SettingsActionRow(
-                        title = if (shown.total == 0) "Getting ready" else "Translating",
+                        title = if (shown.total == 0) stringResource(R.string.settings_getting_ready) else stringResource(R.string.settings_translating_2),
                         subtitle = if (shown.total == 0) {
-                            "Starts as soon as there is a connection"
+                            stringResource(R.string.settings_starts_as_soon_as_there_is_a)
                         } else {
-                            "${shown.done.grouped()} of ${shown.total.grouped()} songs"
+                            stringResource(R.string.settings_of_songs, shown.done.grouped(), shown.total.grouped())
                         },
-                        actionLabel = "Stop",
+                        actionLabel = stringResource(R.string.settings_stop),
                         onClick = onStop,
                         icon = Icons.Rounded.Translate,
                     )
@@ -102,16 +104,16 @@ private fun ProgressRow(status: TranslationBatchStatus, onStart: () -> Unit, onR
                     }
                 }
                 TranslationBatchStatus.Stopped -> SettingsActionRow(
-                    title = "Stopped",
-                    subtitle = "What is translated already stays saved",
-                    actionLabel = "Go on",
+                    title = stringResource(R.string.settings_stopped_2),
+                    subtitle = stringResource(R.string.settings_what_is_translated_already_stays_saved),
+                    actionLabel = stringResource(R.string.settings_go_on),
                     onClick = onResume,
                     icon = Icons.Rounded.Pause,
                 )
                 is TranslationBatchStatus.Completed -> SettingsActionRow(
-                    title = if (shown.failed == 0) "Everything is translated" else "Almost everything is translated",
+                    title = if (shown.failed == 0) stringResource(R.string.settings_everything_is_translated) else stringResource(R.string.settings_almost_everything_is_translated),
                     subtitle = finishedLine(shown),
-                    actionLabel = if (shown.failed == 0) "Check all" else "Try again",
+                    actionLabel = if (shown.failed == 0) stringResource(R.string.settings_check_all) else stringResource(R.string.shell_try_again),
                     onClick = onStart,
                     icon = if (shown.failed == 0) Icons.Rounded.DoneAll else Icons.Rounded.PriorityHigh,
                 )
@@ -133,15 +135,15 @@ private fun PlanDialog(plan: LibraryTranslationPlan, onConfirm: () -> Unit, onDi
     val size = formatBytes(LocalContext.current, plan.bytes)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (plan.songs == 1) "Translate 1 song?" else "Translate ${plan.songs.grouped()} songs?") },
+        title = { Text(if (plan.songs == 1) stringResource(R.string.settings_translate_1_song) else stringResource(R.string.settings_translate_songs, plan.songs.grouped())) },
         text = {
-            Text("That takes about $size of data and goes on in the background. After that, new songs are translated by themselves.")
+            Text(stringResource(R.string.settings_that_takes_about_of_data_and_goes, size))
         },
         dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Not now") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_not_now)) }
         },
         confirmButton = {
-            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text("Translate") }
+            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_translate)) }
         },
     )
 }

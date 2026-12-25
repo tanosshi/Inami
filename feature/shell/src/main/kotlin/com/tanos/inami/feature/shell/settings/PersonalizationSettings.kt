@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.animateColorAsState
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.role
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.activity.activityMuteSummary
 import com.tanos.inami.feature.shell.activity.rememberActivityMuted
 import com.tanos.inami.feature.shell.settings.home.ManageTabsSheet
@@ -85,18 +87,18 @@ private const val DefaultRadius = 20
 
 @Composable
 internal fun LookAndFeelSettingsContent(settings: AppSettings, viewModel: SettingsViewModel) {
-    SettingsSubheader("Type & shape")
+    SettingsSubheader(stringResource(R.string.settings_type_shape))
     AppFontRow(selected = settings.appFont, allowAutomatic = true, onSelect = viewModel::setAppFont)
     CornerRadiusCard(valueDp = settings.cornerRadiusDp, onChange = viewModel::setCornerRadiusDp)
     LauncherIdentitySettings()
 
-    SettingsSubheader("Motion & haptics")
+    SettingsSubheader(stringResource(R.string.settings_motion_haptics))
     SettingsChoiceCard(
-        title = "Reduce motion",
+        title = stringResource(R.string.settings_reduce_motion),
         subtitle = when (settings.reduceMotion) {
-            ReduceMotion.SYSTEM -> "As calm or lively as the rest of your phone"
-            ReduceMotion.ON -> "Things fade instead of moving"
-            ReduceMotion.OFF -> "Always moves, whatever your phone is set to"
+            ReduceMotion.SYSTEM -> stringResource(R.string.settings_as_calm_or_lively_as_the_rest)
+            ReduceMotion.ON -> stringResource(R.string.settings_things_fade_instead_of_moving)
+            ReduceMotion.OFF -> stringResource(R.string.settings_always_moves_whatever_your_phone_is_set)
         },
         options = ReduceMotion.entries,
         selected = settings.reduceMotion,
@@ -110,8 +112,8 @@ internal fun LookAndFeelSettingsContent(settings: AppSettings, viewModel: Settin
         },
     )
     SwitchRow(
-        title = "Rich haptics",
-        subtitle = "Detailed vibrations on most taps",
+        title = stringResource(R.string.settings_rich_haptics),
+        subtitle = stringResource(R.string.settings_detailed_vibrations_on_most_taps),
         checked = settings.expressiveVibrationsEnabled,
         onCheckedChange = viewModel::setExpressiveVibrationsEnabled,
     )
@@ -137,8 +139,8 @@ internal fun TabsSettingsContent(settings: AppSettings, viewModel: SettingsViewM
     }
     SettingsNavigationRow(
         icon = Icons.Filled.Tab,
-        title = "Manage tabs",
-        subtitle = "Show, hide and reorder library tabs",
+        title = stringResource(R.string.settings_manage_tabs),
+        subtitle = stringResource(R.string.settings_show_hide_and_reorder_library_tabs),
         onClick = {
             haptic.sectionOpen()
             managing = true
@@ -167,9 +169,9 @@ internal fun RunningTasksSettings(settings: AppSettings, viewModel: SettingsView
     ActivityIndicatorStyleCard(selected = settings.activityIndicatorStyle, onSelect = viewModel::setActivityIndicatorStyle)
     if (rememberActivityMuted(mutedUntil)) {
         SettingsActionRow(
-            title = "Running tasks are muted",
+            title = stringResource(R.string.settings_running_tasks_are_muted),
             subtitle = activityMuteSummary(mutedUntil),
-            actionLabel = "Unmute",
+            actionLabel = stringResource(R.string.settings_unmute),
             onClick = { viewModel.setActivityIndicatorMutedUntil(0L) },
         )
     }
@@ -181,12 +183,12 @@ private fun AppFontRow(selected: AppFont, allowAutomatic: Boolean, onSelect: (Ap
     var showSheet by rememberSaveable { mutableStateOf(false) }
     SettingsNavigationRow(
         icon = Icons.Filled.TextFields,
-        title = "Font",
+        title = stringResource(R.string.settings_font),
         subtitle = appFontDisplayName(selected),
         onClick = { haptic.quickClick(); showSheet = true },
         trailing = {
             Text(
-                "Aa",
+                stringResource(R.string.settings_aa),
                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = appFontFamily(selected)),
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.clearAndSetSemantics { },
@@ -225,25 +227,25 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
                     .background(MaterialTheme.colorScheme.primaryContainer),
             )
             Column(Modifier.weight(1f)) {
-                Text("Corner radius", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.settings_corner_radius), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    shown?.let { "$it dp" } ?: "Theme default",
+                    shown?.let { "$it dp" } ?: stringResource(R.string.settings_theme_default),
                     style = MaterialTheme.typography.bodyMedium.tabularFigures(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            InamiTooltip("Enter a custom radius") {
+            InamiTooltip(stringResource(R.string.settings_enter_a_custom_radius)) {
                 IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Enter a custom radius")
+                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.settings_enter_a_custom_radius))
                 }
             }
-            InamiTooltip("Reset to theme default") {
+            InamiTooltip(stringResource(R.string.settings_reset_to_theme_default)) {
                 IconButton(
                     onClick = { haptic.quickClick(); onChange(null) },
                     enabled = valueDp != null,
                     shapes = IconButtonDefaults.shapes(),
                 ) {
-                    Icon(Icons.Filled.RestartAlt, contentDescription = "Reset to theme default")
+                    Icon(Icons.Filled.RestartAlt, contentDescription = stringResource(R.string.settings_reset_to_theme_default))
                 }
             }
         }
@@ -265,13 +267,13 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
         var text by remember { mutableStateOf(valueDp?.toString().orEmpty()) }
         AlertDialog(
             onDismissRequest = { showCustomDialog = false },
-            title = { Text("Custom corner radius") },
+            title = { Text(stringResource(R.string.settings_custom_corner_radius)) },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.filter(Char::isDigit).take(2) },
-                    label = { Text("Radius (dp)") },
-                    supportingText = { Text("0 to $MaxCustomRadius dp") },
+                    label = { Text(stringResource(R.string.settings_radius_dp)) },
+                    supportingText = { Text(stringResource(R.string.settings_0_to_dp, MaxCustomRadius)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
@@ -285,10 +287,10 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
                     },
                     enabled = text.toIntOrNull() != null,
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Apply") }
+                ) { Text(stringResource(R.string.settings_apply)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCustomDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                TextButton(onClick = { showCustomDialog = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
             },
         )
     }
@@ -328,8 +330,8 @@ private fun PhoneNavigationCards(
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
     ) {
         SwitchRow(
-            title = "Show tab labels",
-            subtitle = "Names under the icons; off keeps icons only",
+            title = stringResource(R.string.settings_show_tab_labels),
+            subtitle = stringResource(R.string.settings_names_under_the_icons_off_keeps_icons),
             checked = bottomBarLabels,
             onCheckedChange = onBottomBarLabelsChange,
         )
@@ -339,7 +341,7 @@ private fun PhoneNavigationCards(
 @Composable
 private fun TabIndicatorStyleCard(selected: TabIndicatorStyle, onSelect: (TabIndicatorStyle) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Tab indicator")
+        SettingsTitleRow(title = stringResource(R.string.settings_tab_indicator))
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -395,7 +397,7 @@ private fun TabIndicatorTile(
             TabIndicatorSample(style = style, color = content)
         }
         Text(
-            if (style == TabIndicatorStyle.PILL) "Filled" else "Underline",
+            if (style == TabIndicatorStyle.PILL) stringResource(R.string.settings_filled) else stringResource(R.string.settings_underline),
             style = MaterialTheme.typography.labelLarge,
             color = content,
         )
@@ -406,7 +408,7 @@ private fun TabIndicatorTile(
 private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
     when (style) {
         TabIndicatorStyle.UNDERLINE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Tab", style = MaterialTheme.typography.labelLarge, color = color)
+            Text(stringResource(R.string.settings_tab), style = MaterialTheme.typography.labelLarge, color = color)
             Spacer(Modifier.height(3.dp))
             Box(
                 Modifier
@@ -422,7 +424,7 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Tab", style = MaterialTheme.typography.labelLarge, color = color)
+            Text(stringResource(R.string.settings_tab), style = MaterialTheme.typography.labelLarge, color = color)
         }
     }
 }
@@ -431,8 +433,8 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
 private fun ActivityIndicatorStyleCard(selected: ActivityIndicatorStyle, onSelect: (ActivityIndicatorStyle) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsTitleRow(
-            title = "Show running tasks",
-            subtitle = "How downloads, scans and imports show",
+            title = stringResource(R.string.settings_show_running_tasks),
+            subtitle = stringResource(R.string.settings_how_downloads_scans_and_imports_show),
         )
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -490,9 +492,9 @@ private fun ActivityIndicatorTile(
         }
         Text(
             when (style) {
-                ActivityIndicatorStyle.FLOATING_BUTTON -> "Button"
-                ActivityIndicatorStyle.PILL_AND_SHEET -> "Pill"
-                ActivityIndicatorStyle.MINI_PLAYER_STRIP -> "Strip"
+                ActivityIndicatorStyle.FLOATING_BUTTON -> stringResource(R.string.settings_button)
+                ActivityIndicatorStyle.PILL_AND_SHEET -> stringResource(R.string.settings_pill)
+                ActivityIndicatorStyle.MINI_PLAYER_STRIP -> stringResource(R.string.settings_strip)
             },
             style = MaterialTheme.typography.labelLarge,
             color = content,
@@ -524,7 +526,7 @@ private fun ActivityIndicatorSample(style: ActivityIndicatorStyle, color: Color)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("2 running", style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+            Text(stringResource(R.string.settings_2_running), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
         }
         ActivityIndicatorStyle.MINI_PLAYER_STRIP -> Column(
             modifier = Modifier.fillMaxWidth(0.8f),

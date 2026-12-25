@@ -35,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -149,12 +151,12 @@ internal fun DataSourcesSheet(onDismiss: () -> Unit, viewModel: DataSourcesViewM
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Text("Data sources", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.settings_data_sources), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
                 if (credits.isEmpty()) {
-                    "No sources are installed. Covers, tags, lyrics and translations only come from sources you install in Settings › Song info › Get more sources."
+                    stringResource(R.string.settings_no_sources_are_installed_covers_tags)
                 } else {
-                    "Covers, tags, lyrics and translations come from the sources you installed. Tap one to visit it."
+                    stringResource(R.string.settings_covers_tags_lyrics_and_translations_come)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -195,7 +197,7 @@ internal fun DataSourcesSheet(onDismiss: () -> Unit, viewModel: DataSourcesViewM
                         }
                         Icon(
                             Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = "Open ${credit.name}",
+                            contentDescription = stringResource(R.string.settings_open, credit.name),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -285,9 +287,9 @@ internal fun OpenSourceLicencesSheet(onDismiss: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Text("Open-source licences", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.settings_open_source_licences), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                "Inami is GPLv3 and built on these libraries. Tap one to visit it, or a licence to read it.",
+                stringResource(R.string.settings_inami_is_gplv3_and_built_on_these),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
@@ -300,7 +302,7 @@ internal fun OpenSourceLicencesSheet(onDismiss: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) { LoadingIndicator(Modifier.size(56.dp)) }
             LicencesState.Failed -> Text(
-                "The licence list couldn't be read.",
+                stringResource(R.string.settings_the_licence_list_couldnt_be_read),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(24.dp),
             )

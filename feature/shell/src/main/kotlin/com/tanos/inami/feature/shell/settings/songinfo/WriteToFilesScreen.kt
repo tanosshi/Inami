@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +61,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
@@ -98,7 +100,7 @@ internal fun WriteToFilesScreen(onNavigateUp: () -> Unit, viewModel: WriteToFile
         action()
     }
 
-    SongInfoScaffold(title = "Write info into files", onNavigateUp = onNavigateUp) {
+    SongInfoScaffold(title = stringResource(R.string.settings_write_info_into_files), onNavigateUp = onNavigateUp) {
         if (phase != MetadataFileApplyPhase.Idle) {
             SettingsPlainItem {
                 FileWriteCard(
@@ -116,8 +118,8 @@ internal fun WriteToFilesScreen(onNavigateUp: () -> Unit, viewModel: WriteToFile
         if (state.target == 0 && !state.onlyFolders) {
             SettingsPlainItem {
                 InamiEmptyState(
-                    message = "Nothing to write yet",
-                    hint = "Enrich your songs first. Then what Inami found can go into their files.",
+                    message = stringResource(R.string.settings_nothing_to_write_yet),
+                    hint = stringResource(R.string.settings_enrich_your_songs_first_then_what_inami),
                     icon = Icons.Rounded.SaveAs,
                     compact = true,
                 )
@@ -154,9 +156,9 @@ private fun FileWriteForm(state: WriteToFilesState, viewModel: WriteToFilesViewM
     val haptic = LocalHapticController.current
     var choosing by rememberSaveable { mutableStateOf(false) }
     val picked = state.folders.filter { it.picked }
-    SettingsExplainer("Covers, lyrics and names go into the music files themselves. Other apps and players then see them too.")
+    SettingsExplainer(stringResource(R.string.settings_covers_lyrics_and_names_go_into_the))
 
-    SettingsSubheader("Which songs")
+    SettingsSubheader(stringResource(R.string.settings_which_songs))
     SettingsPlainItem {
         InamiConnectedChoiceGroup(
             options = listOf(false, true),
@@ -169,9 +171,9 @@ private fun FileWriteForm(state: WriteToFilesState, viewModel: WriteToFilesViewM
     SettingsRevealedRows(state.onlyFolders) {
         SettingsNavigationRow(
             icon = Icons.Rounded.Folder,
-            title = "Folders",
+            title = stringResource(R.string.settings_folders),
             subtitle = when (picked.size) {
-                0 -> "None chosen yet"
+                0 -> stringResource(R.string.settings_none_chosen_yet)
                 1, 2, 3 -> picked.map { it.name }.joinWords()
                 else -> "${picked.size} chosen"
             },
@@ -179,7 +181,7 @@ private fun FileWriteForm(state: WriteToFilesState, viewModel: WriteToFilesViewM
         )
     }
 
-    SettingsSubheader("What to write")
+    SettingsSubheader(stringResource(R.string.settings_what_to_write))
     FileInfoField.entries.forEach { field ->
         key(field) {
             CheckRow(
@@ -191,10 +193,10 @@ private fun FileWriteForm(state: WriteToFilesState, viewModel: WriteToFilesViewM
         }
     }
 
-    SettingsSubheader("Way back")
+    SettingsSubheader(stringResource(R.string.settings_way_back))
     SwitchRow(
-        title = "Keep the old info",
-        subtitle = "You can put it back later. Takes a little space",
+        title = stringResource(R.string.settings_keep_the_old_info),
+        subtitle = stringResource(R.string.settings_you_can_put_it_back_later_takes),
         checked = state.keepOldInfo,
         onCheckedChange = viewModel::setKeepOldInfo,
         icon = Icons.Rounded.History,
@@ -213,10 +215,10 @@ private fun FileWriteForm(state: WriteToFilesState, viewModel: WriteToFilesViewM
         ) {
             Text(
                 text = when {
-                    state.fields.isEmpty() -> "Tick what to write"
-                    state.onlyFolders && picked.isEmpty() -> "Choose a folder"
-                    state.target == null -> "Write into files"
-                    else -> "Write into ${files(state.target)}"
+                    state.fields.isEmpty() -> stringResource(R.string.settings_tick_what_to_write)
+                    state.onlyFolders && picked.isEmpty() -> stringResource(R.string.settings_choose_a_folder)
+                    state.target == null -> stringResource(R.string.settings_write_into_files)
+                    else -> stringResource(R.string.settings_write_into, files(state.target))
                 },
                 style = ButtonDefaults.textStyleFor(height).tabularFigures(),
             )
@@ -228,7 +230,7 @@ private fun FileWriteForm(state: WriteToFilesState, viewModel: WriteToFilesViewM
 @Composable
 private fun OldInfoRows(old: OldFileInfo, onPutBack: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
-    SettingsSubheader("Old info")
+    SettingsSubheader(stringResource(R.string.settings_old_info))
     SettingsPlainItem {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
@@ -238,12 +240,12 @@ private fun OldInfoRows(old: OldFileInfo, onPutBack: () -> Unit, onDelete: () ->
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 StateHeader(
                     icon = Icons.Rounded.History,
-                    title = "Kept for ${songs(old.songs)}",
-                    detail = "What the files said before, ${formatBytes(context, old.sizeBytes)}",
+                    title = stringResource(R.string.settings_kept_for, songs(old.songs)),
+                    detail = stringResource(R.string.settings_what_the_files_said_before, formatBytes(context, old.sizeBytes)),
                 )
                 CardActions {
-                    QuietButton("Delete", onDelete)
-                    TonalButton("Put it back", onPutBack)
+                    QuietButton(stringResource(R.string.shell_delete), onDelete)
+                    TonalButton(stringResource(R.string.settings_put_it_back), onPutBack)
                 }
             }
         }
@@ -286,9 +288,9 @@ private fun ApplyingBody(phase: MetadataFileApplyPhase.Applying, onStop: () -> U
     BigNumber(
         phase.completed,
         when {
-            phase.total == 0 -> "Starting"
-            phase.restoring -> "of ${files(phase.total)} put back"
-            else -> "of ${files(phase.total)} written"
+            phase.total == 0 -> stringResource(R.string.settings_starting_3)
+            phase.restoring -> stringResource(R.string.settings_of_put_back, files(phase.total))
+            else -> stringResource(R.string.settings_of_written, files(phase.total))
         },
     )
     if (phase.total > 0) {
@@ -302,32 +304,32 @@ private fun ApplyingBody(phase: MetadataFileApplyPhase.Applying, onStop: () -> U
         LinearWavyProgressIndicator(Modifier.fillMaxWidth())
     }
     Text(
-        phase.currentTitle ?: "Goes on when you leave this page",
+        phase.currentTitle ?: stringResource(R.string.settings_goes_on_when_you_leave_this_page),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
-    CardActions { TonalButton("Stop", onStop) }
+    CardActions { TonalButton(stringResource(R.string.settings_stop), onStop) }
 }
 
 @Composable
 private fun PermissionBody(phase: MetadataFileApplyPhase.PermissionDenied, onStop: () -> Unit, onAllow: () -> Unit) {
     val body = when (val access = phase.access) {
         is FileWriteAccess.MediaFiles ->
-            if (access.uris.size == 1) "It asks before Inami may change \"${phase.currentTitle}\"."
-            else "It asks once for the next ${files(access.uris.size)}."
-        FileWriteAccess.Folder -> "Pick the folder with \"${phase.currentTitle}\" and let Inami change what is in it."
-        FileWriteAccess.PhoneStorage -> "Inami needs the storage permission to change files."
+            if (access.uris.size == 1) stringResource(R.string.settings_it_asks_before_inami_may_change, phase.currentTitle)
+            else stringResource(R.string.settings_it_asks_once_for_the_next, files(access.uris.size))
+        FileWriteAccess.Folder -> stringResource(R.string.settings_pick_the_folder_with_and_let_inami, phase.currentTitle)
+        FileWriteAccess.PhoneStorage -> stringResource(R.string.settings_inami_needs_the_storage_permission_to)
     }
     StateHeader(
         icon = Icons.Rounded.LockOpen,
-        title = "Android needs your OK",
-        detail = if (phase.completed > 0) "$body ${phase.completed.grouped()} of ${files(phase.total)} are done." else body,
+        title = stringResource(R.string.settings_android_needs_your_ok),
+        detail = if (phase.completed > 0) stringResource(R.string.settings_of_are_done, body, phase.completed.grouped(), files(phase.total)) else body,
     )
     CardActions {
-        QuietButton("Not now", onStop)
-        PrimaryButton(if (phase.access == FileWriteAccess.Folder) "Pick folder" else "Allow", onAllow)
+        QuietButton(stringResource(R.string.shell_not_now), onStop)
+        PrimaryButton(if (phase.access == FileWriteAccess.Folder) stringResource(R.string.settings_pick_folder) else stringResource(R.string.shell_allow), onAllow)
     }
 }
 
@@ -338,18 +340,18 @@ private fun ResultBody(phase: MetadataFileApplyPhase.Completed, onDone: () -> Un
     StateHeader(
         icon = if (failed) Icons.Rounded.PriorityHigh else Icons.Rounded.DoneAll,
         title = when {
-            phase.applied == 0 && failed -> "No file was changed"
-            phase.restoring -> "Old info is back in ${files(phase.applied)}"
-            else -> "Written into ${files(phase.applied)}"
+            phase.applied == 0 && failed -> stringResource(R.string.settings_no_file_was_changed)
+            phase.restoring -> stringResource(R.string.settings_old_info_is_back_in, files(phase.applied))
+            else -> stringResource(R.string.settings_written_into, files(phase.applied))
         },
         detail = listOfNotNull(
-            "${files(phase.failed)} couldn't be changed".takeIf { failed },
+            stringResource(R.string.settings_couldnt_be_changed, files(phase.failed)).takeIf { failed },
             phase.problem.takeIf { failed },
-            "Stopped before ${files(left)}".takeIf { left > 0 },
+            stringResource(R.string.settings_stopped_before, files(left)).takeIf { left > 0 },
         ).joinToString(". ").ifEmpty { null },
         failed = failed,
     )
-    CardActions { TonalButton("OK", onDone) }
+    CardActions { TonalButton(stringResource(R.string.settings_ok), onDone) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -358,14 +360,14 @@ private fun FolderSheet(folders: List<FolderChoice>?, onToggle: (Long) -> Unit, 
     val haptic = LocalHapticController.current
     ClosingSheet(state = folders, onDismiss = onDone) { shown ->
         Text(
-            "Which folders?",
+            stringResource(R.string.settings_which_folders),
             style = MaterialTheme.typography.headlineSmallEmphasized,
             modifier = Modifier.semantics { heading() },
         )
         if (shown.isEmpty()) {
             InamiEmptyState(
-                message = "No folders with enriched songs",
-                hint = "Enrich your songs first.",
+                message = stringResource(R.string.settings_no_folders_with_enriched_songs),
+                hint = stringResource(R.string.settings_enrich_your_songs_first),
                 icon = Icons.Rounded.Folder,
                 compact = true,
             )
@@ -398,7 +400,7 @@ private fun FolderSheet(folders: List<FolderChoice>?, onToggle: (Long) -> Unit, 
             shapes = ButtonDefaults.shapesFor(height),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.fillMaxWidth().heightIn(min = height),
-        ) { Text("Done", style = ButtonDefaults.textStyleFor(height)) }
+        ) { Text(stringResource(R.string.shell_done), style = ButtonDefaults.textStyleFor(height)) }
     }
 }
 
@@ -411,9 +413,9 @@ private fun FileQuestionDialog(question: FileQuestion, state: WriteToFilesState,
         title = {
             Text(
                 when (question) {
-                    FileQuestion.WRITE_FOR_GOOD -> "Write without a way back?"
-                    FileQuestion.PUT_BACK -> "Put the old info back?"
-                    FileQuestion.DELETE_OLD -> "Delete the old info?"
+                    FileQuestion.WRITE_FOR_GOOD -> stringResource(R.string.settings_write_without_a_way_back)
+                    FileQuestion.PUT_BACK -> stringResource(R.string.settings_put_the_old_info_back)
+                    FileQuestion.DELETE_OLD -> stringResource(R.string.settings_delete_the_old_info)
                 },
             )
         },
@@ -421,14 +423,14 @@ private fun FileQuestionDialog(question: FileQuestion, state: WriteToFilesState,
             Text(
                 when (question) {
                     FileQuestion.WRITE_FOR_GOOD ->
-                        "The old info in ${files(state.target ?: 0)} is replaced for good. Turn on \"Keep the old info\" to be able to undo it."
-                    FileQuestion.PUT_BACK -> "The files of $old get the info they had before Inami wrote into them. The music itself doesn't change."
-                    FileQuestion.DELETE_OLD -> "The files keep what Inami wrote. Afterwards the old info of $old can't be put back."
+                        stringResource(R.string.settings_the_old_info_in_is_replaced_for, files(state.target ?: 0))
+                    FileQuestion.PUT_BACK -> stringResource(R.string.settings_the_files_of_get_the_info_they, old)
+                    FileQuestion.DELETE_OLD -> stringResource(R.string.settings_the_files_keep_what_inami_wrote, old)
                 },
             )
         },
         dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         },
         confirmButton = {
             TextButton(
@@ -442,9 +444,9 @@ private fun FileQuestionDialog(question: FileQuestion, state: WriteToFilesState,
             ) {
                 Text(
                     when (question) {
-                        FileQuestion.WRITE_FOR_GOOD -> "Write"
-                        FileQuestion.PUT_BACK -> "Put back"
-                        FileQuestion.DELETE_OLD -> "Delete"
+                        FileQuestion.WRITE_FOR_GOOD -> stringResource(R.string.settings_write)
+                        FileQuestion.PUT_BACK -> stringResource(R.string.settings_put_back)
+                        FileQuestion.DELETE_OLD -> stringResource(R.string.shell_delete)
                     },
                 )
             }

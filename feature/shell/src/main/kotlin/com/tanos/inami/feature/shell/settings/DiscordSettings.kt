@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -78,6 +79,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiMorphShape
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.accounts.discordStatusLine
 import com.tanos.inami.model.DiscordAccount
 import com.tanos.inami.model.DiscordActivityPreview
@@ -198,11 +200,11 @@ internal fun DiscordSettingsContent(
         }
     }
 
-    SettingsSubheader("Covers")
+    SettingsSubheader(stringResource(R.string.settings_covers))
     SettingsNavigationRow(
         icon = if (state.hasCoverSources) Icons.Rounded.Image else Icons.Rounded.HideImage,
-        title = "Cover sources",
-        subtitle = if (state.hasCoverSources) "Discord shows the cover these find" else "None are on, so Discord shows no picture",
+        title = stringResource(R.string.settings_cover_sources),
+        subtitle = if (state.hasCoverSources) stringResource(R.string.settings_discord_shows_the_cover_these_find) else stringResource(R.string.settings_none_are_on_so_discord_shows_no),
         onClick = onOpenCoverSources,
     )
 }
@@ -231,12 +233,12 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
                 Icon(DiscordLogo, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(40.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Your music on Discord", style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.settings_your_music_on_discord), style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
                 AnimatedContent(
                     targetState = when (state.login) {
-                        DiscordLoginState.InBrowser -> "Approve Inami on Discord's page, then come back here."
-                        DiscordLoginState.Finishing -> "Signing you in"
-                        else -> "Your profile shows \"Listening to\" the artist, with the song and its cover, while you play."
+                        DiscordLoginState.InBrowser -> stringResource(R.string.settings_approve_inami_on_discords_page_then_come)
+                        DiscordLoginState.Finishing -> stringResource(R.string.settings_signing_you_in)
+                        else -> stringResource(R.string.settings_your_profile_shows_listening_to_the)
                     },
                     transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
                     label = "discordConnectLine",
@@ -267,7 +269,7 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
                         },
                         modifier = Modifier.weight(1f).height(height),
                         shapes = ButtonDefaults.shapesFor(height),
-                    ) { Text("Open Discord again", style = ButtonDefaults.textStyleFor(height)) }
+                    ) { Text(stringResource(R.string.settings_open_discord_again), style = ButtonDefaults.textStyleFor(height)) }
                     TextButton(
                         onClick = {
                             haptic.quickClick()
@@ -275,7 +277,7 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
                         },
                         modifier = Modifier.height(height),
                         shapes = ButtonDefaults.shapesFor(height),
-                    ) { Text("Cancel", style = ButtonDefaults.textStyleFor(height)) }
+                    ) { Text(stringResource(R.string.shell_cancel), style = ButtonDefaults.textStyleFor(height)) }
                 }
             } else {
                 Button(
@@ -292,7 +294,7 @@ private fun DiscordConnectCard(state: DiscordPresenceState, problem: String?, vi
                     } else {
                         Icon(DiscordLogo, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                         Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-                        Text("Connect Discord", style = ButtonDefaults.textStyleFor(height))
+                        Text(stringResource(R.string.settings_connect_discord), style = ButtonDefaults.textStyleFor(height))
                     }
                 }
             }
@@ -391,7 +393,7 @@ private fun HeroCard(preview: DiscordActivityPreview, showing: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(DiscordLogo, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
-                text = "Listening to ${preview.artist}",
+                text = stringResource(R.string.settings_listening_to, preview.artist),
                 style = MaterialTheme.typography.titleSmallEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -412,7 +414,7 @@ private fun HeroCard(preview: DiscordActivityPreview, showing: Boolean) {
         if (preview.playing) {
             HeroProgress(preview)
         } else {
-            Text("Hidden from your profile while paused", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.settings_hidden_from_your_profile_while_paused), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -424,7 +426,7 @@ private fun LiveBadge(showing: Boolean) {
     val container by animateColorAsState(if (showing) colors.primary else colors.surfaceContainerHighest, motion.effects(), label = "discordBadge")
     val content by animateColorAsState(if (showing) colors.onPrimary else colors.onSurfaceVariant, motion.effects(), label = "discordBadgeText")
     Text(
-        text = if (showing) "Live" else "Paused",
+        text = if (showing) stringResource(R.string.settings_live) else stringResource(R.string.settings_paused),
         style = MaterialTheme.typography.labelMedium,
         color = content,
         modifier = Modifier.background(container, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
@@ -446,7 +448,7 @@ private fun HeroCover(preview: DiscordActivityPreview) {
         when (preview.cover) {
             DiscordCoverState.FOUND -> ArtworkImage(
                 model = preview.coverUrl,
-                contentDescription = "Cover shown on Discord",
+                contentDescription = stringResource(R.string.settings_cover_shown_on_discord),
                 modifier = Modifier.fillMaxSize(),
                 shape = CoverShape,
             )
@@ -509,7 +511,7 @@ private fun DiscordShareSwitch(state: DiscordPresenceState, onChange: (Boolean) 
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Share on Discord", style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(stringResource(R.string.settings_share_on_discord), style = MaterialTheme.typography.titleMediumEmphasized)
                     AnimatedContent(
                         targetState = discordStatusLine(state),
                         transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
@@ -539,7 +541,7 @@ private fun DiscordShareSwitch(state: DiscordPresenceState, onChange: (Boolean) 
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text("Try again")
+                    Text(stringResource(R.string.shell_try_again))
                 }
             }
         }
@@ -580,7 +582,7 @@ private fun DiscordAccountCard(account: DiscordAccount, live: Boolean, onSignOut
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Log out")
+                Text(stringResource(R.string.settings_log_out))
             }
         }
     }

@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 
 /**
  * Android 12+ only sends unverified web links to an app the user allowed under "Open by default", and Inami can't
@@ -21,8 +23,8 @@ internal fun OpenYouTubeLinksRow() {
     val context = LocalContext.current
     SettingsNavigationRow(
         icon = Icons.Rounded.AddLink,
-        title = "Open YouTube links in Inami",
-        subtitle = "Under Open by default, add the YouTube and YouTube Music links",
+        title = stringResource(R.string.settings_open_youtube_links_in_inami),
+        subtitle = stringResource(R.string.settings_under_open_by_default_add_the_youtube),
         onClick = {
             val page = Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:${context.packageName}"))
             try {

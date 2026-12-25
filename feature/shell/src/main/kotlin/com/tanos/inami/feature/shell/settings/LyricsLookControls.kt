@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LyricsLook
 import kotlin.math.roundToInt
 
@@ -180,7 +182,7 @@ internal val LyricsSwatches: List<Long> = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LyricsSwatchPicker(selected: Long?, onSelect: (Long) -> Unit) {
-    Text("Custom colour", style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.settings_custom_colour), style = MaterialTheme.typography.titleSmall)
     FlowRow(
         modifier = Modifier.padding(top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -276,7 +278,7 @@ internal fun LyricsPresetPicker(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Presets", style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(stringResource(R.string.settings_presets), style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
                     text = selected.description,
                     style = MaterialTheme.typography.bodySmall,
@@ -285,7 +287,7 @@ internal fun LyricsPresetPicker(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            InamiTooltip("Reset lyrics style") {
+            InamiTooltip(stringResource(R.string.settings_reset_lyrics_style)) {
                 FilledTonalIconButton(
                     onClick = {
                         haptic.quickClick()
@@ -294,10 +296,10 @@ internal fun LyricsPresetPicker(
                     enabled = canReset,
                     shapes = IconButtonDefaults.shapes(),
                 ) {
-                    Icon(Icons.Filled.RestartAlt, contentDescription = "Reset lyrics style")
+                    Icon(Icons.Filled.RestartAlt, contentDescription = stringResource(R.string.settings_reset_lyrics_style))
                 }
             }
-            InamiTooltip("Undo last change") {
+            InamiTooltip(stringResource(R.string.settings_undo_last_change)) {
                 FilledTonalIconButton(
                     onClick = {
                         haptic.quickClick()
@@ -306,10 +308,10 @@ internal fun LyricsPresetPicker(
                     enabled = canUndo,
                     shapes = IconButtonDefaults.shapes(),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
+                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.settings_undo_last_change))
                 }
             }
-            val toggleLabel = if (expanded) "Hide lyrics looks" else "Show lyrics looks"
+            val toggleLabel = if (expanded) stringResource(R.string.settings_hide_lyrics_looks) else stringResource(R.string.settings_show_lyrics_looks)
             InamiTooltip(toggleLabel) {
                 FilledTonalIconButton(
                     onClick = {

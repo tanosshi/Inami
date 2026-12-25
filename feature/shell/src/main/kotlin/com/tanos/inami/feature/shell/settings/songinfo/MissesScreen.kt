@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -38,6 +39,7 @@ import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.feature.shell.R
 
 /** Songs that were looked up and still lack something. */
 @Composable
@@ -53,18 +55,18 @@ internal fun MissesScreen(
     Scaffold(
         topBar = {
             InamiTopBar(
-                title = "Not found",
+                title = stringResource(R.string.settings_not_found),
                 subtitle = songs(total).takeIf { total > 0 },
                 onNavigateUp = onNavigateUp,
-                navigationLabel = "Back",
+                navigationLabel = stringResource(R.string.shell_back),
             )
         },
     ) { padding ->
         val shown = misses ?: return@Scaffold
         if (shown.isEmpty()) {
             InamiEmptyState(
-                message = "Nothing is missing here",
-                hint = "Songs without a result show up on this page.",
+                message = stringResource(R.string.settings_nothing_is_missing_here),
+                hint = stringResource(R.string.settings_songs_without_a_result_show_up_on),
                 icon = Icons.Rounded.DoneAll,
                 modifier = Modifier.padding(padding),
             )
@@ -81,7 +83,7 @@ internal fun MissesScreen(
                 item(key = "retry") {
                     Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(
-                            "Your sources didn't have everything for these songs. Tap one to fill it in yourself.",
+                            stringResource(R.string.settings_your_sources_didnt_have_everything_for),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp),
@@ -95,7 +97,7 @@ internal fun MissesScreen(
                             shapes = ButtonDefaults.shapes(),
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                            Text("Try all again", Modifier.padding(start = ButtonDefaults.IconSpacing))
+                            Text(stringResource(R.string.settings_try_all_again), Modifier.padding(start = ButtonDefaults.IconSpacing))
                         }
                     }
                 }
@@ -110,7 +112,7 @@ internal fun MissesScreen(
                 if (total > shown.size) {
                     item(key = "more") {
                         Text(
-                            "And ${(total - shown.size).grouped()} more",
+                            stringResource(R.string.settings_and_more, (total - shown.size).grouped()),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
@@ -129,7 +131,7 @@ private fun MissRow(miss: SongInfoMiss, index: Int, count: Int, modifier: Modifi
         index = index,
         count = count,
         modifier = modifier,
-        onClickLabel = "Fill in yourself",
+        onClickLabel = stringResource(R.string.settings_fill_in_yourself),
         onClick = {
             haptic.quickClick()
             onClick()

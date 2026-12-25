@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.data.audio.AudioIndexStatus
 import com.tanos.inami.designsystem.component.InamiSwitch
@@ -69,6 +70,7 @@ import com.tanos.inami.data.HabitDataReadiness
 import com.tanos.inami.data.LastFmHabitSource
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import com.tanos.inami.model.AutoPlaylistKind
 import com.tanos.inami.data.SoundPlaylistsStatus
@@ -137,7 +139,7 @@ internal fun UsuallyPlayedNowStatus(
             Column(Modifier.weight(1f)) {
                 Text(UsuallyPlayedNowTitle, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "Sort by what you play at this time of day. One source is enough.",
+                    stringResource(R.string.settings_sort_by_what_you_play_at_this),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -180,15 +182,14 @@ private fun HabitReadinessDetails(
         ReadinessBadge(readiness.isEnough)
         HabitSourceRow(
             icon = Icons.Rounded.MusicNote,
-            title = "Plays in Inami",
-            detail = "${readiness.localPlays.coerceAtMost(HabitDataReadiness.MIN_LOCAL_PLAYS)} of " +
-                "${HabitDataReadiness.MIN_LOCAL_PLAYS} plays · plays over 30 s count",
+            title = stringResource(R.string.settings_plays_in_inami),
+            detail = stringResource(R.string.settings_of_plays_plays_over_30_s_count, readiness.localPlays.coerceAtMost(HabitDataReadiness.MIN_LOCAL_PLAYS), HabitDataReadiness.MIN_LOCAL_PLAYS),
             progress = readiness.localPlays.toFloat() / HabitDataReadiness.MIN_LOCAL_PLAYS,
         )
         val lastFm = readiness.lastFm.guidance(readiness.lastFmLinkedSongs)
         HabitSourceRow(
             icon = Icons.Rounded.History,
-            title = "Last.fm history",
+            title = stringResource(R.string.settings_last_fm_history),
             detail = lastFm.detail,
             progress = if (readiness.lastFm == LastFmHabitSource.READY) {
                 readiness.lastFmLinkedSongs.toFloat() / HabitDataReadiness.MIN_LINKED_SONGS
@@ -229,7 +230,7 @@ private fun ReadinessBadge(ready: Boolean) {
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                if (ready) "Ready to sort" else "Not enough data yet",
+                if (ready) stringResource(R.string.settings_ready_to_sort) else stringResource(R.string.settings_not_enough_data_yet),
                 style = MaterialTheme.typography.labelLarge,
             )
         }
@@ -321,8 +322,8 @@ private fun LastFmHabitSource.guidance(linkedSongs: Int): LastFmGuidance = when 
 internal fun SkipAwareRankingRow(viewModel: ListeningHabitsSettingsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     SwitchRow(
-        title = "Skip-aware ranking",
-        subtitle = "Early skips rank songs lower. Adds a Skip rate sort.",
+        title = stringResource(R.string.settings_skip_aware_ranking),
+        subtitle = stringResource(R.string.settings_early_skips_rank_songs_lower_adds_a),
         checked = state.habits.skipAwareRanking,
         enabled = state.loaded,
         onCheckedChange = viewModel::setSkipAwareRanking,
@@ -344,12 +345,12 @@ internal fun AutoPlaylistsSettings(
     val anyEnabled = enabledKinds.isNotEmpty()
     val shortKinds = enabledKinds.count { kind -> state.autoPlaylists[kind]?.needsListening == true }
     val summary = when {
-        !anyEnabled -> "Off. Turn one on and Inami fills it from your listening."
-        state.anyAutoPlaylistRefreshing -> "Updating…"
-        shortKinds == 0 -> "Updated daily. Edits are overwritten."
-        enabledKinds.size == 1 -> "The list explains what it is waiting for."
-        shortKinds == enabledKinds.size -> "Every list explains what it is waiting for."
-        else -> "$shortKinds of ${enabledKinds.size} explain what they are waiting for."
+        !anyEnabled -> stringResource(R.string.settings_off_turn_one_on_and_inami_fills)
+        state.anyAutoPlaylistRefreshing -> stringResource(R.string.settings_updating)
+        shortKinds == 0 -> stringResource(R.string.settings_updated_daily_edits_are_overwritten)
+        enabledKinds.size == 1 -> stringResource(R.string.settings_the_list_explains_what_it_is_waiting)
+        shortKinds == enabledKinds.size -> stringResource(R.string.settings_every_list_explains_what_it_is_waiting)
+        else -> stringResource(R.string.settings_of_explain_what_they_are_waiting_for, shortKinds, enabledKinds.size)
     }
     Column(modifier = Modifier.settingsRole(SettingsItemRole.PLAIN), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -368,7 +369,7 @@ internal fun AutoPlaylistsSettings(
                 enter = fadeIn(motion.effects()) + scaleIn(motion.spatial()),
                 exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial()),
             ) {
-                InamiTooltip("Refresh auto playlists") {
+                InamiTooltip(stringResource(R.string.settings_refresh_auto_playlists)) {
                     FilledTonalIconButton(
                         onClick = {
                             haptic.quickClick()
@@ -385,7 +386,7 @@ internal fun AutoPlaylistsSettings(
                             if (refreshing) {
                                 LoadingIndicator(Modifier.size(24.dp))
                             } else {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh auto playlists")
+                                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.settings_refresh_auto_playlists))
                             }
                         }
                     }
@@ -570,7 +571,7 @@ private fun AutoPlaylistCard(
         count = count,
         enabled = loaded,
         onClick = { onToggle(!enabled) },
-        onClickLabel = if (enabled) "Turn off" else "Turn on",
+        onClickLabel = if (enabled) stringResource(R.string.settings_turn_off) else stringResource(R.string.shell_turn_on),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -590,12 +591,10 @@ private fun AutoPlaylistCard(
                     Text(kind.title, style = MaterialTheme.typography.titleMedium)
                     when (val shown = line) {
                         AutoPlaylistLine.Off -> SupportingLine(kind.description)
-                        AutoPlaylistLine.Updating -> SupportingLine("Updating…")
+                        AutoPlaylistLine.Updating -> SupportingLine(stringResource(R.string.settings_updating))
                         is AutoPlaylistLine.Filled -> {
                             SupportingLine(
-                                "${shown.songCount} songs · ${
-                                    timeAgo(shown.updatedAtMs)
-                                }",
+                                stringResource(R.string.settings_songs, shown.songCount, timeAgo(shown.updatedAtMs)),
                             )
                             shown.removal?.let { SupportingLine(it) }
                         }
@@ -647,17 +646,17 @@ private fun AutoPlaylistExplanation(
         AutoPlaylistLine.Pending -> AutoPlaylistNotice(
             icon = Icons.Rounded.Schedule,
             tone = AutoPlaylistNoticeTone.CAUTION,
-            headline = "Not filled yet",
-            detail = "Inami builds this once a day, on battery.",
-            actionLabel = "Fill it now",
+            headline = stringResource(R.string.settings_not_filled_yet),
+            detail = stringResource(R.string.settings_inami_builds_this_once_a_day_on),
+            actionLabel = stringResource(R.string.settings_fill_it_now),
             onAction = onRetry,
         )
         is AutoPlaylistLine.Failed -> AutoPlaylistNotice(
             icon = Icons.Rounded.Warning,
             tone = AutoPlaylistNoticeTone.ERROR,
-            headline = "Couldn't update",
-            detail = shown.message.ifBlank { "Inami couldn't build this list." },
-            actionLabel = "Try again",
+            headline = stringResource(R.string.settings_couldnt_update),
+            detail = shown.message.ifBlank { stringResource(R.string.settings_inami_couldnt_build_this_list) },
+            actionLabel = stringResource(R.string.shell_try_again),
             onAction = onRetry,
         )
         is AutoPlaylistLine.Empty -> {
@@ -670,10 +669,10 @@ private fun AutoPlaylistExplanation(
                 headline = gap.headline(kind),
                 detail = gap.detail(kind, lastFmMissing = lastFmMissing, lastFmHint = suggestLastFm),
                 actionLabel = when {
-                    skipDropped -> "Turn off skip-aware ranking"
+                    skipDropped -> stringResource(R.string.settings_turn_off_skip_aware_ranking)
                     gap !is AutoPlaylistGap.NoMatches -> null
-                    lastFmMissing -> "Connect Last.fm"
-                    suggestLastFm -> "Last.fm settings"
+                    lastFmMissing -> stringResource(R.string.settings_connect_last_fm)
+                    suggestLastFm -> stringResource(R.string.settings_last_fm_settings)
                     else -> null
                 },
                 actionIcon = if (skipDropped) Icons.Rounded.Tune else Icons.Rounded.History,
@@ -773,8 +772,8 @@ interface ExclusionSource {
 @Composable
 private fun AutoPlaylistExclusions(artists: Set<String>, genres: Set<String>, viewModel: ExclusionSource) {
     ExclusionChips(
-        title = "Leave out",
-        description = "Never in auto playlists",
+        title = stringResource(R.string.settings_leave_out),
+        description = stringResource(R.string.settings_never_in_auto_playlists),
         artists = artists,
         genres = genres,
         source = viewModel,
@@ -833,7 +832,7 @@ internal fun ExclusionChips(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(kind.title, style = MaterialTheme.typography.titleMedium)
-                            SupportingLine(if (values.isEmpty()) kind.emptyLabel else "${values.size} left out")
+                            SupportingLine(if (values.isEmpty()) kind.emptyLabel else stringResource(R.string.settings_left_out, values.size))
                         }
                         FilledTonalIconButton(
                             onClick = {
@@ -861,7 +860,7 @@ internal fun ExclusionChips(
                                     trailingIcon = {
                                         Icon(
                                             Icons.Rounded.Close,
-                                            contentDescription = "Stop leaving out $value",
+                                            contentDescription = stringResource(R.string.settings_stop_leaving_out, value),
                                             modifier = Modifier.size(InputChipDefaults.IconSize),
                                         )
                                     },
@@ -917,7 +916,7 @@ private fun ExclusionPickerSheet(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                placeholder = { Text(if (artists) "Type an artist" else "Type a genre") },
+                placeholder = { Text(if (artists) stringResource(R.string.settings_type_an_artist) else stringResource(R.string.settings_type_a_genre)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (canAddTyped) pick(typed) }),
@@ -932,7 +931,7 @@ private fun ExclusionPickerSheet(
                 if (rows.isEmpty()) {
                     item(key = "empty") {
                         SupportingLine(
-                            if (suggestions.isEmpty()) "Nothing in your library yet, type a name instead." else "No match, keep typing.",
+                            if (suggestions.isEmpty()) stringResource(R.string.settings_nothing_in_your_library_yet_type_a) else stringResource(R.string.settings_no_match_keep_typing),
                         )
                     }
                 }
@@ -949,7 +948,7 @@ private fun ExclusionPickerSheet(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            if (index == 0 && canAddTyped) "Leave out “$value”" else value,
+                            if (index == 0 && canAddTyped) stringResource(R.string.settings_leave_out_2, value) else value,
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f),
                         )
@@ -974,15 +973,15 @@ internal fun SmartShuffleOnlineMixSettings(viewModel: ListeningHabitsSettingsVie
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SwitchRow(
-                title = "Mix in online songs",
-                subtitle = "Add fitting online songs",
+                title = stringResource(R.string.settings_mix_in_online_songs),
+                subtitle = stringResource(R.string.settings_add_fitting_online_songs),
                 checked = mix.enabled,
                 enabled = state.loaded,
                 onCheckedChange = viewModel::setOnlineMixEnabled,
             )
             SwitchRow(
-                title = "Hold shuffle for Radio",
-                subtitle = "Tap shuffle for Smart shuffle, hold it for a radio of songs you don't have",
+                title = stringResource(R.string.settings_hold_shuffle_for_radio),
+                subtitle = stringResource(R.string.settings_tap_shuffle_for_smart_shuffle_hold_it),
                 checked = mix.holdToStart,
                 enabled = state.loaded,
                 onCheckedChange = viewModel::setOnlineRadioHoldToStart,
@@ -1009,12 +1008,12 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AnimatedVisibility(visible = state.offlineMode) {
-            MixNotice(Icons.Rounded.CloudOff, "Paused while offline")
+            MixNotice(Icons.Rounded.CloudOff, stringResource(R.string.settings_paused_while_offline))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MixChip(label = "Similar", selected = true, enabled = false, onClick = {})
+            MixChip(label = stringResource(R.string.settings_similar), selected = true, enabled = false, onClick = {})
             MixChip(
-                label = "Underplayed",
+                label = stringResource(R.string.settings_underplayed),
                 selected = mix.includeUnderplayed,
                 onClick = {
                     haptic.toggleSwitch()
@@ -1022,7 +1021,7 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
                 },
             )
             MixChip(
-                label = "Forgotten",
+                label = stringResource(R.string.settings_forgotten),
                 selected = mix.includeForgotten,
                 onClick = {
                     haptic.toggleSwitch()
@@ -1031,20 +1030,20 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
             )
         }
         MixStepSlider(
-            title = "How often",
+            title = stringResource(R.string.settings_how_often),
             value = mix.interval.coerceIn(ONLINE_MIX_INTERVALS.first(), ONLINE_MIX_INTERVALS.last()),
             range = ONLINE_MIX_INTERVALS.first()..ONLINE_MIX_INTERVALS.last(),
             valueLabel = { "Every $it songs" },
             onCommit = viewModel::setOnlineMixInterval,
-        ) { shown -> SupportingLine("One online song after every $shown of yours.") }
+        ) { shown -> SupportingLine(stringResource(R.string.settings_one_online_song_after_every_of_yours, shown)) }
         MixStepSlider(
-            title = "Lined up ahead",
+            title = stringResource(R.string.settings_lined_up_ahead),
             value = mix.lookahead.coerceIn(ONLINE_MIX_LOOKAHEAD_RANGE),
             range = ONLINE_MIX_LOOKAHEAD_RANGE,
             valueLabel = { if (it == 1) "1 song" else "$it songs" },
             onCommit = viewModel::setOnlineMixLookahead,
         ) { shown ->
-            SupportingLine("Online songs found before their turn, so they start without a wait.")
+            SupportingLine(stringResource(R.string.settings_online_songs_found_before_their_turn_so))
             AnimatedVisibility(
                 visible = shown > ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE,
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
@@ -1052,7 +1051,7 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
             ) {
                 MixNotice(
                     icon = Icons.Rounded.Warning,
-                    text = "Above $ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE wastes requests",
+                    text = stringResource(R.string.settings_above_wastes_requests, ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE),
                     warning = true,
                 )
             }
@@ -1166,7 +1165,7 @@ internal fun SoundPlaylistsSettings(
         modifier = Modifier.settingsRole(SettingsItemRole.PLAIN),
         enabled = state.loaded,
         onClick = { toggle(!enabled) },
-        onClickLabel = if (enabled) "Turn off" else "Turn on",
+        onClickLabel = if (enabled) stringResource(R.string.settings_turn_off) else stringResource(R.string.shell_turn_on),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -1196,13 +1195,13 @@ internal fun SoundPlaylistsSettings(
             ) {
                 Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) {
                     MixStepSlider(
-                        title = "Playlists",
+                        title = stringResource(R.string.settings_playlists),
                         value = state.habits.soundPlaylistLimit.coerceIn(SOUND_PLAYLIST_LIMIT_RANGE),
                         range = SOUND_PLAYLIST_LIMIT_RANGE,
                         valueLabel = { if (it == 1) "Up to 1" else "Up to $it" },
                         onCommit = viewModel::setSoundPlaylistLimit,
                         below = {
-                            SupportingLine("The most distinct lists come first. Updated after new songs are analysed.")
+                            SupportingLine(stringResource(R.string.settings_the_most_distinct_lists_come_first))
                         },
                     )
                 }
@@ -1217,17 +1216,17 @@ internal fun SoundPlaylistsSettings(
 @Composable
 private fun SoundPlaylistsLine(enabled: Boolean, status: SoundPlaylistsStatus) {
     when {
-        !enabled -> SupportingLine("Calm, Full energy, Upbeat and more, cut from how your songs sound")
-        status.refreshing -> SupportingLine("Building…")
+        !enabled -> SupportingLine(stringResource(R.string.settings_calm_full_energy_upbeat_and_more_cut))
+        status.refreshing -> SupportingLine(stringResource(R.string.settings_building))
         status.playlists.isNotEmpty() -> SupportingLine(
             status.playlists.joinToString(" · ") { "${it.name} ${it.songCount}" },
         )
         status.analysedSongs < SOUND_PLAYLIST_MIN_ANALYSED -> SupportingLine(
-            "Needs at least $SOUND_PLAYLIST_MIN_ANALYSED measured songs",
+            stringResource(R.string.settings_needs_at_least_measured_songs, SOUND_PLAYLIST_MIN_ANALYSED),
             color = MaterialTheme.colorScheme.tertiary,
         )
         else -> SupportingLine(
-            "No group of songs stands out enough yet",
+            stringResource(R.string.settings_no_group_of_songs_stands_out_enough),
             color = MaterialTheme.colorScheme.tertiary,
         )
     }
@@ -1239,8 +1238,7 @@ private fun AnalysisLine(analysis: AudioIndexStatus?, onStart: () -> Unit) {
     if (analysis == null || analysis.remaining == 0) return
     val haptic = LocalHapticController.current
     SupportingLine(
-        "${if (analysis.isWorking) "Measuring your songs" else "Measured so far"}: " +
-            "${analysis.done.grouped()} of ${analysis.total.grouped()}",
+        stringResource(R.string.settings_of, if (analysis.isWorking) "Measuring your songs" else "Measured so far", analysis.done.grouped(), analysis.total.grouped()),
     )
     if (!analysis.isWorking) {
         TextButton(
@@ -1250,7 +1248,7 @@ private fun AnalysisLine(analysis: AudioIndexStatus?, onStart: () -> Unit) {
             },
             shapes = ButtonDefaults.shapes(),
             contentPadding = PaddingValues(horizontal = 0.dp),
-        ) { Text("Measure the rest") }
+        ) { Text(stringResource(R.string.settings_measure_the_rest)) }
     }
 }
 

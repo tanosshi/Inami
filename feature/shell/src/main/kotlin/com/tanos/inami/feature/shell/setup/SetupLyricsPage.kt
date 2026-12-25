@@ -17,11 +17,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.health.FeatureLine
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LanguagePickerDialog
 import com.tanos.inami.feature.shell.settings.languageDisplayName
 import com.tanos.inami.model.AppSettings
@@ -39,8 +41,8 @@ internal fun SetupLyricsPage(settings: AppSettings, viewModel: SetupViewModel, m
 
     SetupPageLayout(
         page = SetupPage.LYRICS,
-        title = "Sing along",
-        subtitle = "Lyrics follow the song. Lyrics that come with your files always work, even offline.",
+        title = stringResource(R.string.setup_sing_along),
+        subtitle = stringResource(R.string.setup_lyrics_follow_the_song_lyrics_that_come),
         modifier = modifier,
     ) {
         SetupSegmentedColumn {
@@ -48,8 +50,8 @@ internal fun SetupLyricsPage(settings: AppSettings, viewModel: SetupViewModel, m
                 index = 0,
                 count = 2,
                 icon = Icons.Rounded.CloudDownload,
-                title = "Look for lyrics online",
-                description = "A source you pick is sent the title and artist of the song.",
+                title = stringResource(R.string.setup_look_for_lyrics_online),
+                description = stringResource(R.string.setup_a_source_you_pick_is_sent_the),
                 checked = online,
                 onCheckedChange = { on ->
                     health.toggle(FeatureId.ONLINE_LYRICS, on) {
@@ -62,20 +64,20 @@ internal fun SetupLyricsPage(settings: AppSettings, viewModel: SetupViewModel, m
                 index = 1,
                 count = 2,
                 icon = Icons.Rounded.Mic,
-                title = "Word by word",
-                description = "Highlights each word as it is sung, when the lyrics have the timing for it.",
+                title = stringResource(R.string.shell_word_by_word),
+                description = stringResource(R.string.setup_highlights_each_word_as_it_is_sung),
                 checked = settings.wordSyncedLyrics,
                 onCheckedChange = viewModel::setWordSyncedLyrics,
             )
         }
-        SetupGroupTitle("Translation")
+        SetupGroupTitle(stringResource(R.string.shell_translation))
         SetupSegmentedColumn {
             SetupSwitchItem(
                 index = 0,
                 count = 2,
                 icon = Icons.Rounded.GTranslate,
-                title = "Translate lyrics",
-                description = "Shows a translation under lyrics in another language.",
+                title = stringResource(R.string.setup_translate_lyrics),
+                description = stringResource(R.string.setup_shows_a_translation_under_lyrics_in),
                 checked = settings.autoTranslateLyrics,
                 onCheckedChange = { on -> health.toggle(FeatureId.AUTO_TRANSLATE, on) { viewModel.setAutoTranslate(on) } },
             )
@@ -87,15 +89,15 @@ internal fun SetupLyricsPage(settings: AppSettings, viewModel: SetupViewModel, m
                     haptic.quickClick()
                     picking = true
                 },
-                onClickLabel = "Change the language",
+                onClickLabel = stringResource(R.string.setup_change_the_language),
                 contentPadding = SetupRowPadding,
             ) {
                 SetupIconBadge(Icons.Rounded.Language)
                 Column(Modifier.weight(1f)) {
-                    Text("Translate into", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.setup_translate_into), style = MaterialTheme.typography.titleSmall)
                     Text(
                         if (settings.translationTargetLanguage.isBlank()) {
-                            "${languageDisplayName(deviceLanguage)}, like this phone"
+                            stringResource(R.string.setup_like_this_phone, languageDisplayName(deviceLanguage))
                         } else {
                             languageDisplayName(settings.translationTargetLanguage)
                         },

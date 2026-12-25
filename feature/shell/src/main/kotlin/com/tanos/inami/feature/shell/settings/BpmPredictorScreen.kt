@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.data.analysis.BpmAnalyzer
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 
 @Composable
 fun BpmPredictorRoute(
@@ -59,14 +61,14 @@ fun BpmPredictorRoute(
         when (val current = state) {
             BpmUiState.Picker -> {
                 Text(
-                    "Pick a local song to estimate its tempo.",
+                    stringResource(R.string.settings_pick_a_local_song_to_estimate_its),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = query,
                     onValueChange = { viewModel.searchQuery.value = it },
-                    placeholder = { Text("Search songs") },
+                    placeholder = { Text(stringResource(R.string.settings_search_songs)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -85,7 +87,7 @@ fun BpmPredictorRoute(
                                 Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             trailingContent = {
-                                OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze(song) }, shapes = ButtonDefaults.shapes()) { Text("Analyze") }
+                                OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze(song) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_analyze)) }
                             },
                         )
                     }
@@ -94,7 +96,7 @@ fun BpmPredictorRoute(
 
             is BpmUiState.Analyzing -> {
                 Text(
-                    "Analyzing \"${current.song.title}\"…",
+                    stringResource(R.string.settings_analyzing, current.song.title),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 LinearWavyProgressIndicator(
@@ -110,11 +112,11 @@ fun BpmPredictorRoute(
                     Spacer(Modifier.height(0.dp).padding(4.dp))
                     Column(Modifier.padding(start = 8.dp)) {
                         Text(
-                            "${"%.1f".format(current.result.dominantBpm)} BPM",
+                            stringResource(R.string.settings_bpm, "%.1f".format(current.result.dominantBpm)),
                             style = MaterialTheme.typography.headlineMedium,
                         )
                         Text(
-                            "${current.song.title} — analyzed in ${current.result.analysisTimeMs / 1000f}s",
+                            stringResource(R.string.settings_analyzed_in_s, current.song.title, current.result.analysisTimeMs / 1000f),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -129,14 +131,13 @@ fun BpmPredictorRoute(
                             contentDescription = null,
                         )
                         Text(
-                            if (current.metronomeOn) " Stop metronome" else " Play with metronome",
+                            if (current.metronomeOn) stringResource(R.string.settings_stop_metronome) else stringResource(R.string.settings_play_with_metronome),
                         )
                     }
-                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.reset() }, shapes = ButtonDefaults.shapes()) { Text("Another song") }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.reset() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_another_song)) }
                 }
                 Text(
-                    "The metronome plays a soft tick and vibrates on every beat, " +
-                        "following the tempo of the 30-second window around the playhead.",
+                    stringResource(R.string.settings_the_metronome_plays_a_soft_tick_and),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -159,7 +160,7 @@ fun BpmPredictorRoute(
 
             is BpmUiState.Failed -> {
                 Text(
-                    "Couldn't analyze \"${current.song.title}\"",
+                    stringResource(R.string.settings_couldnt_analyze, current.song.title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -168,7 +169,7 @@ fun BpmPredictorRoute(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = { haptic.quickClick(); viewModel.reset() }, shapes = ButtonDefaults.shapes()) { Text("Pick another song") }
+                OutlinedButton(onClick = { haptic.quickClick(); viewModel.reset() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_pick_another_song)) }
             }
         }
     }
@@ -188,7 +189,7 @@ private fun WindowRow(window: BpmAnalyzer.WindowBpm, active: Boolean) {
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "%.1f BPM · conf %.2f".format(window.bpm, window.confidence),
+            text = stringResource(R.string.settings_1f_bpm_conf_2f).format(window.bpm, window.confidence),
             style = MaterialTheme.typography.bodyMedium,
             fontFamily = FontFamily.Monospace,
             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -203,18 +204,9 @@ private fun HowItWorksCard() {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("How this works", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_how_this_works), style = MaterialTheme.typography.titleSmall)
             Text(
-                "1. The file is decoded to raw PCM audio and folded to mono.\n" +
-                    "2. Loudness is measured in ~12 ms energy frames (an \"envelope\" of the waveform).\n" +
-                    "3. Sudden rises in log-energy between frames become onset spikes — drum hits " +
-                    "and note attacks.\n" +
-                    "4. The onset signal is autocorrelated: it is compared against time-shifted " +
-                    "copies of itself for every lag between 60 and 200 BPM. The lag where beats " +
-                    "line up scores highest (with a boost when double the lag also scores, which " +
-                    "breaks half/double-tempo ties).\n" +
-                    "5. This runs per 30-second window, because BPM can change mid-song. The " +
-                    "headline number is the confidence-weighted median across windows.",
+                stringResource(R.string.settings_1_the_file_is_decoded_to_raw),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

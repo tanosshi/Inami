@@ -87,7 +87,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
+import com.tanos.inami.feature.shell.R
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -196,26 +198,26 @@ internal fun PlayerLookModeChooser(
         ) {
             Spacer(Modifier.height(12.dp))
             Text(
-                "How do you want to shape the player?",
+                stringResource(R.string.settings_how_do_you_want_to_shape_the),
                 style = MaterialTheme.typography.headlineMediumEmphasized,
             )
             Text(
-                "Switch any time. Nothing is lost.",
+                stringResource(R.string.settings_switch_any_time_nothing_is_lost),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ModeCard(
                 shape = MaterialShapes.Cookie9Sided,
                 icon = Icons.Rounded.AutoAwesome,
-                title = "Simple",
-                body = "Look, cover, style and extras on one screen, with undo.",
+                title = stringResource(R.string.settings_simple),
+                body = stringResource(R.string.settings_look_cover_style_and_extras_on_one),
                 onClick = { haptic.successPulse(); onSimple() },
             )
             ModeCard(
                 shape = MaterialShapes.SoftBurst,
                 icon = Icons.Rounded.Tune,
-                title = "Advanced",
-                body = "The full sheet: every part of the player.",
+                title = stringResource(R.string.settings_advanced),
+                body = stringResource(R.string.settings_the_full_sheet_every_part_of_the),
                 onClick = { haptic.successPulse(); onAdvanced() },
             )
             Spacer(Modifier.height(12.dp))
@@ -342,14 +344,14 @@ internal fun PlayerLookSimpleScreen(
         }
     }
     val customChoice = (if (chosenKey == CustomLookKey) look else customLook)?.let {
-        LookChoice(key = CustomLookKey, label = "Custom", kind = LookKind.CUSTOM, look = it)
+        LookChoice(key = CustomLookKey, label = stringResource(R.string.settings_custom), kind = LookKind.CUSTOM, look = it)
     }
     val choices = remember(customChoice, saved, builtIn) { listOfNotNull(customChoice) + saved + builtIn }
     val chosen = choices.firstOrNull { it.key == chosenKey }
     val edited = chosen != null && chosen.kind != LookKind.CUSTOM && chosen.look != look
     val lookName = when {
         chosen == null -> active.name()
-        chosen.kind == LookKind.CUSTOM -> "Custom look"
+        chosen.kind == LookKind.CUSTOM -> stringResource(R.string.settings_custom_look)
         else -> chosen.label
     }
 
@@ -386,7 +388,7 @@ internal fun PlayerLookSimpleScreen(
     val vendor = look.uiPreset != UiPreset.DEFAULT
     val lyricsFirst = !vendor &&
         (look.defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF || look.playerAlwaysShowLyrics)
-    val coverTopic = if (lyricsFirst) TopicLabel("Lyrics", Icons.Rounded.Lyrics) else TopicLabel("Cover", Icons.Rounded.Album)
+    val coverTopic = if (lyricsFirst) TopicLabel(stringResource(R.string.shell_lyrics), Icons.Rounded.Lyrics) else TopicLabel(stringResource(R.string.settings_cover), Icons.Rounded.Album)
     val topicLabels = remember(coverTopic) {
         listOf(
             TopicLabel("Look", Icons.Rounded.Palette),
@@ -548,13 +550,13 @@ internal fun PlayerLookSimpleScreen(
 
     if (savePrompt) {
         LookNameDialog(
-            title = "Save as a preset",
-            intro = "It joins your looks, ready to come back to at any time.",
+            title = stringResource(R.string.settings_save_as_a_preset),
+            intro = stringResource(R.string.settings_it_joins_your_looks_ready_to_come),
             icon = Icons.Rounded.BookmarkAdd,
-            initial = active.saved?.name ?: if (edited || chosen?.kind == LookKind.CUSTOM) "My look" else lookName,
+            initial = active.saved?.name ?: if (edited || chosen?.kind == LookKind.CUSTOM) stringResource(R.string.settings_my_look) else lookName,
             takenNames = savedLooks.map { it.name },
             replaceAllowed = true,
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.settings_save),
             onConfirm = { name ->
                 haptic.successPulse()
                 onSaveCurrent(name)
@@ -616,14 +618,14 @@ private fun SimpleTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to the editor choice")
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back_to_the_editor_choice))
         }
         Column(
             modifier = Modifier.weight(1f).padding(start = 4.dp, end = 4.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                if (edited) "Simple look · Edited" else "Simple look",
+                if (edited) stringResource(R.string.settings_simple_look_edited) else stringResource(R.string.settings_simple_look),
                 style = MaterialTheme.typography.labelMedium,
                 color = overlineColor,
                 maxLines = 1,
@@ -642,13 +644,13 @@ private fun SimpleTopBar(
             }
         }
         IconButton(onClick = onUndo, enabled = canUndo, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
+            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.settings_undo))
         }
         IconButton(onClick = onRedo, enabled = canRedo, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo")
+            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = stringResource(R.string.settings_redo))
         }
         FilledTonalIconButton(onClick = onAdvanced, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Rounded.Tune, contentDescription = "Open the Advanced editor")
+            Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.settings_open_the_advanced_editor))
         }
     }
 }
@@ -808,7 +810,7 @@ private fun SimpleFooter(
                     )
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(
-                        if (isSaved) "Saved" else "Save look",
+                        if (isSaved) stringResource(R.string.settings_saved) else stringResource(R.string.settings_save_look),
                         style = ButtonDefaults.textStyleFor(height),
                         maxLines = 1,
                     )
@@ -821,7 +823,7 @@ private fun SimpleFooter(
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.weight(1f).heightIn(min = height),
         ) {
-            Text("Done", style = ButtonDefaults.textStyleFor(height), maxLines = 1)
+            Text(stringResource(R.string.shell_done), style = ButtonDefaults.textStyleFor(height), maxLines = 1)
         }
     }
 }

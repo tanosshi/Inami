@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.headgestures.shareHeadTrackingLog
 import com.tanos.inami.playback.headgesture.BudsDevice
 import com.tanos.inami.playback.headgesture.BudsHeadTracker
@@ -74,15 +76,15 @@ internal fun HeadTrackingDebugSection(viewModel: HeadTrackingDebugViewModel = hi
     val mono = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFamily = FontFamily.Monospace))
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Head tracking (Galaxy Buds)", style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.settings_head_tracking_galaxy_buds), style = MaterialTheme.typography.titleLarge)
         if (!viewModel.hasPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             Button(
                 onClick = { permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) },
                 shapes = ButtonDefaults.shapes(),
-            ) { Text("Allow Nearby devices") }
+            ) { Text(stringResource(R.string.settings_allow_nearby_devices)) }
         }
         if (candidates.isEmpty()) {
-            Text("No paired Galaxy Buds found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.settings_no_paired_galaxy_buds_found), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             candidates.forEach { candidate ->
@@ -95,33 +97,33 @@ internal fun HeadTrackingDebugSection(viewModel: HeadTrackingDebugViewModel = hi
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = viewModel::connect, enabled = holding == null, shapes = ButtonDefaults.shapes()) {
-                Text("Connect")
+                Text(stringResource(R.string.shell_connect))
             }
             FilledTonalButton(onClick = viewModel::attach, enabled = !attached, shapes = ButtonDefaults.shapes()) {
-                Text("Attach")
+                Text(stringResource(R.string.settings_attach))
             }
             FilledTonalButton(
                 onClick = viewModel::detach,
                 enabled = attached && otherOwners.isEmpty(),
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Detach")
+                Text(stringResource(R.string.settings_detach))
             }
             OutlinedButton(onClick = viewModel::disconnect, enabled = holding != null, shapes = ButtonDefaults.shapes()) {
-                Text("Disconnect")
+                Text(stringResource(R.string.settings_disconnect))
             }
         }
         Text(
-            "Link: " + when {
+            stringResource(R.string.settings_link) + when {
                 attached -> "attached"
-                linked -> "connected, not attached"
+                linked -> stringResource(R.string.settings_connected_not_attached)
                 else -> "closed"
-            } + " · held by " + owners.joinToString { ownerLabel(it) }.ifEmpty { "nobody" },
+            } + stringResource(R.string.settings_held_by) + owners.joinToString { ownerLabel(it) }.ifEmpty { "nobody" },
             style = mono,
         )
         if (attached && otherOwners.isNotEmpty()) {
             Text(
-                "Detach is off while ${otherOwners.joinToString { ownerLabel(it) }} needs head tracking.",
+                stringResource(R.string.settings_detach_is_off_while_needs_head_tracking, otherOwners.joinToString { ownerLabel(it) }),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -129,20 +131,20 @@ internal fun HeadTrackingDebugSection(viewModel: HeadTrackingDebugViewModel = hi
         Text(describe(state, diagnostics), style = mono)
         Text(describeSample(sample, zero), style = mono)
         Text(
-            "Frames: " + diagnostics.framesById.entries.sortedBy { it.key }
+            stringResource(R.string.settings_frames) + diagnostics.framesById.entries.sortedBy { it.key }
                 .joinToString { (id, count) -> String.format(Locale.US, "%02x:%d", id, count) }
                 .ifEmpty { "none" },
             style = mono,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = viewModel::setZero, enabled = sample != null, shapes = ButtonDefaults.shapes()) {
-                Text("Zero")
+                Text(stringResource(R.string.settings_zero))
             }
             OutlinedButton(
                 onClick = { scope.launch { shareHeadTrackingLog(context, viewModel.rawFrameLog()) } },
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Share raw frames")
+                Text(stringResource(R.string.settings_share_raw_frames))
             }
         }
     }

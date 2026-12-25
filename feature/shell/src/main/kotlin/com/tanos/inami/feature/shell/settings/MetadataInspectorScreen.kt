@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.toJson
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 
 @Composable
 fun MetadataInspectorScreen(
@@ -68,13 +70,13 @@ fun MetadataInspectorScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            InamiTooltip("Back") {
+            InamiTooltip(stringResource(R.string.shell_back)) {
                 IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.shell_back))
                 }
             }
             Text(
-                text = "Look inside a song's info",
+                text = stringResource(R.string.settings_look_inside_a_songs_info),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
@@ -83,7 +85,7 @@ fun MetadataInspectorScreen(
                 enabled = !state.isRefreshingAll,
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text(if (state.isRefreshingAll) "Starting..." else "Refresh all")
+                Text(if (state.isRefreshingAll) stringResource(R.string.settings_starting) else stringResource(R.string.settings_refresh_all))
             }
         }
 
@@ -138,12 +140,12 @@ private fun StatusPanel(
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = currentlyProcessing?.let { "Processing: $it" } ?: "Idle",
+                    text = currentlyProcessing?.let { stringResource(R.string.settings_processing, it) } ?: stringResource(R.string.settings_idle),
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.weight(1f),
                 )
                 if (verboseLog.isNotEmpty()) {
-                    OutlinedButton(onClick = { haptic.quickClick(); onClearLog() }, shapes = ButtonDefaults.shapes()) { Text("Clear log") }
+                    OutlinedButton(onClick = { haptic.quickClick(); onClearLog() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_clear_log)) }
                 }
             }
             if (verboseLog.isNotEmpty()) {
@@ -182,13 +184,13 @@ private fun MetadataRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = { haptic.quickClick(); onViewDetails() }, shapes = ButtonDefaults.shapes()) { Text("View JSON") }
+                TextButton(onClick = { haptic.quickClick(); onViewDetails() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_view_json)) }
                 if (isRefreshing) {
                     LoadingIndicator(modifier = Modifier.padding(end = 8.dp))
                 } else {
-                    InamiTooltip("Look up again") {
+                    InamiTooltip(stringResource(R.string.settings_look_up_again)) {
                         IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Look up again")
+                            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.settings_look_up_again))
                         }
                     }
                 }
@@ -197,10 +199,10 @@ private fun MetadataRow(
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                MetadataStatus("Info", row.hasMetadata)
-                MetadataStatus("Enriched", row.enriched)
-                MetadataStatus("Artwork", row.hasArtwork)
-                MetadataStatus("Lyrics", row.hasLyrics)
+                MetadataStatus(stringResource(R.string.settings_info), row.hasMetadata)
+                MetadataStatus(stringResource(R.string.settings_enriched), row.enriched)
+                MetadataStatus(stringResource(R.string.settings_artwork), row.hasArtwork)
+                MetadataStatus(stringResource(R.string.shell_lyrics), row.hasLyrics)
             }
         }
     }
@@ -226,7 +228,7 @@ private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
     val json = remember(result) { result?.toJson(pretty = true) ?: "Nothing found yet. Look this song up first" }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Everything Inami knows") },
+        title = { Text(stringResource(R.string.settings_everything_inami_knows)) },
         text = {
             SelectionContainer {
                 Column(
@@ -240,10 +242,10 @@ private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Close") } },
+        confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_close)) } },
         dismissButton = {
             if (result != null) {
-                TextButton(onClick = { haptic.quickClick(); clipboard.setText(AnnotatedString(json)) }, shapes = ButtonDefaults.shapes()) { Text("Copy") }
+                TextButton(onClick = { haptic.quickClick(); clipboard.setText(AnnotatedString(json)) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_copy)) }
             }
         },
     )

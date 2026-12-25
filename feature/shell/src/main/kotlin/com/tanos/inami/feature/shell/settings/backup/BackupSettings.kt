@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -28,6 +29,7 @@ import com.tanos.inami.data.toggle
 import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LoginTransferSettings
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsFeatureLine
@@ -118,8 +120,8 @@ internal fun BackupSettings(
         )
     }
     SwitchRow(
-        title = "Remind me once a month",
-        subtitle = "A notification when the last backup gets old",
+        title = stringResource(R.string.settings_remind_me_once_a_month),
+        subtitle = stringResource(R.string.settings_a_notification_when_the_last_backup_gets),
         checked = state?.reminder == true,
         enabled = state != null,
         icon = Icons.Rounded.History,
@@ -129,7 +131,7 @@ internal fun BackupSettings(
     )
     if (state?.reminder == true) SettingsFeatureLine(FeatureId.NOTIFICATIONS)
 
-    SettingsSubheader("From another app")
+    SettingsSubheader(stringResource(R.string.settings_from_another_app))
     SettingsPlainItem {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(searchTargetModifier(IMPORT_TITLE, MaterialTheme.shapes.extraLarge, onCard = true)) {
@@ -152,8 +154,8 @@ internal fun BackupSettings(
     SettingsAdvancedSection(
         stateKey = "exportGuides",
         titles = emptySet(),
-        title = "Get the file from your old app",
-        subtitle = "Spotify, Apple Music, Poweramp and more",
+        title = stringResource(R.string.settings_get_the_file_from_your_old_app),
+        subtitle = stringResource(R.string.settings_spotify_apple_music_poweramp_and_more),
         icon = Icons.Rounded.Inventory2,
     ) { SettingsPlainItem { ExportGuides() } }
 
@@ -175,11 +177,11 @@ private fun BackupCard(state: LastBackup?, onBackUp: () -> Unit, onRestore: () -
             StateHeader(
                 icon = if (state != null && atMs == null) Icons.Rounded.CloudOff else Icons.Rounded.Inventory2,
                 title = when {
-                    state == null -> "Backup"
-                    atMs == null -> "No backup yet"
-                    else -> "Backed up ${timeAgo(atMs)}"
+                    state == null -> stringResource(R.string.settings_backup)
+                    atMs == null -> stringResource(R.string.settings_no_backup_yet)
+                    else -> stringResource(R.string.settings_backed_up, timeAgo(atMs))
                 },
-                detail = "Settings, playlists and listening stats in one file. Keep it somewhere outside this phone.",
+                detail = stringResource(R.string.settings_settings_playlists_and_listening_stats_in),
             )
             BackupButtonGroup(onBackUp = onBackUp, onRestore = onRestore)
         }

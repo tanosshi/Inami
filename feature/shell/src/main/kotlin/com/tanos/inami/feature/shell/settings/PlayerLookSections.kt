@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.data.toggle
 import android.os.Build
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -106,19 +107,19 @@ private fun CoverSection(editor: LookEditor) {
     val modernEffects = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     LookGroup {
         LookChoice(
-            title = "Cover",
+            title = stringResource(R.string.settings_cover),
             options = PlayerCoverStyle.entries,
             selected = style.coverStyle,
             label = { if (it == PlayerCoverStyle.CARD) "Card" else "Edge to edge" },
             onSelect = { cover -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(coverStyle = cover)) } },
-            supporting = "Card keeps the artwork inside the page; edge to edge lets it run past the top",
+            supporting = stringResource(R.string.settings_card_keeps_the_artwork_inside_the_page),
             modified = style.coverStyle != Defaults.playerStyle.coverStyle,
             onReset = {
                 editor.commit { it.copy(playerStyle = it.playerStyle.copy(coverStyle = Defaults.playerStyle.coverStyle)) }
             },
         )
         LookChoice(
-            title = "Shape",
+            title = stringResource(R.string.settings_shape),
             options = PlayerCoverShape.entries,
             selected = style.coverShape,
             label = {
@@ -130,12 +131,12 @@ private fun CoverSection(editor: LookEditor) {
             },
             onSelect = { shape -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(coverShape = shape)) } },
             disabledReason = if (style.coverStyle == PlayerCoverStyle.FULL_BLEED) {
-                "An edge-to-edge cover fills the width, so it has no outline to round"
+                stringResource(R.string.settings_an_edge_to_edge_cover_fills_the)
             } else {
                 null
             },
             disabledFix = if (style.coverStyle == PlayerCoverStyle.FULL_BLEED) {
-                LookFix("Use a card cover") {
+                LookFix(stringResource(R.string.settings_use_a_card_cover)) {
                     editor.commit { it.copy(playerStyle = it.playerStyle.copy(coverStyle = PlayerCoverStyle.CARD)) }
                 }
             } else {
@@ -148,7 +149,7 @@ private fun CoverSection(editor: LookEditor) {
         )
         LookReveal(style.coverStyle == PlayerCoverStyle.FULL_BLEED) {
             LookSlider(
-                title = "Cover fade",
+                title = stringResource(R.string.settings_cover_fade),
                 value = style.coverFadePercent,
                 range = 10..80,
                 defaultValue = Defaults.playerStyle.coverFadePercent,
@@ -160,7 +161,7 @@ private fun CoverSection(editor: LookEditor) {
     }
     LookGroup {
         LookChoice(
-            title = "Background",
+            title = stringResource(R.string.settings_background),
             options = PlayerBackdrop.entries,
             selected = style.backdrop,
             label = { it.label() },
@@ -173,7 +174,7 @@ private fun CoverSection(editor: LookEditor) {
         )
         LookReveal(style.backdrop == PlayerBackdrop.BLUR || style.backdrop == PlayerBackdrop.FLUID) {
             LookSlider(
-                title = "Blur",
+                title = stringResource(R.string.settings_blur),
                 value = style.blurPercent,
                 range = 0..100,
                 steps = 9,
@@ -185,7 +186,7 @@ private fun CoverSection(editor: LookEditor) {
         }
         LookReveal(style.backdrop != PlayerBackdrop.THEME) {
             LookSlider(
-                title = "Dim",
+                title = stringResource(R.string.settings_dim),
                 value = style.dimPercent,
                 range = 0..MAX_DIM_PERCENT,
                 defaultValue = Defaults.playerStyle.dimPercent,
@@ -196,12 +197,12 @@ private fun CoverSection(editor: LookEditor) {
         }
         LookReveal(style.backdrop == PlayerBackdrop.FLUID) {
             LookSwitch(
-                title = "Flowing motion",
-                supporting = "Keeps the background moving while music plays",
+                title = stringResource(R.string.settings_flowing_motion),
+                supporting = stringResource(R.string.settings_keeps_the_background_moving_while_music),
                 checked = style.animatedBackdrop && modernEffects,
                 onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(animatedBackdrop = on)) } },
                 enabled = modernEffects,
-                disabledReason = if (modernEffects) null else "Needs Android 12",
+                disabledReason = if (modernEffects) null else stringResource(R.string.settings_needs_android_12),
                 modified = style.animatedBackdrop != Defaults.playerStyle.animatedBackdrop,
                 onReset = {
                     editor.commit {
@@ -213,16 +214,16 @@ private fun CoverSection(editor: LookEditor) {
     }
     LookGroup {
         LookSwitch(
-            title = "Tap cover for lyrics",
-            supporting = "Swap the artwork for synced lyrics",
+            title = stringResource(R.string.settings_tap_cover_for_lyrics),
+            supporting = stringResource(R.string.settings_swap_the_artwork_for_synced_lyrics),
             checked = look.playerArtworkTapShowsLyrics,
             onCheckedChange = { on -> editor.commit { it.copy(playerArtworkTapShowsLyrics = on) } },
             modified = look.playerArtworkTapShowsLyrics != Defaults.playerArtworkTapShowsLyrics,
             onReset = { editor.commit { it.copy(playerArtworkTapShowsLyrics = Defaults.playerArtworkTapShowsLyrics) } },
         )
         LookSwitch(
-            title = "Start with lyrics",
-            supporting = "Open the player on lyrics instead of artwork",
+            title = stringResource(R.string.settings_start_with_lyrics),
+            supporting = stringResource(R.string.settings_open_the_player_on_lyrics_instead_of),
             checked = look.playerAlwaysShowLyrics,
             onCheckedChange = { on -> editor.commit { it.copy(playerAlwaysShowLyrics = on) } },
             modified = look.playerAlwaysShowLyrics != Defaults.playerAlwaysShowLyrics,
@@ -237,7 +238,7 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
     val style = look.playerStyle
     LookGroup {
         LookChoice(
-            title = "Title size",
+            title = stringResource(R.string.settings_title_size),
             options = PlayerTitleSize.entries,
             selected = style.titleSize,
             label = {
@@ -254,8 +255,8 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
             },
         )
         LookSwitch(
-            title = "Scroll long titles",
-            supporting = "One line that glides instead of wrapping",
+            title = stringResource(R.string.settings_scroll_long_titles),
+            supporting = stringResource(R.string.settings_one_line_that_glides_instead_of_wrapping),
             checked = style.marqueeTitle,
             onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(marqueeTitle = on)) } },
             modified = style.marqueeTitle != Defaults.playerStyle.marqueeTitle,
@@ -264,7 +265,7 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
             },
         )
         LookSwitch(
-            title = "Center title and artist",
+            title = stringResource(R.string.settings_center_title_and_artist),
             supporting = null,
             checked = look.playerCenterTrackInfo,
             onCheckedChange = { on -> editor.commit { it.copy(playerCenterTrackInfo = on) } },
@@ -272,8 +273,8 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
             onReset = { editor.commit { it.copy(playerCenterTrackInfo = Defaults.playerCenterTrackInfo) } },
         )
         LookSwitch(
-            title = "One-line lyric",
-            supporting = "Shows the current line while artwork is visible",
+            title = stringResource(R.string.settings_one_line_lyric),
+            supporting = stringResource(R.string.settings_shows_the_current_line_while_artwork_is),
             checked = look.playerShowOneLineLyric,
             onCheckedChange = { on -> editor.commit { it.copy(playerShowOneLineLyric = on) } },
             modified = look.playerShowOneLineLyric != Defaults.playerShowOneLineLyric,
@@ -281,7 +282,7 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
         )
         LookReveal(look.playerShowOneLineLyric) {
             LookChoice(
-                title = "Lyric line position",
+                title = stringResource(R.string.settings_lyric_line_position),
                 options = LyricLinePosition.entries,
                 selected = style.lyricLinePosition,
                 label = {
@@ -301,7 +302,7 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
                 },
             )
             LookSlider(
-                title = "Lyric line size",
+                title = stringResource(R.string.settings_lyric_line_size),
                 value = look.playerOneLineLyricsFontScalePercent,
                 range = PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT..PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
                 defaultValue = Defaults.playerOneLineLyricsFontScalePercent,
@@ -311,8 +312,8 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
             )
         }
         LookSwitch(
-            title = "Section separator",
-            supporting = "Divider under the track details",
+            title = stringResource(R.string.settings_section_separator),
+            supporting = stringResource(R.string.settings_divider_under_the_track_details),
             checked = look.playerShowSectionSeparator,
             onCheckedChange = { on -> editor.commit { it.copy(playerShowSectionSeparator = on) } },
             modified = look.playerShowSectionSeparator != Defaults.playerShowSectionSeparator,
@@ -321,7 +322,7 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
     }
     LookGroup {
         LookChoice(
-            title = "Header",
+            title = stringResource(R.string.settings_header),
             options = PlayerHeaderStyle.entries,
             selected = style.header,
             label = {
@@ -334,9 +335,9 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
             },
             onSelect = { header -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(header = header)) } },
             supporting = if (style.header == PlayerHeaderStyle.NAME_ONLY) {
-                "Just the album, or the artist when there is none"
+                stringResource(R.string.settings_just_the_album_or_the_artist_when)
             } else {
-                "The small line above the artwork"
+                stringResource(R.string.settings_the_small_line_above_the_artwork)
             },
             modified = style.header != Defaults.playerStyle.header,
             onReset = {
@@ -345,7 +346,7 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
         )
         LookReveal(style.header != PlayerHeaderStyle.NONE) {
             LookSlider(
-                title = "Header size",
+                title = stringResource(R.string.settings_header_size),
                 value = style.headerScalePercent,
                 range = HEADER_SCALE_RANGE,
                 defaultValue = Defaults.playerStyle.headerScalePercent,
@@ -354,7 +355,7 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
                 onCommit = { v -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(headerScalePercent = v)) } },
             )
             LookSlider(
-                title = "Header weight",
+                title = stringResource(R.string.settings_header_weight),
                 value = style.headerWeight,
                 range = HEADER_WEIGHT_RANGE,
                 steps = HEADER_WEIGHT_RANGE.last - HEADER_WEIGHT_RANGE.first - 1,
@@ -366,7 +367,7 @@ private fun DetailsSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
         }
     }
     LookPlacedActions(
-        title = "Beside the title",
+        title = stringResource(R.string.settings_beside_the_title),
         actions = look.actionsAt(PlayerActionPosition.TRACK_INFO_START) + look.actionsAt(PlayerActionPosition.TRACK_INFO),
         onOpenActions = { onJump(PlayerLookSection.ACTIONS) },
     )
@@ -378,22 +379,22 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
     val style = look.playerStyle
     LookGroup {
         LookLink(
-            title = "Seek bar style",
+            title = stringResource(R.string.settings_seek_bar_style),
             value = look.progressBarStyle.displayName(),
-            buttonLabel = "Browse",
+            buttonLabel = stringResource(R.string.settings_browse),
             onClick = onOpenProgressStyles,
         )
         LookSwitch(
-            title = "Fluid movement",
-            supporting = "Glide between positions instead of stepping",
+            title = stringResource(R.string.settings_fluid_movement),
+            supporting = stringResource(R.string.settings_glide_between_positions_instead_of),
             checked = look.fluidProgressEnabled,
             onCheckedChange = { on -> editor.commit { it.copy(fluidProgressEnabled = on) } },
             modified = look.fluidProgressEnabled != Defaults.fluidProgressEnabled,
             onReset = { editor.commit { it.copy(fluidProgressEnabled = Defaults.fluidProgressEnabled) } },
         )
         LookSwitch(
-            title = "Time remaining",
-            supporting = "Counts down instead of showing the length",
+            title = stringResource(R.string.settings_time_remaining),
+            supporting = stringResource(R.string.settings_counts_down_instead_of_showing_the_length),
             checked = style.remainingTime,
             onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(remainingTime = on)) } },
             modified = style.remainingTime != Defaults.playerStyle.remainingTime,
@@ -402,8 +403,8 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
             },
         )
         LookSwitch(
-            title = "Seek bar micro-transitions",
-            supporting = "Time digits roll, and the bar thickens while you drag it",
+            title = stringResource(R.string.settings_seek_bar_micro_transitions),
+            supporting = stringResource(R.string.settings_time_digits_roll_and_the_bar_thickens),
             checked = style.microTransitions,
             onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(microTransitions = on)) } },
             modified = style.microTransitions != Defaults.playerStyle.microTransitions,
@@ -416,7 +417,7 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
     }
     LookGroup {
         LookChoice(
-            title = "Quality tag",
+            title = stringResource(R.string.settings_quality_tag),
             options = QualityBadgeStyle.entries,
             selected = style.qualityBadge,
             label = {
@@ -429,8 +430,8 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
             onSelect = { badge -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(qualityBadge = badge)) } },
             supporting = when (style.qualityBadge) {
                 QualityBadgeStyle.HIDDEN -> null
-                QualityBadgeStyle.LOSSLESS -> "Only appears for lossless and hi-res sources"
-                QualityBadgeStyle.DETAILED -> "Codec, bit depth and sample rate for every song"
+                QualityBadgeStyle.LOSSLESS -> stringResource(R.string.settings_only_appears_for_lossless_and_hi_res)
+                QualityBadgeStyle.DETAILED -> stringResource(R.string.settings_codec_bit_depth_and_sample_rate_for)
             },
             modified = style.qualityBadge != Defaults.playerStyle.qualityBadge,
             onReset = {
@@ -439,7 +440,7 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
         )
         LookReveal(style.qualityBadge != QualityBadgeStyle.HIDDEN) {
             LookChoice(
-                title = "Quality tag position",
+                title = stringResource(R.string.settings_quality_tag_position),
                 options = QualityBadgePosition.entries,
                 selected = style.qualityBadgePosition,
                 label = {
@@ -462,7 +463,7 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
                 },
             )
             LookChoice(
-                title = "Quality tag look",
+                title = stringResource(R.string.settings_quality_tag_look),
                 options = QualityBadgeLook.entries,
                 selected = style.qualityBadgeLook,
                 label = {
@@ -477,10 +478,10 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
                     editor.commit { it.copy(playerStyle = it.playerStyle.copy(qualityBadgeLook = badgeLook)) }
                 },
                 supporting = when (style.qualityBadgeLook) {
-                    QualityBadgeLook.MATCH_BUTTONS -> "Follows the player layout"
-                    QualityBadgeLook.CHIP -> "A tonal tag"
-                    QualityBadgeLook.GLASS -> "A frosted glass pill"
-                    QualityBadgeLook.TEXT -> "Bare text with a headphone glyph"
+                    QualityBadgeLook.MATCH_BUTTONS -> stringResource(R.string.settings_follows_the_player_layout)
+                    QualityBadgeLook.CHIP -> stringResource(R.string.settings_a_tonal_tag)
+                    QualityBadgeLook.GLASS -> stringResource(R.string.settings_a_frosted_glass_pill)
+                    QualityBadgeLook.TEXT -> stringResource(R.string.settings_bare_text_with_a_headphone_glyph)
                 },
                 modified = style.qualityBadgeLook != Defaults.playerStyle.qualityBadgeLook,
                 onReset = {
@@ -490,8 +491,8 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
                 },
             )
             LookSwitch(
-                title = "Show where it streams from",
-                supporting = "Online songs name their source in the tag, like Soulseek · FLAC or YouTube",
+                title = stringResource(R.string.settings_show_where_it_streams_from),
+                supporting = stringResource(R.string.settings_online_songs_name_their_source_in_the),
                 checked = style.qualityBadgeSource,
                 onCheckedChange = { on ->
                     editor.commit { it.copy(playerStyle = it.playerStyle.copy(qualityBadgeSource = on)) }
@@ -513,7 +514,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
     val style = look.playerStyle
     LookGroup {
         LookPictureChoice(
-            title = "Play button",
+            title = stringResource(R.string.settings_play_button),
             options = PlayButtonStyle.entries,
             art = { PlayButtonMini(it) },
             selected = style.playButtonStyle,
@@ -533,7 +534,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
         )
         LookReveal(style.playButtonStyle == PlayButtonStyle.SHAPE) {
             LookSlider(
-                title = if (look.playerPlayButtonAnimateRadius) "Paused corner radius" else "Play button corner radius",
+                title = if (look.playerPlayButtonAnimateRadius) stringResource(R.string.settings_paused_corner_radius) else stringResource(R.string.settings_play_button_corner_radius),
                 value = look.playerPlayButtonCornerRadiusDp,
                 range = 0..MaxPlayRadiusDp,
                 steps = MaxPlayRadiusDp - 1,
@@ -543,7 +544,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
                 onCommit = { v -> editor.commit { it.copy(playerPlayButtonCornerRadiusDp = v) } },
             )
             LookSwitch(
-                title = "Wide play button",
+                title = stringResource(R.string.settings_wide_play_button),
                 supporting = null,
                 checked = look.playerPlayButtonWide,
                 onCheckedChange = { on -> editor.commit { it.copy(playerPlayButtonWide = on) } },
@@ -551,8 +552,8 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
                 onReset = { editor.commit { it.copy(playerPlayButtonWide = Defaults.playerPlayButtonWide) } },
             )
             LookSwitch(
-                title = "Morph while playing",
-                supporting = "Animate to a second radius during playback",
+                title = stringResource(R.string.settings_morph_while_playing),
+                supporting = stringResource(R.string.settings_animate_to_a_second_radius_during),
                 checked = look.playerPlayButtonAnimateRadius,
                 onCheckedChange = { on -> editor.commit { it.copy(playerPlayButtonAnimateRadius = on) } },
                 modified = look.playerPlayButtonAnimateRadius != Defaults.playerPlayButtonAnimateRadius,
@@ -560,7 +561,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
             )
             LookReveal(look.playerPlayButtonAnimateRadius) {
                 LookSlider(
-                    title = "Playing corner radius",
+                    title = stringResource(R.string.settings_playing_corner_radius),
                     value = look.playerPlayButtonPlayingRadiusDp,
                     range = 0..MaxPlayRadiusDp,
                     steps = MaxPlayRadiusDp - 1,
@@ -572,7 +573,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
             }
         }
         LookPictureChoice(
-            title = "Skip buttons",
+            title = stringResource(R.string.settings_skip_buttons),
             options = TransportIconStyle.entries,
             art = { TransportIconMini(it) },
             selected = style.transportIcons,
@@ -583,7 +584,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
                     TransportIconStyle.SEEK_10 -> "10 seconds"
                 }
             },
-            supporting = if (style.transportIcons == TransportIconStyle.SEEK_10) "Jump back or forward 10 seconds in the song" else null,
+            supporting = if (style.transportIcons == TransportIconStyle.SEEK_10) stringResource(R.string.settings_jump_back_or_forward_10_seconds_in) else null,
             onSelect = { icons -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportIcons = icons)) } },
             modified = style.transportIcons != Defaults.playerStyle.transportIcons,
             onReset = {
@@ -591,7 +592,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
             },
         )
         LookPictureChoice(
-            title = "Skip button size",
+            title = stringResource(R.string.settings_skip_button_size),
             options = TransportShape.entries,
             art = { TransportShapeMini(it) },
             selected = style.transportShape,
@@ -603,7 +604,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
             },
         )
         LookChoice(
-            title = "Button style",
+            title = stringResource(R.string.settings_button_style),
             options = PlayerControlStyle.entries,
             selected = style.controlStyle,
             label = {
@@ -614,15 +615,15 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
                 }
             },
             onSelect = { control -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = control)) } },
-            supporting = "Material uses the theme's buttons; Plain and Glass give the player its own skin",
+            supporting = stringResource(R.string.settings_material_uses_the_themes_buttons_plain),
             modified = style.controlStyle != Defaults.playerStyle.controlStyle,
             onReset = {
                 editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = Defaults.playerStyle.controlStyle)) }
             },
         )
         LookSwitch(
-            title = "Volume slider",
-            supporting = "Media volume under the controls",
+            title = stringResource(R.string.settings_volume_slider),
+            supporting = stringResource(R.string.settings_media_volume_under_the_controls),
             checked = style.showVolumeSlider,
             onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(showVolumeSlider = on)) } },
             modified = style.showVolumeSlider != Defaults.playerStyle.showVolumeSlider,
@@ -632,8 +633,8 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
         )
         if (style.controlStyle == PlayerControlStyle.PLAIN) {
             LookSwitch(
-                title = "Stacked layout",
-                supporting = "Cover under the status bar, side actions below play, times above the seek bar",
+                title = stringResource(R.string.settings_stacked_layout),
+                supporting = stringResource(R.string.settings_cover_under_the_status_bar_side_actions),
                 checked = style.plainLayout == PlainPlayerLayout.FROSTED_STACK,
                 onCheckedChange = { on ->
                     val layout = if (on) PlainPlayerLayout.FROSTED_STACK else PlainPlayerLayout.LEGACY
@@ -648,7 +649,7 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
     }
     val stacked = style.controlStyle == PlayerControlStyle.PLAIN && style.plainLayout == PlainPlayerLayout.FROSTED_STACK
     LookPlacedActions(
-        title = if (stacked) "Below play" else "Beside play",
+        title = if (stacked) stringResource(R.string.settings_below_play) else stringResource(R.string.settings_beside_play),
         actions = look.actionsAt(PlayerActionPosition.TRANSPORT_START) + look.actionsAt(PlayerActionPosition.TRANSPORT_END),
         onOpenActions = { onJump(PlayerLookSection.ACTIONS) },
     )
@@ -661,7 +662,7 @@ private fun TopBarSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
     val material = style.controlStyle == PlayerControlStyle.MATERIAL
     LookGroup {
         LookChoice(
-            title = "Top actions",
+            title = stringResource(R.string.settings_top_actions),
             options = listOf(PlayerHeaderTopStyle.ACTIONS, PlayerHeaderTopStyle.COLLAPSIBLE),
             selected = if (look.playerTopBarStyle == com.tanos.inami.model.PlayerTopBarStyle.COLLAPSIBLE) {
                 PlayerHeaderTopStyle.COLLAPSIBLE
@@ -680,12 +681,12 @@ private fun TopBarSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
                     )
                 }
             },
-            supporting = "Icons stay in the bar; collapsible hides them behind a chevron",
-            disabledReason = if (material) null else "Only the Material layout collapses its top actions",
+            supporting = stringResource(R.string.settings_icons_stay_in_the_bar_collapsible_hides),
+            disabledReason = if (material) null else stringResource(R.string.settings_only_the_material_layout_collapses_its),
             disabledFix = if (material) {
                 null
             } else {
-                LookFix("Use the Material layout") {
+                LookFix(stringResource(R.string.settings_use_the_material_layout)) {
                     editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = PlayerControlStyle.MATERIAL)) }
                 }
             },
@@ -693,7 +694,7 @@ private fun TopBarSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
             onReset = { editor.commit { it.copy(playerTopBarStyle = Defaults.playerTopBarStyle) } },
         )
         LookSwitch(
-            title = "Drag handle",
+            title = stringResource(R.string.settings_drag_handle),
             supporting = DragHandleHint,
             checked = look.playerShowDragHandle,
             onCheckedChange = { on -> editor.commit { it.copy(playerShowDragHandle = on) } },
@@ -701,7 +702,7 @@ private fun TopBarSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
             onReset = { editor.commit { it.copy(playerShowDragHandle = Defaults.playerShowDragHandle) } },
         )
         LookSwitch(
-            title = "Back button",
+            title = stringResource(R.string.settings_back_button),
             supporting = null,
             checked = look.playerTopShowBack,
             onCheckedChange = { on -> editor.commit { it.copy(playerTopShowBack = on) } },
@@ -709,8 +710,8 @@ private fun TopBarSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
             onReset = { editor.commit { it.copy(playerTopShowBack = Defaults.playerTopShowBack) } },
         )
         LookSwitch(
-            title = "Song properties",
-            supporting = "Overflow button with details and tags",
+            title = stringResource(R.string.settings_song_properties),
+            supporting = stringResource(R.string.settings_overflow_button_with_details_and_tags),
             checked = look.playerTopShowSongProperties,
             onCheckedChange = { on -> editor.commit { it.copy(playerTopShowSongProperties = on) } },
             modified = look.playerTopShowSongProperties != Defaults.playerTopShowSongProperties,
@@ -718,7 +719,7 @@ private fun TopBarSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
         )
         LookReveal(look.playerTopShowSongProperties) {
             LookChoice(
-                title = "Song options button",
+                title = stringResource(R.string.settings_song_options_button),
                 options = PlayerOverflowPosition.entries,
                 selected = style.overflowPosition,
                 label = {
@@ -741,7 +742,7 @@ private fun TopBarSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
         }
     }
     LookPlacedActions(
-        title = "In the top bar",
+        title = stringResource(R.string.settings_in_the_top_bar),
         actions = look.actionsAt(PlayerActionPosition.TOP_BAR),
         onOpenActions = { onJump(PlayerLookSection.ACTIONS) },
     )
@@ -753,8 +754,8 @@ private fun BottomSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
     val style = look.playerStyle
     LookGroup {
         LookSwitch(
-            title = "Output device",
-            supporting = "Where audio plays",
+            title = stringResource(R.string.settings_output_device),
+            supporting = stringResource(R.string.settings_where_audio_plays),
             checked = style.showOutputDevice,
             onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(showOutputDevice = on)) } },
             modified = style.showOutputDevice != Defaults.playerStyle.showOutputDevice,
@@ -764,8 +765,8 @@ private fun BottomSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
         )
         LookReveal(style.showOutputDevice) {
             LookSwitch(
-                title = "Only with other devices",
-                supporting = "Show it only when another Inami device is nearby or playing here",
+                title = stringResource(R.string.settings_only_with_other_devices),
+                supporting = stringResource(R.string.settings_show_it_only_when_another_inami_device),
                 checked = style.outputDeviceOnlyWithDevices,
                 onCheckedChange = { on ->
                     editor.commit { it.copy(playerStyle = it.playerStyle.copy(outputDeviceOnlyWithDevices = on)) }
@@ -782,7 +783,7 @@ private fun BottomSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
                 },
             )
             LookChoice(
-                title = "Output device position",
+                title = stringResource(R.string.settings_output_device_position),
                 options = OutputDevicePosition.entries,
                 selected = style.outputDevicePosition,
                 label = {
@@ -807,7 +808,7 @@ private fun BottomSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
                 },
             )
             LookChoice(
-                title = "Output device look",
+                title = stringResource(R.string.settings_output_device_look),
                 options = OutputDeviceLook.entries,
                 selected = style.outputDeviceLook,
                 label = {
@@ -823,11 +824,11 @@ private fun BottomSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
                     editor.commit { it.copy(playerStyle = it.playerStyle.copy(outputDeviceLook = deviceLook)) }
                 },
                 supporting = when (style.outputDeviceLook) {
-                    OutputDeviceLook.MATCH_BUTTONS -> "Follows the layout: a chip on Material, the device name on Poster, a button on Desktop"
-                    OutputDeviceLook.ICON -> "Just the button, no device name"
-                    OutputDeviceLook.CHIP -> "A coloured tag with the device name; opens your other devices too"
-                    OutputDeviceLook.GLASS -> "A frosted glass pill with the device name"
-                    OutputDeviceLook.TEXT -> "The device name with a small glyph"
+                    OutputDeviceLook.MATCH_BUTTONS -> stringResource(R.string.settings_follows_the_layout_a_chip_on_material)
+                    OutputDeviceLook.ICON -> stringResource(R.string.settings_just_the_button_no_device_name)
+                    OutputDeviceLook.CHIP -> stringResource(R.string.settings_a_coloured_tag_with_the_device_name)
+                    OutputDeviceLook.GLASS -> stringResource(R.string.settings_a_frosted_glass_pill_with_the_device)
+                    OutputDeviceLook.TEXT -> stringResource(R.string.settings_the_device_name_with_a_small_glyph)
                 },
                 modified = style.outputDeviceLook != Defaults.playerStyle.outputDeviceLook,
                 onReset = {
@@ -841,8 +842,8 @@ private fun BottomSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
     if (style.controlStyle == PlayerControlStyle.PLAIN) {
         LookGroup {
             LookSwitch(
-                title = "Separate bottom buttons",
-                supporting = "Instead of one shared pill",
+                title = stringResource(R.string.settings_separate_bottom_buttons),
+                supporting = stringResource(R.string.settings_instead_of_one_shared_pill),
                 checked = style.separatedBottomActions,
                 onCheckedChange = { on ->
                     editor.commit { it.copy(playerStyle = it.playerStyle.copy(separatedBottomActions = on)) }
@@ -859,7 +860,7 @@ private fun BottomSection(editor: LookEditor, onJump: (PlayerLookSection) -> Uni
         }
     }
     LookPlacedActions(
-        title = "In the bottom row",
+        title = stringResource(R.string.settings_in_the_bottom_row),
         actions = look.actionsAt(PlayerActionPosition.BOTTOM),
         onOpenActions = { onJump(PlayerLookSection.ACTIONS) },
     )
@@ -873,7 +874,7 @@ internal const val MaxPlayRadiusDp = 36
 @Composable
 private fun ActionsSection(editor: LookEditor) {
     ActionsBoard(editor)
-    LookNote("Ambience lives in its own settings page, so it is not placed here.")
+    LookNote(stringResource(R.string.settings_ambience_lives_in_its_own_settings_page))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -916,10 +917,10 @@ private fun ActionsBoard(editor: LookEditor) {
         BoardSlots.forEach { slot ->
             LookGroupLabel(
                 when (slot) {
-                    PlayerActionPosition.TOP_BAR -> "Top bar"
-                    PlayerActionPosition.TRACK_INFO -> "Beside the title"
-                    PlayerActionPosition.TRANSPORT_START -> "Beside play"
-                    else -> "Bottom row"
+                    PlayerActionPosition.TOP_BAR -> stringResource(R.string.settings_top_bar)
+                    PlayerActionPosition.TRACK_INFO -> stringResource(R.string.settings_beside_the_title)
+                    PlayerActionPosition.TRANSPORT_START -> stringResource(R.string.settings_beside_play)
+                    else -> stringResource(R.string.settings_bottom_row)
                 },
             )
             Surface(
@@ -936,7 +937,7 @@ private fun ActionsBoard(editor: LookEditor) {
                 val actions = slotActions(slot)
                 if (actions.isEmpty()) {
                     Text(
-                        "Drop an action here",
+                        stringResource(R.string.settings_drop_an_action_here),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
@@ -980,7 +981,7 @@ private fun ActionsBoard(editor: LookEditor) {
                 }
             }
         }
-        LookGroupLabel("Off")
+        LookGroupLabel(stringResource(R.string.settings_off))
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -994,7 +995,7 @@ private fun ActionsBoard(editor: LookEditor) {
         ) {
             if (offTray.isEmpty()) {
                 Text(
-                    "Every action is on the player",
+                    stringResource(R.string.settings_every_action_is_on_the_player),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
@@ -1037,7 +1038,7 @@ private fun ActionsBoard(editor: LookEditor) {
             }
         }
         Text(
-            "Drag a chip to another row, or tap it to pick a place. Play has one free side each way; a third action there moves the other one to the bottom row.",
+            stringResource(R.string.settings_drag_a_chip_to_another_row_or),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -1106,7 +1107,7 @@ private fun ActionChip(
             }
             .clip(shape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
-            .clickable(onClickLabel = "Change its place", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = stringResource(R.string.settings_change_its_place), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "${action.label()}, ${position.label()}. Double tap to change its place" }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -1139,7 +1140,7 @@ private fun ActionPlacementMenu(
     val on = look.isActionOn(action)
     InamiDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         InamiDropdownMenuItem(
-            text = if (on) "Hide it" else "Show it",
+            text = if (on) stringResource(R.string.settings_hide_it) else stringResource(R.string.settings_show_it),
             leadingIcon = {
                 Icon(if (on) Icons.Filled.VisibilityOff else Icons.Filled.Check, contentDescription = null)
             },
@@ -1147,13 +1148,13 @@ private fun ActionPlacementMenu(
         )
         if (canReorder) {
             InamiDropdownMenuItem(
-                text = "Move earlier",
+                text = stringResource(R.string.settings_move_earlier),
                 leadingIcon = { Icon(Icons.Filled.ArrowUpward, null) },
                 enabled = siblings.indexOf(action) > 0,
                 onClick = { haptic.quickClick(); onMove(-1) },
             )
             InamiDropdownMenuItem(
-                text = "Move later",
+                text = stringResource(R.string.settings_move_later),
                 leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) },
                 enabled = siblings.indexOf(action) in 0 until siblings.lastIndex,
                 onClick = { haptic.quickClick(); onMove(1) },

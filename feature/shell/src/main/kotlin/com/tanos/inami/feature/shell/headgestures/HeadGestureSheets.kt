@@ -24,8 +24,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.playback.headgesture.BudsDevice
 import com.tanos.inami.designsystem.LocalHapticController
 
@@ -59,9 +61,9 @@ internal fun CompatibleModelsSheet(onDismiss: () -> Unit) {
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Buds with head tracking", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.head_buds_with_head_tracking), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                "These Galaxy Buds have the motion sensor.",
+                stringResource(R.string.head_these_galaxy_buds_have_the_motion_sensor),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -76,7 +78,7 @@ internal fun CompatibleModelsSheet(onDismiss: () -> Unit) {
                     AssistChip(
                         onClick = { haptic.quickClick(); },
                         enabled = false,
-                        label = { Text(if (model.verified) "Verified" else "Should work") },
+                        label = { Text(if (model.verified) stringResource(R.string.head_verified) else stringResource(R.string.head_should_work)) },
                         colors = AssistChipDefaults.assistChipColors(
                             disabledContainerColor = if (model.verified) {
                                 MaterialTheme.colorScheme.primaryContainer
@@ -106,7 +108,7 @@ internal fun BudsPickerDialog(
     val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose your buds") },
+        title = { Text(stringResource(R.string.head_choose_your_buds)) },
         text = {
             Column(Modifier.selectableGroup()) {
                 candidates.forEach { device ->
@@ -124,9 +126,9 @@ internal fun BudsPickerDialog(
                             Text(device.name, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 listOfNotNull(
-                                    "Connected".takeIf { device.audioConnected },
-                                    "Head tracking".takeIf { device.advertisesService },
-                                ).joinToString(" · ").ifEmpty { "Paired" },
+                                    stringResource(R.string.head_connected).takeIf { device.audioConnected },
+                                    stringResource(R.string.head_head_tracking).takeIf { device.advertisesService },
+                                ).joinToString(" · ").ifEmpty { stringResource(R.string.head_paired) },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -136,7 +138,7 @@ internal fun BudsPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Close") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_close)) }
         },
     )
 }

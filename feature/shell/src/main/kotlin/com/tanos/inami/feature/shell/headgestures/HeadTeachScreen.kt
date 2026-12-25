@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.HeadGestureAction
 import com.tanos.inami.model.HeadMotion
 import com.tanos.inami.playback.headgesture.HeadAngles
@@ -137,17 +139,17 @@ internal fun HeadTeachScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                InamiTooltip("Close") {
+                InamiTooltip(stringResource(R.string.shell_close)) {
                     IconButton(onClick = actions.close, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close")
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.shell_close))
                     }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         when (ui.mode) {
-                            TeachMode.NEW -> "New gesture"
-                            TeachMode.MORE_SCANS -> "More scans · ${ui.target?.name ?: ui.motion.label}"
-                            TeachMode.TRY -> "Try · ${ui.target?.name ?: ui.motion.label}"
+                            TeachMode.NEW -> stringResource(R.string.head_new_gesture)
+                            TeachMode.MORE_SCANS -> stringResource(R.string.head_more_scans, ui.target?.name ?: ui.motion.label)
+                            TeachMode.TRY -> stringResource(R.string.head_try, ui.target?.name ?: ui.motion.label)
                         },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
@@ -188,7 +190,7 @@ internal fun HeadTeachScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         CircularWavyProgressIndicator(progress = { still }, modifier = Modifier.size(36.dp))
-                        Text("Freeze for a sec…", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.head_freeze_for_a_sec), style = MaterialTheme.typography.titleSmall)
                     }
                 }
             }
@@ -250,7 +252,7 @@ private fun PausedBanner() {
                 indicatorColor = colors.onError,
             )
             Text(
-                "Lost your buds. Put them back in and I'll pick up right here.",
+                stringResource(R.string.head_lost_your_buds_put_them_back_in),
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.onErrorContainer,
             )
@@ -262,7 +264,7 @@ private fun PausedBanner() {
 @Composable
 private fun PickStep(ui: TeachUi, actions: TeachActions) {
     val haptic = LocalHapticController.current
-    CoachLine("Pick a move")
+    CoachLine(stringResource(R.string.head_pick_a_move))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -309,7 +311,7 @@ private fun PickStep(ui: TeachUi, actions: TeachActions) {
     }
     Text(
         ui.motion.instruction(ui.repetitions) +
-            (ui.target?.let { " This replaces your current ${it.name.lowercase()}." } ?: ""),
+            (ui.target?.let { stringResource(R.string.head_this_replaces_your_current, it.name.lowercase()) } ?: ""),
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -321,20 +323,20 @@ private fun PickStep(ui: TeachUi, actions: TeachActions) {
         enabled = !ui.paused,
         shapes = ButtonDefaults.shapes(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Start recording", style = MaterialTheme.typography.titleMedium) }
+    ) { Text(stringResource(R.string.head_start_recording), style = MaterialTheme.typography.titleMedium) }
 }
 
 @Composable
 private fun SyncStep(sync: SyncUi) {
     val active = sync as? SyncUi.Active
     val settling = active?.phase is HeadSync.Phase.Settling
-    CoachLine(if (settling || active == null) "First, look straight ahead…" else "Now nod once.")
+    CoachLine(if (settling || active == null) stringResource(R.string.head_first_look_straight_ahead) else stringResource(R.string.head_now_nod_once))
     Text(
         when (active?.rejection) {
-            HeadSync.Rejection.NOT_A_NOD -> "That looked like a turn. Nod your chin down and back up."
-            HeadSync.Rejection.HELD_TOO_LONG -> "Little quicker. Down and straight back up."
-            HeadSync.Rejection.TOO_SMALL -> "A bit shy, go a little further."
-            null -> "One quick sync teaches me which way is forward, so your gesture follows your head, not your buds."
+            HeadSync.Rejection.NOT_A_NOD -> stringResource(R.string.head_that_looked_like_a_turn_nod_your)
+            HeadSync.Rejection.HELD_TOO_LONG -> stringResource(R.string.head_little_quicker_down_and_straight_back_up)
+            HeadSync.Rejection.TOO_SMALL -> stringResource(R.string.head_a_bit_shy_go_a_little_further)
+            null -> stringResource(R.string.head_one_quick_sync_teaches_me_which_way)
         },
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -348,12 +350,12 @@ private fun RecordStep(ui: TeachUi, actions: TeachActions) {
     val recorder = ui.recorder
     CoachLine(
         when (recorder) {
-            is RecorderUi.Settling -> if (ui.kept.isEmpty()) "Freeze for a sec…" else "Again. Freeze for a sec…"
+            is RecorderUi.Settling -> if (ui.kept.isEmpty()) stringResource(R.string.head_freeze_for_a_sec) else stringResource(R.string.head_again_freeze_for_a_sec)
             is RecorderUi.Capturing -> when (recorder.bumps) {
-                0 -> "Go!"
-                1 -> if (ui.repetitions == 1) "One!" else "One…"
-                2 -> if (ui.repetitions == 2) "Two!" else "Two…"
-                else -> "Three!"
+                0 -> stringResource(R.string.head_go)
+                1 -> if (ui.repetitions == 1) stringResource(R.string.head_one) else stringResource(R.string.head_one_2)
+                2 -> if (ui.repetitions == 2) stringResource(R.string.head_two) else stringResource(R.string.head_two_2)
+                else -> stringResource(R.string.head_three)
             }
             is RecorderUi.Judged -> verdictLine(recorder.analysis.verdict, recorder.analysis.peakDegrees, recorder.analysis.bumps, ui)
         },
@@ -362,9 +364,9 @@ private fun RecordStep(ui: TeachUi, actions: TeachActions) {
         when (recorder) {
             is RecorderUi.Capturing -> "${ui.motion.instruction(ui.repetitions)}  ${recorder.degrees.roundToInt()}°"
             is RecorderUi.Judged -> if (recorder.analysis.verdict == TakeVerdict.GOOD) {
-                "Take kept. ${ui.takesNeeded - ui.kept.size} to go.".takeIf { ui.kept.size < ui.takesNeeded } ?: "That's all of them."
+                stringResource(R.string.head_take_kept_to_go, ui.takesNeeded - ui.kept.size).takeIf { ui.kept.size < ui.takesNeeded } ?: stringResource(R.string.head_thats_all_of_them)
             } else {
-                "No worries, the next take starts by itself."
+                stringResource(R.string.head_no_worries_the_next_take_starts_by)
             }
             else -> ui.motion.instruction(ui.repetitions)
         },
@@ -418,7 +420,7 @@ private fun TakeDots(ui: TeachUi, actions: TeachActions) {
                     }
                     .background(fill, shape)
                     .border(2.dp, if (kept) colors.tertiary else colors.outline, shape)
-                    .clickable(enabled = kept, onClickLabel = "Redo take ${index + 1}", role = Role.Button) {
+                    .clickable(enabled = kept, onClickLabel = stringResource(R.string.head_redo_take, index + 1), role = Role.Button) {
                         haptic.quickClick()
                         actions.redoTake(index)
                     }
@@ -445,16 +447,16 @@ private fun TestStep(ui: TeachUi, actions: TeachActions) {
     val name = (ui.draft ?: ui.target)?.name?.lowercase() ?: ui.motion.label.lowercase()
     when {
         ui.testFinished -> {
-            CoachLine(if (ui.testPassed) "You're set. Your head is a remote." else "Almost there.")
+            CoachLine(if (ui.testPassed) stringResource(R.string.head_youre_set_your_head_is_a_remote) else stringResource(R.string.head_almost_there))
             Text(
                 testSummary(ui),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val primaryLabel = when (ui.mode) {
-                TeachMode.NEW -> "Choose what it does"
-                TeachMode.MORE_SCANS -> "Save scans"
-                TeachMode.TRY -> "Done"
+                TeachMode.NEW -> stringResource(R.string.head_choose_what_it_does)
+                TeachMode.MORE_SCANS -> stringResource(R.string.head_save_scans)
+                TeachMode.TRY -> stringResource(R.string.shell_done)
             }
             if (ui.testPassed) {
                 Button(
@@ -466,42 +468,42 @@ private fun TestStep(ui: TeachUi, actions: TeachActions) {
                     onClick = { haptic.quickClick(); actions.retest() },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Test again") }
+                ) { Text(stringResource(R.string.head_test_again)) }
             } else {
                 Button(
                     onClick = { haptic.quickClick(); actions.recordAgain() },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                ) { Text(if (ui.mode == TeachMode.TRY) "Add scans to teach it" else "Record again", style = MaterialTheme.typography.titleMedium) }
+                ) { Text(if (ui.mode == TeachMode.TRY) stringResource(R.string.head_add_scans_to_teach_it) else stringResource(R.string.head_record_again), style = MaterialTheme.typography.titleMedium) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = { haptic.quickClick(); actions.retest() },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f),
-                    ) { Text("Test again") }
+                    ) { Text(stringResource(R.string.head_test_again)) }
                     TextButton(
                         onClick = { haptic.quickClick(); actions.continueAfterTest() },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f),
-                    ) { Text(if (ui.mode == TeachMode.TRY) "Close" else "Keep anyway") }
+                    ) { Text(if (ui.mode == TeachMode.TRY) stringResource(R.string.shell_close) else stringResource(R.string.head_keep_anyway)) }
                 }
             }
         }
         ui.roundActive -> {
-            CoachLine("Your turn! Do your $name.")
+            CoachLine(stringResource(R.string.head_your_turn_do_your, name))
             Text(ui.motion.instruction(ui.repetitions), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         else -> {
             CoachLine(
                 when (last?.outcome) {
-                    TestOutcome.HIT -> "Got it!"
-                    TestOutcome.WRONG -> "That looked like ${last.wrongName?.lowercase() ?: "another gesture"}."
-                    TestOutcome.MISS -> "Didn't catch that. Again?"
-                    null -> "Test time. Freeze for a sec…"
+                    TestOutcome.HIT -> stringResource(R.string.head_got_it)
+                    TestOutcome.WRONG -> stringResource(R.string.head_that_looked_like, last.wrongName?.lowercase() ?: "another gesture")
+                    TestOutcome.MISS -> stringResource(R.string.head_didnt_catch_that_again)
+                    null -> stringResource(R.string.head_test_time_freeze_for_a_sec)
                 },
             )
             Text(
-                "Round ${(ui.rounds.size + 1).coerceAtMost(TeachUi.TEST_ROUNDS)} of ${TeachUi.TEST_ROUNDS} starts in a moment.",
+                stringResource(R.string.head_round_of_starts_in_a_moment, (ui.rounds.size + 1).coerceAtMost(TeachUi.TEST_ROUNDS), TeachUi.TEST_ROUNDS),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -583,13 +585,13 @@ private fun RoundShapes(ui: TeachUi) {
 @Composable
 private fun ActionStep(ui: TeachUi, actions: TeachActions) {
     val haptic = LocalHapticController.current
-    CoachLine("What should it do?")
+    CoachLine(stringResource(R.string.head_what_should_it_do))
     ActionPicker(selected = ui.action, onSelect = actions.chooseAction)
     Button(
         onClick = { haptic.quickClick(); actions.save() },
         shapes = ButtonDefaults.shapes(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Save gesture", style = MaterialTheme.typography.titleMedium) }
+    ) { Text(stringResource(R.string.head_save_gesture), style = MaterialTheme.typography.titleMedium) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -608,9 +610,9 @@ private fun DoneStep(ui: TeachUi, actions: TeachActions) {
         Column(Modifier.weight(1f)) {
             CoachLine(
                 when (ui.mode) {
-                    TeachMode.NEW -> "Saved."
-                    TeachMode.MORE_SCANS -> "Sharper now."
-                    TeachMode.TRY -> if (ui.testPassed) "Working nicely." else "Test finished."
+                    TeachMode.NEW -> stringResource(R.string.head_saved)
+                    TeachMode.MORE_SCANS -> stringResource(R.string.head_sharper_now)
+                    TeachMode.TRY -> if (ui.testPassed) stringResource(R.string.head_working_nicely) else stringResource(R.string.head_test_finished)
                 },
             )
             Text(
@@ -625,7 +627,7 @@ private fun DoneStep(ui: TeachUi, actions: TeachActions) {
         onClick = { haptic.quickClick(); actions.close() },
         shapes = ButtonDefaults.shapes(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Done", style = MaterialTheme.typography.titleMedium) }
+    ) { Text(stringResource(R.string.shell_done), style = MaterialTheme.typography.titleMedium) }
 }
 
 /** Pops a big numbered shape per counted bump while recording. */
@@ -647,7 +649,7 @@ private fun StageOverlay(ui: TeachUi, modifier: Modifier) {
         when {
             count == null -> Box(Modifier.size(1.dp))
             count == 0 -> Text(
-                "Go!",
+                stringResource(R.string.head_go),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.onPrimary,
                 modifier = Modifier.background(colors.primary, RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 8.dp),

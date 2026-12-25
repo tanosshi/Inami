@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -65,6 +66,7 @@ import com.tanos.inami.designsystem.component.MorphingShapeBadge
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
 import com.tanos.inami.feature.shell.settings.openSafely
 import com.tanos.inami.model.ReleaseHighlight
@@ -148,7 +150,7 @@ internal fun WhatsNewSheet(
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         NewsLayout(
-            title = "What's new",
+            title = stringResource(R.string.shell_whats_new),
             version = notes.first().version,
             list = {
                 notes.forEachIndexed { index, version ->
@@ -166,7 +168,7 @@ internal fun WhatsNewSheet(
                 shapes = ButtonDefaults.shapesFor(height),
                 contentPadding = ButtonDefaults.contentPaddingFor(height),
                 modifier = Modifier.fillMaxWidth().heightIn(min = height),
-            ) { Text("Got it", style = ButtonDefaults.textStyleFor(height)) }
+            ) { Text(stringResource(R.string.news_got_it), style = ButtonDefaults.textStyleFor(height)) }
         }
     }
 }
@@ -188,15 +190,15 @@ private fun NewVersionContent(
         ).joinToString(" · ")
     }
     NewsLayout(
-        title = "New version",
+        title = stringResource(R.string.news_new_version),
         version = update.version,
         details = details,
         important = update.notes?.important,
         list = { update.notes?.let { releaseNotes(it, onOpenPlace = null) } },
     ) {
         SheetButtons(
-            confirm = if (update.file != null) "Get ${update.version}" else "Open on GitHub",
-            decline = "Later",
+            confirm = if (update.file != null) stringResource(R.string.shell_get, update.version) else stringResource(R.string.news_open_on_github),
+            decline = stringResource(R.string.news_later),
             enabled = true,
             busy = false,
             onConfirm = onGet,
@@ -204,9 +206,9 @@ private fun NewVersionContent(
         )
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (update.notes == null && update.file != null) {
-                TextButton(onClick = onOpenRelease, shapes = ButtonDefaults.shapes()) { Text("See what changed") }
+                TextButton(onClick = onOpenRelease, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.news_see_what_changed)) }
             }
-            TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) { Text("Skip this version") }
+            TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.news_skip_this_version)) }
         }
     }
 }
@@ -285,7 +287,7 @@ private fun HighlightRow(highlight: ReleaseHighlight, index: Int, count: Int, on
         count = count,
         containerColor = colors.surfaceContainerHigh,
         onClick = place?.let { { haptic.quickClick(); onOpenPlace?.invoke(it) } },
-        onClickLabel = "Show me",
+        onClickLabel = stringResource(R.string.news_show_me),
     ) {
         MorphingShapeBadge(
             from = MaterialShapes.Circle,
@@ -319,7 +321,7 @@ private fun SectionRow(section: ReleaseSection, index: Int, count: Int, modifier
         modifier = modifier.semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = { haptic.quickClick(); open = !open },
-        onClickLabel = if (open) "Hide" else "Show",
+        onClickLabel = if (open) stringResource(R.string.news_hide) else stringResource(R.string.news_show),
     ) {
         Column(Modifier.weight(1f)) {
             Text(

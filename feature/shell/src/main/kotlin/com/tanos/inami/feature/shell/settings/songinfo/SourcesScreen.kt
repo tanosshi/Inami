@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,6 +30,7 @@ import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.designsystem.health.FeatureLineContent
 import com.tanos.inami.designsystem.health.FeatureLineText
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
@@ -63,10 +65,10 @@ internal fun SourcesScreen(
         if (shown.isEmpty) {
             SettingsPlainItem {
                 InamiEmptyState(
-                    message = "No sources for ${listOf(kind).inWords()} yet",
-                    hint = "Pick who Inami may ask. You can change it at any time.",
+                    message = stringResource(R.string.settings_no_sources_for_yet, listOf(kind).inWords()),
+                    hint = stringResource(R.string.settings_pick_who_inami_may_ask_you_can),
                     icon = kind.icon,
-                    actionLabel = "Choose sources",
+                    actionLabel = stringResource(R.string.settings_choose_sources),
                     onAction = {
                         haptic.sectionOpen()
                         viewModel.addSources(kind)
@@ -78,7 +80,7 @@ internal fun SourcesScreen(
             SettingsExplainer(explain(kind, shown, current))
             if (kind == CustomProviderCategory.LYRICS && shown.used.isNotEmpty() && !current.showsOnlineLyrics) {
                 FeatureLineContent(
-                    text = FeatureLineText("Lyrics come from your own files only, so these aren't used yet", "Use them"),
+                    text = FeatureLineText(stringResource(R.string.settings_lyrics_come_from_your_own_files_only), stringResource(R.string.settings_use_them)),
                     modifier = Modifier.settingsCardSurface(
                         rememberSettingsCardSurface(),
                         MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -90,7 +92,7 @@ internal fun SourcesScreen(
                 }
             }
             if (shown.used.isNotEmpty()) {
-                SettingsSubheader(if (shown.movable > 1) "Asked in this order" else "In use")
+                SettingsSubheader(if (shown.movable > 1) stringResource(R.string.settings_asked_in_this_order) else stringResource(R.string.settings_in_use))
                 UsedSources(
                     lists = shown,
                     onTurnOff = { viewModel.setSource(it, false) },
@@ -98,7 +100,7 @@ internal fun SourcesScreen(
                 )
             }
             if (shown.off.isNotEmpty()) {
-                SettingsSubheader("Off")
+                SettingsSubheader(stringResource(R.string.settings_off))
                 shown.off.forEach { row ->
                     key(row.key) {
                         CheckRow(
@@ -111,21 +113,21 @@ internal fun SourcesScreen(
                 }
             }
             if (shown.movable > 1) {
-                SettingsSubheader("Speed")
+                SettingsSubheader(stringResource(R.string.settings_speed))
                 SwitchRow(
-                    title = "Ask all at once",
-                    subtitle = "The first answer wins, whatever the order. Uses more data",
+                    title = stringResource(R.string.settings_ask_all_at_once),
+                    subtitle = stringResource(R.string.settings_the_first_answer_wins_whatever_the_order),
                     checked = if (kind == CustomProviderCategory.COVERS) current.enricherBehavior.raceCovers else current.enricherBehavior.raceArtistImages,
                     onCheckedChange = { viewModel.setRace(kind, it) },
                     icon = Icons.Rounded.Bolt,
                 )
             }
         }
-        SettingsSubheader("More")
+        SettingsSubheader(stringResource(R.string.settings_more))
         SettingsNavigationRow(
             icon = Icons.Rounded.AddCircleOutline,
-            title = "Get more sources",
-            subtitle = "Every source is a small plugin",
+            title = stringResource(R.string.settings_get_more_sources),
+            subtitle = stringResource(R.string.settings_every_source_is_a_small_plugin),
             onClick = onOpenPlugins,
         )
         if (MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in current.metadataEnricherOptions && kind == CustomProviderCategory.ARTIST_COVERS) {
@@ -217,18 +219,18 @@ private fun SourceQuestion(option: MetadataEnricherOption, onDismiss: () -> Unit
     val youTube = option == MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (youTube) "Show comments from YouTube?" else "Show comments from Last.fm?") },
+        title = { Text(if (youTube) stringResource(R.string.settings_show_comments_from_youtube) else stringResource(R.string.settings_show_comments_from_last_fm)) },
         text = {
             Text(
-                if (youTube) "Inami then asks YouTube for the comments of your songs. You're responsible for following its rules where you live."
-                else "Last.fm is a small service that asks apps to go easy on it. For a large library another source is the better choice.",
+                if (youTube) stringResource(R.string.settings_inami_then_asks_youtube_for_the_comments)
+                else stringResource(R.string.settings_last_fm_is_a_small_service_that),
             )
         },
         dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Keep off") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_keep_off)) }
         },
         confirmButton = {
-            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text("Turn on") }
+            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_turn_on)) }
         },
     )
 }

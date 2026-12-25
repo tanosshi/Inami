@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
@@ -53,6 +54,7 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsItemRole
@@ -96,16 +98,15 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
     }
 
     SwitchRow(
-        title = "Remote access",
-        subtitle = if (settings.enabled) "Other Inami devices on this Wi-Fi can find and connect to this one" else "Off",
+        title = stringResource(R.string.settings_remote_access),
+        subtitle = if (settings.enabled) stringResource(R.string.settings_other_inami_devices_on_this_wi_fi) else stringResource(R.string.settings_off),
         checked = settings.enabled,
         onCheckedChange = { enabled -> update { it.copy(enabled = enabled) } },
         icon = Icons.Filled.WifiTethering,
     )
     if (!settings.enabled) {
         SettingsExplainer(
-            "Turn this on to play, browse and control this device's music from your other Inami devices. " +
-                "Only devices you approve can connect, and only on your own network.",
+            stringResource(R.string.settings_turn_this_on_to_play_browse_and),
         )
     }
     AnimatedVisibility(visible = state.pendingPairing != null, modifier = Modifier.settingsRole(SettingsItemRole.PLAIN)) {
@@ -120,16 +121,16 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
     if (settings.enabled) HostAddressCard(state)
     error?.let { SettingsNote(it, color = MaterialTheme.colorScheme.error) }
 
-    SettingsSubheader("This device")
+    SettingsSubheader(stringResource(R.string.settings_this_device))
     RemoteValueRow(
-        title = "Device name",
+        title = stringResource(R.string.settings_device_name),
         value = settings.deviceName,
         icon = Icons.Filled.Badge,
         onClick = { dialog = HostDialog.DeviceName },
     )
     SwitchRow(
-        title = "Require approval for new devices",
-        subtitle = "Confirm a matching code on both devices",
+        title = stringResource(R.string.settings_require_approval_for_new_devices),
+        subtitle = stringResource(R.string.settings_confirm_a_matching_code_on_both_devices),
         checked = settings.requirePairingApproval,
         onCheckedChange = { on ->
             if (on) update { it.copy(requirePairingApproval = true) } else dialog = HostDialog.StopApproval
@@ -138,9 +139,9 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
         icon = Icons.Filled.VerifiedUser,
     )
 
-    SettingsSubheader("Paired devices")
+    SettingsSubheader(stringResource(R.string.settings_paired_devices))
     if (state.pairedDevices.isEmpty()) {
-        SettingsNote("No devices can control this one yet. Pair from the other device's Remote settings.")
+        SettingsNote(stringResource(R.string.settings_no_devices_can_control_this_one_yet))
     }
     state.pairedDevices.forEach { device ->
         key(device.id) {
@@ -155,54 +156,54 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
         }
     }
 
-    SettingsSubheader("Sharing")
+    SettingsSubheader(stringResource(R.string.settings_sharing))
     val sharing = settings.sharing
-    SwitchRow("Playback control", "Play, pause, skip and change the queue", sharing.allowPlaybackControl, { on ->
+    SwitchRow(stringResource(R.string.settings_playback_control), stringResource(R.string.settings_play_pause_skip_and_change_the_queue), sharing.allowPlaybackControl, { on ->
         update { it.copy(sharing = it.sharing.copy(allowPlaybackControl = on)) }
     }, icon = Icons.Filled.PlayCircle)
-    SwitchRow("Full library access", "Browse every song, album and artist", sharing.fullLibraryAccess, { on ->
+    SwitchRow(stringResource(R.string.settings_full_library_access), stringResource(R.string.settings_browse_every_song_album_and_artist), sharing.fullLibraryAccess, { on ->
         update { it.copy(sharing = it.sharing.copy(fullLibraryAccess = on)) }
     }, icon = Icons.Filled.LibraryMusic)
-    SwitchRow("Playlist access", "See and edit playlists", sharing.playlistAccess, { on ->
+    SwitchRow(stringResource(R.string.settings_playlist_access), stringResource(R.string.settings_see_and_edit_playlists), sharing.playlistAccess, { on ->
         update { it.copy(sharing = it.sharing.copy(playlistAccess = on)) }
     }, icon = Icons.AutoMirrored.Filled.QueueMusic)
-    SwitchRow("Send metadata", "Album, genre, year and other song details", sharing.sendMetadata, { on ->
+    SwitchRow(stringResource(R.string.settings_send_metadata), stringResource(R.string.settings_album_genre_year_and_other_song_details), sharing.sendMetadata, { on ->
         update { it.copy(sharing = it.sharing.copy(sendMetadata = on)) }
     }, icon = Icons.Filled.Description)
-    SwitchRow("Lookup details", "Let them find these songs in their own library or online", sharing.allowLookupIdentity, { on ->
+    SwitchRow(stringResource(R.string.settings_lookup_details), stringResource(R.string.settings_let_them_find_these_songs_in_their), sharing.allowLookupIdentity, { on ->
         update { it.copy(sharing = it.sharing.copy(allowLookupIdentity = on)) }
     }, icon = Icons.Filled.TravelExplore)
-    SwitchRow("Send artwork", "Album and artist pictures", sharing.sendArtwork, { on ->
+    SwitchRow(stringResource(R.string.settings_send_artwork), stringResource(R.string.settings_album_and_artist_pictures), sharing.sendArtwork, { on ->
         update { it.copy(sharing = it.sharing.copy(sendArtwork = on)) }
     }, icon = Icons.Filled.Image)
     AnimatedVisibility(visible = sharing.sendArtwork) {
-        SwitchRow("Full-size artwork", "Off saves data", sharing.fullSizeArtwork, { on ->
+        SwitchRow(stringResource(R.string.settings_full_size_artwork), stringResource(R.string.settings_off_saves_data), sharing.fullSizeArtwork, { on ->
             update { it.copy(sharing = it.sharing.copy(fullSizeArtwork = on)) }
         }, icon = Icons.Filled.HighQuality)
     }
-    SwitchRow("Send lyrics", "Lyrics saved on this device", sharing.sendLyrics, { on ->
+    SwitchRow(stringResource(R.string.settings_send_lyrics), stringResource(R.string.settings_lyrics_saved_on_this_device), sharing.sendLyrics, { on ->
         update { it.copy(sharing = it.sharing.copy(sendLyrics = on)) }
     }, icon = Icons.Filled.Lyrics)
-    SwitchRow("Send listening history", "Recently played songs", sharing.sendListeningHistory, { on ->
+    SwitchRow(stringResource(R.string.settings_send_listening_history), stringResource(R.string.settings_recently_played_songs), sharing.sendListeningHistory, { on ->
         update { it.copy(sharing = it.sharing.copy(sendListeningHistory = on)) }
     }, icon = Icons.Filled.History)
-    SwitchRow("Send play statistics", "Play counts and most played songs", sharing.sendPlayStatistics, { on ->
+    SwitchRow(stringResource(R.string.settings_send_play_statistics), stringResource(R.string.settings_play_counts_and_most_played_songs), sharing.sendPlayStatistics, { on ->
         update { it.copy(sharing = it.sharing.copy(sendPlayStatistics = on)) }
     }, icon = Icons.Filled.BarChart)
-    SettingsExplainer("These limits apply to every paired device, on top of the access you gave each one.")
+    SettingsExplainer(stringResource(R.string.settings_these_limits_apply_to_every_paired_device))
 
-    SettingsSubheader("Audio")
+    SettingsSubheader(stringResource(R.string.settings_audio))
     val audio = sharing.audio
-    SwitchRow("Allow streaming", "Others play songs from here on their own speakers", audio.allowStreaming, { on ->
+    SwitchRow(stringResource(R.string.settings_allow_streaming), stringResource(R.string.settings_others_play_songs_from_here_on_their), audio.allowStreaming, { on ->
         update { it.copy(sharing = it.sharing.copy(audio = it.sharing.audio.copy(allowStreaming = on))) }
     }, icon = Icons.Filled.GraphicEq)
-    SwitchRow("Allow saving", "Others keep their own copies of songs from here", audio.allowFullFileDownloads, { on ->
+    SwitchRow(stringResource(R.string.settings_allow_saving), stringResource(R.string.settings_others_keep_their_own_copies_of_songs), audio.allowFullFileDownloads, { on ->
         update { it.copy(sharing = it.sharing.copy(audio = it.sharing.audio.copy(allowFullFileDownloads = on))) }
     }, icon = Icons.Filled.Download)
     AnimatedVisibility(visible = audio.allowStreaming || audio.allowFullFileDownloads) {
         RemoteCardBlock(
-            title = "Simultaneous transfers",
-            subtitle = "Songs other devices may stream or save at once",
+            title = stringResource(R.string.settings_simultaneous_transfers),
+            subtitle = stringResource(R.string.settings_songs_other_devices_may_stream_or_save),
             icon = Icons.Filled.SwapVert,
         ) {
             InamiConnectedChoiceGroup(
@@ -219,30 +220,30 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
 
     SettingsAdvancedSection(stateKey = "remoteHost", titles = HostAdvancedTitles) {
         SwitchRow(
-            title = "Show on the local network",
-            subtitle = "Nearby devices find this one without typing an address",
+            title = stringResource(R.string.settings_show_on_the_local_network),
+            subtitle = stringResource(R.string.settings_nearby_devices_find_this_one_without),
             checked = settings.discoveryEnabled,
             onCheckedChange = { on -> update { it.copy(discoveryEnabled = on) } },
             icon = Icons.Filled.Radar,
         )
         SwitchRow(
-            title = "Start automatically",
-            subtitle = "Turn Remote access on when Inami starts",
+            title = stringResource(R.string.settings_start_automatically),
+            subtitle = stringResource(R.string.settings_turn_remote_access_on_when_inami_starts),
             checked = settings.startAutomatically,
             onCheckedChange = { on -> update { it.copy(startAutomatically = on) } },
             icon = Icons.Filled.PowerSettingsNew,
         )
         if (state.supportsBackgroundAvailability) {
             SwitchRow(
-                title = "Keep available in background",
-                subtitle = "Stay reachable while Inami is closed. Uses more battery",
+                title = stringResource(R.string.settings_keep_available_in_background),
+                subtitle = stringResource(R.string.settings_stay_reachable_while_inami_is_closed_uses),
                 checked = settings.keepAvailableInBackground,
                 onCheckedChange = { on -> update { it.copy(keepAvailableInBackground = on) } },
                 icon = Icons.Filled.BatteryStd,
             )
         }
         RemoteValueRow(
-            title = "Port",
+            title = stringResource(R.string.settings_port),
             value = settings.port.toString(),
             icon = Icons.Filled.Router,
             onClick = { dialog = HostDialog.Port },
@@ -272,7 +273,7 @@ private fun HostAddressCard(state: RemoteHostSettingsUiState) {
     ) {
         when {
             state.running -> {
-                Text("Reachable at", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                Text(stringResource(R.string.settings_reachable_at), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 SelectionContainer {
                     Text(
                         RemoteSettingsText.addresses(state.addresses, state.port) ?: "",
@@ -282,26 +283,26 @@ private fun HostAddressCard(state: RemoteHostSettingsUiState) {
                 }
                 Text(
                     RemoteSettingsText.connectedDevices(state.connectedDevices) +
-                        " · Type this on the other device if it doesn't find this one",
+                        stringResource(R.string.settings_type_this_on_the_other_device_if),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
             state.error != null -> {
-                Text("Sharing couldn't start", style = MaterialTheme.typography.titleMedium, color = colors.error)
+                Text(stringResource(R.string.settings_sharing_couldnt_start), style = MaterialTheme.typography.titleMedium, color = colors.error)
                 Text(state.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             state.supportsBackgroundAvailability -> {
-                Text("Paused", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.settings_paused), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Not running while Inami is in the background. Turn on Keep available in background below.",
+                    stringResource(R.string.settings_not_running_while_inami_is_in_the),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
             else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(32.dp)) }
-                Text("Starting…", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.settings_starting_2), style = MaterialTheme.typography.titleMedium)
             }
         }
         state.discoveryError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
@@ -329,18 +330,18 @@ private fun PairedDeviceRow(
         onClick = if (device.revoked) ({ menu = true }) else onChangeAccess,
     ) {
         Box {
-            InamiTooltip("Actions for ${device.name}") {
+            InamiTooltip(stringResource(R.string.settings_actions_for, device.name)) {
                 IconButton(onClick = { haptic.quickClick(); menu = true }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${device.name}")
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.settings_actions_for, device.name))
                 }
             }
             InamiDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                InamiDropdownMenuItem(text = "Rename", onClick = { menu = false; onRename() })
+                InamiDropdownMenuItem(text = stringResource(R.string.settings_rename), onClick = { menu = false; onRename() })
                 if (!device.revoked) {
-                    InamiDropdownMenuItem(text = "Change access", onClick = { menu = false; onChangeAccess() })
-                    InamiDropdownMenuItem(text = "Revoke", onClick = { menu = false; onRevoke() })
+                    InamiDropdownMenuItem(text = stringResource(R.string.settings_change_access), onClick = { menu = false; onChangeAccess() })
+                    InamiDropdownMenuItem(text = stringResource(R.string.settings_revoke), onClick = { menu = false; onRevoke() })
                 }
-                InamiDropdownMenuItem(text = "Forget", onClick = { menu = false; onForget() })
+                InamiDropdownMenuItem(text = stringResource(R.string.settings_forget), onClick = { menu = false; onForget() })
             }
         }
     }
@@ -358,17 +359,17 @@ private fun HostDialogs(
     when (dialog) {
         null -> Unit
         HostDialog.DeviceName -> TextEntryDialog(
-            title = "Device name",
+            title = stringResource(R.string.settings_device_name),
             initial = settings.deviceName,
-            supporting = "Other devices see this name",
+            supporting = stringResource(R.string.settings_other_devices_see_this_name),
             validate = { RemoteSettingsText.deviceNameError(it) },
             onConfirm = { name -> update { it.copy(deviceName = name.trim()) } },
             onDismiss = onDismiss,
         )
         HostDialog.Port -> TextEntryDialog(
-            title = "Port",
+            title = stringResource(R.string.settings_port),
             initial = settings.port.toString(),
-            supporting = "Only change this if another app already uses ${settings.port}",
+            supporting = stringResource(R.string.settings_only_change_this_if_another_app_already, settings.port),
             numeric = true,
             validate = { if (RemoteSettingsText.parsePort(it) == null) "Enter a port between 1 and 65535" else null },
             onConfirm = { text ->
@@ -378,7 +379,7 @@ private fun HostDialogs(
             onDismiss = onDismiss,
         )
         is HostDialog.Rename -> TextEntryDialog(
-            title = "Rename device",
+            title = stringResource(R.string.settings_rename_device),
             initial = dialog.device.name,
             validate = { RemoteSettingsText.deviceNameError(it) },
             onConfirm = { name -> perform("Couldn't rename this device. Try again") { host.rename(dialog.device.id, name.trim()) } },
@@ -392,27 +393,23 @@ private fun HostDialogs(
             onDismiss = onDismiss,
         )
         is HostDialog.Revoke -> ConfirmDialog(
-            title = "Revoke ${dialog.device.name}?",
-            text = "${dialog.device.name} can no longer control this device. It stays in this list as revoked " +
-                "until you forget it, and it must pair again to reconnect.",
-            confirmLabel = "Revoke",
+            title = stringResource(R.string.settings_revoke_2, dialog.device.name),
+            text = stringResource(R.string.settings_can_no_longer_control_this_device_it, dialog.device.name),
+            confirmLabel = stringResource(R.string.settings_revoke),
             onConfirm = { perform("Couldn't revoke this device. Try again") { host.revoke(dialog.device.id) } },
             onDismiss = onDismiss,
         )
         is HostDialog.Forget -> ConfirmDialog(
-            title = "Forget ${dialog.device.name}?",
-            text = "${dialog.device.name} is removed from this list and can no longer connect. " +
-                "To control this device again it must pair from the start.",
-            confirmLabel = "Forget",
+            title = stringResource(R.string.settings_forget_2, dialog.device.name),
+            text = stringResource(R.string.settings_is_removed_from_this_list_and_can, dialog.device.name),
+            confirmLabel = stringResource(R.string.settings_forget),
             onConfirm = { perform("Couldn't forget this device. Try again") { host.forget(dialog.device.id) } },
             onDismiss = onDismiss,
         )
         HostDialog.StopApproval -> ConfirmDialog(
-            title = "Stop asking before pairing?",
-            text = "Any Inami device on this network can then pair without your approval. It gets playback, " +
-                "library and playlist access; anything more still has to be allowed here. Only do this on a " +
-                "network you trust.",
-            confirmLabel = "Stop asking",
+            title = stringResource(R.string.settings_stop_asking_before_pairing),
+            text = stringResource(R.string.settings_any_inami_device_on_this_network_can),
+            confirmLabel = stringResource(R.string.settings_stop_asking),
             onConfirm = { update { it.copy(requirePairingApproval = false) } },
             onDismiss = onDismiss,
         )

@@ -20,12 +20,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.NewReleaseSettings
 import kotlin.math.roundToInt
 
@@ -35,36 +37,36 @@ internal fun HomeNewReleaseSettings(
     sectionVisible: Boolean,
     onChange: (NewReleaseSettings) -> Unit,
 ) {
-    SettingsSubheader("New releases")
+    SettingsSubheader(stringResource(R.string.settings_new_releases))
     if (!sectionVisible) {
-        SettingsNote("Turn on New releases under Sections to see fresh music from the artists you play most.")
+        SettingsNote(stringResource(R.string.settings_turn_on_new_releases_under_sections_to))
         return
     }
     HomeNumberSlider(
-        title = "Artists to check",
-        supporting = "Your most played artists",
+        title = stringResource(R.string.settings_artists_to_check),
+        supporting = stringResource(R.string.settings_your_most_played_artists),
         value = settings.artistLimit,
         range = NewReleaseSettings.ArtistLimitRange,
         valueLabel = { if (it == 1) "Top artist" else "Top $it" },
         onCommit = { onChange(settings.copy(artistLimit = it)) },
     )
     HomeNumberSlider(
-        title = "Minimum plays",
+        title = stringResource(R.string.settings_minimum_plays),
         value = settings.minPlays,
         range = NewReleaseSettings.MinPlaysRange,
         valueLabel = { if (it == 1) "1 play" else "$it plays" },
         onCommit = { onChange(settings.copy(minPlays = it)) },
     )
     HomeNumberSlider(
-        title = "Counts as new for",
+        title = stringResource(R.string.settings_counts_as_new_for),
         value = settings.windowDays,
         range = NewReleaseSettings.WindowDaysRange,
         valueLabel = { if (it % 7 == 0) "${it / 7} weeks" else "$it days" },
         onCommit = { onChange(settings.copy(windowDays = it)) },
     )
     SwitchRow(
-        title = "Show several releases",
-        subtitle = "Swipe between artists",
+        title = stringResource(R.string.settings_show_several_releases),
+        subtitle = stringResource(R.string.settings_swipe_between_artists),
         checked = settings.showMultiple,
         onCheckedChange = { onChange(settings.copy(showMultiple = it)) },
     )
@@ -74,7 +76,7 @@ internal fun HomeNewReleaseSettings(
         exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.spatial()),
     ) {
         HomeNumberSlider(
-            title = "Releases to show",
+            title = stringResource(R.string.settings_releases_to_show),
             value = settings.maxShown,
             range = NewReleaseSettings.MaxShownRange,
             valueLabel = { "Up to $it" },

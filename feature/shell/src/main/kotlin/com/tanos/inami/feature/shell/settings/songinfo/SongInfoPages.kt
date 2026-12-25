@@ -21,11 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.CustomProviderEditorScreen
 import com.tanos.inami.feature.shell.settings.CustomProviderViewModel
 import com.tanos.inami.feature.shell.settings.ProviderTestScreen
@@ -113,7 +115,7 @@ internal fun SongInfoScaffold(
                 title = title,
                 subtitle = subtitle,
                 onNavigateUp = onNavigateUp,
-                navigationLabel = "Back",
+                navigationLabel = stringResource(R.string.shell_back),
                 scrollBehavior = scrollBehavior,
             )
         },

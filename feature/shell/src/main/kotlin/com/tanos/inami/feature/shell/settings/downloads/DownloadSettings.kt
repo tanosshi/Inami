@@ -5,11 +5,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsActionRow
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -41,17 +43,17 @@ internal fun DownloadSettings(settings: AppSettings, viewModel: SettingsViewMode
 
     DownloadFolderRow(settings, viewModel)
     SwitchRow(
-        title = "Download on Wi-Fi only",
-        subtitle = if (settings.downloadOnWifiOnly) "Downloads wait until there is Wi-Fi" else "Downloads use mobile data too",
+        title = stringResource(R.string.settings_download_on_wi_fi_only),
+        subtitle = if (settings.downloadOnWifiOnly) stringResource(R.string.settings_downloads_wait_until_there_is_wi_fi) else stringResource(R.string.settings_downloads_use_mobile_data_too),
         checked = settings.downloadOnWifiOnly,
         onCheckedChange = viewModel::setDownloadOnWifiOnly,
     )
     DownloadSourceChoice(settings, viewModel::setStreamLikeDownloadSource) { onOpen(SettingsCategory.PROVIDERS) }
 
-    SettingsSubheader("Automatic downloads")
+    SettingsSubheader(stringResource(R.string.settings_automatic_downloads))
     SwitchRow(
         title = IMPORTED_PLAYLISTS_TITLE,
-        subtitle = "Songs found online for a playlist you bring in are saved to your library",
+        subtitle = stringResource(R.string.settings_songs_found_online_for_a_playlist_you),
         checked = settings.resolveImportDownloadsEnabled,
         onCheckedChange = viewModel::setResolveImportDownloadsEnabled,
         feature = FeatureId.RESOLVED_DOWNLOADS,
@@ -77,13 +79,13 @@ internal fun DownloadSettings(settings: AppSettings, viewModel: SettingsViewMode
 
     SettingsAdvancedSection(stateKey = "downloads", titles = setOf("Concurrent downloads")) {
         SettingsSliderRow(
-            title = "Concurrent downloads",
+            title = stringResource(R.string.settings_concurrent_downloads),
             value = settings.maxConcurrentDownloads.toFloat(),
             valueRange = MIN_CONCURRENT_DOWNLOADS.toFloat()..MAX_CONCURRENT_DOWNLOADS.toFloat(),
             steps = MAX_CONCURRENT_DOWNLOADS - MIN_CONCURRENT_DOWNLOADS - 1,
             valueLabel = { "${it.roundToInt()} at once" },
             onValueCommit = { viewModel.setMaxConcurrentDownloads(it.roundToInt()) },
-            icon = settingsIconFor("Concurrent downloads"),
+            icon = settingsIconFor(stringResource(R.string.settings_concurrent_downloads)),
         )
     }
 }
@@ -102,19 +104,19 @@ private fun DownloadFolderRow(settings: AppSettings, viewModel: SettingsViewMode
     val folder = settings.downloadTreeUri?.let(::readableTreeUri)
     val broken = problem.takeIf { folder != null }
     SettingsActionRow(
-        title = "Download folder",
+        title = stringResource(R.string.settings_download_folder),
         subtitle = when {
-            folder == null -> "No folder chosen"
-            broken != null -> "$folder. ${broken.reason} Choose it again."
+            folder == null -> stringResource(R.string.settings_no_folder_chosen)
+            broken != null -> stringResource(R.string.settings_choose_it_again, folder, broken.reason)
             else -> folder
         },
         subtitleColor = if (folder == null || broken != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        actionLabel = if (folder == null) "Choose" else "Change",
+        actionLabel = if (folder == null) stringResource(R.string.settings_choose) else stringResource(R.string.settings_change),
         onClick = {
             haptic.quickClick()
             picker.launch(downloadFolderPickerStart(settings.downloadTreeUri))
         },
-        icon = settingsIconFor("Download folder"),
+        icon = settingsIconFor(stringResource(R.string.settings_download_folder)),
     )
 }
 
@@ -126,8 +128,8 @@ private fun DownloadSourceChoice(settings: AppSettings, onSelect: (StreamLikeDow
     if (!settings.soulseekEnabled && !settings.streamingEnabled) {
         SettingsActionRow(
             title = DOWNLOAD_SOURCE_TITLE,
-            subtitle = "Nothing to download from yet. Turn on a music source first.",
-            actionLabel = "Choose",
+            subtitle = stringResource(R.string.settings_nothing_to_download_from_yet_turn_on),
+            actionLabel = stringResource(R.string.settings_choose),
             onClick = onOpenSources,
             icon = settingsIconFor(DOWNLOAD_SOURCE_TITLE),
         )
@@ -142,9 +144,9 @@ private fun DownloadSourceChoice(settings: AppSettings, onSelect: (StreamLikeDow
     SettingsChoiceCard(
         title = DOWNLOAD_SOURCE_TITLE,
         subtitle = when {
-            selected == StreamLikeDownloadSource.YOUTUBE_MUSIC -> "Quick, and nearly every song is there. Never lossless."
-            settings.streamingEnabled -> "Soulseek first, often lossless. YouTube when nobody shares the song."
-            else -> "Only from Soulseek, often lossless. Not every song is there."
+            selected == StreamLikeDownloadSource.YOUTUBE_MUSIC -> stringResource(R.string.settings_quick_and_nearly_every_song_is_there)
+            settings.streamingEnabled -> stringResource(R.string.settings_soulseek_first_often_lossless_youtube)
+            else -> stringResource(R.string.settings_only_from_soulseek_often_lossless_not)
         },
         options = options,
         selected = selected,

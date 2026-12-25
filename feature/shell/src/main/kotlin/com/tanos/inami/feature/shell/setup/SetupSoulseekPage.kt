@@ -4,6 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
 
@@ -13,14 +15,14 @@ internal fun SetupSoulseekPage(modifier: Modifier = Modifier) {
     val soulseek = LocalProviders.current.uis.firstOrNull { it.providerId == ProviderIds.SOULSEEK } ?: return
     SetupPageLayout(
         page = SetupPage.SOULSEEK,
-        title = "Join Soulseek",
-        subtitle = "People here share their own collections with each other. You need an account, and something to share back.",
+        title = stringResource(R.string.setup_join_soulseek),
+        subtitle = stringResource(R.string.setup_people_here_share_their_own_collections),
         modifier = modifier,
     ) {
         soulseek.SetupCard(index = 0, count = 1)
         SetupNote(
             icon = Icons.Rounded.Info,
-            text = "Inami hosts no music. You're responsible for what you download and share being legal where you live.",
+            text = stringResource(R.string.setup_inami_hosts_no_music_youre_responsible),
         )
     }
 }

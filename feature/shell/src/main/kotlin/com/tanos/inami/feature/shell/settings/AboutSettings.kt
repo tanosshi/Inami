@@ -92,6 +92,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -113,6 +114,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.externalaudio.UsbDriverInfo
 import com.tanos.inami.feature.shell.BuildConfig
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.news.WhatsNewSheet
 import com.tanos.inami.model.ReleaseNotes
 import com.tanos.inami.provider.DistributionChannel
@@ -242,11 +244,11 @@ internal fun AboutSettings(
 
     AboutHero(state.driver)
 
-    SettingsSubheader("Highlights")
+    SettingsSubheader(stringResource(R.string.settings_highlights))
     ExpressiveHighlights()
 
     val updatesFromHere = providers.channel == DistributionChannel.FULL
-    if (updatesFromHere || state.notes.isNotEmpty()) SettingsSubheader("Updates")
+    if (updatesFromHere || state.notes.isNotEmpty()) SettingsSubheader(stringResource(R.string.settings_updates))
     if (updatesFromHere) {
         UpdateCard(
             status = state.update,
@@ -255,8 +257,8 @@ internal fun AboutSettings(
             onGet = uriHandler::openSafely,
         )
         SwitchRow(
-            title = "Look for updates by itself",
-            subtitle = "Asks GitHub once a day. Nothing about your music is sent.",
+            title = stringResource(R.string.settings_look_for_updates_by_itself),
+            subtitle = stringResource(R.string.settings_asks_github_once_a_day_nothing_about),
             checked = state.checksByItself,
             onCheckedChange = viewModel::setChecksByItself,
             icon = Icons.Rounded.Update,
@@ -265,21 +267,21 @@ internal fun AboutSettings(
     if (state.notes.isNotEmpty()) {
         SettingsNavigationRow(
             icon = Icons.Rounded.NewReleases,
-            title = "What's new",
-            subtitle = "What changed in ${state.notes.first().version} and earlier versions",
+            title = stringResource(R.string.shell_whats_new),
+            subtitle = stringResource(R.string.settings_what_changed_in_and_earlier_versions, state.notes.first().version),
             onClick = { showNotes = true },
         )
     }
 
-    SettingsSubheader("Open source")
+    SettingsSubheader(stringResource(R.string.settings_open_source))
     OpenSourceTiles(onOpen = uriHandler::openSafely)
 
-    SettingsSubheader("Credits & licences")
+    SettingsSubheader(stringResource(R.string.settings_credits_licences))
     if (state.lastFmEnabled) {
         SettingsNavigationRow(
             icon = Icons.Rounded.GraphicEq,
-            title = "Last.fm",
-            subtitle = "Powered by AudioScrobbler: scrobbles, charts, tags and listener counts",
+            title = stringResource(R.string.shell_last_fm),
+            subtitle = stringResource(R.string.settings_powered_by_audioscrobbler_scrobbles),
             onClick = { uriHandler.openSafely(LastFmLinks.HOME) },
             iconContainer = MaterialTheme.colorScheme.primaryContainer,
             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -289,24 +291,24 @@ internal fun AboutSettings(
     if (providers.has(ProviderIds.YOUTUBE)) {
         SettingsNavigationRow(
             icon = Icons.Rounded.FastForward,
-            title = "SponsorBlock",
-            subtitle = "Skip segments by SponsorBlock contributors, sponsor.ajay.app",
+            title = stringResource(R.string.settings_sponsorblock),
+            subtitle = stringResource(R.string.settings_skip_segments_by_sponsorblock),
             onClick = { uriHandler.openSafely(CreditLinks.SPONSORBLOCK) },
-            trailing = { LicenceChip("CC BY-NC-SA 4.0") { uriHandler.openSafely(CreditLinks.SPONSORBLOCK_LICENSE) } },
+            trailing = { LicenceChip(stringResource(R.string.settings_cc_by_nc_sa_4_0)) { uriHandler.openSafely(CreditLinks.SPONSORBLOCK_LICENSE) } },
         )
     }
     SettingsNavigationRow(
         icon = Icons.Rounded.Dataset,
-        title = "Data sources",
-        subtitle = "MusicBrainz, Cover Art Archive, LRCLIB and the other services Inami asks",
+        title = stringResource(R.string.settings_data_sources),
+        subtitle = stringResource(R.string.settings_musicbrainz_cover_art_archive_lrclib_and),
         onClick = { showDataSources = true },
         iconContainer = MaterialTheme.colorScheme.secondaryContainer,
         iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
     )
     SettingsNavigationRow(
         icon = Icons.Rounded.PhotoLibrary,
-        title = "Artist photos",
-        subtitle = "Authors and licences of the Wikimedia Commons photos in your library",
+        title = stringResource(R.string.settings_artist_photos),
+        subtitle = stringResource(R.string.settings_authors_and_licences_of_the_wikimedia),
         onClick = { showImageCredits = true },
         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
         iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -314,16 +316,16 @@ internal fun AboutSettings(
 
     SettingsNavigationRow(
         icon = Icons.Rounded.Description,
-        title = "Open-source licences",
-        subtitle = "Every library in this build and its licence",
+        title = stringResource(R.string.settings_open_source_licences),
+        subtitle = stringResource(R.string.settings_every_library_in_this_build_and_its),
         onClick = { showLicences = true },
     )
 
-    SettingsSubheader("Privacy")
+    SettingsSubheader(stringResource(R.string.settings_privacy))
     SettingsNavigationRow(
         icon = Icons.Rounded.PrivacyTip,
-        title = "Privacy policy",
-        subtitle = "What leaves your phone, to whom, and why",
+        title = stringResource(R.string.settings_privacy_policy),
+        subtitle = stringResource(R.string.settings_what_leaves_your_phone_to_whom_and),
         onClick = { uriHandler.openSafely(InamiConstants.PRIVACY_POLICY_URL) },
         trailing = { OpenIcon() },
     )
@@ -350,9 +352,9 @@ private fun AboutHero(driver: DriverVersionState) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticController.current
     val buildType = when {
-        BuildConfig.DEBUG -> "Debug"
-        com.tanos.inami.common.diagnostics.TestersBuild.enabled -> "Testers"
-        else -> "Release"
+        BuildConfig.DEBUG -> stringResource(R.string.settings_debug)
+        com.tanos.inami.common.diagnostics.TestersBuild.enabled -> stringResource(R.string.settings_testers)
+        else -> stringResource(R.string.settings_release)
     }
 
     var badgeTaps by rememberSaveable { mutableIntStateOf(0) }
@@ -424,12 +426,12 @@ private fun AboutHero(driver: DriverVersionState) {
                         iconTint = colors.onPrimary,
                         level = { if (badgePressed) 0.85f else 0.25f },
                         size = 112.dp,
-                        description = "Tap Inami logo for fun effects",
+                        description = stringResource(R.string.settings_tap_inami_logo_for_fun_effects),
                     )
                 }
 
                 Text(
-                    "Inami",
+                    stringResource(R.string.shell_inami),
                     style = MaterialTheme.typography.displayMediumEmphasized,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -469,7 +471,7 @@ private fun AboutHero(driver: DriverVersionState) {
                         ) {
                             Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp))
                             Text(
-                                "Audiophile Easter Egg! 384kHz Master Mode",
+                                stringResource(R.string.settings_audiophile_easter_egg_384khz_master_mode),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -486,7 +488,7 @@ private fun AboutHero(driver: DriverVersionState) {
             ) {
                 VersionChip(
                     side = ChipSide.START,
-                    label = "Version · $buildType",
+                    label = stringResource(R.string.settings_version, buildType),
                     value = InamiConstants.APP_VERSION,
                     icon = Icons.Rounded.Info,
                     iconShape = MaterialShapes.Cookie9Sided.toShape(),
@@ -497,11 +499,11 @@ private fun AboutHero(driver: DriverVersionState) {
                 )
                 VersionChip(
                     side = ChipSide.END,
-                    label = (driver as? DriverVersionState.Loaded)?.build?.let { "DAC driver · $it" } ?: "DAC driver",
+                    label = (driver as? DriverVersionState.Loaded)?.build?.let { stringResource(R.string.settings_dac_driver, it) } ?: stringResource(R.string.settings_dac_driver_2),
                     value = when (driver) {
-                        DriverVersionState.Loading -> "Loading"
+                        DriverVersionState.Loading -> stringResource(R.string.settings_loading)
                         is DriverVersionState.Loaded -> driver.release
-                        DriverVersionState.Unavailable -> "No driver"
+                        DriverVersionState.Unavailable -> stringResource(R.string.settings_no_driver)
                     },
                     valueColor = if (driver == DriverVersionState.Unavailable) colors.error else colors.onSurface,
                     icon = Icons.Rounded.Usb,
@@ -682,7 +684,7 @@ private fun VersionChip(
                     ) { done ->
                         Icon(
                             if (done) Icons.Rounded.Check else icon,
-                            contentDescription = if (done) "Copied" else null,
+                            contentDescription = if (done) stringResource(R.string.settings_copied) else null,
                             tint = iconTint,
                             modifier = Modifier.size(18.dp),
                         )
@@ -756,9 +758,9 @@ private fun UpdateCard(
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(buttonHeight)))
                     Text(
                         when (status) {
-                            is UpdateStatus.Failed -> "Try again"
-                            is UpdateStatus.Done -> "Check again"
-                            else -> "Check for updates"
+                            is UpdateStatus.Failed -> stringResource(R.string.shell_try_again)
+                            is UpdateStatus.Done -> stringResource(R.string.shell_check_again)
+                            else -> stringResource(R.string.settings_check_for_updates)
                         },
                         style = ButtonDefaults.textStyleFor(buttonHeight),
                         modifier = Modifier.padding(start = ButtonDefaults.iconSpacingFor(buttonHeight)),
@@ -780,7 +782,7 @@ private fun UpdateCard(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(buttonHeight)))
                         Text(
-                            available?.takeIf { it.file != null }?.let { "Get ${it.version}" } ?: "Open GitHub",
+                            available?.takeIf { it.file != null }?.let { stringResource(R.string.shell_get, it.version) } ?: stringResource(R.string.settings_open_github),
                             style = ButtonDefaults.textStyleFor(buttonHeight),
                             modifier = Modifier.padding(start = ButtonDefaults.iconSpacingFor(buttonHeight)),
                         )
@@ -802,31 +804,31 @@ private fun UpdateStatusLine(status: UpdateStatus, checksByItself: Boolean) {
             UpdateStatus.Idle -> {
                 StatusShape(Icons.Rounded.SystemUpdate, MaterialShapes.Cookie9Sided, colors.secondaryContainer, colors.onSecondaryContainer)
                 StatusText(
-                    "You're on $current",
-                    if (checksByItself) "Inami looks for a newer version once a day." else "Inami only checks when you ask.",
+                    stringResource(R.string.settings_youre_on, current),
+                    if (checksByItself) stringResource(R.string.settings_inami_looks_for_a_newer_version_once) else stringResource(R.string.settings_inami_only_checks_when_you_ask),
                 )
             }
             UpdateStatus.Checking -> {
                 LoadingIndicator(Modifier.size(StatusShapeSize))
-                StatusText("Checking for updates.", "Asking GitHub for the latest release.")
+                StatusText(stringResource(R.string.settings_checking_for_updates), stringResource(R.string.settings_asking_github_for_the_latest_release))
             }
             is UpdateStatus.Done -> when (val result = status.result) {
                 is AppUpdateCheck.Available -> {
                     StatusShape(Icons.Rounded.NewReleases, MaterialShapes.SoftBurst, colors.tertiary, colors.onTertiary)
-                    StatusText("Inami ${result.version} is out", listOfNotNull("You're on $current", result.file?.sizeBytes?.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) }).joinToString(" · "))
+                    StatusText(stringResource(R.string.settings_inami_is_out, result.version), listOfNotNull(stringResource(R.string.settings_youre_on, current), result.file?.sizeBytes?.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) }).joinToString(" · "))
                 }
                 is AppUpdateCheck.UpToDate -> {
                     StatusShape(Icons.Rounded.CheckCircle, MaterialShapes.Cookie12Sided, colors.primary, colors.onPrimary)
-                    StatusText("You're up to date", "$current is the latest release (${result.latestVersion}).")
+                    StatusText(stringResource(R.string.settings_youre_up_to_date), stringResource(R.string.settings_is_the_latest_release, current, result.latestVersion))
                 }
                 AppUpdateCheck.NoReleases -> {
                     StatusShape(Icons.Rounded.Info, MaterialShapes.Cookie9Sided, colors.secondaryContainer, colors.onSecondaryContainer)
-                    StatusText("No releases yet", "Nothing has been published on GitHub. You're on $current.")
+                    StatusText(stringResource(R.string.settings_no_releases_yet), stringResource(R.string.settings_nothing_has_been_published_on_github, current))
                 }
             }
             is UpdateStatus.Failed -> {
                 StatusShape(Icons.Rounded.ErrorOutline, MaterialShapes.Cookie9Sided, colors.errorContainer, colors.onErrorContainer)
-                StatusText("Couldn't check for updates", status.message, colors.error)
+                StatusText(stringResource(R.string.settings_couldnt_check_for_updates), status.message, colors.error)
             }
         }
     }
@@ -930,7 +932,7 @@ private fun LicenceChip(label: String, onClick: () -> Unit) {
 private fun OpenIcon() {
     Icon(
         Icons.AutoMirrored.Rounded.OpenInNew,
-        contentDescription = "Opens in browser",
+        contentDescription = stringResource(R.string.settings_opens_in_browser),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

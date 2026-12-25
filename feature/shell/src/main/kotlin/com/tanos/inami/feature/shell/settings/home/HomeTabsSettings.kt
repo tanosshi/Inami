@@ -14,8 +14,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.HomeSettingsContent
 import com.tanos.inami.feature.shell.settings.LibraryLayoutSettings
 import com.tanos.inami.feature.shell.settings.LocalSettingsSearchTargetTitle
@@ -75,9 +77,9 @@ internal fun HomeTabsSettings(
                     HomePart.HOME -> HomeSettingsContent(onOpenCategory = onOpenCategory)
                     HomePart.TABS -> TabsSettingsContent(settings, viewModel)
                     HomePart.LISTS -> {
-                        SettingsSubheader("Library tabs")
+                        SettingsSubheader(stringResource(R.string.settings_library_tabs))
                         LibraryLayoutSettings()
-                        SettingsSubheader("Opened playlists and albums")
+                        SettingsSubheader(stringResource(R.string.settings_opened_playlists_and_albums))
                         PlaylistDisplaySettings(
                             showCovers = settings.playlistShowCovers,
                             onShowCoversChange = viewModel::setPlaylistShowCovers,

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="news_play_straight_to_your_dac">Play straight to your DAC?</string>
+    <string name="news_is_connected_inami_can_send_it_the">%1$s is connected. Inami can send it the music untouched, past Android\'s mixer. Android\'s volume and other apps\' sounds don\'t reach it then.</string>
+    <string name="news_skip_songs_with_a_tilt_of_your">Skip songs with a tilt of your head</string>
+    <string name="news_your_feel_how_you_move_tilt_twice">Your %1$s feel how you move. Tilt twice to the right for the next song, twice to the left for the one before. You can record your own moves too.</string>
+    <string name="news_no_thanks">No thanks</string>
+    <string name="news_got_it">Got it</string>
+    <string name="news_new_version">New version</string>
+    <string name="news_open_on_github">Open on GitHub</string>
+    <string name="news_later">Later</string>
+    <string name="news_see_what_changed">See what changed</string>
+    <string name="news_skip_this_version">Skip this version</string>
+    <string name="news_show_me">Show me</string>
+    <string name="news_hide">Hide</string>
+    <string name="news_show">Show</string>
+</resources>

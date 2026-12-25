@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsIconTile
 import com.tanos.inami.playback.headgesture.HeadGestureSensitivity
 import com.tanos.inami.playback.headgesture.HeadGestureTiming
@@ -84,7 +86,7 @@ internal fun HeadSensitivityCard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = if (expanded) "Collapse" else "Expand") {
+                    .clickable(role = Role.Button, onClickLabel = if (expanded) stringResource(R.string.shell_collapse) else stringResource(R.string.shell_expand)) {
                         if (expanded) haptic.sectionClose() else haptic.sectionOpen()
                         onExpandedChange(!expanded)
                     }
@@ -95,12 +97,12 @@ internal fun HeadSensitivityCard(
             ) {
                 SettingsIconTile(Icons.Filled.Tune, colors.secondaryContainer, colors.onSecondaryContainer)
                 Column(Modifier.weight(1f)) {
-                    Text("Sensitivity", style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(stringResource(R.string.head_sensitivity), style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
                         listOfNotNull(
-                            "${description.first} · past $trigger°",
+                            stringResource(R.string.head_past, description.first, trigger),
                             timeLabel.takeIf { timePosition > 0 },
-                            "snap check".takeIf { snapCheck },
+                            stringResource(R.string.head_snap_check).takeIf { snapCheck },
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
                         color = colors.onSurfaceVariant,
@@ -142,8 +144,8 @@ internal fun HeadSensitivityCard(
                             .semantics { stateDescription = "${description.first}, triggers past $trigger degrees" },
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Feather", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                        Text("Precise", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.head_feather), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.head_precise), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                     }
                     val maxMove = HeadGestureTiming.maxMoveMs(time) / 1000.0
                     val gap = HeadGestureTiming.pairGapMs(time) / 1000.0
@@ -152,7 +154,7 @@ internal fun HeadSensitivityCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Move time", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.head_move_time), style = MaterialTheme.typography.titleMedium)
                         Text(
                             timeLabel,
                             style = MaterialTheme.typography.titleMedium,
@@ -160,8 +162,8 @@ internal fun HeadSensitivityCard(
                         )
                     }
                     Text(
-                        "Up to ${"%.1f".format(maxMove)} s per move and ${"%.1f".format(gap)} s between repeats before a gesture stops counting." +
-                            if (snapCheck && timePosition >= 2) " Snap check may skip slow moves." else "",
+                        stringResource(R.string.head_up_to_s_per_move_and_s, "%.1f".format(maxMove), "%.1f".format(gap)) +
+                            if (snapCheck && timePosition >= 2) stringResource(R.string.head_snap_check_may_skip_slow_moves) else "",
                         style = MaterialTheme.typography.bodyMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
                         color = colors.onSurfaceVariant,
                     )
@@ -181,8 +183,8 @@ internal fun HeadSensitivityCard(
                             .semantics { stateDescription = "$timeLabel, up to ${"%.1f".format(maxMove)} seconds per move" },
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Quick", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                        Text("Unhurried", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.head_quick), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.head_unhurried), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                     }
                     Row(
                         Modifier
@@ -196,9 +198,9 @@ internal fun HeadSensitivityCard(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Snap check", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.head_snap_check_2), style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Only quick moves count, so slow looks never trigger.",
+                                stringResource(R.string.head_only_quick_moves_count_so_slow_looks),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant,
                             )

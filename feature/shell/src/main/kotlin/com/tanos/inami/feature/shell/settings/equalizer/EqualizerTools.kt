@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.SearchOff
@@ -16,7 +17,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.equalizerAlbumAssignmentKey
 import com.tanos.inami.data.equalizerArtistAssignmentKey
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.EqualizerAssignment
 import com.tanos.inami.model.EqualizerAssignmentTargetType
 import com.tanos.inami.model.EqualizerExportFormat
@@ -112,9 +113,9 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                     modifier = Modifier.size(if (size == ListeningLabSize.COLLAPSED) 48.dp else 64.dp),
                 )
                 Column(Modifier.weight(1f)) {
-                    Text("Listening Lab", style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text(stringResource(R.string.settings_listening_lab), style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
-                        song?.title ?: "No song selected",
+                        song?.title ?: stringResource(R.string.settings_no_song_selected),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -137,7 +138,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        song?.artist?.takeIf { it.isNotBlank() } ?: "Unknown artist",
+                        song?.artist?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_unknown_artist),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (song != null && state.playback.durationMs > 0L) {
@@ -155,24 +156,24 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                         exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = { haptic.quickClick(); showSongPicker = true }, shapes = ButtonDefaults.shapes()) { Text("Choose song") }
+                            OutlinedButton(onClick = { haptic.quickClick(); showSongPicker = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_choose_song)) }
                             if (state.temporarySongActive) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = { haptic.quickClick(); viewModel.returnToPreviousSong() }, shapes = ButtonDefaults.shapes()) {
-                                        Text("Return to previous")
+                                        Text(stringResource(R.string.settings_return_to_previous))
                                     }
-                                    TextButton(onClick = { haptic.quickClick(); viewModel.keepListeningSong() }, shapes = ButtonDefaults.shapes()) { Text("Keep this song") }
+                                    TextButton(onClick = { haptic.quickClick(); viewModel.keepListeningSong() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_keep_this_song)) }
                                 }
                             }
                             HorizontalDivider()
-                            Text("Compare", style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.settings_compare), style = MaterialTheme.typography.titleSmall)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
                                     FilterChip(
                                         shape = MaterialTheme.shapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.ORIGINAL,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.ORIGINAL) },
-                                        label = { Text("Original") },
+                                        label = { Text(stringResource(R.string.settings_original)) },
                                     )
                                 }
                                 item {
@@ -180,7 +181,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                         shape = MaterialTheme.shapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.A,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.A) },
-                                        label = { Text("Current") },
+                                        label = { Text(stringResource(R.string.settings_current)) },
                                     )
                                 }
                                 item {
@@ -188,16 +189,16 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                         shape = MaterialTheme.shapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.B,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.B) },
-                                        label = { Text("Saved") },
+                                        label = { Text(stringResource(R.string.settings_saved)) },
                                     )
                                 }
                             }
                             SettingSwitch(
-                                "Volume match",
+                                stringResource(R.string.settings_volume_match),
                                 state.settings.levelMatchEnabled,
                                 viewModel::setLevelMatchEnabled,
                             )
-                            SettingSwitch("Loop range", state.loopEnabled, viewModel::setLoopEnabled)
+                            SettingSwitch(stringResource(R.string.settings_loop_range), state.loopEnabled, viewModel::setLoopEnabled)
                             if (state.loopEnabled && state.playback.durationMs >= 1_000L) {
                                 Text("${state.loopStartMs.duration()} – ${state.loopEndMs.duration()}")
                                 val loopStartTicks = rememberSliderDetentHaptics(0f..(state.playback.durationMs - 1_000L).coerceAtLeast(1L).toFloat())
@@ -215,7 +216,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                             }
                             HorizontalDivider()
                             SettingSwitch(
-                                "Live spectrum",
+                                stringResource(R.string.settings_live_spectrum),
                                 state.settings.analyzerEnabled,
                                 viewModel::setAnalyzerEnabled,
                             )
@@ -227,17 +228,14 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                             selected = state.settings.analyzerPosition == position,
                                             onClick = { haptic.quickClick(); viewModel.setSpectrumPosition(position) },
                                             label = {
-                                                Text(if (position == SpectrumPosition.PRE_EQ) "Pre-EQ" else "Post-EQ")
+                                                Text(if (position == SpectrumPosition.PRE_EQ) stringResource(R.string.settings_pre_eq) else stringResource(R.string.settings_post_eq))
                                             },
                                         )
                                     }
                                 }
                             }
                             Text(
-                                "Input ${state.meters.inputPeak.amplitudeDb()} dBFS · " +
-                                    "Output ${state.meters.outputPeak.amplitudeDb()} dBFS · " +
-                                    "Limiter ${state.meters.limiterGainReductionDb.db()} dB · " +
-                                    "Match ${state.meters.comparisonGainDb.db()} dB",
+                                stringResource(R.string.settings_input_dbfs_output_dbfs_limiter_db_match, state.meters.inputPeak.amplitudeDb(), state.meters.outputPeak.amplitudeDb(), state.meters.limiterGainReductionDb.db(), state.meters.comparisonGainDb.db()),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -267,7 +265,7 @@ private fun ListeningLabSizeControls(
 ) {
     val haptic = LocalHapticController.current
     val collapsed = size == ListeningLabSize.COLLAPSED
-    InamiTooltip(if (collapsed) "Expand Listening Lab" else "Collapse Listening Lab") {
+    InamiTooltip(if (collapsed) stringResource(R.string.settings_expand_listening_lab) else stringResource(R.string.settings_collapse_listening_lab)) {
         IconButton(
             onClick = {
                 haptic.quickClick()
@@ -282,7 +280,7 @@ private fun ListeningLabSizeControls(
         ) {
             Icon(
                 imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                contentDescription = if (collapsed) "Expand Listening Lab" else "Collapse Listening Lab",
+                contentDescription = if (collapsed) stringResource(R.string.settings_expand_listening_lab) else stringResource(R.string.settings_collapse_listening_lab),
             )
         }
     }
@@ -302,19 +300,19 @@ private fun SongPickerDialog(
         .toList()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose listening song") },
+        title = { Text(stringResource(R.string.settings_choose_listening_song)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("Search library") },
+                    label = { Text(stringResource(R.string.settings_search_library)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 LazyColumn(modifier = Modifier.height(360.dp)) {
                     if (matches.isEmpty()) {
-                        item { InamiEmptyState(message = "No matching songs", icon = Icons.Outlined.SearchOff, compact = true) }
+                        item { InamiEmptyState(message = stringResource(R.string.settings_no_matching_songs), icon = Icons.Outlined.SearchOff, compact = true) }
                     }
                     items(matches, key = { it.id }) { song ->
                         TextButton(
@@ -332,7 +330,7 @@ private fun SongPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Close") } },
+        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_close)) } },
     )
 }
 
@@ -367,18 +365,18 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Preset assignments", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.settings_preset_assignments), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Automatically use this configuration for selected music or outputs",
+                        stringResource(R.string.settings_automatically_use_this_configuration_for),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        if (state.assignments.isEmpty()) "No assignments" else "${state.assignments.size} assignments",
+                        if (state.assignments.isEmpty()) stringResource(R.string.settings_no_assignments) else "${state.assignments.size} assignments",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Text(if (expanded) "Collapse" else "Expand")
+                Text(if (expanded) stringResource(R.string.shell_collapse) else stringResource(R.string.shell_expand))
             }
             AnimatedVisibility(
                 visible = expanded,
@@ -390,12 +388,12 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     SettingSwitch(
-                        "Automatic assignment selection",
+                        stringResource(R.string.settings_automatic_assignment_selection),
                         state.settings.assignmentAutomationEnabled,
                         viewModel::setAssignmentAutomationEnabled,
                     )
-                    Text("Current output: ${state.outputRoute.label}", style = MaterialTheme.typography.bodySmall)
-                    Text("Target", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.settings_current_output, state.outputRoute.label), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.settings_target), style = MaterialTheme.typography.titleSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(EqualizerAssignmentTargetType.entries, key = { it.name }) { type ->
                             FilterChip(
@@ -413,8 +411,8 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                     OutlinedTextField(
                         value = targetKey,
                         onValueChange = { targetKey = it },
-                        label = { Text("Target key") },
-                        supportingText = { Text("Current output, artist, and album targets are filled automatically.") },
+                        label = { Text(stringResource(R.string.settings_target_key)) },
+                        supportingText = { Text(stringResource(R.string.settings_current_output_artist_and_album_targets)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -429,9 +427,9 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                             }
                         },
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Use current configuration") }
+                    ) { Text(stringResource(R.string.settings_use_current_configuration)) }
                     if (state.assignments.isEmpty()) {
-                        InamiEmptyState(message = "No saved assignments", icon = Icons.Outlined.Tune, hint = "Save the current sound for a song, album or output.", compact = true)
+                        InamiEmptyState(message = stringResource(R.string.settings_no_saved_assignments), icon = Icons.Outlined.Tune, hint = stringResource(R.string.settings_save_the_current_sound_for_a_song), compact = true)
                     } else {
                         state.assignments
                             .sortedWith(compareBy({ it.targetType.name }, { it.targetKey }))
@@ -460,8 +458,8 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
     if (pendingType != null && pendingKey.isNotBlank()) {
         AlertDialog(
             onDismissRequest = { pendingCopy = null },
-            title = { Text("Use unsaved settings?") },
-            text = { Text("This assignment will use your current unsaved settings.") },
+            title = { Text(stringResource(R.string.settings_use_unsaved_settings)) },
+            text = { Text(stringResource(R.string.settings_this_assignment_will_use_your_current)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -470,9 +468,9 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                         pendingCopy = null
                     },
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Use current settings") }
+                ) { Text(stringResource(R.string.settings_use_current_settings)) }
             },
-            dismissButton = { TextButton(onClick = { haptic.quickClick(); pendingCopy = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { haptic.quickClick(); pendingCopy = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
         )
     }
 }
@@ -500,22 +498,22 @@ private fun AssignmentCard(
             val snapshot = assignment.configurationSnapshot
             Text(
                 if (snapshot == null) {
-                    "Linked preset: ${assignment.sourcePresetNameAtCopyTime ?: assignment.presetId}"
+                    stringResource(R.string.settings_linked_preset, assignment.sourcePresetNameAtCopyTime ?: assignment.presetId)
                 } else {
-                    "Copied from: ${assignment.sourcePresetNameAtCopyTime ?: snapshot.name}"
+                    stringResource(R.string.settings_copied_from, assignment.sourcePresetNameAtCopyTime ?: snapshot.name)
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
             if (assignment.copiedAtEpochMs > 0L) {
                 Text(
-                    "Updated: ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(assignment.copiedAtEpochMs))}",
+                    stringResource(R.string.settings_updated, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(assignment.copiedAtEpochMs))),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { haptic.quickClick(); onUpdate() }, shapes = ButtonDefaults.shapes()) { Text("Update from current") }
-                TextButton(onClick = { haptic.quickClick(); onRemove() }, shapes = ButtonDefaults.shapes()) { Text("Remove") }
+                OutlinedButton(onClick = { haptic.quickClick(); onUpdate() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_update_from_current)) }
+                TextButton(onClick = { haptic.quickClick(); onRemove() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_remove)) }
             }
         }
     }
@@ -544,9 +542,9 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Import / export", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.settings_import_export), style = MaterialTheme.typography.titleLarge)
             Text(
-                "Import compatible presets or export the current visible configuration.",
+                stringResource(R.string.settings_import_compatible_presets_or_export_the),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
@@ -557,7 +555,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                     onClick = { haptic.quickClick(); importLauncher.launch(IMPORT_MIME_TYPES) },
                     modifier = Modifier.weight(1f),
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Import preset") }
+                ) { Text(stringResource(R.string.settings_import_preset)) }
                 OutlinedButton(
                     onClick = {
                         haptic.quickClick()
@@ -566,7 +564,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                     },
                     modifier = Modifier.weight(1f),
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Export") }
+                ) { Text(stringResource(R.string.settings_export)) }
             }
             state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
@@ -575,34 +573,34 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
     state.importPreview?.let { preview ->
         AlertDialog(
             onDismissRequest = viewModel::dismissImportPreview,
-            title = { Text("Import ${preview.formatName}") },
+            title = { Text(stringResource(R.string.shell_import, preview.formatName)) },
             text = {
                 LazyColumn(
                     modifier = Modifier.height(360.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item { Text("${preview.fidelity.name.replace('_', ' ')} · ${preview.presets.size} preset(s)") }
+                    item { Text(stringResource(R.string.settings_preset_s, preview.fidelity.name.replace('_', ' '), preview.presets.size)) }
                     items(preview.presets, key = EqualizerPreset::id) { preset ->
-                        Text("${preset.name} · ${preset.bands.size} filters · ${preset.preamp.userPreampDb.db()} dB preamp")
+                        Text(stringResource(R.string.settings_filters_db_preamp, preset.name, preset.bands.size, preset.preamp.userPreampDb.db()))
                     }
                     if (preview.unsupportedEffects.isNotEmpty()) {
-                        item { Text("Unsupported effects", style = MaterialTheme.typography.titleSmall) }
+                        item { Text(stringResource(R.string.settings_unsupported_effects), style = MaterialTheme.typography.titleSmall) }
                         items(preview.unsupportedEffects) { effect ->
                             Text("• ${effect.name}: ${effect.detail.orEmpty()}")
                         }
                     }
                     if (preview.warnings.isNotEmpty()) {
-                        item { Text("Warnings", style = MaterialTheme.typography.titleSmall) }
+                        item { Text(stringResource(R.string.settings_warnings), style = MaterialTheme.typography.titleSmall) }
                         items(preview.warnings) { warning -> Text("• $warning") }
                     }
                 }
             },
             confirmButton = {
                 Button(enabled = preview.presets.isNotEmpty(), onClick = { haptic.successPulse(); viewModel.saveImport() }, shapes = ButtonDefaults.shapes()) {
-                    Text("Save presets")
+                    Text(stringResource(R.string.shell_save_presets))
                 }
             },
-            dismissButton = { TextButton(onClick = { haptic.quickClick(); viewModel.dismissImportPreview() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { haptic.quickClick(); viewModel.dismissImportPreview() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
         )
     }
 
@@ -625,7 +623,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (document == null) "Export current configuration" else document.displayName,
+                        if (document == null) stringResource(R.string.settings_export_current_configuration) else document.displayName,
                         style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.weight(1f),
                     )
@@ -636,11 +634,11 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                             viewModel.cancelExport()
                         },
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Close") }
+                    ) { Text(stringResource(R.string.shell_close)) }
                 }
                 if (state.isDirty) {
                     Text(
-                        "Exporting current unsaved configuration",
+                        stringResource(R.string.settings_exporting_current_unsaved_configuration),
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -675,7 +673,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                     OutlinedTextField(
                         value = exportFileName,
                         onValueChange = { exportFileName = it },
-                        label = { Text("File name") },
+                        label = { Text(stringResource(R.string.settings_file_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -686,8 +684,8 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                         onClick = { haptic.quickClick(); exportLauncher.launch(exportFileName) },
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Create file") }
-                    TextButton(onClick = { haptic.quickClick(); viewModel.cancelExport() }, shapes = ButtonDefaults.shapes()) { Text("Choose another format") }
+                    ) { Text(stringResource(R.string.settings_create_file)) }
+                    TextButton(onClick = { haptic.quickClick(); viewModel.cancelExport() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_choose_another_format)) }
                 }
             }
         }

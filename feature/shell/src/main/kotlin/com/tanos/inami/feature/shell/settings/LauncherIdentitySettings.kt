@@ -19,7 +19,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -57,6 +56,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +78,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LauncherAliases
 import com.tanos.inami.model.LauncherIcon
 import com.tanos.inami.model.LauncherName
@@ -116,8 +117,8 @@ internal fun LauncherIdentitySettings(viewModel: LauncherIdentityViewModel = hil
     val motion = InamiMotion.current
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    SettingsSubheader("App icon & name")
-    SettingsNote("Some launchers remove the home screen shortcut")
+    SettingsSubheader(stringResource(R.string.settings_app_icon_name))
+    SettingsNote(stringResource(R.string.settings_some_launchers_remove_the_home_screen))
     // One Column so the grouped-column lays out grid and name chips as a single card.
     Column {
         AnimatedContent(
@@ -334,7 +335,7 @@ private fun LauncherExpandTile(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = if (expanded) "Show less" else "Show more",
+            text = if (expanded) stringResource(R.string.shell_show_less) else stringResource(R.string.settings_show_more),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

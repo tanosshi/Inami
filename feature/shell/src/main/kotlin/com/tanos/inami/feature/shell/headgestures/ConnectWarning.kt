@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 
 internal fun isSamsungPhone(): Boolean = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
@@ -68,7 +70,7 @@ internal fun ConnectWarningDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.Earbuds, contentDescription = null) },
-        title = { Text("Your Galaxy Buds app will disconnect while head gestures run.") },
+        title = { Text(stringResource(R.string.head_your_galaxy_buds_app_will_disconnect)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -89,7 +91,7 @@ internal fun ConnectWarningDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Filled.GraphicEq, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text("Open Sound quality and effects", modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.head_open_sound_quality_and_effects), modifier = Modifier.padding(start = 8.dp))
                 }
                 Row(
                     Modifier
@@ -105,15 +107,15 @@ internal fun ConnectWarningDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = dontShowAgain, onCheckedChange = null)
-                    Text("Don't show again", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.head_dont_show_again), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { onConnect(dontShowAgain) }, shapes = ButtonDefaults.shapes()) { Text("Connect anyway") }
+            Button(onClick = { onConnect(dontShowAgain) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.head_connect_anyway)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         },
     )
 }

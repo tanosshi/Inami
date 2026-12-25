@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.device.DeviceCapabilitiesUiState
 import com.tanos.inami.feature.shell.device.DeviceCapabilitiesViewModel
 import com.tanos.inami.feature.shell.device.khz
@@ -49,29 +51,29 @@ internal fun SetupSoundPage(modifier: Modifier = Modifier, viewModel: DeviceCapa
     val usbHost = remember(packages) { packages.hasSystemFeature(PackageManager.FEATURE_USB_HOST) }
     SetupPageLayout(
         page = SetupPage.SOUND,
-        title = "How good this phone sounds",
-        subtitle = "Inami plays every file at full quality. What you hear depends on where the sound comes out.",
+        title = stringResource(R.string.setup_how_good_this_phone_sounds),
+        subtitle = stringResource(R.string.setup_inami_plays_every_file_at_full_quality),
         modifier = modifier,
     ) {
         OutputNow(state, onRetry = viewModel::load)
-        SetupGroupTitle("Good to know")
+        SetupGroupTitle(stringResource(R.string.setup_good_to_know))
         SetupSegmentedColumn {
             SetupSegment(index = 0, count = NOTES) {
-                SetupFeatureLine(Icons.Rounded.HighQuality, "Lossless files", "FLAC, ALAC, WAV and DSD play without losing anything on the way out of the file.")
+                SetupFeatureLine(Icons.Rounded.HighQuality, stringResource(R.string.setup_lossless_files), stringResource(R.string.setup_flac_alac_wav_and_dsd_play_without))
             }
             SetupSegment(index = 1, count = NOTES) {
                 SetupFeatureLine(
                     Icons.Rounded.Usb,
-                    "USB DAC",
+                    stringResource(R.string.shell_usb_dac),
                     if (usbHost) {
-                        "Plug one in while Inami is open. It asks once whether to play straight to it, past Android's mixer."
+                        stringResource(R.string.setup_plug_one_in_while_inami_is_open)
                     } else {
-                        "This phone can't talk to a DAC over USB."
+                        stringResource(R.string.setup_this_phone_cant_talk_to_a_dac)
                     },
                 )
             }
             SetupSegment(index = 2, count = NOTES) {
-                SetupFeatureLine(Icons.Rounded.Bluetooth, "Bluetooth", "Music is squeezed again on the way to the headphones. A cable keeps every bit.")
+                SetupFeatureLine(Icons.Rounded.Bluetooth, stringResource(R.string.setup_bluetooth), stringResource(R.string.setup_music_is_squeezed_again_on_the_way))
             }
         }
     }
@@ -99,14 +101,14 @@ private fun OutputNow(state: DeviceCapabilitiesUiState, onRetry: () -> Unit) {
             val route = now.route
             when {
                 now.failed -> Column {
-                    Text("This phone didn't say what it can do.", style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.setup_this_phone_didnt_say_what_it_can), style = MaterialTheme.typography.bodyLarge)
                     TextButton(
                         onClick = {
                             haptic.quickClick()
                             onRetry()
                         },
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Try again") }
+                    ) { Text(stringResource(R.string.shell_try_again)) }
                 }
                 route == null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     LoadingIndicator(color = MaterialTheme.colorScheme.onPrimaryContainer)

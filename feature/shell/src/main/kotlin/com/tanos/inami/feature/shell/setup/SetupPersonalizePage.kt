@@ -23,9 +23,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.isDynamicColorSupported
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.look.icon
 import com.tanos.inami.feature.shell.settings.playback.label
 import com.tanos.inami.model.AppSettings
@@ -52,11 +54,11 @@ internal fun SetupPersonalizePage(
 
     SetupPageLayout(
         page = SetupPage.PERSONALIZE,
-        title = "Make it feel like yours",
-        subtitle = "Changes show right away. Everything here is also in Settings.",
+        title = stringResource(R.string.setup_make_it_feel_like_yours),
+        subtitle = stringResource(R.string.setup_changes_show_right_away_everything_here),
         modifier = modifier,
     ) {
-        SetupGroupTitle("Appearance theme")
+        SetupGroupTitle(stringResource(R.string.setup_appearance_theme))
         SetupSegmentedColumn {
             SetupSegment(index = 0, count = appearanceRows) {
                 SetupConnectedChoice(
@@ -88,8 +90,8 @@ internal fun SetupPersonalizePage(
                     index = 1,
                     count = appearanceRows,
                     icon = Icons.Rounded.Contrast,
-                    title = "AMOLED dark",
-                    description = "Pure black backgrounds.",
+                    title = stringResource(R.string.shell_amoled_dark),
+                    description = stringResource(R.string.setup_pure_black_backgrounds),
                     checked = settings.amoledDark,
                     onCheckedChange = viewModel::setAmoledDark,
                 )
@@ -97,11 +99,11 @@ internal fun SetupPersonalizePage(
             SetupSegment(index = coloursIndex, count = appearanceRows) {
                 val source = settings.colorSource(isDynamicColorSupported)
                 SetupChoiceTitle(
-                    title = "Colours from",
+                    title = stringResource(R.string.setup_colours_from),
                     description = when (source) {
-                        ColorSource.ALBUM_COVER -> "They follow the song that plays."
-                        ColorSource.WALLPAPER -> "Inami matches the rest of your phone."
-                        ColorSource.MY_COLOR -> if (settings.hasOwnAccent) "The colour you picked." else "Inami's own palette."
+                        ColorSource.ALBUM_COVER -> stringResource(R.string.setup_they_follow_the_song_that_plays)
+                        ColorSource.WALLPAPER -> stringResource(R.string.setup_inami_matches_the_rest_of_your_phone)
+                        ColorSource.MY_COLOR -> if (settings.hasOwnAccent) stringResource(R.string.setup_the_colour_you_picked) else stringResource(R.string.setup_inamis_own_palette)
                     },
                 )
                 SetupConnectedChoice(
@@ -122,7 +124,7 @@ internal fun SetupPersonalizePage(
                 index = vibrationsIndex,
                 count = appearanceRows,
                 icon = Icons.Rounded.Vibration,
-                title = "Expressive vibrations",
+                title = stringResource(R.string.setup_expressive_vibrations),
                 checked = settings.expressiveVibrationsEnabled,
                 onCheckedChange = { enabled ->
                     viewModel.setExpressiveVibrations(enabled)
@@ -131,24 +133,24 @@ internal fun SetupPersonalizePage(
             )
         }
 
-        SetupGroupTitle("Audio & playback")
+        SetupGroupTitle(stringResource(R.string.setup_audio_playback))
         SetupSegmentedColumn {
             SetupSwitchItem(
                 index = 0,
                 count = 3,
                 icon = Icons.Rounded.Shuffle,
-                title = "Smart shuffle",
-                description = "Shuffles by mood and energy.",
+                title = stringResource(R.string.shell_smart_shuffle),
+                description = stringResource(R.string.setup_shuffles_by_mood_and_energy),
                 checked = settings.smartShuffleEnabled,
                 onCheckedChange = viewModel::setSmartShuffle,
             )
             SetupSegment(index = 1, count = 3) {
                 SetupChoiceTitle(
-                    title = "Between songs",
+                    title = stringResource(R.string.shell_between_songs),
                     description = when (settings.songTransition) {
-                        SongTransition.NONE -> "A short silence before the next song."
-                        SongTransition.GAPLESS -> "The next song starts right away."
-                        SongTransition.CROSSFADE -> "Songs blend into each other."
+                        SongTransition.NONE -> stringResource(R.string.setup_a_short_silence_before_the_next_song)
+                        SongTransition.GAPLESS -> stringResource(R.string.setup_the_next_song_starts_right_away)
+                        SongTransition.CROSSFADE -> stringResource(R.string.setup_songs_blend_into_each_other)
                     },
                 )
                 SetupConnectedChoice(
@@ -169,8 +171,8 @@ internal fun SetupPersonalizePage(
                 index = 2,
                 count = 3,
                 icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                title = "Volume normalization",
-                description = "Keeps loudness even.",
+                title = stringResource(R.string.shell_volume_normalization),
+                description = stringResource(R.string.setup_keeps_loudness_even),
                 checked = settings.volumeNormalizationEnabled,
                 onCheckedChange = viewModel::setVolumeNormalization,
             )

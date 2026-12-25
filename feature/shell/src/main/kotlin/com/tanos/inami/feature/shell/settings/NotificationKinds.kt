@@ -29,9 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -61,7 +63,7 @@ internal fun NotificationKindRows() {
             kinds = withContext(Dispatchers.IO) { notificationKinds(context) }
         }
     }
-    SettingsSubheader("What Inami tells you about")
+    SettingsSubheader(stringResource(R.string.settings_what_inami_tells_you_about))
     kinds.orEmpty().forEach { kind ->
         key(kind.id) {
             SettingsNavigationRow(
@@ -76,9 +78,9 @@ internal fun NotificationKindRows() {
         icon = Icons.Rounded.NotificationsActive,
         title = ALL_NOTIFICATIONS_TITLE,
         subtitle = if (kinds?.isEmpty() == true) {
-            "Each kind shows up here after its first notification"
+            stringResource(R.string.settings_each_kind_shows_up_here_after_its)
         } else {
-            "Turn everything on or off in Android's settings"
+            stringResource(R.string.settings_turn_everything_on_or_off_in_androids)
         },
         onClick = { context.openNotificationSettings(null) },
     )

@@ -6,8 +6,10 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiSearchField
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.tanos.inami.designsystem.InamiMotion
@@ -125,7 +127,7 @@ internal fun SettingsSearchContent(
             InamiSearchField(
                 query = query,
                 onQueryChange = onQueryChange,
-                placeholder = "Search settings",
+                placeholder = stringResource(R.string.settings_search_settings),
                 modifier = Modifier.focusRequester(focusRequester),
             )
         }
@@ -147,9 +149,9 @@ internal fun SettingsSearchContent(
                     Spacer(Modifier.fillMaxWidth())
                 } else if (shown.groups.isEmpty()) {
                     InamiEmptyState(
-                        message = notAvailableYet?.let { "$it isn't in Inami yet" } ?: "No settings found",
+                        message = notAvailableYet?.let { stringResource(R.string.settings_isnt_in_inami_yet, it) } ?: stringResource(R.string.settings_no_settings_found),
                         icon = if (notAvailableYet != null) Icons.Outlined.Schedule else Icons.Outlined.SearchOff,
-                        hint = if (notAvailableYet != null) "It may come in a later version." else "Try a different word or phrase.",
+                        hint = if (notAvailableYet != null) stringResource(R.string.settings_it_may_come_in_a_later_version) else stringResource(R.string.settings_try_a_different_word_or_phrase),
                         compact = true,
                         modifier = Modifier.padding(vertical = 24.dp),
                     )

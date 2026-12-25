@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,6 +23,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.player.PlayerAppearanceViewModel
 import com.tanos.inami.feature.player.PlayerViewModel
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.changeFrom
 import com.tanos.inami.model.toPlayerLook
 import com.tanos.inami.provider.DistributionChannel
@@ -137,8 +139,8 @@ fun PlayerLookRoute(
         presets = presets,
         savedLooks = settings.savedPlayerLooks,
         customLook = customLook?.toPlayerLook(),
-        songTitle = playerState.currentSong?.title ?: "The Disappearance",
-        songArtist = playerState.currentSong?.artist ?: "Hatsune Miku",
+        songTitle = playerState.currentSong?.title ?: stringResource(R.string.settings_the_disappearance),
+        songArtist = playerState.currentSong?.artist ?: stringResource(R.string.settings_hatsune_miku),
         artworkUri = playerState.currentSong?.artworkUri,
         palette = palette,
         onEdit = settingsViewModel::editPlayerLook,

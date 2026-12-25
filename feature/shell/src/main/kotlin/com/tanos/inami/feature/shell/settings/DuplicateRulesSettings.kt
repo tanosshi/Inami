@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.DuplicateKeepPreference
 import com.tanos.inami.model.DuplicateRules
 import java.util.Locale
@@ -51,9 +53,9 @@ internal fun DuplicateRulesSettings(
         ) { count ->
             Text(
                 text = when (count) {
-                    0 -> "No duplicates hidden right now"
-                    1 -> "1 duplicate hidden. Nothing is deleted."
-                    else -> "$count duplicates hidden. Nothing is deleted."
+                    0 -> stringResource(R.string.settings_no_duplicates_hidden_right_now)
+                    1 -> stringResource(R.string.settings_1_duplicate_hidden_nothing_is_deleted)
+                    else -> stringResource(R.string.settings_duplicates_hidden_nothing_is_deleted, count)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -65,11 +67,11 @@ internal fun DuplicateRulesSettings(
                 viewModel.recheckDuplicates()
             },
             shapes = ButtonDefaults.shapes(),
-        ) { Text("Check again") }
+        ) { Text(stringResource(R.string.shell_check_again)) }
     }
     SwitchRow(
-        title = "Match similar titles",
-        subtitle = "Remasters of the same length count as one",
+        title = stringResource(R.string.settings_match_similar_titles),
+        subtitle = stringResource(R.string.settings_remasters_of_the_same_length_count_as),
         checked = rules.matchSimilarTitles,
         onCheckedChange = { viewModel.setDuplicateRules(rules.copy(matchSimilarTitles = it)) },
     )
@@ -78,13 +80,13 @@ internal fun DuplicateRulesSettings(
         onCommit = { viewModel.setDuplicateRules(rules.copy(durationToleranceMs = it)) },
     )
     SwitchRow(
-        title = "Merge artist spellings",
-        subtitle = "Treat different spellings as one artist",
+        title = stringResource(R.string.settings_merge_artist_spellings),
+        subtitle = stringResource(R.string.settings_treat_different_spellings_as_one_artist),
         checked = rules.mergeArtists,
         onCheckedChange = { viewModel.setDuplicateRules(rules.copy(mergeArtists = it)) },
     )
     SettingsExplainer(
-        "\"abc\" and \"ABC\", or \"Artist (feat. X)\" and \"Artist as X\", show as one artist; the one with the most songs stays.",
+        stringResource(R.string.settings_abc_and_abc_or_artist_feat_x),
     )
     Column(
         Modifier
@@ -93,7 +95,7 @@ internal fun DuplicateRulesSettings(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Keep the copy with", style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.settings_keep_the_copy_with), style = MaterialTheme.typography.bodyLarge)
         InamiConnectedChoiceGroup(
             options = DuplicateKeepPreference.entries,
             selected = rules.keep,
@@ -102,7 +104,7 @@ internal fun DuplicateRulesSettings(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            rules.keep.description + ". On a tie, the title with brackets wins.",
+            rules.keep.description + stringResource(R.string.settings_on_a_tie_the_title_with_brackets),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -119,11 +121,11 @@ private fun DurationToleranceSlider(valueMs: Int, onCommit: (Int) -> Unit) {
     val label = String.format(Locale.getDefault(), "%.1f s", shown / 1_000f)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Length difference", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.settings_length_difference), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         Text(
-            "Larger gaps count as separate versions",
+            stringResource(R.string.settings_larger_gaps_count_as_separate_versions),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

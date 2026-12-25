@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -45,6 +46,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LastFmImportMode
 import com.tanos.inami.model.LastFmImportPeriod
 import com.tanos.inami.model.LastFmLibraryImport
@@ -114,11 +116,11 @@ internal fun LastFmLibraryImportSettings(
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
     SwitchRow(
-        title = "Bring Last.fm favourites into your library",
+        title = stringResource(R.string.settings_bring_last_fm_favourites_into_your),
         subtitle = if (connected) {
-            "Recent top songs you don't have join your songs, artists and albums"
+            stringResource(R.string.settings_recent_top_songs_you_dont_have_join)
         } else {
-            "Connect Last.fm to use your scrobbles"
+            stringResource(R.string.settings_connect_last_fm_to_use_your_scrobbles)
         },
         checked = config.enabled,
         enabled = connected,
@@ -127,7 +129,7 @@ internal fun LastFmLibraryImportSettings(
     val shown = config.enabled && connected
     ImportReveal(shown) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Played most in", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_played_most_in), style = MaterialTheme.typography.titleSmall)
             InamiConnectedChoiceGroup(
                 options = LastFmImportPeriod.entries,
                 selected = config.period,
@@ -139,7 +141,7 @@ internal fun LastFmLibraryImportSettings(
     }
     ImportReveal(shown) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Bring them in as", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_bring_them_in_as), style = MaterialTheme.typography.titleSmall)
             InamiConnectedChoiceGroup(
                 options = LastFmImportMode.entries,
                 selected = config.mode,
@@ -149,9 +151,9 @@ internal fun LastFmLibraryImportSettings(
             )
             Text(
                 if (config.mode == LastFmImportMode.STREAM) {
-                    "They play online and take no space on this device. Songs that leave your chart leave the library, unless they're in a playlist."
+                    stringResource(R.string.settings_they_play_online_and_take_no_space)
                 } else {
-                    "They're also saved to your music folder in your download format; each saved file takes its online copy's place."
+                    stringResource(R.string.settings_theyre_also_saved_to_your_music_folder)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -164,8 +166,8 @@ internal fun LastFmLibraryImportSettings(
     // Its rows are their own connected list, so it sits outside the settings card instead of nesting in one.
     ImportReveal(shown, Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         ExclusionChips(
-            title = "Leave out",
-            description = "Never brought in",
+            title = stringResource(R.string.settings_leave_out),
+            description = stringResource(R.string.settings_never_brought_in),
             artists = config.excludedArtists,
             genres = config.excludedGenres,
             source = viewModel,
@@ -182,7 +184,7 @@ internal fun LastFmLibraryImportSettings(
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
     ) {
-        SettingsNote("Choose a download folder in Downloads to save these songs; until then they stream.", MaterialTheme.colorScheme.error)
+        SettingsNote(stringResource(R.string.settings_choose_a_download_folder_in_downloads_to), MaterialTheme.colorScheme.error)
     }
 }
 
@@ -208,7 +210,7 @@ private fun SongCountRange(config: LastFmLibraryImport, onCommit: (Int, Int) -> 
     val shown = draft ?: config.minSongs.toFloat()..config.maxSongs.toFloat()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("How many songs", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.settings_how_many_songs), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(
                 "${shown.start.roundToInt()} to ${shown.endInclusive.roundToInt()}",
                 style = MaterialTheme.typography.labelLarge,
@@ -240,15 +242,15 @@ private fun ImportStatusRow(status: LastFmImportStatus, onSync: () -> Unit) {
             Text(
                 text = when {
                     status.running && status.total > 0 && status.stage == LastFmImportStage.DETAILS ->
-                        "Getting covers and lyrics · ${status.checked} of ${status.total}"
-                    status.running && status.total > 0 -> "Adding your Last.fm favourites · ${status.checked} of ${status.total}"
-                    status.running -> "Reading your Last.fm chart…"
-                    status.waiting -> "Starting in the background…"
+                        stringResource(R.string.settings_getting_covers_and_lyrics_of, status.checked, status.total)
+                    status.running && status.total > 0 -> stringResource(R.string.settings_adding_your_last_fm_favourites_of, status.checked, status.total)
+                    status.running -> stringResource(R.string.settings_reading_your_last_fm_chart)
+                    status.waiting -> stringResource(R.string.settings_starting_in_the_background)
                     status.failure != null -> "Couldn't update: ${status.failure}"
-                    lastRun == null -> "Not brought in yet"
+                    lastRun == null -> stringResource(R.string.settings_not_brought_in_yet)
                     else -> buildString {
-                        append(if (status.songCount == 1) "1 song in your library" else "${status.songCount} songs in your library")
-                        if (status.queuedDownloads > 0) append(" · ${status.queuedDownloads} downloading")
+                        append(if (status.songCount == 1) stringResource(R.string.settings_1_song_in_your_library) else stringResource(R.string.settings_songs_in_your_library, status.songCount))
+                        if (status.queuedDownloads > 0) append(stringResource(R.string.settings_downloading, status.queuedDownloads))
                         append(" · ")
                         append(timeAgo(lastRun))
                     }
@@ -260,7 +262,7 @@ private fun ImportStatusRow(status: LastFmImportStatus, onSync: () -> Unit) {
             Box {
                 TextButton(onClick = onSync, enabled = !status.running && !status.waiting, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text("Update now", modifier = Modifier.padding(start = 6.dp))
+                    Text(stringResource(R.string.settings_update_now), modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }
@@ -277,7 +279,7 @@ private fun ImportStatusRow(status: LastFmImportStatus, onSync: () -> Unit) {
         }
         if (status.running || status.waiting) {
             Text(
-                "You can leave this screen; it keeps going in the background.",
+                stringResource(R.string.settings_you_can_leave_this_screen_it_keeps),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

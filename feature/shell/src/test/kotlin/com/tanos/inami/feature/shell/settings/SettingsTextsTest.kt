@@ -7,15 +7,21 @@ import java.io.File
 
 /** Texts that send people to a settings page have to use the names those pages show. */
 class SettingsTextsTest {
-    private val sources: List<Pair<String, String>> by lazy {
+    private val files: List<File> by lazy {
         listOf("app", "core", "feature", "provider")
             .flatMap { File("../../$it").walkTopDown().onEnter { dir -> dir.name != "build" && dir.name != "test" && dir.name != "androidTest" } }
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it.name to it.readText() }
+            .filter { it.isFile }
     }
 
+    private val sources: List<Pair<String, String>> by lazy {
+        files.filter { it.extension == "kt" }.map { it.name to it.readText() }
+    }
+
+    /** What the code says itself, and what it takes from the string resources. */
     private val texts: List<Pair<String, String>> by lazy {
-        sources.flatMap { (file, code) -> STRING.findAll(code).map { file to it.groupValues[1] } }
+        val resources = files.filter { it.extension == "xml" && it.parentFile.name == "values" }
+        sources.flatMap { (file, code) -> STRING.findAll(code).map { file to it.groupValues[1] } } +
+            resources.flatMap { file -> RESOURCE.findAll(file.readText()).map { file.name to it.groupValues[1].fromResource() } }
     }
 
     @Test
@@ -55,7 +61,31 @@ class SettingsTextsTest {
         assertEquals(emptyList<String>(), missing.map { "${it.category}: ${it.target}" })
     }
 
+    @Test
+    fun `new texts go into the string resources`() {
+        val left = files.filter { file -> file.extension == "kt" && MOVED_AREAS.any { "/feature/shell/$it/" in file.invariantSeparatorsPath } }
+            .associate { file -> file.name to SHOWN_TEXT.findAll(file.readText()).count() }
+            .filterValues { it > 0 }
+        val count = left.values.sum()
+        assertTrue(
+            "$count texts are written into composables, $TEXTS_LEFT_IN_CODE are known. Put new ones into res/values. " +
+                "Per file: ${left.toList().sortedByDescending { it.second }}",
+            count <= TEXTS_LEFT_IN_CODE,
+        )
+    }
+
+    private fun String.fromResource(): String = removeSurrounding("\"")
+        .replace("&lt;", "<").replace("&amp;", "&").replace("\\'", "'").replace("\\\"", "\"")
+
     private companion object {
+        val RESOURCE = Regex("<string [^>]*>(.*?)</string>")
+
+        /** Folders whose pages take their texts from the resources. The rest still has them in the code. */
+        val MOVED_AREAS = listOf("settings", "setup", "storage", "health", "news", "device", "headgestures")
+        val SHOWN_TEXT = Regex("""(?:\bText\(|\b(?:title|subtitle|text|hint|message|actionLabel|description|placeholder) = )"[^"]*[A-Za-z]{2}[^"]*"""")
+
+        /** Mostly named rows that settings search looks for, and messages made outside of composables. Lower it, never raise it. */
+        const val TEXTS_LEFT_IN_CODE = 162
         val STRING = Regex("\"((?:[^\"\\\\\\n]|\\\\.)*)\"")
         val PATH = Regex("Settings › (.+)")
         val OLD_PATH = Regex("Settings(?: >|,| →) [A-Z]")

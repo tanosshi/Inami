@@ -65,6 +65,7 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +78,7 @@ import androidx.compose.ui.unit.offset
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
+import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -614,7 +616,7 @@ private val AdvancedPressedCorner = 20.dp
 internal fun SettingsAdvancedSection(
     stateKey: String,
     titles: Set<String>,
-    title: String = "Advanced",
+    title: String = stringResource(R.string.settings_advanced),
     subtitle: String? = null,
     icon: ImageVector = Icons.Filled.Tune,
     content: @Composable () -> Unit,
@@ -638,7 +640,7 @@ internal fun SettingsAdvancedSection(
         animationSpec = motion.fastSpatial(),
         label = "advancedChevron",
     )
-    val countLabel = subtitle ?: if (titles.size == 1) "1 more setting" else "${titles.size} more settings"
+    val countLabel = subtitle ?: if (titles.size == 1) stringResource(R.string.settings_1_more_setting) else stringResource(R.string.settings_more_settings, titles.size)
     Column(Modifier.settingsRole(SettingsItemRole.PLAIN).fillMaxWidth()) {
         Surface(
             onClick = {

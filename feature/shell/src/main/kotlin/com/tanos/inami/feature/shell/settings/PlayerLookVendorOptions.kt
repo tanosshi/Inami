@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.data.toggle
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +28,7 @@ internal fun VendorOptionsSection(editor: LookEditor, onOpenProgressStyles: () -
     val health = LocalFeatureHealth.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            "${vendor.optionsName()} has its own layout: Material, Poster and Desktop above bring your own look back.",
+            stringResource(R.string.settings_has_its_own_layout_material_poster_and, vendor.optionsName()),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -48,7 +50,7 @@ internal fun VendorOptionsSection(editor: LookEditor, onOpenProgressStyles: () -
                 )
             }
             LookSwitch(
-                title = "Drag handle",
+                title = stringResource(R.string.settings_drag_handle),
                 supporting = DragHandleHint,
                 checked = look.playerShowDragHandle,
                 onCheckedChange = { on -> editor.commit { it.copy(playerShowDragHandle = on) } },
@@ -56,14 +58,14 @@ internal fun VendorOptionsSection(editor: LookEditor, onOpenProgressStyles: () -
         }
         LookGroup {
             LookLink(
-                title = "Seek bar style",
+                title = stringResource(R.string.settings_seek_bar_style),
                 value = look.progressBarStyle.displayName(),
-                buttonLabel = "Browse",
+                buttonLabel = stringResource(R.string.settings_browse),
                 onClick = onOpenProgressStyles,
             )
             if (vendor.hasAnimationSpeed()) {
                 LookChoice(
-                    title = "Animation speed",
+                    title = stringResource(R.string.settings_animation_speed),
                     options = AnimationSpeed.entries,
                     selected = look.vendorAnimationSpeed,
                     label = {
@@ -74,13 +76,13 @@ internal fun VendorOptionsSection(editor: LookEditor, onOpenProgressStyles: () -
                         }
                     },
                     onSelect = { speed -> editor.commit { it.copy(vendorAnimationSpeed = speed) } },
-                    supporting = "How song changes cross-fade in this player",
+                    supporting = stringResource(R.string.settings_how_song_changes_cross_fade_in_this),
                 )
             }
             if (vendor == UiPreset.DISCOD) {
                 LookSwitch(
-                    title = "Shrink cover while paused",
-                    supporting = "Smaller artwork while paused",
+                    title = stringResource(R.string.settings_shrink_cover_while_paused),
+                    supporting = stringResource(R.string.settings_smaller_artwork_while_paused),
                     checked = look.discodShrinkCoverOnPause,
                     onCheckedChange = { on -> editor.commit { it.copy(discodShrinkCoverOnPause = on) } },
                 )
@@ -96,23 +98,23 @@ private fun ClassicOptions(editor: LookEditor) {
     val wavy = look.progressBarStyle == ProgressBarStyle.WAVY
     LookGroup {
         LookChoice(
-            title = "Colours",
+            title = stringResource(R.string.settings_colours),
             options = ClassicPlayerColors.entries,
             selected = classic.colors,
             label = ClassicPlayerColors::label,
             onSelect = { colours -> editor.commit { it.copy(classicPlayerStyle = it.classicPlayerStyle.copy(colors = colours)) } },
-            supporting = "Album blurs the cover behind the player and tints the play button; Neutral stays grey",
+            supporting = stringResource(R.string.settings_album_blurs_the_cover_behind_the_player),
         )
         LookChoice(
-            title = "Controls",
+            title = stringResource(R.string.settings_controls),
             options = ClassicPlayerControls.entries,
             selected = classic.controls,
             label = ClassicPlayerControls::label,
             onSelect = { controls -> editor.commit { it.copy(classicPlayerStyle = it.classicPlayerStyle.copy(controls = controls)) } },
-            supporting = "Grouped pairs shuffle and repeat with skip; Separate shows only skip buttons",
+            supporting = stringResource(R.string.settings_grouped_pairs_shuffle_and_repeat_with),
         )
         LookChoice(
-            title = "Button by the title",
+            title = stringResource(R.string.settings_button_by_the_title),
             options = ClassicTrackButton.entries,
             selected = classic.trackButton,
             label = ClassicTrackButton::label,
@@ -121,18 +123,18 @@ private fun ClassicOptions(editor: LookEditor) {
             },
         )
         LookSwitch(
-            title = "Wave while paused",
-            supporting = if (wavy) "The progress wave stays when paused instead of going flat" else "Needs the Wavy progress bar",
+            title = stringResource(R.string.settings_wave_while_paused),
+            supporting = if (wavy) stringResource(R.string.settings_the_progress_wave_stays_when_paused) else stringResource(R.string.settings_needs_the_wavy_progress_bar),
             checked = classic.waveWhilePaused && wavy,
             onCheckedChange = { on ->
                 editor.commit { it.copy(classicPlayerStyle = it.classicPlayerStyle.copy(waveWhilePaused = on)) }
             },
             enabled = wavy,
-            disabledReason = if (wavy) null else "Needs the Wavy progress bar",
+            disabledReason = if (wavy) null else stringResource(R.string.settings_needs_the_wavy_progress_bar),
             disabledFix = if (wavy) {
                 null
             } else {
-                LookFix("Use the Wavy bar") { editor.commit { it.copy(progressBarStyle = ProgressBarStyle.WAVY) } }
+                LookFix(stringResource(R.string.settings_use_the_wavy_bar)) { editor.commit { it.copy(progressBarStyle = ProgressBarStyle.WAVY) } }
             },
         )
     }

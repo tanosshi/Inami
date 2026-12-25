@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -57,6 +58,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.PullSearchState
 import com.tanos.inami.designsystem.component.rememberPullSearchState
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
 import com.tanos.inami.feature.shell.settings.directory.SettingsDirectoryViewModel
 import com.tanos.inami.feature.shell.settings.explore.FeaturePlace
@@ -193,7 +195,7 @@ private fun SettingsSearch(
         SettingsSearchActionRow(
             title = entry.title,
             description = entry.description,
-            actionLabel = action?.label ?: "Open",
+            actionLabel = action?.label ?: stringResource(R.string.settings_open_2),
             onOpen = open,
             onAction = {
                 action?.let(onAction)
@@ -238,8 +240,8 @@ private fun SettingsDirectoryPane(
                     val progress = active.averageProgress()
                     InamiSettingsIntroCard(
                         modifier = Modifier.padding(top = 8.dp).animateItem(),
-                        title = "Downloads are in progress",
-                        subtitle = "${active.size} active · ${(progress * 100).toInt()}% overall",
+                        title = stringResource(R.string.settings_downloads_are_in_progress),
+                        subtitle = stringResource(R.string.settings_active_overall, active.size, (progress * 100).toInt()),
                         onClick = links.downloads,
                         progress = progress,
                     )
@@ -343,7 +345,7 @@ private fun PullSearchHint(state: PullSearchState, modifier: Modifier = Modifier
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(imageVector = Icons.Filled.Search, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
-        Text("Search settings", color = content, style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.settings_search_settings), color = content, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -356,9 +358,9 @@ private fun SettingsCategoryHeader(category: SettingsCategory, showBack: Boolean
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (showBack) {
-            InamiTooltip("Back to settings") {
+            InamiTooltip(stringResource(R.string.settings_back_to_settings)) {
                 IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.settings_back_to_settings))
                 }
             }
         }
@@ -373,7 +375,7 @@ private fun SettingsCategoryHeader(category: SettingsCategory, showBack: Boolean
             )
             if (target != null) {
                 Text(
-                    text = "Opened at $target",
+                    text = stringResource(R.string.settings_opened_at, target),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -394,9 +396,9 @@ private fun SettingsCategoryPlaceholder(modifier: Modifier = Modifier) {
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer,
         )
-        Text(text = "Pick a page", style = MaterialTheme.typography.titleLargeEmphasized, textAlign = TextAlign.Center)
+        Text(text = stringResource(R.string.settings_pick_a_page), style = MaterialTheme.typography.titleLargeEmphasized, textAlign = TextAlign.Center)
         Text(
-            text = "It opens here, next to the list.",
+            text = stringResource(R.string.settings_it_opens_here_next_to_the_list),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

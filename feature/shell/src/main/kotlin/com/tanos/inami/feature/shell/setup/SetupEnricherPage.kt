@@ -6,6 +6,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.TelemetryOffDialog
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.provider.ui.LocalProviders
@@ -73,33 +75,32 @@ internal fun SetupEnricherPage(
 
     SetupPageLayout(
         page = SetupPage.ENRICHER,
-        title = "Fill in what's missing",
-        subtitle = "Pick where Inami may look, then what it should look for. Change it any time in Settings › Song info.",
+        title = stringResource(R.string.setup_fill_in_whats_missing),
+        subtitle = stringResource(R.string.setup_pick_where_inami_may_look_then_what),
         modifier = modifier,
     ) {
-        SetupGroupTitle("Sources")
+        SetupGroupTitle(stringResource(R.string.setup_sources))
         SetupNoteGroup {
             SetupNoteRow(
                 Icons.Rounded.Info,
-                "Nothing is selected for you. A source you pick receives the details of the songs it looks up and your " +
-                    "IP address; the servers each one contacts are listed under it.",
+                stringResource(R.string.setup_nothing_is_selected_for_you_a_source),
             )
             when {
                 sourcePlugins.isNotEmpty() -> Unit
                 sourcesLoading -> {
                     SetupNoteDivider()
-                    SetupNoteRow(Icons.Rounded.CloudDownload, "Loading the sources you can choose from…")
+                    SetupNoteRow(Icons.Rounded.CloudDownload, stringResource(R.string.setup_loading_the_sources_you_can_choose_from))
                 }
                 else -> {
                     SetupNoteDivider()
                     SetupNoteRow(
                         Icons.Rounded.Info,
-                        "Sources couldn't load. Connect to the internet, or add them later in Settings › Song info › Get more sources.",
+                        stringResource(R.string.setup_sources_couldnt_load_connect_to_the),
                     )
                 }
             }
             SetupNoteDivider()
-            SetupNoteRow(Icons.Rounded.Info, "Every source is free to use and credited in Settings › About.")
+            SetupNoteRow(Icons.Rounded.Info, stringResource(R.string.setup_every_source_is_free_to_use_and))
         }
 
         if (sourcePlugins.isNotEmpty()) SetupSegmentedColumn {
@@ -112,9 +113,9 @@ internal fun SetupEnricherPage(
                     icon = Icons.Rounded.Extension,
                     title = plugin.entry.name,
                     description = when {
-                        busy -> if (plugin.installed == null) "Installing…" else "Removing…"
+                        busy -> if (plugin.installed == null) stringResource(R.string.setup_installing) else stringResource(R.string.setup_removing)
                         plugin.entry.hosts.isEmpty() -> plugin.entry.description
-                        else -> "${plugin.entry.description}\nContacts ${plugin.entry.hosts.joinToString()}"
+                        else -> stringResource(R.string.setup_contacts, plugin.entry.description, plugin.entry.hosts.joinToString())
                     },
                     onClick = {
                         haptic.toggleSwitch()
@@ -124,7 +125,7 @@ internal fun SetupEnricherPage(
             }
         }
 
-        if (groups.isNotEmpty()) SetupGroupTitle("Look for")
+        if (groups.isNotEmpty()) SetupGroupTitle(stringResource(R.string.setup_look_for))
         SetupSegmentedColumn {
             groups.forEachIndexed { index, group ->
                 val on = group.isOn(settings.metadataEnricherOptions)
@@ -145,8 +146,8 @@ internal fun SetupEnricherPage(
                         if (contactsYouTube) {
                             SetupFeatureLine(
                                 Icons.Rounded.Warning,
-                                "Contacts YouTube",
-                                "You're responsible for following its rules where you live.",
+                                stringResource(R.string.setup_contacts_youtube),
+                                stringResource(R.string.setup_youre_responsible_for_following_its_rules),
                             )
                         }
                     },
@@ -155,27 +156,27 @@ internal fun SetupEnricherPage(
 
         }
 
-        SetupGroupTitle("Automatic")
+        SetupGroupTitle(stringResource(R.string.shell_automatic))
         SetupSegmentedColumn {
             SetupSwitchItem(
                 index = 0,
                 count = 1,
                 icon = Icons.Rounded.AutoMode,
-                title = "Look things up by itself",
-                description = "Starts in the background when you leave this page.",
+                title = stringResource(R.string.setup_look_things_up_by_itself),
+                description = stringResource(R.string.setup_starts_in_the_background_when_you_leave),
                 checked = autoEnrich,
                 onCheckedChange = viewModel::setAutoEnrich,
             )
         }
         var confirmTelemetryOff by remember { mutableStateOf(false) }
-        SetupGroupTitle("Statistics")
+        SetupGroupTitle(stringResource(R.string.setup_statistics))
         SetupSegmentedColumn {
             SetupSwitchItem(
                 index = 0,
                 count = 1,
                 icon = Icons.Rounded.QueryStats,
-                title = "Local listening statistics",
-                description = "Records how you use Inami for your own stats and diagnostics. It never leaves this phone.",
+                title = stringResource(R.string.setup_local_listening_statistics),
+                description = stringResource(R.string.setup_records_how_you_use_inami_for_your),
                 checked = settings.telemetryEnabled,
                 onCheckedChange = { enabled -> if (enabled) viewModel.setTelemetry(true) else confirmTelemetryOff = true },
             )
@@ -195,11 +196,11 @@ internal fun SetupEnricherPage(
             enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
             exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
         ) {
-            SetupNote(Icons.Rounded.Info, "Pick something to look for above, otherwise this has nothing to do.")
+            SetupNote(Icons.Rounded.Info, stringResource(R.string.setup_pick_something_to_look_for_above))
         }
 
         if (lyricsHavePage) return@SetupPageLayout
-        SetupGroupTitle("Lyrics")
+        SetupGroupTitle(stringResource(R.string.shell_lyrics))
         Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
             val rows = lyricsChoices.chunked(2)
             rows.forEachIndexed { row, pair ->

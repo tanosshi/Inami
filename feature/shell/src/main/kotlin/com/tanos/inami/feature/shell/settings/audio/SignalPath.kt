@@ -33,11 +33,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.UsbAudioDeviceInfo
 import com.tanos.inami.externalaudio.UsbOutputPlan
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.DiagnosticLine
 import com.tanos.inami.feature.shell.settings.ExternalAudioActions
 import com.tanos.inami.feature.shell.settings.ExternalAudioUiState
@@ -123,7 +125,7 @@ internal fun SignalPathPanel(
         trailing = {
             Icon(
                 if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "Hide signal path" else "Show signal path",
+                contentDescription = if (expanded) stringResource(R.string.settings_hide_signal_path) else stringResource(R.string.settings_show_signal_path),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
@@ -142,9 +144,9 @@ internal fun SignalPathPanel(
             SignalChain(signalStages(state, selected, directMode))
             if (directMode) selected?.let { DacCapabilities(it) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { export.launch("inami-audio-diagnostics.txt") }, shapes = ButtonDefaults.shapes()) { Text("Export report") }
+                OutlinedButton(onClick = { export.launch("inami-audio-diagnostics.txt") }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_export_report)) }
                 if (directMode && selected != null) {
-                    TextButton(onClick = actions::resetDeviceSelection, shapes = ButtonDefaults.shapes()) { Text("Forget DAC") }
+                    TextButton(onClick = actions::resetDeviceSelection, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_forget_dac)) }
                 }
             }
         }
@@ -155,26 +157,26 @@ internal fun SignalPathPanel(
 private fun DacCapabilities(device: UsbAudioDeviceInfo) {
     val capabilities = device.capabilities ?: return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("DAC capabilities", style = MaterialTheme.typography.titleSmallEmphasized)
+        Text(stringResource(R.string.settings_dac_capabilities), style = MaterialTheme.typography.titleSmallEmphasized)
         DiagnosticLine(
-            "USB Audio Class",
-            capabilities.usbAudioClassVersion?.let { "%x.%02x".format(it ushr 8, it and 0xff) } ?: "Unknown",
+            stringResource(R.string.settings_usb_audio_class),
+            capabilities.usbAudioClassVersion?.let { "%x.%02x".format(it ushr 8, it and 0xff) } ?: stringResource(R.string.shell_unknown),
         )
         if (capabilities.clockSourceRates.isNotEmpty()) {
             DiagnosticLine(
-                "Clocks",
+                stringResource(R.string.settings_clocks),
                 capabilities.clockSourceRates.entries.sortedBy { it.key }.joinToString("\n") { (id, rates) ->
                     "#$id · ${rates.sorted().joinToString { (it / 1_000.0).toString() }} kHz"
                 },
             )
             DiagnosticLine(
-                "Rate families",
-                if (capabilities.hasDualClockFamilies) "Separate 44.1 and 48 kHz oscillators" else "Single oscillator",
+                stringResource(R.string.settings_rate_families),
+                if (capabilities.hasDualClockFamilies) stringResource(R.string.settings_separate_44_1_and_48_khz_oscillators) else stringResource(R.string.settings_single_oscillator),
             )
         }
-        capabilities.highSpeed?.let { DiagnosticLine("USB bus", if (it) "High speed" else "Full speed") }
+        capabilities.highSpeed?.let { DiagnosticLine(stringResource(R.string.settings_usb_bus), if (it) stringResource(R.string.settings_high_speed) else stringResource(R.string.settings_full_speed)) }
         DiagnosticLine(
-            "Formats",
+            stringResource(R.string.shell_formats),
             capabilities.formats.joinToString("\n") { format ->
                 val probes = capabilities.alternateProbes.filter {
                     it.interfaceNumber == format.interfaceNumber && it.alternateSetting == format.alternateSetting
@@ -190,7 +192,7 @@ private fun DacCapabilities(device: UsbAudioDeviceInfo) {
         )
         if (capabilities.nonPcmAlternates.isNotEmpty()) {
             DiagnosticLine(
-                "Not used for PCM",
+                stringResource(R.string.settings_not_used_for_pcm),
                 capabilities.nonPcmAlternates.joinToString("\n") { "${it.kind.label} · alt ${it.alternateSetting}" },
             )
         }

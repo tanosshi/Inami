@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.StreamingFallbackSettings
 
 @Composable
@@ -14,8 +16,8 @@ internal fun ParallelFallbacksRow(value: Int, onValueChange: (Int) -> Unit) {
     val options = StreamingFallbackSettings.ParallelFallbacksRange.toList()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsTitleRow(
-            title = "Parallel fallbacks",
-            subtitle = "Start fallbacks with the main source, not after it fails",
+            title = stringResource(R.string.settings_parallel_fallbacks),
+            subtitle = stringResource(R.string.settings_start_fallbacks_with_the_main_source_not),
         )
         InamiConnectedChoiceGroup(
             options = options,

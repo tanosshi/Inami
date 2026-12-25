@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetHeader
 import com.tanos.inami.feature.shell.settings.songinfo.ClosingSheet
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
@@ -66,14 +68,14 @@ internal fun ReportProblemSheet(viewModel: ReportProblemViewModel) {
         ) {
             SheetHeader(
                 icon = Icons.Rounded.BugReport,
-                title = "Report a problem",
-                body = "Nothing is sent by itself. Look at the report first, then decide where it goes.",
+                title = stringResource(R.string.settings_report_a_problem),
+                body = stringResource(R.string.settings_nothing_is_sent_by_itself_look_at),
             )
             OutlinedTextField(
                 value = description,
                 onValueChange = viewModel::describe,
-                label = { Text("What went wrong?") },
-                supportingText = { Text("What you did, and what happened instead") },
+                label = { Text(stringResource(R.string.settings_what_went_wrong)) },
+                supportingText = { Text(stringResource(R.string.settings_what_you_did_and_what_happened_instead)) },
                 shape = MaterialTheme.shapes.large,
                 minLines = 3,
                 maxLines = 6,
@@ -95,7 +97,7 @@ internal fun ReportProblemSheet(viewModel: ReportProblemViewModel) {
             )
         }
         Text(
-            "Issues on GitHub are public. Inami copies the report, so you can paste it there.",
+            stringResource(R.string.settings_issues_on_github_are_public_inami_copies),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -112,7 +114,7 @@ internal fun ReportProblemSheet(viewModel: ReportProblemViewModel) {
                 shapes = ButtonDefaults.shapesFor(height),
                 contentPadding = PaddingValues(horizontal = 16.dp),
             ) {
-                if (state.busy) LoadingIndicator(Modifier.size(32.dp)) else Text("Share file", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                if (state.busy) LoadingIndicator(Modifier.size(32.dp)) else Text(stringResource(R.string.settings_share_file), style = MaterialTheme.typography.titleMedium, maxLines = 1)
             }
             Button(
                 onClick = {
@@ -123,7 +125,7 @@ internal fun ReportProblemSheet(viewModel: ReportProblemViewModel) {
                 modifier = Modifier.weight(1f).height(height),
                 shapes = ButtonDefaults.shapesFor(height),
                 contentPadding = PaddingValues(horizontal = 16.dp),
-            ) { Text("Open GitHub", style = MaterialTheme.typography.titleMedium, maxLines = 1) }
+            ) { Text(stringResource(R.string.settings_open_github), style = MaterialTheme.typography.titleMedium, maxLines = 1) }
         }
     }
 }
@@ -137,11 +139,11 @@ private fun Contents(state: ReportState, parts: ReportParts, viewModel: ReportPr
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         PartRow(
             index = 0,
-            title = "Crash reports",
+            title = stringResource(R.string.settings_crash_reports),
             detail = when (val count = parts.crashes.size) {
-                0 -> "No crash was recorded"
-                1 -> "The latest one"
-                else -> "The latest $count"
+                0 -> stringResource(R.string.settings_no_crash_was_recorded)
+                1 -> stringResource(R.string.settings_the_latest_one)
+                else -> stringResource(R.string.settings_the_latest, count)
             },
             checked = state.withCrashes,
             enabled = parts.crashes.isNotEmpty(),
@@ -149,8 +151,8 @@ private fun Contents(state: ReportState, parts: ReportParts, viewModel: ReportPr
         )
         PartRow(
             index = 1,
-            title = "App log",
-            detail = if (parts.log.isEmpty()) "Android didn't hand it over" else "${parts.log.size.grouped()} lines from this session",
+            title = stringResource(R.string.settings_app_log),
+            detail = if (parts.log.isEmpty()) stringResource(R.string.settings_android_didnt_hand_it_over) else stringResource(R.string.settings_lines_from_this_session, parts.log.size.grouped()),
             checked = state.withLog,
             enabled = parts.log.isNotEmpty(),
             onChange = viewModel::includeLog,
@@ -163,7 +165,7 @@ private fun Contents(state: ReportState, parts: ReportParts, viewModel: ReportPr
                 open = !open
             },
             shapes = ButtonDefaults.shapes(),
-        ) { Text(if (open) "Hide the report" else "Look at the report") }
+        ) { Text(if (open) stringResource(R.string.settings_hide_the_report) else stringResource(R.string.settings_look_at_the_report)) }
         AnimatedVisibility(
             visible = open,
             enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
@@ -189,7 +191,7 @@ private fun Contents(state: ReportState, parts: ReportParts, viewModel: ReportPr
             }
         }
         Text(
-            "Sign-ins, account names, links and e-mail addresses are already taken out. Song names can be in it.",
+            stringResource(R.string.settings_sign_ins_account_names_links_and_e),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -5,10 +5,12 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.health.FeatureLine
 import com.tanos.inami.designsystem.health.rememberFeatureStatus
 import com.tanos.inami.designsystem.health.thumbIcon
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.data.toggle
 import androidx.compose.animation.AnimatedContent
@@ -193,7 +195,7 @@ internal fun LookTopic(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                chosen?.caption() ?: "Pick a look to start from",
+                chosen?.caption() ?: stringResource(R.string.settings_pick_a_look_to_start_from),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (compact) 1 else 2,
@@ -561,7 +563,7 @@ internal fun AdvancedHint(onOpenAdvanced: () -> Unit) {
         ) {
             Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text("Fine-tune every part in Advanced")
+            Text(stringResource(R.string.settings_fine_tune_every_part_in_advanced))
         }
     }
 }
@@ -585,7 +587,7 @@ internal fun coverGroups(
     return when (look.uiPreset) {
         UiPreset.CLASSIC -> listOf(
             TileGroup(
-                label = "Cover colour",
+                label = stringResource(R.string.settings_cover_colour),
                 options = listOf(
                     ClassicPlayerColors.ALBUM to "Album",
                     ClassicPlayerColors.NEUTRAL to "Neutral",
@@ -605,7 +607,7 @@ internal fun coverGroups(
 
         UiPreset.DISCOD -> listOf(
             TileGroup(
-                label = "Cover while paused",
+                label = stringResource(R.string.settings_cover_while_paused),
                 options = listOf(true to "Resting", false to "Full").map { (shrinks, label) ->
                     TileSpec(
                         label = label,
@@ -623,7 +625,7 @@ internal fun coverGroups(
             if (lyricsFirst) {
                 add(
                     TileGroup(
-                        label = "Lyric line",
+                        label = stringResource(R.string.settings_lyric_line),
                         options = listOf(
                             LyricLinePosition.ABOVE_TITLE to "Above title",
                             LyricLinePosition.ABOVE_PROGRESS to "Above bar",
@@ -642,7 +644,7 @@ internal fun coverGroups(
                                 art = { LyricMini(aboveProgress = position == LyricLinePosition.ABOVE_PROGRESS) },
                             )
                         } + TileSpec(
-                            label = "Hidden",
+                            label = stringResource(R.string.settings_hidden),
                             selected = !look.playerShowOneLineLyric,
                             apply = { choose(null) { it.copy(playerShowOneLineLyric = false) } },
                             art = { LyricMini(aboveProgress = false, shown = false) },
@@ -651,9 +653,9 @@ internal fun coverGroups(
                 )
                 add(
                     TileGroup(
-                        label = "Lyric size",
+                        label = stringResource(R.string.settings_lyric_size),
                         enabled = look.playerShowOneLineLyric,
-                        note = if (look.playerShowOneLineLyric) null else "Show the line first",
+                        note = if (look.playerShowOneLineLyric) null else stringResource(R.string.settings_show_the_line_first),
                         options = listOf(85 to "Small", 115 to "Medium", 140 to "Large").map { (percent, label) ->
                             TileSpec(
                                 label = label,
@@ -681,7 +683,7 @@ internal fun coverGroups(
             } else {
                 add(
                     TileGroup(
-                        label = "Cover",
+                        label = stringResource(R.string.settings_cover),
                         options = listOf(
                             PlayerCoverStyle.CARD to "Card",
                             PlayerCoverStyle.FULL_BLEED to "Edge to edge",
@@ -702,15 +704,15 @@ internal fun coverGroups(
                 val card = style.coverStyle == PlayerCoverStyle.CARD
                 add(
                     TileGroup(
-                        label = "Shape",
+                        label = stringResource(R.string.settings_shape),
                         enabled = card,
-                        note = if (card) null else "Card covers only",
+                        note = if (card) null else stringResource(R.string.settings_card_covers_only),
                         options = PlayerCoverShape.entries.map { shape ->
                             TileSpec(
                                 label = when (shape) {
-                                    PlayerCoverShape.ROUNDED -> "Rounded"
-                                    PlayerCoverShape.SQUARE -> "Square"
-                                    PlayerCoverShape.CIRCLE -> "Circle"
+                                    PlayerCoverShape.ROUNDED -> stringResource(R.string.settings_rounded)
+                                    PlayerCoverShape.SQUARE -> stringResource(R.string.settings_square)
+                                    PlayerCoverShape.CIRCLE -> stringResource(R.string.settings_circle)
                                 },
                                 selected = style.coverShape == shape,
                                 apply = {
@@ -726,14 +728,14 @@ internal fun coverGroups(
             }
             add(
                 TileGroup(
-                    label = "Backdrop",
+                    label = stringResource(R.string.settings_backdrop),
                     options = PlayerBackdrop.entries.map { backdrop ->
                         TileSpec(
                             label = when (backdrop) {
-                                PlayerBackdrop.THEME -> "Theme"
-                                PlayerBackdrop.MESH -> "Mesh"
-                                PlayerBackdrop.BLUR -> "Blur"
-                                PlayerBackdrop.FLUID -> "Fluid"
+                                PlayerBackdrop.THEME -> stringResource(R.string.settings_theme)
+                                PlayerBackdrop.MESH -> stringResource(R.string.settings_mesh)
+                                PlayerBackdrop.BLUR -> stringResource(R.string.settings_blur)
+                                PlayerBackdrop.FLUID -> stringResource(R.string.settings_fluid)
                             },
                             selected = style.backdrop == backdrop,
                             apply = { choose(null) { it.copy(playerStyle = it.playerStyle.copy(backdrop = backdrop)) } },
@@ -759,7 +761,7 @@ internal fun styleGroups(
         onRing(target)
     }
     val seek = TileGroup(
-        label = "Seek bar",
+        label = stringResource(R.string.settings_seek_bar),
         scroll = true,
         options = SeekBarOrder.map { bar ->
             TileSpec(
@@ -774,14 +776,14 @@ internal fun styleGroups(
     return listOf(
         seek,
         TileGroup(
-            label = "Play button",
+            label = stringResource(R.string.settings_play_button),
             options = PlayButtonStyle.entries.map { button ->
                 TileSpec(
                     label = when (button) {
-                        PlayButtonStyle.SHAPE -> "Shape"
-                        PlayButtonStyle.PILL -> "Pill"
-                        PlayButtonStyle.CIRCLE -> "Circle"
-                        PlayButtonStyle.GLYPH -> "Icon"
+                        PlayButtonStyle.SHAPE -> stringResource(R.string.settings_shape)
+                        PlayButtonStyle.PILL -> stringResource(R.string.settings_pill)
+                        PlayButtonStyle.CIRCLE -> stringResource(R.string.settings_circle)
+                        PlayButtonStyle.GLYPH -> stringResource(R.string.settings_icon)
                     },
                     selected = look.playerStyle.playButtonStyle == button,
                     apply = {
@@ -794,13 +796,13 @@ internal fun styleGroups(
             },
         ),
         TileGroup(
-            label = "Title",
+            label = stringResource(R.string.settings_title),
             options = PlayerTitleSize.entries.map { size ->
                 TileSpec(
                     label = when (size) {
-                        PlayerTitleSize.COMPACT -> "Compact"
-                        PlayerTitleSize.REGULAR -> "Regular"
-                        PlayerTitleSize.LARGE -> "Large"
+                        PlayerTitleSize.COMPACT -> stringResource(R.string.settings_compact)
+                        PlayerTitleSize.REGULAR -> stringResource(R.string.settings_regular)
+                        PlayerTitleSize.LARGE -> stringResource(R.string.settings_large)
                     },
                     selected = look.playerStyle.titleSize == size,
                     apply = {

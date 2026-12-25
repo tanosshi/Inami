@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -71,6 +72,7 @@ import com.tanos.inami.feature.profile.component.LastFmHero
 import com.tanos.inami.feature.profile.component.LastFmStage
 import com.tanos.inami.feature.profile.viewmodel.LastFmAuthState
 import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
 import java.text.NumberFormat
 
@@ -180,8 +182,8 @@ private fun ConnectContent(
         authState is LastFmAuthState.Verification
     SetupPageLayout(
         page = SetupPage.LAST_FM,
-        title = "Log in to Last.fm?",
-        subtitle = "Optional, and you can do it later from your profile.",
+        title = stringResource(R.string.setup_log_in_to_last_fm),
+        subtitle = stringResource(R.string.setup_optional_and_you_can_do_it_later),
         hero = { compact ->
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 LastFmHero(
@@ -195,10 +197,10 @@ private fun ConnectContent(
     ) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.extraLarge) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SetupFeatureLine(Icons.Rounded.Podcasts, "Scrobbling", "Every song you finish is saved to your profile")
-                SetupFeatureLine(Icons.Rounded.Shuffle, "Personal picks", "Smart Shuffle and Home learn what you like")
-                SetupFeatureLine(Icons.Rounded.History, "Your history", "On this day, stats and Rediscover from past years")
-                SetupFeatureLine(Icons.Rounded.Favorite, "Loved tracks", "Likes stay in sync both ways")
+                SetupFeatureLine(Icons.Rounded.Podcasts, stringResource(R.string.shell_scrobbling), stringResource(R.string.setup_every_song_you_finish_is_saved_to))
+                SetupFeatureLine(Icons.Rounded.Shuffle, stringResource(R.string.setup_personal_picks), stringResource(R.string.setup_smart_shuffle_and_home_learn_what_you))
+                SetupFeatureLine(Icons.Rounded.History, stringResource(R.string.setup_your_history), stringResource(R.string.setup_on_this_day_stats_and_rediscover_from))
+                SetupFeatureLine(Icons.Rounded.Favorite, stringResource(R.string.setup_loved_tracks), stringResource(R.string.setup_likes_stay_in_sync_both_ways))
             }
         }
         when (authState) {
@@ -206,18 +208,18 @@ private fun ConnectContent(
                 SetupNote(
                     icon = Icons.Rounded.Schedule,
                     text = if (authState.notApprovedYet) {
-                        "Last.fm hasn't seen your approval yet. Allow access in the browser, then check again."
+                        stringResource(R.string.setup_last_fm_hasnt_seen_your_approval_yet)
                     } else {
-                        "Allow Inami in the browser that just opened, then come back here."
+                        stringResource(R.string.setup_allow_inami_in_the_browser_that_just)
                     },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                    OutlinedButton(onClick = onReopen, shapes = ButtonDefaults.shapes()) { Text("Open again") }
-                    Button(onClick = onCheck, enabled = !authState.isChecking, shapes = ButtonDefaults.shapes()) { Text("I approved it") }
+                    TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
+                    OutlinedButton(onClick = onReopen, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.setup_open_again)) }
+                    Button(onClick = onCheck, enabled = !authState.isChecking, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.setup_i_approved_it)) }
                 }
             }
-            is LastFmAuthState.Verification -> SetupNote(Icons.Rounded.Person, "Signing in as ${authState.data.profile.username}")
+            is LastFmAuthState.Verification -> SetupNote(Icons.Rounded.Person, stringResource(R.string.setup_signing_in_as, authState.data.profile.username))
             else -> {
                 if (authState is LastFmAuthState.Error) {
                     SetupNote(Icons.AutoMirrored.Rounded.Login, authState.message, tone = MaterialTheme.colorScheme.errorContainer)
@@ -228,8 +230,8 @@ private fun ConnectContent(
                         selected = false,
                         radio = true,
                         icon = Icons.AutoMirrored.Rounded.Login,
-                        title = if (authState is LastFmAuthState.Error) "Try again" else "Log in with Last.fm",
-                        description = "Opens Last.fm in your browser to approve Inami.",
+                        title = if (authState is LastFmAuthState.Error) stringResource(R.string.shell_try_again) else stringResource(R.string.setup_log_in_with_last_fm),
+                        description = stringResource(R.string.setup_opens_last_fm_in_your_browser_to),
                         enabled = authState !is LastFmAuthState.Requesting,
                         onClick = onConnect,
                     )
@@ -238,8 +240,8 @@ private fun ConnectContent(
                         selected = false,
                         radio = true,
                         icon = Icons.Rounded.WifiOff,
-                        title = "Not now",
-                        description = "Inami works fully without an account.",
+                        title = stringResource(R.string.shell_not_now),
+                        description = stringResource(R.string.setup_inami_works_fully_without_an_account),
                         onClick = onSkip,
                     )
                 }
@@ -261,8 +263,8 @@ private fun ConnectedContent(
     val history by viewModel.lastFmHistoryState.collectAsStateWithLifecycle()
     SetupPageLayout(
         page = SetupPage.LAST_FM,
-        title = "Hi, $username",
-        subtitle = "Your library is ready, we're almost done with the setup.",
+        title = stringResource(R.string.setup_hi, username),
+        subtitle = stringResource(R.string.setup_your_library_is_ready_were_almost_done),
         hero = { compact ->
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val size = if (compact) HeroMainSizeCompact else HeroMainSize
@@ -273,7 +275,7 @@ private fun ConnectedContent(
                 ) {
                     ArtworkImage(
                         model = avatarUrl,
-                        contentDescription = "$username's profile picture",
+                        contentDescription = stringResource(R.string.setup_s_profile_picture, username),
                         modifier = Modifier.size(size * 0.62f),
                         shape = CircleShape,
                         requestSizePx = AVATAR_PX,
@@ -303,13 +305,13 @@ private fun ConnectedContent(
                 index = 0,
                 count = 1,
                 icon = Icons.Rounded.Podcasts,
-                title = "Scrobble what I play",
-                description = "Send what you play to your profile.",
+                title = stringResource(R.string.setup_scrobble_what_i_play),
+                description = stringResource(R.string.setup_send_what_you_play_to_your_profile),
                 checked = settings.scrobblingEnabled,
                 onCheckedChange = { enabled -> viewModel.setScrobbling(enabled) },
             )
         }
-        TextButton(onClick = onSignOut, shapes = ButtonDefaults.shapes()) { Text("Use a different account") }
+        TextButton(onClick = onSignOut, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.setup_use_a_different_account)) }
     }
 }
 
@@ -325,15 +327,15 @@ private fun BackgroundDataCard(
 ) {
     val formatter = remember { NumberFormat.getIntegerInstance() }
     val profile = when (warmup) {
-        is LastFmWarmupState.Running -> DataStatus("Getting your profile ready · ${warmup.completed} of ${warmup.total}", null)
-        is LastFmWarmupState.Done -> DataStatus("Profile, top artists and loved tracks are ready", Icons.Rounded.CheckCircle)
-        is LastFmWarmupState.Failed -> DataStatus("Your profile will finish loading later", Icons.Rounded.Schedule)
-        LastFmWarmupState.Idle -> DataStatus("Getting your profile ready", null)
+        is LastFmWarmupState.Running -> DataStatus(stringResource(R.string.setup_getting_your_profile_ready_of, warmup.completed, warmup.total), null)
+        is LastFmWarmupState.Done -> DataStatus(stringResource(R.string.setup_profile_top_artists_and_loved_tracks_are), Icons.Rounded.CheckCircle)
+        is LastFmWarmupState.Failed -> DataStatus(stringResource(R.string.setup_your_profile_will_finish_loading_later), Icons.Rounded.Schedule)
+        LastFmWarmupState.Idle -> DataStatus(stringResource(R.string.setup_getting_your_profile_ready), null)
     }
     val scrobbles = when (history) {
         is LastFmHistoryImportState.Downloading -> DataStatus(
             text = buildString {
-                append("Downloading scrobbles · ${formatter.format(history.downloaded)}")
+                append(stringResource(R.string.setup_downloading_scrobbles, formatter.format(history.downloaded)))
                 history.expectedTotal?.let { append(" of ${formatter.format(it)}") }
             },
             icon = null,
@@ -341,33 +343,32 @@ private fun BackgroundDataCard(
             progress = history.expectedTotal?.takeIf { it > 0 }?.let { (history.downloaded.toFloat() / it).coerceIn(0f, 1f) },
         )
         is LastFmHistoryImportState.Building ->
-            DataStatus("Organising ${formatter.format(history.downloaded)} scrobbles", null, HistoryAction.PAUSE)
-        is LastFmHistoryImportState.Preparing -> DataStatus("Preparing your scrobble history", null, HistoryAction.PAUSE)
-        is LastFmHistoryImportState.Retrying -> DataStatus("Retrying the scrobble download", null, HistoryAction.PAUSE)
+            DataStatus(stringResource(R.string.setup_organising_scrobbles, formatter.format(history.downloaded)), null, HistoryAction.PAUSE)
+        is LastFmHistoryImportState.Preparing -> DataStatus(stringResource(R.string.setup_preparing_your_scrobble_history), null, HistoryAction.PAUSE)
+        is LastFmHistoryImportState.Retrying -> DataStatus(stringResource(R.string.setup_retrying_the_scrobble_download), null, HistoryAction.PAUSE)
         is LastFmHistoryImportState.WaitingForNetwork ->
-            DataStatus("Scrobble history downloads once you're on Wi-Fi", Icons.Rounded.WifiOff, HistoryAction.PAUSE)
+            DataStatus(stringResource(R.string.setup_scrobble_history_downloads_once_youre_on), Icons.Rounded.WifiOff, HistoryAction.PAUSE)
         is LastFmHistoryImportState.Paused -> DataStatus(
-            text = "Scrobble download paused · ${formatter.format(history.downloaded)} saved",
+            text = stringResource(R.string.setup_scrobble_download_paused_saved, formatter.format(history.downloaded)),
             icon = Icons.Rounded.PauseCircle,
             action = HistoryAction.RESUME,
             progress = history.expectedTotal?.takeIf { it > 0 }?.let { (history.downloaded.toFloat() / it).coerceIn(0f, 1f) },
         )
-        is LastFmHistoryImportState.Completed -> DataStatus("${formatter.format(history.downloaded)} scrobbles saved", Icons.Rounded.CheckCircle)
-        is LastFmHistoryImportState.Partial -> DataStatus("Most of your scrobbles are saved", Icons.Rounded.CheckCircle)
+        is LastFmHistoryImportState.Completed -> DataStatus(stringResource(R.string.setup_scrobbles_saved, formatter.format(history.downloaded)), Icons.Rounded.CheckCircle)
+        is LastFmHistoryImportState.Partial -> DataStatus(stringResource(R.string.setup_most_of_your_scrobbles_are_saved), Icons.Rounded.CheckCircle)
         is LastFmHistoryImportState.Failed -> DataStatus(
-            text = "The scrobble download stopped",
+            text = stringResource(R.string.setup_the_scrobble_download_stopped),
             icon = Icons.Rounded.ErrorOutline,
             action = if (history.canResume) HistoryAction.RESUME else HistoryAction.START,
         )
-        LastFmHistoryImportState.NotDownloaded -> DataStatus("Your scrobble history isn't downloaded yet", Icons.Rounded.History, HistoryAction.START)
+        LastFmHistoryImportState.NotDownloaded -> DataStatus(stringResource(R.string.setup_your_scrobble_history_isnt_downloaded_yet), Icons.Rounded.History, HistoryAction.START)
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             DataLine(profile)
             DataLine(scrobbles, onAction = onHistoryAction)
             Text(
-                "No need to wait here. Your scrobbles keep downloading in the background, and the activity " +
-                    "indicator shows the progress after setup.",
+                stringResource(R.string.setup_no_need_to_wait_here_your_scrobbles),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

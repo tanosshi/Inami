@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,6 +31,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.delay
 
 /** Raw dump of every locally collected counter, with a deliberate 5-tap reset. */
@@ -76,9 +78,9 @@ fun TelemetryRoute(
                 modifier = Modifier.weight(1f),
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Erase the stats $resetTaps/5")
+                Text(stringResource(R.string.settings_erase_the_stats_5, resetTaps))
             }
-            OutlinedButton(onClick = viewModel::refresh, shapes = ButtonDefaults.shapes()) { Text("Refresh") }
+            OutlinedButton(onClick = viewModel::refresh, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_refresh)) }
         }
         val listState = rememberLazyListState()
         LazyColumn(

@@ -23,11 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsNote
 import com.tanos.inami.feature.shell.settings.SettingsRowText
@@ -44,23 +46,23 @@ internal fun LookupMomentsScreen(
     viewModel: SongInfoSourcesViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    SongInfoScaffold(title = "When to look things up", onNavigateUp = onNavigateUp, snackbar = rememberUndoSnackbar(viewModel)) {
+    SongInfoScaffold(title = stringResource(R.string.settings_when_to_look_things_up), onNavigateUp = onNavigateUp, snackbar = rememberUndoSnackbar(viewModel)) {
         val current = settings ?: return@SongInfoScaffold
         val level = current.lookupLevel()
-        SettingsSubheader("Inami looks things up")
+        SettingsSubheader(stringResource(R.string.settings_inami_looks_things_up))
         LookupLevel.entries.forEach { option ->
             key(option) { LevelRow(option, selected = option == level) { viewModel.setMoments(option) } }
         }
-        if (level == null) SettingsNote("You mixed the moments yourself. Picking one of these replaces your mix.")
+        if (level == null) SettingsNote(stringResource(R.string.settings_you_mixed_the_moments_yourself_picking))
         SettingsNote(
-            if (current.autoEnrichEnabled) "Songs you add to this phone are enriched by themselves. That switch is on the Song info page."
-            else "Songs you add to this phone wait until you press Enrich.",
+            if (current.autoEnrichEnabled) stringResource(R.string.settings_songs_you_add_to_this_phone_are)
+            else stringResource(R.string.settings_songs_you_add_to_this_phone_wait),
         )
         SettingsAdvancedSection(
             stateKey = "lookupMoments",
             titles = EnrichmentContext.entries.mapTo(HashSet()) { it.label },
-            title = "Customise",
-            subtitle = "${current.enricherBehavior.contexts.size} of ${EnrichmentContext.entries.size} moments on",
+            title = stringResource(R.string.settings_customise),
+            subtitle = stringResource(R.string.settings_of_moments_on, current.enricherBehavior.contexts.size, EnrichmentContext.entries.size),
         ) {
             EnrichmentContext.entries.forEach { moment ->
                 key(moment) {

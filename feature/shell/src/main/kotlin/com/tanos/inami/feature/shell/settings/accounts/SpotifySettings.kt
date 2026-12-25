@@ -3,7 +3,9 @@ package com.tanos.inami.feature.shell.settings.accounts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.OnlineAccountActions
 import com.tanos.inami.feature.shell.settings.OnlineAccountCard
 import com.tanos.inami.feature.shell.settings.SettingsActionRow
@@ -26,9 +28,9 @@ internal fun SpotifySettings(
     val youTubeOn = settings.streamingEnabled
     if (connection is YouTubeMusicConnection.Connected && !youTubeOn) {
         SettingsActionRow(
-            title = "YouTube is off",
-            subtitle = "Your Spotify songs play from YouTube",
-            actionLabel = "Turn on",
+            title = stringResource(R.string.settings_youtube_is_off),
+            subtitle = stringResource(R.string.settings_your_spotify_songs_play_from_youtube),
+            actionLabel = stringResource(R.string.shell_turn_on),
             onClick = { turnOnYouTube {} },
             icon = YouTubeLogo,
         )
@@ -47,16 +49,16 @@ internal fun SpotifySettings(
             )
         },
         intro = if (youTubeOn) {
-            "Your Spotify playlists, played from YouTube."
+            stringResource(R.string.settings_your_spotify_playlists_played_from)
         } else {
-            "Your Spotify playlists, played from YouTube. This turns YouTube on."
+            stringResource(R.string.settings_your_spotify_playlists_played_from_2)
         },
     )
-    SettingsSubheader("More")
+    SettingsSubheader(stringResource(R.string.settings_more))
     SettingsNavigationRow(
         icon = Icons.Rounded.Sync,
         title = SettingsCategory.CROSS_SYNCING.title,
-        subtitle = if (settings.crossSyncEnabled) "On" else "Off",
+        subtitle = if (settings.crossSyncEnabled) stringResource(R.string.settings_on_2) else stringResource(R.string.settings_off),
         onClick = { onOpen(SettingsCategory.CROSS_SYNCING) },
     )
 }

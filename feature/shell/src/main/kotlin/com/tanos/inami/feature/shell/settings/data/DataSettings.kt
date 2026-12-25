@@ -26,11 +26,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsExplainer
 import com.tanos.inami.feature.shell.settings.SettingsItemRole
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
@@ -60,9 +62,9 @@ internal fun DataSettings(settings: AppSettings, viewModel: SettingsViewModel) {
     SwitchRow(
         title = DATA_SAVER_TITLE,
         subtitle = when {
-            !networking.dataSaver -> "Uses far less mobile data"
-            networking.savingData && !networking.isOffline -> "Saving data now"
-            else -> "Starts by itself when you leave Wi-Fi"
+            !networking.dataSaver -> stringResource(R.string.settings_uses_far_less_mobile_data)
+            networking.savingData && !networking.isOffline -> stringResource(R.string.settings_saving_data_now)
+            else -> stringResource(R.string.settings_starts_by_itself_when_you_leave_wi)
         },
         checked = networking.dataSaver,
         onCheckedChange = viewModel::setDataSaver,
@@ -82,34 +84,34 @@ internal fun DataSettings(settings: AppSettings, viewModel: SettingsViewModel) {
         )
     }
 
-    if (hasStreaming || hasComments) SettingsSubheader("What Inami loads by itself")
+    if (hasStreaming || hasComments) SettingsSubheader(stringResource(R.string.settings_what_inami_loads_by_itself))
     if (hasStreaming) {
         SwitchRow(
-            title = "Preload upcoming online songs",
-            subtitle = if (networking.savingData) PAUSED_BY_SAVER else "The next song starts without a wait. Uses data for songs you may skip.",
+            title = stringResource(R.string.settings_preload_upcoming_online_songs),
+            subtitle = if (networking.savingData) PAUSED_BY_SAVER else stringResource(R.string.settings_the_next_song_starts_without_a_wait),
             checked = networking.onlineSongPreloadingEnabled,
             onCheckedChange = viewModel::setOnlineSongPreloadingEnabled,
         )
         SwitchRow(
-            title = "Show missing album songs",
-            subtitle = "Checks albums for songs you don't have",
+            title = stringResource(R.string.settings_show_missing_album_songs),
+            subtitle = stringResource(R.string.settings_checks_albums_for_songs_you_dont_have),
             checked = settings.findMissingAlbumSongs,
             onCheckedChange = viewModel::setFindMissingAlbumSongs,
         )
     }
     if (hasComments) {
         SwitchRow(
-            title = "Automatic comment fetching",
-            subtitle = if (networking.savingData) PAUSED_BY_SAVER else "Comments are there as soon as an online song starts",
+            title = stringResource(R.string.settings_automatic_comment_fetching),
+            subtitle = if (networking.savingData) PAUSED_BY_SAVER else stringResource(R.string.settings_comments_are_there_as_soon_as_an),
             checked = networking.automaticCommentFetchEnabled,
             onCheckedChange = viewModel::setAutomaticCommentFetchEnabled,
         )
         SwitchRow(
-            title = "Comment profile pictures",
+            title = stringResource(R.string.settings_comment_profile_pictures),
             subtitle = when {
                 networking.savingData -> PAUSED_BY_SAVER
-                networking.commentProfilePicturesEnabled -> "Pictures next to comments"
-                else -> "Initials instead of pictures"
+                networking.commentProfilePicturesEnabled -> stringResource(R.string.settings_pictures_next_to_comments)
+                else -> stringResource(R.string.settings_initials_instead_of_pictures)
             },
             checked = networking.commentProfilePicturesEnabled,
             onCheckedChange = viewModel::setCommentProfilePicturesEnabled,
@@ -164,9 +166,9 @@ private fun OfflineCard(offline: Boolean, onChange: (Boolean) -> Unit) {
                 Text(OFFLINE_TITLE, style = MaterialTheme.typography.headlineSmallEmphasized)
                 Text(
                     if (offline) {
-                        "Inami uses no internet at all. Your own music, downloads and saved covers still work."
+                        stringResource(R.string.settings_inami_uses_no_internet_at_all_your)
                     } else {
-                        "Turn on to use no internet at all. Your own music and downloads keep working."
+                        stringResource(R.string.settings_turn_on_to_use_no_internet_at)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )

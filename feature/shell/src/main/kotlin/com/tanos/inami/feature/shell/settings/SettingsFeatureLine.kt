@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,6 +16,7 @@ import com.tanos.inami.designsystem.health.FeatureLine
 import com.tanos.inami.designsystem.health.FeatureLineContent
 import com.tanos.inami.designsystem.health.FeatureLineText
 import com.tanos.inami.designsystem.health.rememberOpenNeeds
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.FeatureId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -59,7 +61,7 @@ internal fun OfflineNotice(viewModel: OfflineNoticeViewModel = hiltViewModel()) 
     val haptic = LocalHapticController.current
     if (offline) {
         FeatureLineContent(
-            text = FeatureLineText("Offline mode is on, so nothing here goes online", "Turn off"),
+            text = FeatureLineText(stringResource(R.string.settings_offline_mode_is_on_so_nothing_here), stringResource(R.string.settings_turn_off)),
             modifier = settingsLineSurface(),
             paused = true,
         ) {

@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.util.keyedUniquely
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import com.tanos.inami.data.TranslationBatchStatus
 import com.tanos.inami.data.TranslationItemState
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.feature.shell.R
 import java.text.DateFormat
 import java.util.Date
 import com.tanos.inami.designsystem.LocalHapticController
@@ -62,7 +64,7 @@ fun TranslationProgressScreen(
 
     Scaffold(
         modifier = modifier,
-        topBar = { InamiTopBar(title = "Saving translations", onNavigateUp = onNavigateUp) },
+        topBar = { InamiTopBar(title = stringResource(R.string.settings_saving_translations), onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
         Column(Modifier.padding(innerPadding).fillMaxSize()) {
             Row(
@@ -70,26 +72,25 @@ fun TranslationProgressScreen(
             ) {
                 Text(
                     text = when (val current = status) {
-                        TranslationBatchStatus.Idle -> "No translation run yet."
+                        TranslationBatchStatus.Idle -> stringResource(R.string.settings_no_translation_run_yet)
                         is TranslationBatchStatus.Running -> if (current.total == 0) {
-                            "Preparing translations…"
+                            stringResource(R.string.settings_preparing_translations)
                         } else {
-                            "${current.done.coerceAtMost(current.total)} of ${current.total} translated" +
+                            stringResource(R.string.settings_of_translated, current.done.coerceAtMost(current.total), current.total) +
                                 current.currentTitle.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
                         }
                         is TranslationBatchStatus.Completed ->
-                            "Finished — ${current.translated} translated, " +
-                                "${current.skipped} skipped, ${current.failed} failed"
-                        TranslationBatchStatus.Stopped -> "Stopped."
+                            stringResource(R.string.settings_finished_translated_skipped_failed, current.translated, current.skipped, current.failed)
+                        TranslationBatchStatus.Stopped -> stringResource(R.string.settings_stopped)
                     },
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
                 when (status) {
                     is TranslationBatchStatus.Running ->
-                        TextButton(onClick = { haptic.quickClick(); viewModel.stop() }, shapes = ButtonDefaults.shapes()) { Text("Stop") }
+                        TextButton(onClick = { haptic.quickClick(); viewModel.stop() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_stop)) }
                     TranslationBatchStatus.Stopped ->
-                        TextButton(onClick = { haptic.quickClick(); viewModel.resume() }, shapes = ButtonDefaults.shapes()) { Text("Resume") }
+                        TextButton(onClick = { haptic.quickClick(); viewModel.resume() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_resume)) }
                     else -> Unit
                 }
             }
@@ -118,7 +119,7 @@ fun TranslationProgressScreen(
                             modifier = Modifier.padding(horizontal = 8.dp),
                             shapes = ButtonDefaults.shapes(),
                         ) {
-                            Text(if (showLogs) "Hide logs" else "Show logs (${logs.size})")
+                            Text(if (showLogs) stringResource(R.string.settings_hide_logs) else stringResource(R.string.settings_show_logs, logs.size))
                         }
                     }
                     if (showLogs) {
@@ -156,12 +157,12 @@ private fun TranslationItemRow(item: TranslationBatchItem) {
         headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             val text = when (item.state) {
-                TranslationItemState.PENDING -> "Waiting…"
-                TranslationItemState.TRANSLATING -> "Translating…"
-                TranslationItemState.TRANSLATED -> item.detail?.let { "Translated via $it" } ?: "Translated"
-                TranslationItemState.SKIPPED -> item.detail ?: "Skipped"
-                TranslationItemState.FAILED -> item.detail ?: "Failed"
-                TranslationItemState.STOPPED -> "Stopped"
+                TranslationItemState.PENDING -> stringResource(R.string.settings_waiting)
+                TranslationItemState.TRANSLATING -> stringResource(R.string.settings_translating)
+                TranslationItemState.TRANSLATED -> item.detail?.let { stringResource(R.string.settings_translated_via, it) } ?: stringResource(R.string.settings_translated)
+                TranslationItemState.SKIPPED -> item.detail ?: stringResource(R.string.settings_skipped)
+                TranslationItemState.FAILED -> item.detail ?: stringResource(R.string.settings_failed)
+                TranslationItemState.STOPPED -> stringResource(R.string.settings_stopped_2)
             }
             Text(
                 text = if (item.artist.isBlank()) text else "${item.artist} — $text",

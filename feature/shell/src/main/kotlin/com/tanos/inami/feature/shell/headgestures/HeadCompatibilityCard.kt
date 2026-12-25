@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.theme.WarningSeed
 import com.tanos.inami.designsystem.theme.rememberCustomColorRoles
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,6 +68,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 
@@ -330,32 +332,32 @@ private fun CompatibilityButtons(compatibility: Compatibility, actions: Compatib
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (compatibility) {
             Compatibility.NoHardware, is Compatibility.Live, is Compatibility.Connecting, is Compatibility.OneBud -> Unit
-            is Compatibility.NotConnected -> PrimaryAction("Connect", tap(actions.connect))
-            Compatibility.BluetoothOff -> PrimaryAction("Turn on", tap(actions.enableBluetooth))
+            is Compatibility.NotConnected -> PrimaryAction(stringResource(R.string.shell_connect), tap(actions.connect))
+            Compatibility.BluetoothOff -> PrimaryAction(stringResource(R.string.shell_turn_on), tap(actions.enableBluetooth))
             is Compatibility.PermissionMissing -> {
                 if (compatibility.permanentlyDenied) {
-                    PrimaryAction("Open app settings", tap(actions.openAppSettings))
+                    PrimaryAction(stringResource(R.string.head_open_app_settings), tap(actions.openAppSettings))
                 } else {
-                    PrimaryAction("Allow", tap(actions.requestPermission))
+                    PrimaryAction(stringResource(R.string.shell_allow), tap(actions.requestPermission))
                 }
                 ModelsAction(tap(actions.showCompatibleModels))
             }
             Compatibility.NoBuds -> {
-                PrimaryAction("Bluetooth settings", tap(actions.openBluetoothSettings))
+                PrimaryAction(stringResource(R.string.head_bluetooth_settings), tap(actions.openBluetoothSettings))
                 ModelsAction(tap(actions.showCompatibleModels))
             }
             is Compatibility.Unsupported -> {
-                PrimaryAction("Fix it for me", tap(actions.fixIt))
-                SecondaryAction("Refresh device info", tap(actions.refreshDeviceInfo))
+                PrimaryAction(stringResource(R.string.head_fix_it_for_me), tap(actions.fixIt))
+                SecondaryAction(stringResource(R.string.head_refresh_device_info), tap(actions.refreshDeviceInfo))
                 ModelsAction(tap(actions.showCompatibleModels))
             }
             is Compatibility.Busy -> {
-                PrimaryAction("Fix it for me", tap(actions.fixIt))
-                SecondaryAction("Try again", tap(actions.retry))
+                PrimaryAction(stringResource(R.string.head_fix_it_for_me), tap(actions.fixIt))
+                SecondaryAction(stringResource(R.string.shell_try_again), tap(actions.retry))
             }
             is Compatibility.NoData, is Compatibility.SensorStuck, is Compatibility.Patchy -> {
-                PrimaryAction("Fix it for me", tap(actions.fixIt))
-                SecondaryAction("Restart head tracking", tap(actions.retry))
+                PrimaryAction(stringResource(R.string.head_fix_it_for_me), tap(actions.fixIt))
+                SecondaryAction(stringResource(R.string.head_restart_head_tracking), tap(actions.retry))
             }
         }
     }
@@ -363,7 +365,7 @@ private fun CompatibilityButtons(compatibility: Compatibility, actions: Compatib
 
 @Composable
 private fun ModelsAction(onClick: () -> Unit) {
-    TextButton(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text("Which buds work") }
+    TextButton(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.head_which_buds_work)) }
 }
 
 @Composable
@@ -388,30 +390,30 @@ private fun FixChecklist(run: FixRun, compatibility: Compatibility, actions: Com
         if (run.finished) {
             val manual = when {
                 run.fixed -> null
-                compatibility is Compatibility.NoData && compatibility.wearing != true -> "One thing left: wear both buds."
-                compatibility is Compatibility.SensorStuck -> "One thing left: take your buds out and put them back in."
-                compatibility is Compatibility.NoBuds -> "One thing left: connect your buds in Bluetooth settings."
-                compatibility is Compatibility.Busy -> "Something else still holds the line. Close Galaxy Wearable's screens, then try again."
-                else -> "That didn't do it. Re-seat your buds and try once more."
+                compatibility is Compatibility.NoData && compatibility.wearing != true -> stringResource(R.string.head_one_thing_left_wear_both_buds)
+                compatibility is Compatibility.SensorStuck -> stringResource(R.string.head_one_thing_left_take_your_buds_out)
+                compatibility is Compatibility.NoBuds -> stringResource(R.string.head_one_thing_left_connect_your_buds_in)
+                compatibility is Compatibility.Busy -> stringResource(R.string.head_something_else_still_holds_the_line_close)
+                else -> stringResource(R.string.head_that_didnt_do_it_re_seat_your)
             }
             Text(
-                if (run.fixed) "Fixed. That's you!" else manual.orEmpty(),
+                if (run.fixed) stringResource(R.string.head_fixed_thats_you) else manual.orEmpty(),
                 style = MaterialTheme.typography.titleSmallEmphasized,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!run.fixed && compatibility is Compatibility.NoBuds) {
-                    PrimaryAction("Open Bluetooth settings") {
+                    PrimaryAction(stringResource(R.string.head_open_bluetooth_settings)) {
                         haptic.quickClick()
                         actions.openBluetoothSettings()
                     }
                 }
                 if (!run.fixed) {
                     OutlinedButton(onClick = { haptic.quickClick(); actions.fixIt() }, shapes = ButtonDefaults.shapes()) {
-                        Text("Run again")
+                        Text(stringResource(R.string.shell_run_again))
                     }
                 }
                 TextButton(onClick = { haptic.quickClick(); actions.dismissFix() }, shapes = ButtonDefaults.shapes()) {
-                    Text("Done")
+                    Text(stringResource(R.string.shell_done))
                 }
             }
         }

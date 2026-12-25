@@ -19,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.UserGoal
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
@@ -58,8 +60,8 @@ internal fun SetupGoalsPage(goals: Set<UserGoal>, onToggle: (UserGoal) -> Unit, 
     val rows = remember(providers) { availableGoals(providers).chunked(COLUMNS) }
     SetupPageLayout(
         page = SetupPage.GOALS,
-        title = "What do you want Inami for?",
-        subtitle = "Pick as many as you like. This only decides what setup shows you; nothing is left out of the app.",
+        title = stringResource(R.string.setup_what_do_you_want_inami_for),
+        subtitle = stringResource(R.string.setup_pick_as_many_as_you_like_this),
         hero = null,
         modifier = modifier,
     ) {

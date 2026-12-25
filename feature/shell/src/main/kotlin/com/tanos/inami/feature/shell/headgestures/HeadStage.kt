@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -59,15 +60,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.playback.headgesture.HeadAngles
 import com.tanos.inami.playback.headgesture.HeadFrame
 import com.tanos.inami.playback.headgesture.Quaternion
-import com.tanos.inami.playback.headgesture.Vec3
 import com.tanos.inami.playback.headgesture.angleBetween
 import com.tanos.inami.playback.headgesture.toDegrees
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
@@ -352,13 +352,13 @@ private fun StageReadouts(angles: StateFlow<HeadAngles>, modifier: Modifier) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier.padding(12.dp)) {
         Text(
-            "Tilt ${value.tilt.roundToInt()}°",
+            stringResource(R.string.head_tilt, value.tilt.roundToInt()),
             style = style,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.align(Alignment.TopCenter),
         )
-        Text("Nod ${value.nod.roundToInt()}°", style = style, color = color, modifier = Modifier.align(Alignment.BottomStart))
-        Text("Turn ${value.turn.roundToInt()}°", style = style, color = color, modifier = Modifier.align(Alignment.BottomEnd))
+        Text(stringResource(R.string.head_nod, value.nod.roundToInt()), style = style, color = color, modifier = Modifier.align(Alignment.BottomStart))
+        Text(stringResource(R.string.head_turn, value.turn.roundToInt()), style = style, color = color, modifier = Modifier.align(Alignment.BottomEnd))
     }
 }
 

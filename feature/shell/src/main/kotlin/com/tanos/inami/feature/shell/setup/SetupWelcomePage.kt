@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell.setup
 
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.ui.res.stringResource
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
@@ -122,7 +124,7 @@ internal fun SetupWelcomePage(modifier: Modifier = Modifier) {
             }
             StaggeredReveal(order = 1) {
                 Text(
-                    text = "Welcome to Inami",
+                    text = stringResource(R.string.setup_welcome_to_inami),
                     style = if (compact) MaterialTheme.typography.displaySmallEmphasized else MaterialTheme.typography.displayMediumEmphasized,
                     textAlign = TextAlign.Center,
                 )
@@ -131,9 +133,9 @@ internal fun SetupWelcomePage(modifier: Modifier = Modifier) {
             StaggeredReveal(order = 2) {
                 Text(
                     text = if (LocalProviders.current.hasProviders) {
-                        "Your music, your way. Let's get you set up."
+                        stringResource(R.string.setup_your_music_your_way_lets_get_you)
                     } else {
-                        "The music on your phone, played beautifully. Let's get you set up."
+                        stringResource(R.string.setup_the_music_on_your_phone_played)
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -120,7 +121,7 @@ internal fun PlayerLookControlsSheet(
                             orientation = Orientation.Vertical,
                             onDragStopped = { velocity -> settle(velocity) },
                         )
-                        .clickable(onClickLabel = if (stop == LookSheetStop.PEEK) "Show the settings" else "Change the sheet height") {
+                        .clickable(onClickLabel = if (stop == LookSheetStop.PEEK) stringResource(R.string.settings_show_the_settings) else stringResource(R.string.settings_change_the_sheet_height)) {
                             haptic.quickClick()
                             onStopChange(
                                 when (stop) {

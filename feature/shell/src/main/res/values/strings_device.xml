@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_couldnt_read_this_phones_audio">Couldn\'t read this phone\'s audio capabilities</string>
+    <string name="device_formats_it_plays">Formats it plays</string>
+    <string name="device_hardware_decoders">Hardware decoders</string>
+    <string name="device_of_your_library_plays">Of your library plays</string>
+    <string name="device_phone_speaker">Phone speaker</string>
+    <string name="device_playing_through">Playing through · %1$s</string>
+    <string name="device_output_rate">Output rate</string>
+    <string name="device_frame_buffer">%1$s-frame buffer</string>
+    <string name="device_not_loaded">Not loaded</string>
+    <string name="device_inami_usb_engine">Inami USB engine</string>
+    <string name="device_32_bit_float_dsp">32-bit float DSP</string>
+    <string name="device_low_latency">Low latency</string>
+    <string name="device_pro_audio">Pro audio</string>
+    <string name="device_spatial_audio_on">Spatial audio on</string>
+    <string name="device_spatial_audio_off">Spatial audio off</string>
+    <string name="device_no_spatial_audio">No spatial audio</string>
+    <string name="device_bit_perfect_mixer">Bit-perfect mixer</string>
+    <string name="device_external_audio_settings">External audio settings</string>
+    <string name="device_your_library_on_this_phone">Your library on this phone</string>
+    <string name="device_no_problems_found">No problems found</string>
+    <string name="device_to_look_at">%1$s to look at</string>
+    <string name="device_what_this_phone_decodes_and_how">What this phone decodes, and how</string>
+    <string name="device_surround">Surround</string>
+    <string name="device_passthrough">Passthrough</string>
+    <string name="device_not_supported">Not supported</string>
+    <string name="device_inami_engine">Inami engine</string>
+    <string name="device_hardware">Hardware</string>
+    <string name="device_software">Software</string>
+    <string name="device_up_to">up to %1$s</string>
+    <string name="device_in_library">%1$s in library</string>
+    <string name="device_connected_outputs">Connected outputs</string>
+    <string name="device_available_right_now">%1$s available right now</string>
+    <string name="device_any_rate">any rate</string>
+    <string name="device_free_memory">Free memory</string>
+    <string name="device_processor">Processor</string>
+    <string name="device_media_class">Media class %1$s</string>
+    <string name="device_share_a_report">Share a report</string>
+    <string name="device_plain_text_for_bug_reports_and_forums">Plain text for bug reports and forums</string>
+</resources>

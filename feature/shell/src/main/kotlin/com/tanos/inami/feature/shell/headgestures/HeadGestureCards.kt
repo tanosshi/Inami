@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
 import com.tanos.inami.feature.shell.settings.SettingsIconTile
 import com.tanos.inami.feature.shell.settings.SettingsItemRole
@@ -196,12 +198,12 @@ internal fun HeadGesturesSection(
                 enabled = blocker == null || settings.enabled,
                 subtitle = when {
                     blocker != null -> blocker
-                    settings.enabled -> "Listening while music plays on ${settings.budsName ?: "your buds"}."
-                    else -> "Uses a little earbud battery while music plays."
+                    settings.enabled -> stringResource(R.string.head_listening_while_music_plays_on, settings.budsName ?: "your buds")
+                    else -> stringResource(R.string.head_uses_a_little_earbud_battery_while_music)
                 },
                 onToggle = onToggleEnabled,
             )
-            SettingsSubheader("Your gestures")
+            SettingsSubheader(stringResource(R.string.head_your_gestures))
             settings.gestures.forEach { preset ->
                 GesturePresetRow(
                     preset = preset,
@@ -211,12 +213,12 @@ internal fun HeadGesturesSection(
                 )
             }
             if (settings.gestures.isEmpty()) {
-                SettingsNote("No gestures yet. Record one, or bring back the double tilts.")
+                SettingsNote(stringResource(R.string.head_no_gestures_yet_record_one_or_bring))
             }
-            SettingsSubheader("Feedback")
+            SettingsSubheader(stringResource(R.string.head_feedback))
             SwitchRow(
                 icon = Icons.Filled.Vibration,
-                title = "Vibrate when a gesture fires",
+                title = stringResource(R.string.head_vibrate_when_a_gesture_fires),
                 subtitle = null,
                 checked = settings.vibrateOnGesture,
                 enabled = true,
@@ -243,7 +245,7 @@ internal fun HeadGesturesSection(
                     contentDescription = null,
                     modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
                 )
-                Text("Record a gesture", modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.head_record_a_gesture), modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
             }
             if (missingDefaults) {
                 TextButton(
@@ -254,13 +256,13 @@ internal fun HeadGesturesSection(
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text("Defaults", modifier = Modifier.padding(start = 6.dp))
+                    Text(stringResource(R.string.head_defaults), modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }
         if (!canRecord) {
             Text(
-                "Recording needs live head tracking. Connect your buds above.",
+                stringResource(R.string.head_recording_needs_live_head_tracking),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -307,7 +309,7 @@ private fun MasterSwitch(checked: Boolean, enabled: Boolean, subtitle: String, o
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Head gestures",
+                    stringResource(R.string.shell_head_gestures),
                     style = MaterialTheme.typography.titleLargeEmphasized,
                     color = if (checked) colors.onPrimaryContainer else colors.onSurface,
                 )
@@ -342,7 +344,7 @@ private fun GesturePresetRow(
         modifier = Modifier
             .fillMaxWidth()
             .settingsCardSurface(surface, colors.surfaceContainer, RectangleShape)
-            .clickable(interactionSource = surface.interactionSource, indication = LocalIndication.current, onClickLabel = "Gesture options") {
+            .clickable(interactionSource = surface.interactionSource, indication = LocalIndication.current, onClickLabel = stringResource(R.string.head_gesture_options)) {
                 haptic.quickClick()
                 onClick()
             }
@@ -379,7 +381,7 @@ private fun GesturePresetRow(
             }
             if (overlaps) {
                 Text(
-                    "Close to another gesture, so both match more strictly.",
+                    stringResource(R.string.head_close_to_another_gesture_so_both_match),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.error,
                 )

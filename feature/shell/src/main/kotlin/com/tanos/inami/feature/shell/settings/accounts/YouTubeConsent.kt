@@ -12,9 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.SettingsViewModel
 import com.tanos.inami.feature.shell.settings.YouTubeLogo
 import com.tanos.inami.model.FeatureId
@@ -35,11 +37,10 @@ internal fun rememberTurnOnYouTube(viewModel: SettingsViewModel = hiltViewModel(
         AlertDialog(
             onDismissRequest = { pending = null },
             icon = { Icon(YouTubeLogo, contentDescription = null) },
-            title = { Text("Turn on YouTube?") },
+            title = { Text(stringResource(R.string.settings_turn_on_youtube)) },
             text = {
                 Text(
-                    "Online search and streaming use YouTube through NewPipe. " +
-                        "Only turn this on where your use complies with applicable laws and YouTube's terms.",
+                    stringResource(R.string.settings_online_search_and_streaming_use_youtube),
                 )
             },
             confirmButton = {
@@ -53,10 +54,10 @@ internal fun rememberTurnOnYouTube(viewModel: SettingsViewModel = hiltViewModel(
                         }
                     },
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Turn on") }
+                ) { Text(stringResource(R.string.shell_turn_on)) }
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                TextButton(onClick = { pending = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
             },
         )
     }

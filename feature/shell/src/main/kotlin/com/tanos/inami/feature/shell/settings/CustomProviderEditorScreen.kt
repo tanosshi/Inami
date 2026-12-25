@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTopBar
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.CustomProviderFields
@@ -222,19 +224,17 @@ fun CustomProviderEditorScreen(
         AlertDialog(
             onDismissRequest = onNavigateUp,
             icon = { Icon(Icons.Filled.Warning, contentDescription = null) },
-            title = { Text("You're on your own") },
+            title = { Text(stringResource(R.string.settings_youre_on_your_own)) },
             text = {
                 Text(
-                    "This is a source you add yourself. Inami doesn't check it and doesn't vouch for it. " +
-                        "It sends song details and your IP address to the address you enter. Only add services whose " +
-                        "terms allow it; what it fetches is your responsibility.",
+                    stringResource(R.string.settings_this_is_a_source_you_add_yourself),
                 )
             },
             confirmButton = {
-                TextButton(onClick = { haptic.quickClick(); onYourOwnAccepted = true }, shapes = ButtonDefaults.shapes()) { Text("I understand") }
+                TextButton(onClick = { haptic.quickClick(); onYourOwnAccepted = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_i_understand)) }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = ButtonDefaults.shapes()) { Text("Go back") }
+                TextButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_go_back)) }
             },
         )
     }
@@ -256,9 +256,9 @@ fun CustomProviderEditorScreen(
         modifier = modifier,
         topBar = {
             InamiTopBar(
-                title = "Add a source",
+                title = stringResource(R.string.settings_add_a_source),
                 onNavigateUp = onNavigateUp,
-                navigationLabel = "Back",
+                navigationLabel = stringResource(R.string.shell_back),
             )
         },
         bottomBar = {
@@ -301,7 +301,7 @@ fun CustomProviderEditorScreen(
                                 else -> Icon(Icons.Filled.PlayArrow, contentDescription = null)
                             }
                         }
-                        Text("  Test")
+                        Text(stringResource(R.string.settings_test))
                     }
                     Button(
                         onClick = {
@@ -315,7 +315,7 @@ fun CustomProviderEditorScreen(
                         shapes = ButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null)
-                        Text("  Save")
+                        Text(stringResource(R.string.settings_save_2))
                     }
                 }
             }
@@ -354,8 +354,7 @@ fun CustomProviderEditorScreen(
                             ) {
                                 Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                                 Text(
-                                    "You're on your own here. Inami doesn't check this source. Only add services whose " +
-                                        "terms allow it; what it fetches, and who receives your requests, is your responsibility.",
+                                    stringResource(R.string.settings_youre_on_your_own_here_inami_doesnt),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
@@ -375,20 +374,20 @@ fun CustomProviderEditorScreen(
                             Column {
                                 Text(
                                     when (responseFormat) {
-                                        CustomProviderResponseFormat.JSON -> "JSON source"
-                                        CustomProviderResponseFormat.HTML -> "HTML scraper"
-                                        CustomProviderResponseFormat.TEXT -> "Plain-text source"
+                                        CustomProviderResponseFormat.JSON -> stringResource(R.string.settings_json_source)
+                                        CustomProviderResponseFormat.HTML -> stringResource(R.string.settings_html_scraper)
+                                        CustomProviderResponseFormat.TEXT -> stringResource(R.string.settings_plain_text_source)
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
                                     when (responseFormat) {
                                         CustomProviderResponseFormat.JSON ->
-                                            "Read structured API responses using dot paths. Use {song}, {artist}, and {album} in requests."
+                                            stringResource(R.string.settings_read_structured_api_responses_using_dot)
                                         CustomProviderResponseFormat.HTML ->
-                                            "Read web pages using CSS-like tag and class selectors. Use {song}, {artist}, and {album} in URLs."
+                                            stringResource(R.string.settings_read_web_pages_using_css_like_tag)
                                         CustomProviderResponseFormat.TEXT ->
-                                            "Use the whole response: lyrics or LRC text, an image address, or comma-separated tags. Use {song}, {artist}, and {album} in URLs."
+                                            stringResource(R.string.settings_use_the_whole_response_lyrics_or_lrc)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -398,7 +397,7 @@ fun CustomProviderEditorScreen(
 
                     Box {
                         OutlinedButton(onClick = { haptic.quickClick(); presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-                            Text("Start from an existing source")
+                            Text(stringResource(R.string.settings_start_from_an_existing_source))
                             Icon(Icons.Filled.ExpandMore, contentDescription = null)
                         }
                         InamiDropdownMenu(
@@ -429,11 +428,11 @@ fun CustomProviderEditorScreen(
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it; onResetTest() },
-                        label = { Text("Name") },
+                        label = { Text(stringResource(R.string.settings_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text("Response format", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.settings_response_format), style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomProviderResponseFormat.entries.forEach { option ->
                             FilterChip(
@@ -451,7 +450,7 @@ fun CustomProviderEditorScreen(
                             )
                         }
                     }
-                    Text("Provides", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.settings_provides), style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomProviderCategory.entries.forEach { option ->
                             FilterChip(
@@ -471,8 +470,8 @@ fun CustomProviderEditorScreen(
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it; onResetTest() },
-                        label = { Text("API / URL template") },
-                        supportingText = { Text("Example: https://example.com/api?song={song}&artist={artist}") },
+                        label = { Text(stringResource(R.string.settings_api_url_template)) },
+                        supportingText = { Text(stringResource(R.string.settings_example_https_example_com_api_song_song)) },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -484,14 +483,14 @@ fun CustomProviderEditorScreen(
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
-                                if (responseFormat == CustomProviderResponseFormat.JSON) "JSON mapping" else "HTML selectors",
+                                if (responseFormat == CustomProviderResponseFormat.JSON) stringResource(R.string.settings_json_mapping) else stringResource(R.string.settings_html_selectors),
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
                                 if (responseFormat == CustomProviderResponseFormat.JSON) {
-                                    "Paths use dot notation and array indexes, such as results.0.trackName or comments[0].text."
+                                    stringResource(R.string.settings_paths_use_dot_notation_and_array_indexes)
                                 } else {
-                                    "Selectors support tags, classes, and descendants, such as li.comment, .author, or .body p."
+                                    stringResource(R.string.settings_selectors_support_tags_classes_and)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -502,11 +501,11 @@ fun CustomProviderEditorScreen(
                                 label = {
                                     Text(
                                         if (responseFormat == CustomProviderResponseFormat.HTML) {
-                                            if (category == CustomProviderCategory.COMMENTS) "Comment item selector" else "Result item selector"
+                                            if (category == CustomProviderCategory.COMMENTS) stringResource(R.string.settings_comment_item_selector) else stringResource(R.string.settings_result_item_selector)
                                         } else if (category == CustomProviderCategory.COMMENTS) {
-                                            "Comments array path"
+                                            stringResource(R.string.settings_comments_array_path)
                                         } else {
-                                            "Root path (optional)"
+                                            stringResource(R.string.settings_root_path_optional)
                                         },
                                     )
                                 },
@@ -530,8 +529,8 @@ fun CustomProviderEditorScreen(
                                             mappingAttributes = mappingAttributes + (key to value)
                                             onResetTest()
                                         },
-                                        label = { Text("Extract for $label") },
-                                        supportingText = { Text("Use text, or an attribute such as src, href, or datetime") },
+                                        label = { Text(stringResource(R.string.settings_extract_for, label)) },
+                                        supportingText = { Text(stringResource(R.string.settings_use_text_or_an_attribute_such_as)) },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
@@ -545,7 +544,7 @@ fun CustomProviderEditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text(if (advancedExpanded) "Hide request options" else "Additional request options")
+                        Text(if (advancedExpanded) stringResource(R.string.settings_hide_request_options) else stringResource(R.string.settings_additional_request_options))
                         Icon(Icons.Filled.ExpandMore, contentDescription = null)
                     }
                     AnimatedVisibility(
@@ -554,7 +553,7 @@ fun CustomProviderEditorScreen(
                         exit = fadeOut(InamiMotion.current.effects()) + slideOutVertically(InamiMotion.current.spatial()),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Method", style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.settings_method), style = MaterialTheme.typography.titleSmall)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CustomProviderHttpMethod.entries.forEach { option ->
                                     FilterChip(
@@ -569,7 +568,7 @@ fun CustomProviderEditorScreen(
                                 OutlinedTextField(
                                     value = body,
                                     onValueChange = { body = it; onResetTest() },
-                                    label = { Text("JSON request body") },
+                                    label = { Text(stringResource(R.string.settings_json_request_body)) },
                                     minLines = 3,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -577,8 +576,8 @@ fun CustomProviderEditorScreen(
                             OutlinedTextField(
                                 value = headersText,
                                 onValueChange = { headersText = it; onResetTest() },
-                                label = { Text("Headers") },
-                                supportingText = { Text("One per line: Authorization: Bearer token") },
+                                label = { Text(stringResource(R.string.settings_headers)) },
+                                supportingText = { Text(stringResource(R.string.settings_one_per_line_authorization_bearer_token)) },
                                 minLines = 2,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -625,7 +624,7 @@ private fun ProviderTestResultDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (success != null) "The source works" else "The source didn't answer") },
+        title = { Text(if (success != null) stringResource(R.string.settings_the_source_works) else stringResource(R.string.settings_the_source_didnt_answer)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
@@ -634,7 +633,7 @@ private fun ProviderTestResultDialog(
                 if (success != null) {
                     Text(success.summary, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Tested with ${success.song}",
+                        stringResource(R.string.settings_tested_with, success.song),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -660,7 +659,7 @@ private fun ProviderTestResultDialog(
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text(if (sampleExpanded) "Hide fetched data sample" else "Show fetched data sample")
+                        Text(if (sampleExpanded) stringResource(R.string.settings_hide_fetched_data_sample) else stringResource(R.string.settings_show_fetched_data_sample))
                         Icon(Icons.Filled.ExpandMore, contentDescription = null)
                     }
                     AnimatedVisibility(sampleExpanded) {
@@ -679,7 +678,7 @@ private fun ProviderTestResultDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Done") } },
+        confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_done)) } },
     )
 }
 

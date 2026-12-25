@@ -9,7 +9,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.health.SheetButtons
 import com.tanos.inami.feature.shell.health.SheetHeader
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -24,20 +26,18 @@ internal fun HardwareSheetContent(question: HardwareQuestion, onConfirm: () -> U
         when (question) {
             is HardwareQuestion.UsbDac -> SheetHeader(
                 icon = Icons.Rounded.Usb,
-                title = "Play straight to your DAC?",
-                body = "${question.name} is connected. Inami can send it the music untouched, past Android's mixer. " +
-                    "Android's volume and other apps' sounds don't reach it then.",
+                title = stringResource(R.string.news_play_straight_to_your_dac),
+                body = stringResource(R.string.news_is_connected_inami_can_send_it_the, question.name),
             )
             is HardwareQuestion.GalaxyBuds -> SheetHeader(
                 icon = settingsCategoryIcon(SettingsCategory.HEAD_GESTURES),
-                title = "Skip songs with a tilt of your head",
-                body = "Your ${question.name} feel how you move. Tilt twice to the right for the next song, twice to the left for the " +
-                    "one before. You can record your own moves too.",
+                title = stringResource(R.string.news_skip_songs_with_a_tilt_of_your),
+                body = stringResource(R.string.news_your_feel_how_you_move_tilt_twice, question.name),
             )
         }
         SheetButtons(
-            confirm = if (question is HardwareQuestion.UsbDac) "Set up" else "Try it",
-            decline = "No thanks",
+            confirm = if (question is HardwareQuestion.UsbDac) stringResource(R.string.shell_set_up) else stringResource(R.string.shell_try_it),
+            decline = stringResource(R.string.news_no_thanks),
             enabled = true,
             busy = false,
             onConfirm = onConfirm,

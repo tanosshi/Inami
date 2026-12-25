@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.player.PlayerAppearanceViewModel
+import com.tanos.inami.feature.shell.R
 
 /** What the choices below do to a player, a button and a card, drawn with the theme that is on right now. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -62,13 +64,13 @@ internal fun LookPreviewStrip(appearance: PlayerAppearanceViewModel = hiltViewMo
                     Modifier.size(88.dp).background(colors.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Aa", style = MaterialTheme.typography.displaySmallEmphasized, color = colors.onPrimaryContainer)
+                    Text(stringResource(R.string.settings_aa), style = MaterialTheme.typography.displaySmallEmphasized, color = colors.onPrimaryContainer)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Your music, your look", style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text(stringResource(R.string.settings_your_music_your_look), style = MaterialTheme.typography.titleLargeEmphasized)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SamplePill("Play", Icons.Rounded.PlayArrow, colors.primary, colors.onPrimary, CircleShape)
-                        SamplePill("Mix", Icons.Rounded.Shuffle, colors.secondaryContainer, colors.onSecondaryContainer, MaterialTheme.shapes.medium)
+                        SamplePill(stringResource(R.string.settings_play), Icons.Rounded.PlayArrow, colors.primary, colors.onPrimary, CircleShape)
+                        SamplePill(stringResource(R.string.settings_mix), Icons.Rounded.Shuffle, colors.secondaryContainer, colors.onSecondaryContainer, MaterialTheme.shapes.medium)
                     }
                 }
             }
@@ -93,7 +95,7 @@ private fun MiniPlayerSample(artwork: String?) {
                 modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.small),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("A song you like", style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.settings_a_song_you_like), style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 LinearWavyProgressIndicator(progress = { SAMPLE_PROGRESS }, modifier = Modifier.fillMaxWidth(), waveSpeed = 0.dp)
             }
             Icon(Icons.Rounded.Favorite, contentDescription = null, tint = colors.tertiary, modifier = Modifier.size(24.dp))

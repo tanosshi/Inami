@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -32,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.network.YtDlpUpdatePhase
 import com.tanos.inami.network.YtDlpUpdateState
 import com.tanos.inami.network.YtDlpUpdater
@@ -128,13 +130,13 @@ internal fun YtDlpUpdateRow(viewModel: YtDlpUpdateViewModel = hiltViewModel()) {
                         onClick = { haptic.quickClick(); viewModel.update() },
                         enabled = !busy,
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Update") }
+                    ) { Text(stringResource(R.string.settings_update_2)) }
                 } else {
                     TextButton(
                         onClick = { haptic.quickClick(); viewModel.check() },
                         enabled = !busy,
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text("Check") }
+                    ) { Text(stringResource(R.string.settings_check)) }
                 }
             }
         }

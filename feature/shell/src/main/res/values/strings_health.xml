@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="health_download_from_youtube_instead">Download from YouTube instead</string>
+    <string name="health_dont_download_likes">Don\'t download likes</string>
+    <string name="health_inami_will_contact">"Inami will contact "</string>
+    <string name="health_youre_responsible_for_following_youtubes">" You're responsible for following YouTube's rules where you live."</string>
+    <string name="health_youre_offline_inami_can_finish_this_when">"\n\nYou're offline. Inami can finish this when you're back."</string>
+</resources>

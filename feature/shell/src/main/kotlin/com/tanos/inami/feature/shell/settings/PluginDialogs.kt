@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.health.displayName
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.FeatureId
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.foundation.background
@@ -61,9 +63,9 @@ private fun Footnote(text: String) {
 @Composable
 private fun HostConsent(type: PluginType, hosts: List<String>) {
     when {
-        type == PluginType.THEME -> Text("Changes the app's colours only. Contacts no servers.", style = MaterialTheme.typography.bodyMedium)
-        type == PluginType.SOURCE && hosts.isEmpty() -> Text("Turns on a service built into Inami.", style = MaterialTheme.typography.bodyMedium)
-        hosts.isEmpty() -> Text("Contacts no servers.", style = MaterialTheme.typography.bodyMedium)
+        type == PluginType.THEME -> Text(stringResource(R.string.settings_changes_the_apps_colours_only_contacts_no), style = MaterialTheme.typography.bodyMedium)
+        type == PluginType.SOURCE && hosts.isEmpty() -> Text(stringResource(R.string.settings_turns_on_a_service_built_into_inami), style = MaterialTheme.typography.bodyMedium)
+        hosts.isEmpty() -> Text(stringResource(R.string.settings_contacts_no_servers), style = MaterialTheme.typography.bodyMedium)
         else -> {
             Text(SENT_DATA, style = MaterialTheme.typography.bodyMedium)
             ChipFlow(hosts)
@@ -86,19 +88,19 @@ internal fun InstallPluginDialog(plugin: AvailablePlugin, onConfirm: () -> Unit,
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { PluginAvatar(remember(entry) { entry.look() }, installed = plugin.installed != null) },
-        title = { Text(if (plugin.installed == null) "Install ${entry.name}?" else "Update ${entry.name}?") },
+        title = { Text(if (plugin.installed == null) stringResource(R.string.settings_install, entry.name) else stringResource(R.string.settings_update, entry.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.bodyMedium)
                 HostConsent(entry.type, entry.hosts)
-                if (entry.hosts.isNotEmpty()) Footnote("Nothing is sent until you install it. Uninstall it any time to stop.")
+                if (entry.hosts.isNotEmpty()) Footnote(stringResource(R.string.settings_nothing_is_sent_until_you_install_it))
                 Footnote(metaLine(entry.version, entry.updated, entry.author, entry.license, plugin.repository.name))
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text(if (plugin.installed == null) "Install" else "Update") }
+            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text(if (plugin.installed == null) stringResource(R.string.settings_install_2) else stringResource(R.string.settings_update_2)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }
 
@@ -116,33 +118,33 @@ internal fun DownloadEverythingDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
-        title = { Text("Download everything?") },
+        title = { Text(stringResource(R.string.settings_download_everything)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     buildString {
-                        append("Installs ${plugins.size} ${if (plugins.size == 1) "plugin" else "plugins"} from $repositoryName")
-                        if (updates > 0) append(", including $updates ${if (updates == 1) "update" else "updates"}")
+                        append(stringResource(R.string.settings_installs_from, plugins.size, if (plugins.size == 1) "plugin" else "plugins", repositoryName))
+                        if (updates > 0) append(stringResource(R.string.settings_including, updates, if (updates == 1) "update" else "updates"))
                         append('.')
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                SectionLabel("Plugins")
+                SectionLabel(stringResource(R.string.settings_plugins))
                 ChipFlow(plugins.map { it.entry.name })
                 if (hosts.isEmpty()) {
-                    Text("None of them contact any servers.", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.settings_none_of_them_contact_any_servers), style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    SectionLabel("Servers")
+                    SectionLabel(stringResource(R.string.settings_servers))
                     Text(SENT_DATA, style = MaterialTheme.typography.bodyMedium)
                     ChipFlow(hosts)
-                    Footnote("Each plugin only contacts its own servers. Uninstall any of them to stop.")
+                    Footnote(stringResource(R.string.settings_each_plugin_only_contacts_its_own_servers))
                 }
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text("Download") }
+            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_download)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }
 
@@ -171,10 +173,10 @@ internal fun InstalledPluginDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 entry?.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                SectionLabel("What you agreed to")
+                SectionLabel(stringResource(R.string.settings_what_you_agreed_to))
                 HostConsent(installed.type, installed.hosts)
                 if (turnsOn.isNotEmpty()) {
-                    SectionLabel("Turns on")
+                    SectionLabel(stringResource(R.string.settings_turns_on))
                     ChipFlow(turnsOn)
                 }
                 installed.theme?.let { theme ->
@@ -184,25 +186,25 @@ internal fun InstalledPluginDialog(
                         Text(
                             listOfNotNull(
                                 theme.seedColor.uppercase(),
-                                "pure black".takeIf { theme.amoledDark },
-                                theme.cornerRadiusDp?.let { "$it dp corners" },
+                                stringResource(R.string.settings_pure_black).takeIf { theme.amoledDark },
+                                theme.cornerRadiusDp?.let { stringResource(R.string.settings_dp_corners, it) },
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
                 installed.credit?.let { credit ->
-                    SectionLabel("Credit")
+                    SectionLabel(stringResource(R.string.settings_credit))
                     Text(credit.text, style = MaterialTheme.typography.bodyMedium)
                 }
                 Footnote(metaLine(installed.version, entry?.updated ?: installed.updated, entry?.author, entry?.license, repositoryName))
                 if (stopsWithout.isEmpty()) {
-                    Footnote("Uninstall it any time to stop.")
+                    Footnote(stringResource(R.string.settings_uninstall_it_any_time_to_stop))
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.PriorityHigh, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text(
-                            "Without it, ${stopsWithout.joinToString(" and ") { it.displayName }} will stop working. It's your only source.",
+                            stringResource(R.string.settings_without_it_will_stop_working_its_your, stopsWithout.joinToString(" and ") { it.displayName }),
                             style = MaterialTheme.typography.bodyMediumEmphasized,
                         )
                     }
@@ -211,9 +213,9 @@ internal fun InstalledPluginDialog(
         },
         confirmButton = {
             if (onApply != null) {
-                Button(onClick = onApply, shapes = ButtonDefaults.shapes()) { Text("Apply") }
+                Button(onClick = onApply, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_apply)) }
             } else {
-                Button(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Done") }
+                Button(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_done)) }
             }
         },
         dismissButton = {
@@ -222,7 +224,7 @@ internal fun InstalledPluginDialog(
                 shapes = ButtonDefaults.shapes(),
                 colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                 modifier = Modifier.heightIn(min = 40.dp),
-            ) { Text("Uninstall") }
+            ) { Text(stringResource(R.string.settings_uninstall)) }
         },
     )
 }

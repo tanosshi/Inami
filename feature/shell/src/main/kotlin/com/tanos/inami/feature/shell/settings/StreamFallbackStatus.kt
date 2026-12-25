@@ -24,9 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.SourceHealthStatus
 
 @Composable
@@ -72,7 +74,7 @@ internal fun StreamFallbackStatus(
                     tint = content,
                 )
                 Text(
-                    if (off) "Off for now" else "Waits its turn",
+                    if (off) stringResource(R.string.settings_off_for_now) else stringResource(R.string.settings_waits_its_turn),
                     style = MaterialTheme.typography.labelMedium,
                     color = content,
                 )
@@ -82,7 +84,7 @@ internal fun StreamFallbackStatus(
                 enabled = !busy,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.padding(start = 4.dp),
-            ) { Text("Always use") }
+            ) { Text(stringResource(R.string.settings_always_use)) }
         }
     }
 }

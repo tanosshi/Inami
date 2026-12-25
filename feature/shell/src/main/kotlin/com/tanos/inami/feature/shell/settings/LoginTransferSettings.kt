@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.res.stringResource
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.material3.IconButtonDefaults
 import android.content.Context
@@ -52,6 +53,7 @@ import com.tanos.inami.common.userMessage
 import com.tanos.inami.data.LoginTransferRepository
 import com.tanos.inami.data.WrongPassphraseException
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -179,9 +181,9 @@ internal fun LoginTransferSettings(viewModel: LoginTransferViewModel = hiltViewM
         uri?.let(viewModel::import)
     }
 
-    SettingsSubheader("Account logins")
+    SettingsSubheader(stringResource(R.string.settings_account_logins))
     SettingsNote(
-        "Move sign-ins to another device, encrypted with a passphrase",
+        stringResource(R.string.settings_move_sign_ins_to_another_device_encrypted),
     )
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FilledTonalButton(
@@ -190,7 +192,7 @@ internal fun LoginTransferSettings(viewModel: LoginTransferViewModel = hiltViewM
             modifier = Modifier.weight(1f),
             shapes = ButtonDefaults.shapes(),
         ) {
-            Text("Export logins", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+            Text(stringResource(R.string.settings_export_logins), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
         OutlinedButton(
             onClick = { haptic.quickClick(); importer.launch(arrayOf("application/json", "text/plain")) },
@@ -198,14 +200,14 @@ internal fun LoginTransferSettings(viewModel: LoginTransferViewModel = hiltViewM
             modifier = Modifier.weight(1f),
             shapes = ButtonDefaults.shapes(),
         ) {
-            Text("Import logins", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+            Text(stringResource(R.string.settings_import_logins), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
     }
     AnimatedContent(targetState = state.busy to state.message, label = "login-transfer-status") { (busy, message) ->
         when {
             busy -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LoadingIndicator(Modifier.size(24.dp))
-                Text("Working…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.settings_working_2), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             message != null -> Text(
                 message,
@@ -218,9 +220,9 @@ internal fun LoginTransferSettings(viewModel: LoginTransferViewModel = hiltViewM
 
     if (askExportPassphrase) {
         PassphraseDialog(
-            title = "Protect your logins",
-            text = "Anyone with this file and passphrase can use your accounts. Inami can't recover a forgotten passphrase.",
-            confirmLabel = "Choose file",
+            title = stringResource(R.string.settings_protect_your_logins),
+            text = stringResource(R.string.settings_anyone_with_this_file_and_passphrase_can),
+            confirmLabel = stringResource(R.string.settings_choose_file),
             confirmRequired = true,
             onDismiss = { askExportPassphrase = false },
             onConfirm = { passphrase ->
@@ -234,11 +236,11 @@ internal fun LoginTransferSettings(viewModel: LoginTransferViewModel = hiltViewM
 
     if (state.pendingImport != null) {
         PassphraseDialog(
-            title = "Unlock login file",
-            text = "Enter the passphrase used when these logins were exported.",
-            confirmLabel = "Import",
+            title = stringResource(R.string.settings_unlock_login_file),
+            text = stringResource(R.string.settings_enter_the_passphrase_used_when_these),
+            confirmLabel = stringResource(R.string.settings_import),
             confirmRequired = false,
-            error = if (state.wrongPassphrase) "That passphrase doesn't open this file." else null,
+            error = if (state.wrongPassphrase) stringResource(R.string.settings_that_passphrase_doesnt_open_this_file) else null,
             busy = state.busy,
             onDismiss = viewModel::cancelImport,
             onConfirm = viewModel::unlockImport,
@@ -277,14 +279,14 @@ private fun PassphraseDialog(
                 OutlinedTextField(
                     value = passphrase,
                     onValueChange = { passphrase = it },
-                    label = { Text("Passphrase") },
+                    label = { Text(stringResource(R.string.settings_passphrase)) },
                     singleLine = true,
                     enabled = !busy,
                     isError = error != null,
                     supportingText = when {
                         error != null -> ({ Text(error) })
                         confirmRequired && passphrase.isNotEmpty() && tooShort ->
-                            ({ Text("At least ${LoginTransferRepository.MIN_PASSPHRASE_LENGTH} characters") })
+                            ({ Text(stringResource(R.string.settings_at_least_characters, LoginTransferRepository.MIN_PASSPHRASE_LENGTH)) })
                         else -> null
                     },
                     shape = fieldShape,
@@ -295,11 +297,11 @@ private fun PassphraseDialog(
                     ),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     trailingIcon = {
-                        InamiTooltip(if (visible) "Hide passphrase" else "Show passphrase") {
+                        InamiTooltip(if (visible) stringResource(R.string.settings_hide_passphrase) else stringResource(R.string.settings_show_passphrase)) {
                             IconButton(onClick = { visible = !visible }, shapes = IconButtonDefaults.shapes()) {
                                 Icon(
                                     if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (visible) "Hide passphrase" else "Show passphrase",
+                                    contentDescription = if (visible) stringResource(R.string.settings_hide_passphrase) else stringResource(R.string.settings_show_passphrase),
                                 )
                             }
                         }
@@ -310,10 +312,10 @@ private fun PassphraseDialog(
                     OutlinedTextField(
                         value = confirmation,
                         onValueChange = { confirmation = it },
-                        label = { Text("Repeat passphrase") },
+                        label = { Text(stringResource(R.string.settings_repeat_passphrase)) },
                         singleLine = true,
                         isError = confirmation.isNotEmpty() && mismatch,
-                        supportingText = if (confirmation.isNotEmpty() && mismatch) ({ Text("Passphrases don't match") }) else null,
+                        supportingText = if (confirmation.isNotEmpty() && mismatch) ({ Text(stringResource(R.string.settings_passphrases_dont_match)) }) else null,
                         shape = fieldShape,
                         visualTransformation = transformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -329,7 +331,7 @@ private fun PassphraseDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !busy, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
         },
     )
 }

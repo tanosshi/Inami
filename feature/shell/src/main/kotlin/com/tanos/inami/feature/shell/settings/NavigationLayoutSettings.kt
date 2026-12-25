@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NavRailSide
@@ -65,14 +67,14 @@ private val BottomBarStyleGrid: List<BottomBarStyle> = listOf(
 @Composable
 internal fun NavigationLayoutCard(selected: NavMode, onSelect: (NavMode) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Navigation layout", subtitle = "Where the library tabs live.")
+        SettingsTitleRow(title = stringResource(R.string.settings_navigation_layout), subtitle = stringResource(R.string.settings_where_the_library_tabs_live))
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf(NavMode.TOP_AUXIO, NavMode.BOTTOM).forEach { mode ->
                 NavChoiceTile(
-                    label = if (mode == NavMode.BOTTOM) "Bottom bar" else "Top tabs",
+                    label = if (mode == NavMode.BOTTOM) stringResource(R.string.shell_bottom_bar) else stringResource(R.string.shell_top_tabs),
                     selected = mode == selected,
                     onClick = { onSelect(mode) },
                     modifier = Modifier.weight(1f),
@@ -86,14 +88,14 @@ internal fun NavigationLayoutCard(selected: NavMode, onSelect: (NavMode) -> Unit
 @Composable
 internal fun NavRailSideCard(selected: NavRailSide, onSelect: (NavRailSide) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Navigation layout", subtitle = "Which side the tab rail sticks to.")
+        SettingsTitleRow(title = stringResource(R.string.settings_navigation_layout), subtitle = stringResource(R.string.settings_which_side_the_tab_rail_sticks_to))
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             NavRailSide.entries.forEach { side ->
                 NavChoiceTile(
-                    label = if (side == NavRailSide.LEFT) "Left" else "Right",
+                    label = if (side == NavRailSide.LEFT) stringResource(R.string.settings_left) else stringResource(R.string.settings_right),
                     selected = side == selected,
                     onClick = { onSelect(side) },
                     modifier = Modifier.weight(1f),
@@ -106,7 +108,7 @@ internal fun NavRailSideCard(selected: NavRailSide, onSelect: (NavRailSide) -> U
 @Composable
 internal fun BottomBarStyleCard(selected: BottomBarStyle, standardLabels: Boolean, onSelect: (BottomBarStyle) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Bottom bar style")
+        SettingsTitleRow(title = stringResource(R.string.settings_bottom_bar_style))
         Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BottomBarStyleGrid.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,7 +124,7 @@ internal fun BottomBarStyleCard(selected: BottomBarStyle, standardLabels: Boolea
             }
         }
         Text(
-            text = if (selected == BottomBarStyle.STANDARD && !standardLabels) "Classic docked bar, icons only" else selected.description,
+            text = if (selected == BottomBarStyle.STANDARD && !standardLabels) stringResource(R.string.settings_classic_docked_bar_icons_only) else selected.description,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
