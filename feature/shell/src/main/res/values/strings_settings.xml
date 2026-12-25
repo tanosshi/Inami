@@ -415,7 +415,15 @@
     <string name="settings_use_my_own_key">Use my own key</string>
     <string name="settings_use_inamis_key">Use Inami\'s key</string>
     <string name="settings_bring_your_own_last_fm_key">Bring your own Last.fm key</string>
-    <string name="settings_a_free_key_from_last_fm_keeps">A free key from Last.fm keeps scrobbling, loves and stats working when the shared key doesn\'t. Any app name works, and the callback URL can stay empty.</string>
+    <string name="settings_a_key_of_your_own_keeps">A key of your own keeps scrobbling when the shared key doesn\'t. Stats, loves and history work while its account has Last.fm Pro.</string>
+    <string name="settings_creating_a_key_needs_last_fm_pro">Creating a key needs Last.fm Pro, a paid plan. Any app name works, and the callback URL can stay empty.</string>
+    <string name="settings_the_shared_key_only_sends_plays">It signs you in and sends your plays. Stats, loves and history need an API key with Last.fm Pro.</string>
+    <string name="settings_your_key_only_sends_plays">It signs you in and sends your plays. Stats, loves and history need Last.fm Pro on the account that made this key.</string>
+    <string name="settings_check_again">Check again</string>
+    <string name="settings_your_key_is_saved">Your key is saved</string>
+    <string name="settings_about_last_fm_pro">About Last.fm Pro</string>
+    <string name="settings_last_fm_shares_this_with_pro_keys">Last.fm shares this only with API keys that have Last.fm Pro.</string>
+    <string name="settings_signed_in_plays_are_sent">Signed in. Your plays can be sent to Last.fm.</string>
     <string name="settings_create_a_key_on_last_fm">Create a key on Last.fm</string>
     <string name="settings_32_letters_and_numbers">32 letters and numbers</string>
     <string name="settings_api_key">API key</string>
@@ -475,6 +483,7 @@
     <string name="settings_replaces_the_settings_button_while_youre">Replaces the settings button while you\'re signed in</string>
     <string name="settings_scrobbles_today">%1$s scrobbles · %2$s today</string>
     <string name="settings_connect_to_scrobble_sync_loves_and_bring">Connect to scrobble, sync loves and bring your listening into Home.</string>
+    <string name="settings_connect_to_scrobble">Connect to scrobble what you play.</string>
     <string name="settings_connect_last_fm">Connect Last.fm</string>
     <string name="settings_log_out_of_last_fm">Log out of Last.fm?</string>
     <string name="settings_inami_stops_sending_your_plays_and">Inami stops sending your plays and forgets your profile on this phone. Your Last.fm account stays as it is.</string>

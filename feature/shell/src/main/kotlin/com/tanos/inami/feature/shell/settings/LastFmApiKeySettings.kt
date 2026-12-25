@@ -1,11 +1,13 @@
 package com.tanos.inami.feature.shell.settings
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -107,8 +110,14 @@ internal enum class LastFmKeyField { KEY, SECRET }
 internal sealed interface LastFmKeySaveState {
     data object Idle : LastFmKeySaveState
     data object Checking : LastFmKeySaveState
-    data object Saved : LastFmKeySaveState
+    data class Saved(val scrobblesOnly: Boolean) : LastFmKeySaveState
     data class Rejected(val field: LastFmKeyField?, val message: String) : LastFmKeySaveState
+}
+
+internal sealed interface LastFmKeyRecheck {
+    data object Idle : LastFmKeyRecheck
+    data object Checking : LastFmKeyRecheck
+    data class Unchanged(val message: String) : LastFmKeyRecheck
 }
 
 @HiltViewModel
@@ -119,22 +128,48 @@ class LastFmAccessViewModel @Inject constructor(
 
     private val _save = MutableStateFlow<LastFmKeySaveState>(LastFmKeySaveState.Idle)
     internal val save: StateFlow<LastFmKeySaveState> = _save.asStateFlow()
+    private val _recheck = MutableStateFlow<LastFmKeyRecheck>(LastFmKeyRecheck.Idle)
+    internal val recheck: StateFlow<LastFmKeyRecheck> = _recheck.asStateFlow()
     private var saveJob: Job? = null
+    private var recheckJob: Job? = null
     private var actionJob: Job? = null
 
     fun saveOwnKey(apiKey: String, sharedSecret: String) {
         if (saveJob?.isActive == true) return
+        cancelRecheck()
         _save.value = LastFmKeySaveState.Checking
-        saveJob = viewModelScope.launch {
-            _save.value = when (val check = repository.useOwnKey(apiKey, sharedSecret)) {
-                LastFmKeyCheck.Saved -> LastFmKeySaveState.Saved
-                LastFmKeyCheck.InvalidKey -> LastFmKeySaveState.Rejected(LastFmKeyField.KEY, "Last.fm doesn't know this key")
-                LastFmKeyCheck.Suspended -> LastFmKeySaveState.Rejected(LastFmKeyField.KEY, "Last.fm suspended this key")
-                LastFmKeyCheck.BadSecret -> LastFmKeySaveState.Rejected(LastFmKeyField.SECRET, "This secret doesn't belong to the key")
-                LastFmKeyCheck.Unreachable -> LastFmKeySaveState.Rejected(null, "Couldn't reach Last.fm. Check the connection and try again.")
-                is LastFmKeyCheck.Failed -> LastFmKeySaveState.Rejected(null, check.message)
+        saveJob = viewModelScope.launch { _save.value = repository.useOwnKey(apiKey, sharedSecret).toSaveState() }
+    }
+
+    private fun LastFmKeyCheck.toSaveState(): LastFmKeySaveState = when (this) {
+        is LastFmKeyCheck.Saved -> LastFmKeySaveState.Saved(scrobblesOnly = scrobblesOnly == true)
+        LastFmKeyCheck.InvalidKey -> LastFmKeySaveState.Rejected(LastFmKeyField.KEY, "Last.fm doesn't know this key")
+        LastFmKeyCheck.Suspended -> LastFmKeySaveState.Rejected(LastFmKeyField.KEY, "Last.fm suspended this key")
+        LastFmKeyCheck.BadSecret -> LastFmKeySaveState.Rejected(LastFmKeyField.SECRET, "This secret doesn't belong to the key")
+        LastFmKeyCheck.Unreachable -> LastFmKeySaveState.Rejected(null, "Couldn't reach Last.fm. Check the connection and try again.")
+        is LastFmKeyCheck.Failed -> LastFmKeySaveState.Rejected(null, message)
+    }
+
+    /** For someone who just subscribed to Last.fm Pro: asks now instead of waiting for the next automatic try. */
+    fun checkAgain() {
+        if (recheckJob?.isActive == true) return
+        _recheck.value = LastFmKeyRecheck.Checking
+        recheckJob = viewModelScope.launch {
+            val check = repository.checkCurrentKey()
+            _recheck.value = when (val answer = check.toSaveState()) {
+                is LastFmKeySaveState.Rejected -> LastFmKeyRecheck.Unchanged(answer.message)
+                else -> when ((check as? LastFmKeyCheck.Saved)?.scrobblesOnly) {
+                    false -> LastFmKeyRecheck.Idle
+                    true -> LastFmKeyRecheck.Unchanged("This key still has no Last.fm Pro")
+                    null -> LastFmKeyRecheck.Unchanged("Last.fm gave no clear answer. Try again later.")
+                }
             }
         }
+    }
+
+    private fun cancelRecheck() {
+        recheckJob?.cancel()
+        _recheck.value = LastFmKeyRecheck.Idle
     }
 
     fun cancelSave() {
@@ -146,7 +181,10 @@ class LastFmAccessViewModel @Inject constructor(
         if (_save.value is LastFmKeySaveState.Rejected) _save.value = LastFmKeySaveState.Idle
     }
 
-    fun useBuiltInKey() = single { repository.useBuiltInKey() }
+    fun useBuiltInKey() {
+        cancelRecheck()
+        single { repository.useBuiltInKey() }
+    }
 
     fun resume() = single { repository.resume() }
 
@@ -273,8 +311,10 @@ private fun PauseNotice(access: LastFmAccessState, onResume: () -> Unit) {
 @Composable
 internal fun LastFmApiKeyCard(
     access: LastFmAccessState,
+    recheck: LastFmKeyRecheck,
     onAddKey: () -> Unit,
     onUseBuiltIn: () -> Unit,
+    onRecheck: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
@@ -312,6 +352,11 @@ internal fun LastFmApiKeyCard(
                     }
                 }
             }
+            AnimatedVisibility(
+                visible = access.scrobblesOnly,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+            ) { ScrobblesOnlyNote(access.usingOwnKey, recheck, onRecheck) }
             if (access.recentFailures > 0 && !access.isPaused(System.currentTimeMillis())) {
                 Text(
                     stringResource(R.string.settings_last_fm_failed_of_times_this_hour, access.recentFailures, access.failureLimit),
@@ -342,6 +387,56 @@ internal fun LastFmApiKeyCard(
     }
 }
 
+/** What the key in use can't do. Only the owner of a key can change that, so only an own key can be asked again. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScrobblesOnlyNote(usingOwnKey: Boolean, recheck: LastFmKeyRecheck, onRecheck: () -> Unit) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val colors = MaterialTheme.colorScheme
+    val checking = recheck == LastFmKeyRecheck.Checking
+    val unchanged = recheck as? LastFmKeyRecheck.Unchanged
+    LaunchedEffect(unchanged) { if (unchanged != null) haptic.elasticBounce() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(if (usingOwnKey) R.string.settings_your_key_only_sends_plays else R.string.settings_the_shared_key_only_sends_plays),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+        if (!usingOwnKey) return@Column
+        if (unchanged != null) {
+            Text(
+                unchanged.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        OutlinedButton(
+            onClick = {
+                haptic.quickClick()
+                onRecheck()
+            },
+            enabled = !checking,
+            shapes = ButtonDefaults.shapes(),
+        ) {
+            AnimatedContent(
+                targetState = checking,
+                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                label = "recheckKey",
+            ) { busy ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (busy) {
+                        LoadingIndicator(Modifier.size(ButtonDefaults.IconSize + 8.dp), color = LocalContentColor.current)
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    }
+                    Text(stringResource(if (busy) R.string.settings_checking_with_last_fm else R.string.settings_check_again))
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LastFmApiKeySheet(
@@ -353,35 +448,25 @@ internal fun LastFmApiKeySheet(
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    val context = LocalContext.current
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var apiKey by rememberSaveable { mutableStateOf("") }
-    var secret by rememberSaveable { mutableStateOf("") }
-    var showSecret by rememberSaveable { mutableStateOf(false) }
     val checking = saveState == LastFmKeySaveState.Checking
-    val rejected = saveState as? LastFmKeySaveState.Rejected
-    val keyShapeError = apiKey.isNotEmpty() && !apiKey.trim().matches(KEY_PATTERN)
-    val secretShapeError = secret.isNotEmpty() && !secret.trim().matches(KEY_PATTERN)
-    val canSave = !checking && apiKey.isNotBlank() && secret.isNotBlank() && !keyShapeError && !secretShapeError
+    // The person has to learn that the key they just entered does less than they may expect, so the sheet stays.
+    val savedLimited = (saveState as? LastFmKeySaveState.Saved)?.scrobblesOnly == true
 
     LaunchedEffect(saveState) {
         when (saveState) {
-            LastFmKeySaveState.Saved -> {
+            is LastFmKeySaveState.Saved -> {
                 haptic.successPulse()
-                sheetState.hide()
-                onDismiss()
+                if (!saveState.scrobblesOnly) {
+                    sheetState.hide()
+                    onDismiss()
+                }
             }
             is LastFmKeySaveState.Rejected -> haptic.elasticBounce()
             else -> Unit
-        }
-    }
-
-    val submit = {
-        if (canSave) {
-            haptic.quickClick()
-            onSave(apiKey, secret)
         }
     }
 
@@ -400,142 +485,235 @@ internal fun LastFmApiKeySheet(
             MorphingShapeBadge(
                 from = MaterialShapes.Cookie12Sided,
                 to = MaterialShapes.Sunny,
-                morphed = checking,
+                morphed = checking || savedLimited,
                 color = colors.primaryContainer,
                 modifier = Modifier.size(64.dp),
                 rotation = if (checking) 45f else 0f,
             ) { Icon(Icons.Rounded.Key, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(28.dp)) }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.settings_bring_your_own_last_fm_key), style = MaterialTheme.typography.headlineSmallEmphasized)
-                Text(
-                    stringResource(R.string.settings_a_free_key_from_last_fm_keeps),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            FilledTonalButton(
-                onClick = {
-                    haptic.quickClick()
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CREATE_KEY_URL))) }
+            AnimatedContent(
+                targetState = savedLimited,
+                transitionSpec = {
+                    fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) using
+                        SizeTransform(clip = false) { _, _ -> motion.spatial() }
                 },
-                shapes = ButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.settings_create_a_key_on_last_fm))
-            }
-
-            val keyError = rejected?.takeIf { it.field == LastFmKeyField.KEY }?.message
-                ?: stringResource(R.string.settings_32_letters_and_numbers).takeIf { keyShapeError }
-            OutlinedTextField(
-                value = apiKey,
-                onValueChange = {
-                    apiKey = it.filterNot(Char::isWhitespace)
-                    onEdited()
-                },
-                label = { Text(stringResource(R.string.settings_api_key)) },
-                singleLine = true,
-                enabled = !checking,
-                isError = keyError != null,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                supportingText = { Text(keyError ?: stringResource(R.string.settings_shown_as_api_key_on_your_last)) },
-                trailingIcon = {
-                    when {
-                        keyError != null -> Icon(Icons.Rounded.ErrorOutline, contentDescription = stringResource(R.string.settings_error))
-                        apiKey.isNotEmpty() && !checking -> IconButton(onClick = { apiKey = ""; onEdited() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.settings_clear_api_key))
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            val secretError = rejected?.takeIf { it.field == LastFmKeyField.SECRET }?.message
-                ?: stringResource(R.string.settings_32_letters_and_numbers).takeIf { secretShapeError }
-            OutlinedTextField(
-                value = secret,
-                onValueChange = {
-                    secret = it.filterNot(Char::isWhitespace)
-                    onEdited()
-                },
-                label = { Text(stringResource(R.string.settings_shared_secret)) },
-                singleLine = true,
-                enabled = !checking,
-                isError = secretError != null,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
-                supportingText = { Text(secretError ?: stringResource(R.string.settings_stays_encrypted_on_this_device)) },
-                trailingIcon = {
-                    if (secretError != null) {
-                        Icon(Icons.Rounded.ErrorOutline, contentDescription = stringResource(R.string.settings_error))
-                    } else {
-                        IconButton(onClick = { showSecret = !showSecret }) {
-                            Icon(
-                                if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = if (showSecret) stringResource(R.string.settings_hide_secret) else stringResource(R.string.settings_show_secret),
-                            )
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            AnimatedVisibility(
-                visible = rejected?.field == null && rejected != null,
-                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
-            ) {
-                Text(
-                    rejected?.message.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            if (signedIn) {
-                Text(
-                    stringResource(R.string.settings_saving_signs_you_out_since_a_last),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-
-            val height = ButtonDefaults.MediumContainerHeight
-            Button(
-                onClick = submit,
-                enabled = canSave,
-                modifier = Modifier.fillMaxWidth().height(height),
-                shapes = buttonShapesFor(height),
-            ) {
-                AnimatedContent(
-                    targetState = checking,
-                    transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                    label = "saveKey",
-                ) { busy ->
-                    if (busy) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LoadingIndicator(Modifier.size(ButtonDefaults.iconSizeFor(height) + 8.dp), color = LocalContentColor.current)
-                            Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-                            Text(stringResource(R.string.settings_checking_with_last_fm), style = ButtonDefaults.textStyleFor(height))
-                        }
-                    } else {
-                        Text(stringResource(R.string.settings_check_and_save), style = ButtonDefaults.textStyleFor(height))
-                    }
+                label = "keySheet",
+            ) { limited ->
+                if (limited) {
+                    SavedLimitedKey(
+                        onDone = {
+                            haptic.quickClick()
+                            scope.launch {
+                                sheetState.hide()
+                                onDismiss()
+                            }
+                        },
+                    )
+                } else {
+                    ApiKeyForm(signedIn, saveState, onSave, onEdited, onCancelCheck)
                 }
             }
-            if (checking) {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        onCancelCheck()
-                    },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(stringResource(R.string.shell_cancel)) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SavedLimitedKey(onDone: () -> Unit) {
+    val haptic = LocalHapticController.current
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.settings_your_key_is_saved), style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(
+                stringResource(R.string.settings_your_key_only_sends_plays),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val height = ButtonDefaults.MediumContainerHeight
+            TextButton(
+                onClick = {
+                    haptic.quickClick()
+                    context.openPage(PRO_URL)
+                },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.settings_about_last_fm_pro)) }
+            Button(onClick = onDone, modifier = Modifier.weight(1f).height(height), shapes = buttonShapesFor(height)) {
+                Text(stringResource(R.string.shell_done), style = ButtonDefaults.textStyleFor(height))
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ApiKeyForm(
+    signedIn: Boolean,
+    saveState: LastFmKeySaveState,
+    onSave: (String, String) -> Unit,
+    onEdited: () -> Unit,
+    onCancelCheck: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    val context = LocalContext.current
+    val motion = InamiMotion.current
+    val colors = MaterialTheme.colorScheme
+    var apiKey by rememberSaveable { mutableStateOf("") }
+    var secret by rememberSaveable { mutableStateOf("") }
+    var showSecret by rememberSaveable { mutableStateOf(false) }
+    val checking = saveState == LastFmKeySaveState.Checking
+    val rejected = saveState as? LastFmKeySaveState.Rejected
+    val keyShapeError = apiKey.isNotEmpty() && !apiKey.trim().matches(KEY_PATTERN)
+    val secretShapeError = secret.isNotEmpty() && !secret.trim().matches(KEY_PATTERN)
+    val canSave = !checking && apiKey.isNotBlank() && secret.isNotBlank() && !keyShapeError && !secretShapeError
+
+    val submit = {
+        if (canSave) {
+            haptic.quickClick()
+            onSave(apiKey, secret)
+        }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.settings_bring_your_own_last_fm_key), style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(
+                stringResource(R.string.settings_a_key_of_your_own_keeps),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        FilledTonalButton(
+            onClick = {
+                haptic.quickClick()
+                context.openPage(CREATE_KEY_URL)
+            },
+            shapes = ButtonDefaults.shapes(),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.settings_create_a_key_on_last_fm))
+        }
+        Text(
+            stringResource(R.string.settings_creating_a_key_needs_last_fm_pro),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+
+        val keyError = rejected?.takeIf { it.field == LastFmKeyField.KEY }?.message
+            ?: stringResource(R.string.settings_32_letters_and_numbers).takeIf { keyShapeError }
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = {
+                apiKey = it.filterNot(Char::isWhitespace)
+                onEdited()
+            },
+            label = { Text(stringResource(R.string.settings_api_key)) },
+            singleLine = true,
+            enabled = !checking,
+            isError = keyError != null,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            supportingText = { Text(keyError ?: stringResource(R.string.settings_shown_as_api_key_on_your_last)) },
+            trailingIcon = {
+                when {
+                    keyError != null -> Icon(Icons.Rounded.ErrorOutline, contentDescription = stringResource(R.string.settings_error))
+                    apiKey.isNotEmpty() && !checking -> IconButton(onClick = { apiKey = ""; onEdited() }) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.settings_clear_api_key))
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        val secretError = rejected?.takeIf { it.field == LastFmKeyField.SECRET }?.message
+            ?: stringResource(R.string.settings_32_letters_and_numbers).takeIf { secretShapeError }
+        OutlinedTextField(
+            value = secret,
+            onValueChange = {
+                secret = it.filterNot(Char::isWhitespace)
+                onEdited()
+            },
+            label = { Text(stringResource(R.string.settings_shared_secret)) },
+            singleLine = true,
+            enabled = !checking,
+            isError = secretError != null,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
+            supportingText = { Text(secretError ?: stringResource(R.string.settings_stays_encrypted_on_this_device)) },
+            trailingIcon = {
+                if (secretError != null) {
+                    Icon(Icons.Rounded.ErrorOutline, contentDescription = stringResource(R.string.settings_error))
+                } else {
+                    IconButton(onClick = { showSecret = !showSecret }) {
+                        Icon(
+                            if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (showSecret) stringResource(R.string.settings_hide_secret) else stringResource(R.string.settings_show_secret),
+                        )
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        AnimatedVisibility(
+            visible = rejected?.field == null && rejected != null,
+            enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+            exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+        ) {
+            Text(
+                rejected?.message.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        if (signedIn) {
+            Text(
+                stringResource(R.string.settings_saving_signs_you_out_since_a_last),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+
+        val height = ButtonDefaults.MediumContainerHeight
+        Button(
+            onClick = submit,
+            enabled = canSave,
+            modifier = Modifier.fillMaxWidth().height(height),
+            shapes = buttonShapesFor(height),
+        ) {
+            AnimatedContent(
+                targetState = checking,
+                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                label = "saveKey",
+            ) { busy ->
+                if (busy) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LoadingIndicator(Modifier.size(ButtonDefaults.iconSizeFor(height) + 8.dp), color = LocalContentColor.current)
+                        Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
+                        Text(stringResource(R.string.settings_checking_with_last_fm), style = ButtonDefaults.textStyleFor(height))
+                    }
+                } else {
+                    Text(stringResource(R.string.settings_check_and_save), style = ButtonDefaults.textStyleFor(height))
+                }
+            }
+        }
+        if (checking) {
+            TextButton(
+                onClick = {
+                    haptic.quickClick()
+                    onCancelCheck()
+                },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.shell_cancel)) }
         }
     }
 }
@@ -561,7 +739,7 @@ private fun rememberNowUntil(untilMs: Long): Long {
     return now
 }
 
-private fun formatResumeTime(context: android.content.Context, untilMs: Long): String {
+private fun formatResumeTime(context: Context, untilMs: Long): String {
     val time = DateFormat.getTimeFormat(context).format(Date(untilMs))
     return when {
         DateUtils.isToday(untilMs) -> time
@@ -579,16 +757,21 @@ private fun LastFmKeyProblem.title(): String = when (this) {
 
 private fun LastFmKeyProblem.body(usingOwnKey: Boolean): String = when {
     this == LastFmKeyProblem.MISSING ->
-        "This build has no key. Add your own free key to scrobble and see Last.fm stats; plays queue until then."
+        "This build has no key. Add your own to sign in and scrobble; plays queue until then."
     this == LastFmKeyProblem.BAD_SECRET ->
         "Last.fm accepts the key but not its secret, so sign-in and scrobbling fail. Check the secret on your API account."
     usingOwnKey ->
-        "Your key stopped working. Check it on your Last.fm API account or create a new one."
+        "Your key stopped working. Check it on your Last.fm API account. Creating a new one needs Last.fm Pro."
     else ->
-        "Inami's shared key no longer works. Add your own free key to keep scrobbling and stats; plays queue until then."
+        "Inami's shared key no longer works. Add your own to keep scrobbling; plays queue until then."
 }
 
 private val NoticeShape: Shape
     @Composable @ReadOnlyComposable get() = cardShape(topStart = 32.dp, topEnd = 32.dp, bottomEnd = 32.dp, bottomStart = 8.dp)
 private val KEY_PATTERN = Regex("[0-9a-fA-F]{32}")
 private const val CREATE_KEY_URL = "https://www.last.fm/api/account/create"
+private const val PRO_URL = "https://www.last.fm/pro"
+
+private fun Context.openPage(url: String) {
+    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+}

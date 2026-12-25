@@ -44,6 +44,15 @@ class FeatureRulesTest {
     }
 
     @Test
+    fun `loves and radio picks need Last fm Pro on the key, the profile button doesn't`() {
+        val facts = FeatureFacts(AppSettings(), accounts = setOf(AccountService.LAST_FM), lastFmScrobblesOnly = true)
+        assertEquals(listOf(Need.LastFmPro), FeatureRules.missing(FeatureId.LAST_FM_LOVE, facts))
+        assertEquals(listOf(Need.LastFmPro), FeatureRules.missing(FeatureId.LAST_FM_RADIO, facts))
+        assertEquals(emptyList<Need>(), FeatureRules.missing(FeatureId.PROFILE_BUTTON, facts))
+        assertEquals(emptyList<Need>(), FeatureRules.missing(FeatureId.LAST_FM_LOVE, facts.copy(lastFmScrobblesOnly = false)))
+    }
+
+    @Test
     fun `comments without a source are blocked and lyrics without one still show own files`() {
         val settings = AppSettings(playerCommentButtonEnabled = true, lyricsSource = LyricsSource.PREFER_ONLINE)
         val facts = FeatureFacts(settings)

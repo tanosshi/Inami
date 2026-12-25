@@ -81,6 +81,9 @@ internal class LastFmCatalogSource @Inject constructor(
         if (cache.size > MaxEntries) cache.keys.take(cache.size - MaxEntries / 2).forEach(cache::remove)
     }
 
+    /** Forgets every answer, the refused ones included: another key or account may get different ones. */
+    fun clear() = cache.clear()
+
     fun invalidateTrack(artist: String, title: String) {
         val key = "track|${key(artist)}|${key(title)}"
         cache.keys.filter { it.startsWith(key) }.forEach(cache::remove)

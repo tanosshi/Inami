@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Person
@@ -96,6 +97,7 @@ internal fun SetupLastFmPage(
     val motion = InamiMotion.current
     val authState by lastFm.authState.collectAsStateWithLifecycle()
     val profile by lastFm.profile.collectAsStateWithLifecycle()
+    val scrobblesOnly by viewModel.lastFmScrobblesOnly.collectAsStateWithLifecycle()
     var openedToken by rememberSaveable { mutableStateOf<String?>(null) }
     var leftForBrowser by rememberSaveable { mutableStateOf(false) }
     val awaiting = authState as? LastFmAuthState.AwaitingApproval
@@ -145,6 +147,7 @@ internal fun SetupLastFmPage(
                 username = profile.username,
                 avatarUrl = profile.avatarUrl?.takeIf(String::isNotBlank) ?: signInAvatar,
                 fallbackAvatarUrl = signInAvatar,
+                scrobblesOnly = scrobblesOnly,
                 settings = settings,
                 viewModel = viewModel,
                 onSignOut = lastFm::signOut,
@@ -152,6 +155,7 @@ internal fun SetupLastFmPage(
         } else {
             ConnectContent(
                 authState = authState,
+                scrobblesOnly = scrobblesOnly,
                 onConnect = lastFm::requestAuth,
                 onCheck = { lastFm.completeAuth() },
                 onReopen = { awaiting?.request?.authorizeUrl?.let { openBrowser(context, it) } },
@@ -165,6 +169,7 @@ internal fun SetupLastFmPage(
 @Composable
 private fun ConnectContent(
     authState: LastFmAuthState,
+    scrobblesOnly: Boolean,
     onConnect: () -> Unit,
     onCheck: () -> Unit,
     onReopen: () -> Unit,
@@ -199,9 +204,13 @@ private fun ConnectContent(
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = cardShapes.extraLarge) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SetupFeatureLine(Icons.Rounded.Podcasts, stringResource(R.string.shell_scrobbling), stringResource(R.string.setup_every_song_you_finish_is_saved_to))
-                SetupFeatureLine(Icons.Rounded.Shuffle, stringResource(R.string.setup_personal_picks), stringResource(R.string.setup_smart_shuffle_and_home_learn_what_you))
-                SetupFeatureLine(Icons.Rounded.History, stringResource(R.string.setup_your_history), stringResource(R.string.setup_on_this_day_stats_and_rediscover_from))
-                SetupFeatureLine(Icons.Rounded.Favorite, stringResource(R.string.setup_loved_tracks), stringResource(R.string.setup_likes_stay_in_sync_both_ways))
+                if (scrobblesOnly) {
+                    SetupFeatureLine(Icons.Rounded.Key, stringResource(R.string.setup_stats_loves_and_history), stringResource(R.string.setup_need_an_api_key_with_last_fm_pro))
+                } else {
+                    SetupFeatureLine(Icons.Rounded.Shuffle, stringResource(R.string.setup_personal_picks), stringResource(R.string.setup_smart_shuffle_and_home_learn_what_you))
+                    SetupFeatureLine(Icons.Rounded.History, stringResource(R.string.setup_your_history), stringResource(R.string.setup_on_this_day_stats_and_rediscover_from))
+                    SetupFeatureLine(Icons.Rounded.Favorite, stringResource(R.string.setup_loved_tracks), stringResource(R.string.setup_likes_stay_in_sync_both_ways))
+                }
             }
         }
         when (authState) {
@@ -256,6 +265,7 @@ private fun ConnectedContent(
     username: String,
     avatarUrl: String?,
     fallbackAvatarUrl: String?,
+    scrobblesOnly: Boolean,
     settings: AppSettings,
     viewModel: SetupViewModel,
     onSignOut: () -> Unit,
@@ -294,11 +304,15 @@ private fun ConnectedContent(
             }
         },
     ) {
-        BackgroundDataCard(warmup, history) { action ->
-            when (action) {
-                HistoryAction.PAUSE -> viewModel.pauseLastFmHistory(username)
-                HistoryAction.RESUME -> viewModel.resumeLastFmHistory(username)
-                HistoryAction.START -> viewModel.startLastFmHistory(username)
+        if (scrobblesOnly) {
+            SetupNote(Icons.Rounded.Key, stringResource(R.string.setup_your_plays_are_sent_from_now_on))
+        } else {
+            BackgroundDataCard(warmup, history) { action ->
+                when (action) {
+                    HistoryAction.PAUSE -> viewModel.pauseLastFmHistory(username)
+                    HistoryAction.RESUME -> viewModel.resumeLastFmHistory(username)
+                    HistoryAction.START -> viewModel.startLastFmHistory(username)
+                }
             }
         }
         SetupSegmentedColumn {

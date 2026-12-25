@@ -17,29 +17,48 @@ import okhttp3.Response
 @Singleton
 class LastFmKeyValidator @Inject constructor(private val client: OkHttpClient) {
 
-    suspend fun check(credentials: LastFmCredentials): LastFmKeyCheck {
-        val params = mapOf("method" to "auth.getToken", "api_key" to credentials.apiKey)
+    suspend fun check(credentials: LastFmCredentials): LastFmKeyCheck = try {
+        val accepted = ask(credentials, mapOf("method" to "auth.getToken"))
+        when {
+            accepted.error == null && accepted.successful && "\"token\"" in accepted.body ->
+                LastFmKeyCheck.Saved(scrobblesOnly = scrobblesOnly(credentials))
+            accepted.error == null ->
+                LastFmKeyCheck.Failed("Last.fm couldn't check the key. Try again later.", httpCode = accepted.httpCode)
+            accepted.error.code == 10 -> LastFmKeyCheck.InvalidKey
+            accepted.error.code == 13 -> LastFmKeyCheck.BadSecret
+            accepted.error.code == 26 -> LastFmKeyCheck.Suspended
+            else -> LastFmKeyCheck.Failed(accepted.error.message, apiCode = accepted.error.code, httpCode = accepted.httpCode)
+        }
+    } catch (_: IOException) {
+        LastFmKeyCheck.Unreachable
+    }
+
+    /** Signing in works with every key, so this asks for something Last.fm keeps for Pro. Null when the answer says neither. */
+    private suspend fun scrobblesOnly(credentials: LastFmCredentials): Boolean? = try {
+        val read = ask(credentials, READ_PROBE)
+        when {
+            read.error?.code == LASTFM_PRO_REQUIRED -> true
+            read.error == null && read.successful -> false
+            else -> null
+        }
+    } catch (_: IOException) {
+        null
+    }
+
+    private class Answer(val httpCode: Int, val successful: Boolean, val body: String) {
+        val error = LastFmDebugLog.parseApiError(body)
+    }
+
+    private suspend fun ask(credentials: LastFmCredentials, call: Map<String, String>): Answer {
+        val params = call + ("api_key" to credentials.apiKey)
         val url = "${LastFmApi.BASE_URL}2.0/".toHttpUrl().newBuilder()
             .apply { params.forEach { (key, value) -> addQueryParameter(key, value) } }
             .addQueryParameter("api_sig", LastFmSigner.signature(params, credentials.sharedSecret))
             .addQueryParameter("format", "json")
             .build()
         val request = Request.Builder().url(url).header(LastFmGuardInterceptor.PROBE_HEADER, "1").build()
-        return try {
-            client.newCall(request).await().use { response ->
-                val body = response.body?.string().orEmpty()
-                val error = LastFmDebugLog.parseApiError(body)
-                when {
-                    error == null && response.isSuccessful && "\"token\"" in body -> LastFmKeyCheck.Saved
-                    error?.code == 10 -> LastFmKeyCheck.InvalidKey
-                    error?.code == 13 -> LastFmKeyCheck.BadSecret
-                    error?.code == 26 -> LastFmKeyCheck.Suspended
-                    error != null -> LastFmKeyCheck.Failed(error.message, apiCode = error.code, httpCode = response.code)
-                    else -> LastFmKeyCheck.Failed("Last.fm couldn't check the key. Try again later.", httpCode = response.code)
-                }
-            }
-        } catch (_: IOException) {
-            LastFmKeyCheck.Unreachable
+        return client.newCall(request).await().use { response ->
+            Answer(response.code, response.isSuccessful, response.body?.string().orEmpty())
         }
     }
 
@@ -51,5 +70,9 @@ class LastFmKeyValidator @Inject constructor(private val client: OkHttpClient) {
                 if (!continuation.isCancelled) continuation.resumeWith(Result.failure(e))
             }
         })
+    }
+
+    private companion object {
+        val READ_PROBE = mapOf("method" to "tag.getTopTracks", "tag" to "rock", "limit" to "1")
     }
 }

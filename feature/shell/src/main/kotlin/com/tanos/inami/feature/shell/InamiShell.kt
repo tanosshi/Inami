@@ -159,6 +159,7 @@ import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
+import com.tanos.inami.feature.shell.settings.LASTFM_KEY_TARGET
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsLinks
 import com.tanos.inami.feature.shell.settings.SettingsRoute
@@ -445,7 +446,7 @@ private fun InamiShellContent(
         }
     }
     val openProviderRoute: (NavKey) -> Unit = remember { { route -> openProviderRouteState.value(route) } }
-    val openFeatureDestination by rememberUpdatedState<(SettingsCategory) -> Unit> { category ->
+    val openFeatureDestination by rememberUpdatedState<(SettingsCategory, String?) -> Unit> { category, targetId ->
         closeSubpages()
         when {
             showSettings -> {
@@ -454,12 +455,12 @@ private fun InamiShellContent(
                     settingsCategoryTrail = settingsCategoryTrail + "${current.name}|${selectedSettingsTargetId.orEmpty()}"
                 }
                 selectedSettingsCategory = category
-                selectedSettingsTargetId = null
+                selectedSettingsTargetId = targetId
             }
-            showSearch -> openFromSearch(SettingsCategoryDetail(category))
+            showSearch -> openFromSearch(SettingsCategoryDetail(category, targetId))
             else -> {
                 haptic.screenTransition()
-                backStack.add(SettingsCategoryDetail(category))
+                backStack.add(SettingsCategoryDetail(category, targetId))
             }
         }
     }
@@ -473,10 +474,11 @@ private fun InamiShellContent(
                     haptic.screenTransition()
                     showLastFmConnect = true
                 }
-                FeatureDestination.YOUTUBE_MUSIC -> openFeatureDestination(SettingsCategory.YOUTUBE_MUSIC)
-                FeatureDestination.SOULSEEK -> openFeatureDestination(SettingsCategory.SOULSEEK)
-                FeatureDestination.AUDIO_OUTPUT -> openFeatureDestination(SettingsCategory.EXTERNAL_AUDIO)
-                FeatureDestination.DATA_AND_OFFLINE -> openFeatureDestination(SettingsCategory.NETWORKING)
+                FeatureDestination.YOUTUBE_MUSIC -> openFeatureDestination(SettingsCategory.YOUTUBE_MUSIC, null)
+                FeatureDestination.SOULSEEK -> openFeatureDestination(SettingsCategory.SOULSEEK, null)
+                FeatureDestination.AUDIO_OUTPUT -> openFeatureDestination(SettingsCategory.EXTERNAL_AUDIO, null)
+                FeatureDestination.DATA_AND_OFFLINE -> openFeatureDestination(SettingsCategory.NETWORKING, null)
+                FeatureDestination.LAST_FM_KEY -> openFeatureDestination(SettingsCategory.LAST_FM, LASTFM_KEY_TARGET)
             }
         }
     }

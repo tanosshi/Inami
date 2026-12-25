@@ -109,6 +109,7 @@ class LastFmLibraryImportViewModel @Inject constructor(
 @Composable
 internal fun LastFmLibraryImportSettings(
     connected: Boolean,
+    needsPro: Boolean,
     viewModel: LastFmLibraryImportViewModel = hiltViewModel(),
 ) {
     val config by viewModel.config.collectAsStateWithLifecycle()
@@ -117,13 +118,14 @@ internal fun LastFmLibraryImportSettings(
     val haptic = LocalHapticController.current
     SwitchRow(
         title = stringResource(R.string.settings_bring_last_fm_favourites_into_your),
-        subtitle = if (connected) {
-            stringResource(R.string.settings_recent_top_songs_you_dont_have_join)
-        } else {
-            stringResource(R.string.settings_connect_last_fm_to_use_your_scrobbles)
+        subtitle = when {
+            !connected -> stringResource(R.string.settings_connect_last_fm_to_use_your_scrobbles)
+            needsPro -> stringResource(R.string.settings_last_fm_shares_this_with_pro_keys)
+            else -> stringResource(R.string.settings_recent_top_songs_you_dont_have_join)
         },
         checked = config.enabled,
-        enabled = connected,
+        // Songs brought in before stay in the library, so switching it off has to stay possible.
+        enabled = connected && (!needsPro || config.enabled),
         onCheckedChange = { enabled -> viewModel.update { it.copy(enabled = enabled) } },
     )
     val shown = config.enabled && connected

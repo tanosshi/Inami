@@ -96,6 +96,7 @@ enum class LastFmImportFailure {
     RATE_LIMITED,
     INVALID_API_KEY,
     SUSPENDED_API_KEY,
+    PRO_REQUIRED,
     ACCOUNT_NOT_FOUND,
     ACCOUNT_CHANGED,
     STORAGE_LOW,

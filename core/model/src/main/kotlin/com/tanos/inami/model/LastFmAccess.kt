@@ -11,6 +11,8 @@ data class LastFmAccessState(
     val usingOwnKey: Boolean = false,
     val ownKeyHint: String? = null,
     val keyProblem: LastFmKeyProblem? = null,
+    /** The key signs in and scrobbles, but reads nothing and loves nothing: its owner has no Last.fm Pro. */
+    val scrobblesOnly: Boolean = false,
     val pausedUntilMs: Long = 0L,
     val longPause: Boolean = false,
     val recentFailures: Int = 0,
@@ -20,7 +22,8 @@ data class LastFmAccessState(
 }
 
 sealed interface LastFmKeyCheck {
-    data object Saved : LastFmKeyCheck
+    /** Last.fm accepts the key. [scrobblesOnly] is null when it didn't say whether the key may read anything. */
+    data class Saved(val scrobblesOnly: Boolean? = null) : LastFmKeyCheck
     data object InvalidKey : LastFmKeyCheck
     data object BadSecret : LastFmKeyCheck
     data object Suspended : LastFmKeyCheck
@@ -36,7 +39,7 @@ val LastFmKeyCheck.refusesKey: Boolean
     get() = when (this) {
         LastFmKeyCheck.InvalidKey, LastFmKeyCheck.BadSecret, LastFmKeyCheck.Suspended -> true
         is LastFmKeyCheck.Failed -> httpCode == HTTP_FORBIDDEN || apiCode in KEY_REFUSED_CODES
-        LastFmKeyCheck.Saved, LastFmKeyCheck.Unreachable -> false
+        is LastFmKeyCheck.Saved, LastFmKeyCheck.Unreachable -> false
     }
 
 private const val HTTP_FORBIDDEN = 403

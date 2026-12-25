@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -127,7 +128,7 @@ internal fun FeatureSheetHost(viewModel: FeatureSheetViewModel = hiltViewModel()
                     is Need.DownloadFolder -> folderPicker.launch(downloadFolderPickerStart(content.savedFolder))
                     is Need.Source -> viewModel.confirmSources()
                     is Need.Feature -> viewModel.turnOnFeature()
-                    is Need.SignIn -> viewModel.leaveFor()
+                    is Need.SignIn, Need.LastFmPro -> viewModel.leaveFor()
                     is Need.Permission -> {
                         viewModel.leaveFor()
                         runCatching { context.startActivity(need.permission.settingsIntent(context.packageName)) }
@@ -356,6 +357,7 @@ private val Need.icon: ImageVector
             SourceKind.TRANSLATION -> Icons.Rounded.Translate
         }
         is Need.SignIn -> Icons.Rounded.AccountCircle
+        Need.LastFmPro -> Icons.Rounded.Key
         is Need.Permission -> when (permission) {
             AppPermission.OVERLAY -> Icons.Rounded.PictureInPicture
             AppPermission.NOTIFICATIONS -> Icons.Rounded.NotificationsOff
@@ -399,6 +401,12 @@ internal fun FeatureSheetState.texts(): FeatureSheetTexts = when (val need = nee
         "Sign in to ${need.service.displayName}",
         "This needs your ${need.service.displayName} account. It turns on once you're signed in.",
         "Sign in",
+    )
+    Need.LastFmPro -> FeatureSheetTexts(
+        "Needs an API key with Last.fm Pro",
+        "The key Inami uses may only sign in and scrobble. Last.fm keeps ${id.displayName} for keys from an account with " +
+            "Last.fm Pro, its paid plan. If you have one, add your own key.",
+        "Open key settings",
     )
     is Need.Permission -> when (need.permission) {
         AppPermission.OVERLAY -> FeatureSheetTexts(

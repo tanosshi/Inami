@@ -59,6 +59,9 @@ sealed interface Need {
     data class DownloadFolder(val state: FolderState) : Need
     data class Source(val kind: SourceKind) : Need
     data class SignIn(val service: AccountService) : Need
+
+    /** Last.fm keeps everything but signing in and scrobbling for API keys whose owner has Last.fm Pro. */
+    data object LastFmPro : Need
     data class Permission(val permission: AppPermission) : Need
     data class Feature(val id: FeatureId) : Need
 }
@@ -90,6 +93,7 @@ data class FeatureFacts(
     val permissions: Set<AppPermission> = emptySet(),
     val bitPerfectActive: Boolean = false,
     val soulseekSharing: Boolean = true,
+    val lastFmScrobblesOnly: Boolean = false,
 ) {
     fun hasSource(kind: SourceKind): Boolean = when (kind) {
         SourceKind.TRANSLATION -> settings.translationProvidersEnabled.isNotEmpty()
@@ -134,8 +138,9 @@ object FeatureRules {
         FeatureId.FRESH_MIX ->
             facts.youTube() + listOfNotNull(Need.Feature(FeatureId.AUTOPLAY).takeUnless { facts.settings.autoplaySimilarSongs })
         FeatureId.DEEZER_ARTISTS -> if (facts.settings.hasPlayableOnlineSource) emptyList() else facts.youTube()
-        FeatureId.LAST_FM_LOVE, FeatureId.LAST_FM_RADIO, FeatureId.PROFILE_BUTTON ->
-            facts.signIn(AccountService.LAST_FM)
+        FeatureId.LAST_FM_LOVE, FeatureId.LAST_FM_RADIO ->
+            facts.signIn(AccountService.LAST_FM) + listOfNotNull(Need.LastFmPro.takeIf { facts.lastFmScrobblesOnly })
+        FeatureId.PROFILE_BUTTON -> facts.signIn(AccountService.LAST_FM)
         FeatureId.FLOATING_LYRICS -> facts.permission(AppPermission.OVERLAY)
         FeatureId.NOTIFICATIONS -> facts.permission(AppPermission.NOTIFICATIONS)
         FeatureId.YOUTUBE,

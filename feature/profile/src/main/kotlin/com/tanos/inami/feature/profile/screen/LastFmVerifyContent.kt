@@ -84,9 +84,12 @@ internal fun LastFmVerifyContent(
                 textAlign = TextAlign.Center,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-            CountPill(profile.totalScrobbles, "scrobbles")
-            CountPill(profile.artistCount.toLong(), "artists")
+        // Zero stands for "Last.fm didn't say" here as well, and says nothing that helps recognise the account.
+        if (profile.totalScrobbles > 0) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                CountPill(profile.totalScrobbles, "scrobbles")
+                CountPill(profile.artistCount.toLong(), "artists")
+            }
         }
         if (profile.recentTracks.isNotEmpty()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

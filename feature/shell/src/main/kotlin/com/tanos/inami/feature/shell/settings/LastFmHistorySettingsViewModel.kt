@@ -9,6 +9,8 @@ import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmHistoryRepository
 import com.tanos.inami.data.LastFmImportEstimate
 import com.tanos.inami.data.LastFmImportNetworkPolicy
+import com.tanos.inami.network.lastfm.LASTFM_PRO_REQUIRED
+import com.tanos.inami.network.lastfm.LastFmApiException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -62,10 +64,11 @@ class LastFmHistorySettingsViewModel @Inject constructor(
                         confirmationVisible = true,
                     )
                 }
-            }.onFailure {
-                _uiState.update { state ->
-                    state.copy(preparing = false, errorMessage = "Last.fm history could not be prepared. Check your connection and retry.")
-                }
+            }.onFailure { error ->
+                // The card itself says when the key lacks Last.fm Pro.
+                val message = "Last.fm history could not be prepared. Check your connection and retry."
+                    .takeIf { (error as? LastFmApiException)?.code != LASTFM_PRO_REQUIRED }
+                _uiState.update { it.copy(preparing = false, errorMessage = message) }
             }
         }
     }

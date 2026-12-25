@@ -46,6 +46,7 @@ fun Need.line(id: FeatureId): FeatureLineText = when (this) {
         action = "Choose sources",
     )
     is Need.SignIn -> FeatureLineText("Not signed in to ${service.displayName}", "Sign in")
+    Need.LastFmPro -> FeatureLineText("Needs an API key with Last.fm Pro", "Use my key", FeatureDestination.LAST_FM_KEY)
     is Need.Permission -> when (permission) {
         AppPermission.OVERLAY -> FeatureLineText("Android doesn't let Inami show over other apps yet", "Allow")
         AppPermission.NOTIFICATIONS -> FeatureLineText("Android is hiding Inami's notifications", "Open settings")

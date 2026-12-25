@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -102,6 +103,7 @@ fun LastFmConnectScreen(
 ) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val storedProfile by viewModel.profile.collectAsStateWithLifecycle()
+    val scrobblesOnly by viewModel.scrobblesOnly.collectAsStateWithLifecycle()
     val seedColor by paletteViewModel.seedColor.collectAsStateWithLifecycle()
     val visibleProfile = (authState as? LastFmAuthState.Verification)?.data?.profile ?: storedProfile
     val context = LocalContext.current
@@ -140,6 +142,7 @@ fun LastFmConnectScreen(
     LastFmConnectContent(
         authState = authState,
         storedProfile = storedProfile,
+        scrobblesOnly = scrobblesOnly,
         seedColor = seedColor,
         snackbarHostState = snackbarHostState,
         actions = LastFmConnectActions(
@@ -177,6 +180,7 @@ private data class FlowScreen(val stage: LastFmStage, val auth: LastFmAuthState)
 private fun LastFmConnectContent(
     authState: LastFmAuthState,
     storedProfile: ProfileUiState,
+    scrobblesOnly: Boolean,
     seedColor: Long?,
     snackbarHostState: SnackbarHostState,
     actions: LastFmConnectActions,
@@ -279,7 +283,7 @@ private fun LastFmConnectContent(
                         label = "lastFmStage",
                     ) { screen ->
                         when (screen.stage) {
-                            LastFmStage.CONNECT -> ConnectContent(actions.onRequestAuth)
+                            LastFmStage.CONNECT -> ConnectContent(scrobblesOnly, actions.onRequestAuth)
                             LastFmStage.OPENING -> OpeningContent(actions.onCancelFlow)
                             LastFmStage.APPROVE -> (screen.auth as? LastFmAuthState.AwaitingApproval)?.let {
                                 ApproveContent(it, actions)
@@ -303,7 +307,7 @@ private fun LastFmConnectContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConnectContent(onConnect: () -> Unit) {
+private fun ConnectContent(scrobblesOnly: Boolean, onConnect: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -311,7 +315,7 @@ private fun ConnectContent(onConnect: () -> Unit) {
     ) {
         StageHeadline(
             title = "Connect Last.fm",
-            body = "Scrobble what you play and let your listening history shape Inami.",
+            body = if (scrobblesOnly) "Keep a list of everything you play." else "Scrobble what you play and let your listening history shape Inami.",
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -326,6 +330,16 @@ private fun ConnectContent(onConnect: () -> Unit) {
                     container = MaterialTheme.colorScheme.primaryContainer,
                     content = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
+                if (scrobblesOnly) {
+                    Benefit(
+                        icon = Icons.Rounded.Key,
+                        title = "Stats, loves and history",
+                        body = "These need an API key with Last.fm Pro. Add yours in Settings › Accounts & sources › Last.fm.",
+                        container = MaterialTheme.colorScheme.secondaryContainer,
+                        content = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    return@Column
+                }
                 Benefit(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "A home that knows you",

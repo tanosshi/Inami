@@ -31,6 +31,7 @@ import com.tanos.inami.model.LastFmSimilarArtist
 import com.tanos.inami.model.LastFmSimilarTrack
 import com.tanos.inami.model.LastFmTrackInfo
 import com.tanos.inami.model.RecommendationSeed
+import com.tanos.inami.network.lastfm.LASTFM_PRO_REQUIRED
 import com.tanos.inami.network.lastfm.LastFmApiException
 import com.tanos.inami.network.lastFmLong
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,6 +61,7 @@ import com.tanos.inami.network.lastfm.MutableLastFmConfigProvider
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -689,7 +691,16 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 )
                 configProvider.updateSessionKey(candidate.sessionKey)
 
-                val refresh = fetchProfileState(candidate)
+                // The session is what signs someone in. Without Last.fm Pro on the key nothing about the account can be read.
+                val refresh = try {
+                    fetchProfileState(candidate)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    LastFmDebugLog.w("auth/session", "Signed in without profile data", error)
+                    val known = profileCacheStore.read(candidate.username)?.state ?: ProfileUiState(username = candidate.username)
+                    ProfileRefresh(known.copy(isLoggedIn = true), remoteAvatarUrl = null)
+                }
                 val profile = refresh.state
                 val verification = LastFmVerification(profile)
                 pendingProfile = candidate.copy(avatarUrl = refresh.remoteAvatarUrl)
@@ -796,6 +807,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             feedCoverJob?.cancel()
             tasteCache = null
             periodTasteCache.clear()
+            catalog.clear()
             configProvider.updateSessionKey(null)
             storedProfile?.let {
                 profileCacheStore.clear(it.username)
@@ -1024,14 +1036,18 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 isLoggedIn = true,
             )
 
-        val infoRequest = async { safeApiCall("user.getInfo") { api.getUserInfo(profile.username).user } }
+        val failure = AtomicReference<Throwable>()
+        suspend fun <T> section(name: String, load: suspend () -> T): T? =
+            safeApiCall(name, onFailure = { failure.compareAndSet(null, it) }, load)
+
+        val infoRequest = async { section("user.getInfo") { api.getUserInfo(profile.username).user } }
         val recentRequest = async {
-            safeApiCall("user.getRecentTracks/recent") {
+            section("user.getRecentTracks/recent") {
                 api.getRecentTracks(profile.username, limit = RECENT_TRACK_LIMIT).recenttracks
             }
         }
         val todayRequest = async {
-            safeApiCall("user.getRecentTracks/today") {
+            section("user.getRecentTracks/today") {
                 api.getRecentTracks(
                     user = profile.username,
                     limit = 1,
@@ -1040,17 +1056,17 @@ internal class LastFmRepositoryImpl @Inject constructor(
             }
         }
         val artistsRequest = async {
-            safeApiCall("user.getTopArtists") {
+            section("user.getTopArtists") {
                 api.getTopArtists(profile.username, limit = TOP_ITEM_LIMIT).topartists
             }
         }
         val tracksRequest = async {
-            safeApiCall("user.getTopTracks") {
+            section("user.getTopTracks") {
                 api.getTopTracks(profile.username, limit = TOP_ITEM_LIMIT).toptracks
             }
         }
         val albumsRequest = async {
-            safeApiCall("user.getTopAlbums") {
+            section("user.getTopAlbums") {
                 api.getTopAlbums(profile.username, limit = TOP_ITEM_LIMIT).topalbums
             }
         }
@@ -1061,8 +1077,8 @@ internal class LastFmRepositoryImpl @Inject constructor(
         val artists = artistsRequest.await()
         val tracks = tracksRequest.await()
         val albums = albumsRequest.await()
-        check(listOf(info, recent, today, artists, tracks, albums).any { it != null }) {
-            "Every Last.fm profile section failed to refresh."
+        if (listOf(info, recent, today, artists, tracks, albums).all { it == null }) {
+            throw failure.get() ?: IllegalStateException("Every Last.fm profile section failed to refresh.")
         }
 
         val rawTopArtists = artists?.artist.orEmpty()
@@ -1161,7 +1177,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
         return profileCacheStore.read(profile.username)?.state ?: refresh.state
     }
 
-    private suspend fun <T> safeApiCall(name: String, block: suspend () -> T): T? {
+    private suspend fun <T> safeApiCall(name: String, onFailure: (Throwable) -> Unit, block: suspend () -> T): T? {
         val startedNanos = System.nanoTime()
         return try {
             val result = block()
@@ -1173,6 +1189,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
         } catch (error: Throwable) {
             val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos)
             LastFmDebugLog.w("profile/api", "$name failed after ${elapsedMs}ms; using fallback data", error)
+            onFailure(error)
             null
         }
     }
@@ -1249,7 +1266,9 @@ internal class LastFmRepositoryImpl @Inject constructor(
         val artistListSerializer = kotlinx.serialization.builtins.ListSerializer(LastFmArtistPlayCount.serializer())
         val recentListSerializer = kotlinx.serialization.builtins.ListSerializer(LastFmRecentTrack.serializer())
         const val MaxScrobbleAgeSec = 14L * 24 * 60 * 60
-        val RetryableApiErrors = setOf(8, 9, 11, 16, 26, 29)
+
+        /** Kept in the queue: nothing is wrong with the play itself, so it is sent once the key or the session works. */
+        val RetryableApiErrors = setOf(8, 9, 10, 11, 16, 26, 29, LASTFM_PRO_REQUIRED)
         const val PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000L
         const val RECENT_TRACK_LIMIT = 10
         const val TOP_ITEM_LIMIT = 10

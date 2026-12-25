@@ -14,6 +14,6 @@ class LastFmKeyCheckTest {
         listOf(8, 16, 29).forEach { code -> assertFalse("$code", LastFmKeyCheck.Failed("", apiCode = code).refusesKey) }
         assertFalse(LastFmKeyCheck.Failed("", httpCode = 503).refusesKey)
         assertFalse(LastFmKeyCheck.Unreachable.refusesKey)
-        assertFalse(LastFmKeyCheck.Saved.refusesKey)
+        listOf(true, false).forEach { assertFalse(LastFmKeyCheck.Saved(scrobblesOnly = it).refusesKey) }
     }
 }

@@ -1,5 +1,6 @@
 package com.tanos.inami.data.history
 
+import com.tanos.inami.data.LastFmImportFailure
 import com.tanos.inami.data.LastFmImportNetworkPolicy
 import com.tanos.inami.database.LastFmHistoryChunkEntity
 import com.tanos.inami.database.LastFmHistoryDao
@@ -11,8 +12,10 @@ import com.tanos.inami.network.LastFmHistoryPageAttrDto
 import com.tanos.inami.network.LastFmHistoryResponseDto
 import com.tanos.inami.network.LastFmHistoryTrackDto
 import com.tanos.inami.network.LastFmHistoryTracksDto
+import com.tanos.inami.network.lastfm.LastFmApiException
 import io.mockk.coEvery
 import io.mockk.coJustRun
+import io.mockk.coVerify
 import io.mockk.mockk
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
@@ -118,6 +121,26 @@ class LastFmHistoryImportEngineTest {
         assertTrue(result is LastFmImportRunResult.Completed)
         assertEquals(2, staged.size)
         assertTrue(LastFmHistoryImportEngine.STATE_FAILED !in states)
+    }
+
+    @Test
+    fun whatLastFmAnswersIsNotTakenForALostConnection() = runTest {
+        val failures = mapOf(10 to LastFmImportFailure.INVALID_API_KEY, 33 to LastFmImportFailure.PRO_REQUIRED)
+        failures.forEach { (code, expected) ->
+            val api = mockk<LastFmApi> {
+                coEvery { getHistoryPage(any(), any(), any(), any(), any(), any()) } throws LastFmApiException(code, "user.getRecentTracks", "refused")
+            }
+            val dao = mockk<LastFmHistoryDao>(relaxed = true) { coEvery { importFor(USERNAME) } returns null }
+            val archive = mockk<LastFmHistoryArchive>(relaxed = true) {
+                coEvery { recover(USERNAME) } returns LastFmHistoryRecoveryReport(0, 0, 0)
+            }
+
+            val result = LastFmHistoryImportEngine(api, dao, archive, mockk(relaxed = true), mockk(relaxed = true))
+                .runFullImport(USERNAME, LastFmImportNetworkPolicy.ANY)
+
+            assertEquals(LastFmImportRunResult.Failed(expected, canResume = false), result)
+            coVerify(exactly = 1) { api.getHistoryPage(any(), any(), any(), any(), any(), any()) }
+        }
     }
 
     @Test

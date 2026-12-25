@@ -5,6 +5,7 @@ import com.tanos.inami.data.AccountConnections
 import com.tanos.inami.data.DownloadFolderAccess
 import com.tanos.inami.data.DownloadFolderProblem
 import com.tanos.inami.data.FeaturePrompt
+import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.ProcessingBypass
@@ -16,6 +17,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.FeatureStatus
 import com.tanos.inami.model.FolderState
+import com.tanos.inami.model.LastFmAccessState
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.Need
 import com.tanos.inami.model.ProfileUiState
@@ -74,6 +76,7 @@ class FeatureHealthImplTest {
         val repository = mockk<SettingsRepository>(relaxed = true) { every { observeSettings() } returns settings }
         val folder = mockk<DownloadFolderAccess>(relaxed = true) { every { problem } returns this@FeatureHealthImplTest.problem }
         val lastFm = mockk<LastFmRepository>(relaxed = true) { every { observeProfile() } returns flowOf(ProfileUiState()) }
+        val lastFmAccess = mockk<LastFmAccessRepository> { every { changes } returns flowOf(LastFmAccessState()) }
         val accounts = mockk<OnlineAccounts> { every { connections } returns flowOf(AccountConnections()) }
         val bypass = mockk<ProcessingBypass> { every { active } returns flowOf(false) }
         val health = FeatureHealthImpl(
@@ -81,6 +84,7 @@ class FeatureHealthImplTest {
             settingsRepository = repository,
             downloadFolder = folder,
             lastFm = { lastFm },
+            lastFmAccess = { lastFmAccess },
             accounts = { accounts },
             bypass = { bypass },
             soulseek = Optional.of(Lazy { soulseek }),

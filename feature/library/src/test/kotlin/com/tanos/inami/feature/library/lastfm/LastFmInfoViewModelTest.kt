@@ -37,9 +37,14 @@ class LastFmInfoViewModelTest {
         assertFalse(allowed(off, signedIn = true))
     }
 
-    private suspend fun allowed(settings: AppSettings, signedIn: Boolean): Boolean = LastFmInfoViewModel(
+    @Test
+    fun `a key that only scrobbles has nothing to show`() = runTest {
+        assertFalse(allowed(withSource, signedIn = true, access = LastFmAccessState(scrobblesOnly = true)))
+    }
+
+    private suspend fun allowed(settings: AppSettings, signedIn: Boolean, access: LastFmAccessState = LastFmAccessState()): Boolean = LastFmInfoViewModel(
         lastFmRepository = mockk<LastFmRepository> { every { observeProfile() } returns flowOf(ProfileUiState(isLoggedIn = signedIn)) },
         settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns flowOf(settings) },
-        accessRepository = mockk<LastFmAccessRepository> { every { changes } returns flowOf(LastFmAccessState()) },
+        accessRepository = mockk<LastFmAccessRepository> { every { changes } returns flowOf(access) },
     ).allowed.first()
 }

@@ -198,6 +198,7 @@ private fun com.tanos.inami.data.LastFmImportFailure.userMessage(): String = whe
     com.tanos.inami.data.LastFmImportFailure.RATE_LIMITED -> "Last.fm asked Inami to wait. Try again later."
     com.tanos.inami.data.LastFmImportFailure.INVALID_API_KEY -> "Last.fm rejected the API key. Add your own in Settings › Accounts & sources › Last.fm."
     com.tanos.inami.data.LastFmImportFailure.SUSPENDED_API_KEY -> "Last.fm suspended the API key. Add your own in Settings › Accounts & sources › Last.fm."
+    com.tanos.inami.data.LastFmImportFailure.PRO_REQUIRED -> "Last.fm only shares history with API keys that have Last.fm Pro. Saved progress was preserved."
     com.tanos.inami.data.LastFmImportFailure.ACCOUNT_NOT_FOUND -> "Last.fm account was not found."
     com.tanos.inami.data.LastFmImportFailure.ACCOUNT_CHANGED -> "Connected Last.fm account changed. Saved data was preserved."
     com.tanos.inami.data.LastFmImportFailure.STORAGE_LOW -> "Not enough device storage. Saved progress was preserved."

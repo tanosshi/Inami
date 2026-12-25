@@ -31,7 +31,7 @@ class LastFmInfoViewModel @Inject constructor(
         profile.map { it.isLoggedIn }.distinctUntilChanged(),
         accessRepository.changes,
     ) { (enabled, installed), signedIn, access ->
-        enabled && (signedIn || installed) && !access.isPaused(System.currentTimeMillis())
+        enabled && (signedIn || installed) && !access.scrobblesOnly && !access.isPaused(System.currentTimeMillis())
     }.distinctUntilChanged()
 
     suspend fun artist(name: String): LastFmArtistInfo? =

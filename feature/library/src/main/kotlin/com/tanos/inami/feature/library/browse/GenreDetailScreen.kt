@@ -62,6 +62,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.userMessage
+import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.designsystem.InamiMotion
@@ -98,6 +99,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -133,6 +135,7 @@ data class GenreOnlineSections(
 class GenreDetailViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
+    private val lastFmAccess: Lazy<LastFmAccessRepository>,
     private val bridge: LastFmLibraryBridge,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -174,7 +177,8 @@ class GenreDetailViewModel @Inject constructor(
             val repository = lastFmRepository.await()
             val taste = repository.tagTaste(key.name)
             if (taste.scrobbledTracks.isEmpty() && taste.artistPicks.isEmpty()) {
-                emit(UiState.Empty)
+                val refused = lastFmAccess.get().changes.first().scrobblesOnly
+                emit(if (refused) UiState.Error("Last.fm shares this only with API keys that have Last.fm Pro") else UiState.Empty)
             } else {
                 emitAll(
                     combine(

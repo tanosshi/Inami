@@ -280,6 +280,10 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
             LastFmImportFailure.OFFLINE,
             LastFmImportFailure.TIMEOUT,
             LastFmImportFailure.RATE_LIMITED,
+            // Saved pages stay good: the download goes on from there with another key.
+            LastFmImportFailure.INVALID_API_KEY,
+            LastFmImportFailure.SUSPENDED_API_KEY,
+            LastFmImportFailure.PRO_REQUIRED,
             LastFmImportFailure.STORAGE_LOW,
             LastFmImportFailure.STORAGE_CAP_REACHED,
             LastFmImportFailure.CORRUPT_CHECKPOINT,

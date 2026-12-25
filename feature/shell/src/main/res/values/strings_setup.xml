@@ -39,6 +39,9 @@
     <string name="setup_i_approved_it">I approved it</string>
     <string name="setup_signing_in_as">Signing in as %1$s</string>
     <string name="setup_log_in_with_last_fm">Log in with Last.fm</string>
+    <string name="setup_stats_loves_and_history">Stats, loves and history</string>
+    <string name="setup_need_an_api_key_with_last_fm_pro">These need an API key with Last.fm Pro. You can add one later in Last.fm settings.</string>
+    <string name="setup_your_plays_are_sent_from_now_on">Your plays are sent from now on. Stats, loves and history need an API key with Last.fm Pro, which you can add later.</string>
     <string name="setup_opens_last_fm_in_your_browser_to">Opens Last.fm in your browser to approve Inami.</string>
     <string name="setup_inami_works_fully_without_an_account">Inami works fully without an account.</string>
     <string name="setup_hi">Hi, %1$s</string>

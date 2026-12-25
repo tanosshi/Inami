@@ -52,6 +52,7 @@ internal class ProviderHealthCheck(
     private val client: OkHttpClient,
     private val musicBrainzRateLimit: suspend () -> Unit,
     private val lastFmApiKey: () -> String,
+    private val lastFmScrobblesOnly: () -> Boolean,
     private val artistSearchService: ArtistSearchService?,
     private val commentsFetcher: CommunityCommentsFetcher,
     private val customProviderFetcher: CustomMetadataProviderFetcher,
@@ -171,9 +172,14 @@ internal class ProviderHealthCheck(
             if (key.isBlank()) {
                 ProbeOutcome.NeedsSetup("Add an API key in Settings › Accounts & sources › Last.fm to use Last.fm tags")
             } else {
-                GenresFetcher(http) { key }
+                val tags = GenresFetcher(http) { key }
                     .fetch(ARTIST, TITLE, itunesGenre = null, useLastFm = true, useItunes = false)
-                    .genres.foundTags()
+                    .genres
+                if (tags.isEmpty() && lastFmScrobblesOnly()) {
+                    ProbeOutcome.NeedsSetup("Last.fm shares tags only with API keys that have Last.fm Pro. Add one in Settings › Accounts & sources › Last.fm")
+                } else {
+                    tags.foundTags()
+                }
             }
         }
 

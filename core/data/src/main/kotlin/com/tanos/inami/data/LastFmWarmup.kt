@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ sealed interface LastFmWarmupState {
 class LastFmWarmup @Inject constructor(
     private val lastFmRepository: Provider<LastFmRepository>,
     private val historyCatchUp: Provider<LastFmHistoryCatchUp>,
+    private val access: Provider<LastFmAccessRepository>,
     private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -108,7 +110,9 @@ class LastFmWarmup @Inject constructor(
                 runCatching { step() }.onFailure { if (it is CancellationException) throw it }
             }
             reveal.cancel()
-            _state.update { if (visible.get()) LastFmWarmupState.Done(steps.size) else LastFmWarmupState.Idle }
+            // Nothing was loaded when the key may only scrobble, so there is nothing to call ready.
+            val loaded = visible.get() && !access.get().changes.first().scrobblesOnly
+            _state.update { if (loaded) LastFmWarmupState.Done(steps.size) else LastFmWarmupState.Idle }
         } catch (cancelled: CancellationException) {
             reveal.cancel()
             _state.value = LastFmWarmupState.Idle

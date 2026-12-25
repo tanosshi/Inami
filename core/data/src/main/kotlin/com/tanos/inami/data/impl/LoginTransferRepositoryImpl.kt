@@ -15,6 +15,8 @@ import com.tanos.inami.data.internal.LoginBundleCipher
 import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.model.LastFmProfile
+import com.tanos.inami.network.lastfm.LASTFM_PRO_REQUIRED
+import com.tanos.inami.network.lastfm.LastFmApiException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -93,7 +95,10 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
             val previous = lastFmSessionStore.profile.value
             lastFmSessionStore.save(LastFmProfile(session.username, session.sessionKey, session.avatarUrl))
             when (val refreshed = lastFmRepository.refreshProfile()) {
-                is InamiResult.Error -> {
+                is InamiResult.Error -> if ((refreshed.throwable as? LastFmApiException)?.code == LASTFM_PRO_REQUIRED) {
+                    // The key may not read the profile, which says nothing about the session.
+                    imported += "Last.fm"
+                } else {
                     rejected += "Last.fm (${refreshed.throwable.toUserMessage("invalid session")})"
                     if (previous == null) lastFmSessionStore.clear() else lastFmSessionStore.save(previous)
                 }

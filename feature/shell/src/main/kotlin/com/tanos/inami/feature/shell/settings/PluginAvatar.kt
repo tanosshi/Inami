@@ -116,7 +116,7 @@ private val UpdatedFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate
 internal fun formatPluginDate(updated: String): String? =
     updated.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).format(UpdatedFormat) }.getOrNull() }
 
-private val GroupOrder = listOf("Lyrics", "Translation", "Covers", "Artist photos", "Artist logos", "Tags", "Comments")
+private val GroupOrder = listOf("Lyrics", "Translation", "Covers", "Artist photos", "Tags", "Comments")
 
 internal fun pluginGroup(entry: PluginIndexEntry): String = when (entry.type) {
     PluginType.THEME -> "Themes"

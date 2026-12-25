@@ -145,6 +145,8 @@ fun homeSectionAvailability(
     HomeSection.LAST_FM -> when {
         lastFm == null || !lastFm.enabled -> HomeSectionAvailability(false, "Last.fm on Home is turned off in Last.fm settings.")
         !lastFm.connected -> HomeSectionAvailability(false, "Connect Last.fm and your charts show up here.")
+        !lastFm.feed.hasSections && lastFm.needsPro ->
+            HomeSectionAvailability(false, "Last.fm shares charts only with API keys that have Last.fm Pro.")
         !lastFm.feed.hasSections -> HomeSectionAvailability(false, "Fills up once Last.fm has a few of your plays.")
         else -> HomeSectionAvailability(true, "Your scrobbles, weekly charts and discoveries.")
     }

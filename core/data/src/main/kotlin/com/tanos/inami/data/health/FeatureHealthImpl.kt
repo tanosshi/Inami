@@ -11,6 +11,7 @@ import com.tanos.inami.data.DownloadFolderProblem
 import com.tanos.inami.data.FeatureDestination
 import com.tanos.inami.data.FeatureHealth
 import com.tanos.inami.data.FeaturePrompt
+import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.ProcessingBypass
@@ -64,6 +65,7 @@ internal class FeatureHealthImpl @Inject constructor(
     settingsRepository: SettingsRepository,
     downloadFolder: DownloadFolderAccess,
     lastFm: Lazy<LastFmRepository>,
+    lastFmAccess: Lazy<LastFmAccessRepository>,
     accounts: Lazy<OnlineAccounts>,
     bypass: Lazy<ProcessingBypass>,
     soulseek: Optional<Lazy<SoulseekStandingSource>>,
@@ -74,7 +76,7 @@ internal class FeatureHealthImpl @Inject constructor(
     private val offerChanges = MutableStateFlow(0)
     private val permissions = MutableStateFlow<Set<AppPermission>?>(null)
 
-    private class Services(val signedIn: Set<AccountService>, val soulseekSharing: Boolean)
+    private class Services(val signedIn: Set<AccountService>, val soulseekSharing: Boolean, val lastFmScrobblesOnly: Boolean)
 
     private val soulseekAccess: Flow<SoulseekAccess> = flow {
         val source = soulseek.orElse(null)
@@ -87,7 +89,8 @@ internal class FeatureHealthImpl @Inject constructor(
                 lastFm.get().observeProfile().map { it.isLoggedIn }.distinctUntilChanged(),
                 accounts.get().connections.map { it.hasYouTubeMusic() }.distinctUntilChanged(),
                 soulseekAccess,
-            ) { lastFmSignedIn, youTubeSignedIn, soulseekAccess ->
+                lastFmAccess.get().changes.map { it.scrobblesOnly }.distinctUntilChanged(),
+            ) { lastFmSignedIn, youTubeSignedIn, soulseekAccess, lastFmScrobblesOnly ->
                 Services(
                     signedIn = buildSet {
                         if (lastFmSignedIn) add(AccountService.LAST_FM)
@@ -95,6 +98,7 @@ internal class FeatureHealthImpl @Inject constructor(
                         if (soulseekAccess != SoulseekAccess.SIGNED_OUT) add(AccountService.SOULSEEK)
                     },
                     soulseekSharing = soulseekAccess != SoulseekAccess.SHARING_OFF,
+                    lastFmScrobblesOnly = lastFmScrobblesOnly,
                 )
             },
         )
@@ -114,6 +118,7 @@ internal class FeatureHealthImpl @Inject constructor(
             permissions = granted,
             bitPerfectActive = bitPerfect,
             soulseekSharing = services.soulseekSharing,
+            lastFmScrobblesOnly = services.lastFmScrobblesOnly,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(KEEP_WARM_MS, replayExpirationMillis = 0), null)
 

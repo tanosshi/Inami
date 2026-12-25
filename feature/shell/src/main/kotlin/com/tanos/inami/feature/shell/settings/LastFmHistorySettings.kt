@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -92,6 +93,8 @@ private sealed interface HistoryAction {
     data object Repair : HistoryAction
     data object Restart : HistoryAction
     data object Delete : HistoryAction
+    data object UseOwnKey : HistoryAction
+    data object ChangeKey : HistoryAction
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -99,6 +102,9 @@ private sealed interface HistoryAction {
 internal fun LastFmHistorySettings(
     username: String?,
     connected: Boolean,
+    needsPro: Boolean,
+    usingOwnKey: Boolean,
+    onAddKey: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LastFmHistorySettingsViewModel = hiltViewModel(),
 ) {
@@ -121,6 +127,7 @@ internal fun LastFmHistorySettings(
                 HistoryAction.Update, HistoryAction.Repair -> viewModel.repair(user)
                 HistoryAction.Restart -> showRestartConfirmation = true
                 HistoryAction.Delete -> showDeleteConfirmation = true
+                HistoryAction.UseOwnKey, HistoryAction.ChangeKey -> onAddKey()
             }
         }
     }
@@ -128,7 +135,7 @@ internal fun LastFmHistorySettings(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val motion = InamiMotion.current
         AnimatedContent(
-            targetState = historyStatus(state.importState, connected, state.preparing),
+            targetState = historyStatus(state.importState, connected, needsPro, state.preparing),
             contentKey = { it.title },
             transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.effects()) using SizeTransform(clip = false) { _, _ -> motion.spatial() } },
             label = "lastFmHistoryStatus",
@@ -137,6 +144,11 @@ internal fun LastFmHistorySettings(
         HistoryActions(
             state = state.importState,
             connected = connected && username != null,
+            keyAction = when {
+                !needsPro -> null
+                usingOwnKey -> HistoryAction.ChangeKey
+                else -> HistoryAction.UseOwnKey
+            },
             preparing = state.preparing,
             onAction = run,
         )
@@ -216,9 +228,12 @@ internal fun LastFmHistorySettings(
     }
 }
 
-private fun historyStatus(state: LastFmHistoryImportState, connected: Boolean, preparing: Boolean): HistoryStatus = when {
+private fun historyStatus(state: LastFmHistoryImportState, connected: Boolean, needsPro: Boolean, preparing: Boolean): HistoryStatus = when {
     !connected -> HistoryStatus(HistoryTone.NEUTRAL, Icons.Rounded.CloudOff, "Not connected", "Connect your Last.fm account first.")
     preparing -> HistoryStatus(HistoryTone.ACTIVE, Icons.Rounded.HourglassTop, "Checking your account", "Counting scrobbles to estimate the download.", indeterminate = true)
+    needsPro && state == LastFmHistoryImportState.NotDownloaded -> HistoryStatus(
+        HistoryTone.NEUTRAL, Icons.Rounded.Key, "Needs Last.fm Pro", "Last.fm shares your history only with API keys that have Last.fm Pro.",
+    )
     else -> when (state) {
         LastFmHistoryImportState.NotDownloaded -> HistoryStatus(
             HistoryTone.NEUTRAL, Icons.Rounded.CloudDownload, "Not downloaded yet", "Your history stays on Last.fm until you download it.",
@@ -255,7 +270,7 @@ private fun historyStatus(state: LastFmHistoryImportState, connected: Boolean, p
             HistoryTone.WARNING, Icons.Rounded.Warning, "Some scrobbles are missing",
             "${formatCount(state.downloaded)} scrobbles saved" +
                 (state.expectedTotal?.let { " of ${formatCount(it)}" } ?: "") +
-                ". Download missing data to fill the gaps.",
+                if (needsPro) ". The rest needs an API key with Last.fm Pro." else ". Download missing data to fill the gaps.",
             progress = state.expectedTotal?.takeIf { it > 0 }?.let { (state.downloaded.toFloat() / it).coerceIn(0f, 1f) },
         )
         is LastFmHistoryImportState.Completed -> HistoryStatus(
@@ -277,6 +292,7 @@ private fun LastFmImportFailure.summary(): String = when (this) {
     LastFmImportFailure.RATE_LIMITED -> "Last.fm asked Inami to slow down."
     LastFmImportFailure.INVALID_API_KEY -> "The Last.fm API key was rejected."
     LastFmImportFailure.SUSPENDED_API_KEY -> "The Last.fm API key is suspended."
+    LastFmImportFailure.PRO_REQUIRED -> "Last.fm shares history only with API keys that have Last.fm Pro."
     LastFmImportFailure.ACCOUNT_NOT_FOUND -> "Last.fm couldn't find this account."
     LastFmImportFailure.ACCOUNT_CHANGED -> "The connected account changed during the download."
     LastFmImportFailure.STORAGE_LOW -> "The device is low on storage."
@@ -352,10 +368,11 @@ private fun HistoryStatusCard(status: HistoryStatus) {
 private fun HistoryActions(
     state: LastFmHistoryImportState,
     connected: Boolean,
+    keyAction: HistoryAction?,
     preparing: Boolean,
     onAction: (HistoryAction) -> Unit,
 ) {
-    val (primary, secondary) = when (state) {
+    val (wanted, others) = when (state) {
         LastFmHistoryImportState.NotDownloaded -> Pair(HistoryAction.Download, emptyList())
         is LastFmHistoryImportState.Preparing, is LastFmHistoryImportState.WaitingForNetwork ->
             Pair(null, listOf(HistoryAction.Cancel))
@@ -367,6 +384,9 @@ private fun HistoryActions(
         is LastFmHistoryImportState.Failed ->
             Pair(if (state.canResume) HistoryAction.Resume else HistoryAction.Restart, listOf(HistoryAction.Delete))
     }
+    // Without Last.fm Pro nothing can be downloaded, and starting over would delete what is already here first.
+    val primary = if (keyAction != null && wanted != null && wanted != HistoryAction.Pause) keyAction else wanted
+    val secondary = if (keyAction != null) others - HistoryAction.Restart else others
     val enabled = connected && !preparing
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         primary?.let { action ->
@@ -426,6 +446,8 @@ private fun HistoryAction.label(): String = when (this) {
     HistoryAction.Repair -> "Download missing data"
     HistoryAction.Restart -> "Start over"
     HistoryAction.Delete -> "Delete"
+    HistoryAction.UseOwnKey -> "Use my own key"
+    HistoryAction.ChangeKey -> "Change key"
 }
 
 private fun HistoryAction.icon(): ImageVector = when (this) {
@@ -437,6 +459,7 @@ private fun HistoryAction.icon(): ImageVector = when (this) {
     HistoryAction.Repair -> Icons.Rounded.Download
     HistoryAction.Restart -> Icons.Rounded.Refresh
     HistoryAction.Delete -> Icons.Rounded.Delete
+    HistoryAction.UseOwnKey, HistoryAction.ChangeKey -> Icons.Rounded.Key
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

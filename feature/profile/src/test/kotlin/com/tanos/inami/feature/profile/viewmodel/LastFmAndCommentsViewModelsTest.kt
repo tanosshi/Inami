@@ -3,8 +3,10 @@ package com.tanos.inami.feature.profile.viewmodel
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.CommentsRepository
+import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.model.LastFmAccessState
 import com.tanos.inami.model.LastFmVerification
 import com.tanos.inami.network.lastfm.LastFmApiException
 import com.tanos.inami.model.PlaybackState
@@ -39,6 +41,8 @@ class LastFmAndCommentsViewModelsTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    private val access = mockk<LastFmAccessRepository> { every { changes } returns flowOf(LastFmAccessState()) }
+
     @Test
     fun `last fm auth verifies account before confirmation`() = runTest {
         val repository = mockk<LastFmRepository>(relaxed = true) {
@@ -55,7 +59,7 @@ class LastFmAndCommentsViewModelsTest {
         coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
         coEvery { repository.completeAuth("token") } returns InamiResult.Success(verification)
         coEvery { repository.confirmAuth() } returns InamiResult.Success(Unit)
-        val viewModel = LastFmConnectViewModel(repository)
+        val viewModel = LastFmConnectViewModel(repository, access)
 
         viewModel.requestAuth()
         advanceUntilIdle()
@@ -90,7 +94,7 @@ class LastFmAndCommentsViewModelsTest {
             completionStarted.complete(Unit)
             awaitCancellation()
         }
-        val viewModel = LastFmConnectViewModel(repository)
+        val viewModel = LastFmConnectViewModel(repository, access)
 
         viewModel.requestAuth()
         advanceUntilIdle()
@@ -114,7 +118,7 @@ class LastFmAndCommentsViewModelsTest {
         coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
         coEvery { repository.completeAuth("token") } returns
             InamiResult.Error(LastFmApiException(14, "auth.getSession", "Unauthorized Token"))
-        val viewModel = LastFmConnectViewModel(repository)
+        val viewModel = LastFmConnectViewModel(repository, access)
 
         viewModel.requestAuth()
         advanceUntilIdle()
@@ -135,7 +139,7 @@ class LastFmAndCommentsViewModelsTest {
         coEvery { repository.requestAuthToken() } returns InamiResult.Success(AuthRequest("token", "https://authorize"))
         coEvery { repository.completeAuth("token") } returns
             InamiResult.Error(LastFmApiException(15, "auth.getSession", "Token expired"))
-        val viewModel = LastFmConnectViewModel(repository)
+        val viewModel = LastFmConnectViewModel(repository, access)
 
         viewModel.requestAuth()
         advanceUntilIdle()
@@ -156,7 +160,7 @@ class LastFmAndCommentsViewModelsTest {
         )
         coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
         coEvery { repository.completeAuth("token") } returns InamiResult.Success(verification)
-        val viewModel = LastFmConnectViewModel(repository)
+        val viewModel = LastFmConnectViewModel(repository, access)
 
         viewModel.requestAuth()
         advanceUntilIdle()

@@ -6,6 +6,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.AdaptiveRepository
 import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.internal.LastFmCatalogSource
 import com.tanos.inami.model.LastFmAccessState
 import com.tanos.inami.model.LastFmKeyCheck
 import com.tanos.inami.model.LastFmKeyProblem
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,7 +43,8 @@ internal class LastFmAccessRepositoryImpl @Inject constructor(
     private val validator: LastFmKeyValidator,
     private val adaptive: AdaptiveRepository,
     private val lastFm: LastFmRepository,
-    @ApplicationScope scope: CoroutineScope,
+    private val catalog: LastFmCatalogSource,
+    @param:ApplicationScope private val scope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val io: CoroutineDispatcher,
 ) : LastFmAccessRepository {
 
@@ -67,12 +70,12 @@ internal class LastFmAccessRepositoryImpl @Inject constructor(
             return@withLock LastFmKeyCheck.Failed("Both the API key and the shared secret are needed")
         }
         val check = validator.check(credentials)
-        if (check != LastFmKeyCheck.Saved) return@withLock check
+        if (check !is LastFmKeyCheck.Saved) return@withLock check
         // Saving and signing out must finish together once started, or the session outlives its key.
-        withContext(NonCancellable) { commitOwnKey(credentials) }
+        withContext(NonCancellable) { commitOwnKey(credentials, check) }
     }
 
-    private suspend fun commitOwnKey(credentials: LastFmCredentials): LastFmKeyCheck {
+    private suspend fun commitOwnKey(credentials: LastFmCredentials, check: LastFmKeyCheck.Saved): LastFmKeyCheck {
         val saved = withContext(io) {
             val previous = config.current()
             when {
@@ -84,12 +87,14 @@ internal class LastFmAccessRepositoryImpl @Inject constructor(
         return when (saved) {
             SaveOutcome.FAILED -> LastFmKeyCheck.Failed("This device couldn't store the key securely")
             SaveOutcome.UNCHANGED -> {
-                withContext(io) { guard.reset() }
-                LastFmKeyCheck.Saved
+                val limited = withContext(io) { guard.state.value.scrobblesOnly.also { guard.reset() } }
+                learnFrom(check, wasLimited = limited)
+                check
             }
             SaveOutcome.CHANGED -> {
                 switchedKey()
-                LastFmKeyCheck.Saved
+                learnFrom(check, wasLimited = false)
+                check
             }
         }
     }
@@ -107,7 +112,21 @@ internal class LastFmAccessRepositoryImpl @Inject constructor(
     override suspend fun checkCurrentKey(): LastFmKeyCheck {
         val current = withContext(io) { config.current() }
         if (!current.isConfigured) return LastFmKeyCheck.InvalidKey
-        return validator.check(LastFmCredentials(current.apiKey, current.sharedSecret))
+        val check = validator.check(LastFmCredentials(current.apiKey, current.sharedSecret))
+        if (check is LastFmKeyCheck.Saved) learnFrom(check, wasLimited = withContext(io) { guard.state.value.scrobblesOnly })
+        return check
+    }
+
+    /** Someone who just got Last.fm Pro sees their stats right away instead of after the next recheck. */
+    private suspend fun learnFrom(check: LastFmKeyCheck.Saved, wasLimited: Boolean) {
+        val scrobblesOnly = check.scrobblesOnly ?: return
+        withContext(io) { guard.recordReads(allowed = !scrobblesOnly) }
+        if (scrobblesOnly || !wasLimited) return
+        catalog.clear()
+        scope.launch {
+            lastFm.refreshProfile()
+            lastFm.refreshHomeFeed(force = true)
+        }
     }
 
     override suspend fun resume() {
@@ -137,6 +156,7 @@ internal class LastFmAccessRepositoryImpl @Inject constructor(
             usingOwnKey = key.own,
             ownKeyHint = key.hint,
             keyProblem = if (!key.configured) LastFmKeyProblem.MISSING else guarded.keyProblem,
+            scrobblesOnly = key.configured && guarded.scrobblesOnly,
             pausedUntilMs = if (adapting) breaker.pausedUntilMs else 0L,
             longPause = adapting && breaker.longPause,
             recentFailures = if (adapting) breaker.failures.size else 0,

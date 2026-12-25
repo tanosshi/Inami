@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.LIST_ARTWORK_PREFETCH_PX
@@ -47,6 +48,8 @@ data class LastFmHomeUiState(
     val username: String = "",
     val enabled: Boolean = true,
     val scrobbling: Boolean = false,
+    /** The API key may only sign in and scrobble, so the feed can't fill up. */
+    val needsPro: Boolean = false,
     val feed: LastFmHomeFeed = LastFmHomeFeed(),
     val resolvingKeys: Set<String> = emptySet(),
     val localCovers: Map<String, String> = emptyMap(),
@@ -62,6 +65,7 @@ class LastFmHomeViewModel @Inject constructor(
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
     private val bridge: LastFmLibraryBridge,
     private val settingsRepository: SettingsRepository,
+    accessRepository: Lazy<LastFmAccessRepository>,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -97,13 +101,14 @@ class LastFmHomeViewModel @Inject constructor(
                     settings.lastFm.shows(LastFmSurface.HOME_FEED),
                 )
             }.distinctUntilChanged(),
-            ::Pair,
+            flow { emitAll(accessRepository.get().changes) }.map { it.scrobblesOnly }.distinctUntilChanged().flowOn(defaultDispatcher),
+            ::Triple,
         ),
         feed,
         fromLastFm { it.observePendingScrobbleCount() },
         resolving,
         localCovers,
-    ) { (account, flags), feed, pending, keys, covers ->
+    ) { (account, flags, needsPro), feed, pending, keys, covers ->
         val (connected, username) = account
         val (tracking, scrobbling, showOnHome) = flags
         LastFmHomeUiState(
@@ -111,6 +116,7 @@ class LastFmHomeViewModel @Inject constructor(
             username = username,
             enabled = tracking && showOnHome,
             scrobbling = scrobbling,
+            needsPro = needsPro,
             feed = feed.copy(pendingScrobbles = pending),
             resolvingKeys = keys,
             localCovers = covers,

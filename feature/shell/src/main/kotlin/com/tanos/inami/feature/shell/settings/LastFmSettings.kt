@@ -82,6 +82,7 @@ import kotlinx.coroutines.launch
 
 internal const val SCROBBLE_TITLE = "Scrobble what I play"
 internal const val LASTFM_DATA_TITLE = "Use Last.fm data"
+internal const val LASTFM_KEY_TARGET = "API key"
 private const val HISTORY_TITLE = "Import history"
 
 @HiltViewModel
@@ -107,6 +108,7 @@ internal fun LastFmSettings(
     val preferences = settings.lastFm
     val access by accessViewModel.access.collectAsStateWithLifecycle()
     val keySave by accessViewModel.save.collectAsStateWithLifecycle()
+    val keyRecheck by accessViewModel.recheck.collectAsStateWithLifecycle()
     var keySheetOpen by rememberSaveable { mutableStateOf(false) }
     val openKeySheet = {
         accessViewModel.clearRejection()
@@ -116,7 +118,7 @@ internal fun LastFmSettings(
     LastFmAccessNotices(access = access, onAddKey = openKeySheet, onResume = accessViewModel::resume)
 
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-        LastFmAccountHero(profile, onConnect = onConnect, onSignOut = { signingOut = true })
+        LastFmAccountHero(profile, needsPro = access.scrobblesOnly, onConnect = onConnect, onSignOut = { signingOut = true })
     }
     if (signingOut) {
         SignOutSheet(
@@ -152,13 +154,20 @@ internal fun LastFmSettings(
 
     SettingsSubheader(HISTORY_TITLE)
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN).then(searchTargetModifier(HISTORY_TITLE, cardShapes.extraLarge))) {
-        LastFmHistorySettings(username = profile.username.takeIf { profile.isLoggedIn }, connected = profile.isLoggedIn)
+        LastFmHistorySettings(
+            username = profile.username.takeIf { profile.isLoggedIn },
+            connected = profile.isLoggedIn,
+            needsPro = access.scrobblesOnly,
+            usingOwnKey = access.usingOwnKey,
+            onAddKey = openKeySheet,
+        )
     }
     SettingsSubheader(stringResource(R.string.settings_last_fm_in_your_library))
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         LastFmSurfacesCard(
             enabled = settings.networking.lastFmTrackingEnabled,
             connected = profile.isLoggedIn,
+            needsPro = access.scrobblesOnly,
             preferences = preferences,
             onEnabledChange = settingsViewModel::setLastFmTrackingEnabled,
             onToggle = { surface, visible ->
@@ -171,7 +180,10 @@ internal fun LastFmSettings(
 
     if (LocalProviders.current.supports(ProviderCapability.STREAM)) {
         SettingsSubheader(stringResource(R.string.settings_your_last_fm_favourites))
-        LastFmLibraryImportSettings(connected = profile.isLoggedIn && settings.networking.lastFmTrackingEnabled)
+        LastFmLibraryImportSettings(
+            connected = profile.isLoggedIn && settings.networking.lastFmTrackingEnabled,
+            needsPro = access.scrobblesOnly,
+        )
     }
 
     SettingsSubheader(stringResource(R.string.settings_profile))
@@ -185,15 +197,21 @@ internal fun LastFmSettings(
 
     SettingsSubheader(stringResource(R.string.settings_advanced))
     SettingsPlainItem {
-        Box(searchTargetModifier("API key", cardShapes.extraLarge, onCard = true)) {
-            LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
+        Box(searchTargetModifier(LASTFM_KEY_TARGET, cardShapes.extraLarge, onCard = true)) {
+            LastFmApiKeyCard(
+                access = access,
+                recheck = keyRecheck,
+                onAddKey = openKeySheet,
+                onUseBuiltIn = accessViewModel::useBuiltInKey,
+                onRecheck = accessViewModel::checkAgain,
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, onSignOut: () -> Unit) {
+private fun LastFmAccountHero(profile: ProfileUiState, needsPro: Boolean, onConnect: () -> Unit, onSignOut: () -> Unit) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -227,10 +245,12 @@ private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, on
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (profile.isLoggedIn) {
-                            stringResource(R.string.settings_scrobbles_today, NumberFormat.getIntegerInstance().format(profile.totalScrobbles), profile.scrobblesToday)
-                        } else {
-                            stringResource(R.string.settings_connect_to_scrobble_sync_loves_and_bring)
+                        text = when {
+                            !profile.isLoggedIn && needsPro -> stringResource(R.string.settings_connect_to_scrobble)
+                            !profile.isLoggedIn -> stringResource(R.string.settings_connect_to_scrobble_sync_loves_and_bring)
+                            // Nothing was ever read, so a zero would be made up.
+                            profile.lastUpdatedEpochMillis == 0L -> stringResource(R.string.settings_signed_in_plays_are_sent)
+                            else -> stringResource(R.string.settings_scrobbles_today, NumberFormat.getIntegerInstance().format(profile.totalScrobbles), profile.scrobblesToday)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -318,6 +338,7 @@ private fun SignOutSheet(onSignOut: () -> Unit, onDismiss: () -> Unit) {
 private fun LastFmSurfacesCard(
     enabled: Boolean,
     connected: Boolean,
+    needsPro: Boolean,
     preferences: LastFmPreferences,
     onEnabledChange: (Boolean) -> Unit,
     onToggle: (LastFmSurface, Boolean) -> Unit,
@@ -364,8 +385,13 @@ private fun LastFmSurfacesCard(
                     )
                 }
             }
-            if (!connected) {
-                Text(stringResource(R.string.settings_connect_last_fm_to_choose_where_its), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val missing = when {
+                !connected -> R.string.settings_connect_last_fm_to_choose_where_its
+                needsPro -> R.string.settings_last_fm_shares_this_with_pro_keys
+                else -> null
+            }
+            if (missing != null) {
+                Text(stringResource(missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

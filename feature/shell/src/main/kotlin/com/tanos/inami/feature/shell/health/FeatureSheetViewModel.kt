@@ -171,6 +171,7 @@ internal class FeatureSheetViewModel @Inject constructor(
                     AccountService.SOULSEEK -> FeatureDestination.SOULSEEK
                 },
             )
+            Need.LastFmPro -> health.open(FeatureDestination.LAST_FM_KEY)
             is Need.Permission -> Unit
             is Need.DownloadFolder, is Need.Source, is Need.Feature -> return
         }

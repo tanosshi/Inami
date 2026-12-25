@@ -12,6 +12,8 @@ import com.tanos.inami.network.LastFmHistoryResponseDto
 import com.tanos.inami.network.LastFmProviderException
 import com.tanos.inami.network.LastFmRecentTracksPage
 import com.tanos.inami.network.LastFmScrobbleRecord
+import com.tanos.inami.network.lastfm.LASTFM_PRO_REQUIRED
+import com.tanos.inami.network.lastfm.LastFmApiException
 import com.tanos.inami.network.lastfm.LastFmApiFactory
 import com.tanos.inami.network.toRecentTracksPage
 import java.io.IOException
@@ -500,15 +502,10 @@ class LastFmHistoryImportEngine @Inject constructor(
     private fun classify(error: Throwable): ClassifiedFailure = when (error) {
         is LastFmImportException -> ClassifiedFailure(error.failure, error.canResume)
         is SocketTimeoutException -> ClassifiedFailure(LastFmImportFailure.TIMEOUT, true)
+        // The signing interceptor already threw what Last.fm answered; it is an IOException too, but not a lost connection.
+        is LastFmApiException -> classifyAnswer(error.code)
+        is LastFmProviderException -> classifyAnswer(error.providerCode)
         is IOException -> ClassifiedFailure(LastFmImportFailure.OFFLINE, true)
-        is LastFmProviderException -> when (error.providerCode) {
-            6 -> ClassifiedFailure(LastFmImportFailure.ACCOUNT_NOT_FOUND, false)
-            10 -> ClassifiedFailure(LastFmImportFailure.INVALID_API_KEY, false)
-            11, 16 -> ClassifiedFailure(LastFmImportFailure.UNKNOWN_RECOVERABLE, true)
-            26 -> ClassifiedFailure(LastFmImportFailure.SUSPENDED_API_KEY, false)
-            29 -> ClassifiedFailure(LastFmImportFailure.RATE_LIMITED, true)
-            else -> ClassifiedFailure(LastFmImportFailure.UNKNOWN_PERMANENT, false)
-        }
         is LastFmHttpException -> when {
             error.statusCode == 429 -> ClassifiedFailure(
                 LastFmImportFailure.RATE_LIMITED,
@@ -520,6 +517,16 @@ class LastFmHistoryImportEngine @Inject constructor(
         }
         is LastFmHistoryParseException, is SerializationException ->
             ClassifiedFailure(LastFmImportFailure.CORRUPT_RESPONSE, false)
+        else -> ClassifiedFailure(LastFmImportFailure.UNKNOWN_PERMANENT, false)
+    }
+
+    private fun classifyAnswer(code: Int): ClassifiedFailure = when (code) {
+        6 -> ClassifiedFailure(LastFmImportFailure.ACCOUNT_NOT_FOUND, false)
+        10 -> ClassifiedFailure(LastFmImportFailure.INVALID_API_KEY, false)
+        8, 11, 16 -> ClassifiedFailure(LastFmImportFailure.UNKNOWN_RECOVERABLE, true)
+        26 -> ClassifiedFailure(LastFmImportFailure.SUSPENDED_API_KEY, false)
+        29 -> ClassifiedFailure(LastFmImportFailure.RATE_LIMITED, true)
+        LASTFM_PRO_REQUIRED -> ClassifiedFailure(LastFmImportFailure.PRO_REQUIRED, false)
         else -> ClassifiedFailure(LastFmImportFailure.UNKNOWN_PERMANENT, false)
     }
 

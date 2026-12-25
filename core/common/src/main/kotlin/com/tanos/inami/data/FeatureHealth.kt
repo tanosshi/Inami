@@ -80,6 +80,7 @@ enum class PromptMoment {
 
 enum class FeatureDestination {
     LAST_FM,
+    LAST_FM_KEY,
     YOUTUBE_MUSIC,
     SOULSEEK,
     AUDIO_OUTPUT,

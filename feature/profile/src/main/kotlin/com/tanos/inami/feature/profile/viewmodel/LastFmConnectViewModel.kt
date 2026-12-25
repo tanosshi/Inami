@@ -6,9 +6,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.AuthRequest
+import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.model.LastFmVerification
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.network.lastfm.LASTFM_PRO_REQUIRED
 import com.tanos.inami.network.lastfm.LastFmApiException
 import com.tanos.inami.network.lastfm.LastFmDebugLog
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -28,6 +31,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class LastFmConnectViewModel @Inject constructor(
     private val lastFmRepository: LastFmRepository,
+    accessRepository: LastFmAccessRepository,
 ) : ViewModel() {
     private val _authState = MutableStateFlow<LastFmAuthState>(LastFmAuthState.Idle)
     private val _isRefreshing = MutableStateFlow(false)
@@ -43,6 +47,10 @@ class LastFmConnectViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = ProfileUiState(),
         )
+
+    /** The API key may only sign in and scrobble, so the screen promises nothing else. */
+    val scrobblesOnly: StateFlow<Boolean> = accessRepository.changes.map { it.scrobblesOnly }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
     init {
         LastFmDebugLog.i("ui/viewModel", "LastFmConnectViewModel created")
@@ -187,8 +195,16 @@ class LastFmConnectViewModel @Inject constructor(
         _isRefreshing.value = true
         viewModelScope.launch {
             try {
-                if (lastFmRepository.refreshProfile() is InamiResult.Error) {
-                    messages.send("Couldn't reach Last.fm. Showing your saved profile.")
+                val refreshed = lastFmRepository.refreshProfile()
+                if (refreshed is InamiResult.Error) {
+                    val proRequired = (refreshed.throwable as? LastFmApiException)?.code == LASTFM_PRO_REQUIRED
+                    messages.send(
+                        if (proRequired) {
+                            "Last.fm shares profiles only with API keys that have Last.fm Pro."
+                        } else {
+                            "Couldn't reach Last.fm. Showing your saved profile."
+                        },
+                    )
                 }
             } finally {
                 _isRefreshing.value = false

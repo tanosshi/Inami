@@ -46,6 +46,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -113,6 +117,12 @@ internal class SetupViewModel @Inject constructor(
     val lastFmWarmupState: StateFlow<LastFmWarmupState> = lastFmWarmup.state
 
     val lastFmHistoryState: StateFlow<LastFmHistoryImportState> = lastFmHistory.get().importState
+
+    /** The API key may only sign in and scrobble, so nothing else about Last.fm can be promised here. */
+    val lastFmScrobblesOnly: StateFlow<Boolean> = flow { emitAll(lastFmAccess.get().changes) }
+        .map { it.scrobblesOnly }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private var libraryPageSeen = false
     private var lastFmImportStartedFor: String? = null
@@ -262,6 +272,7 @@ internal class SetupViewModel @Inject constructor(
             runCatching {
                 settingsRepository.setScrobblingEnabled(true)
                 settingsRepository.setReplaceSettingsWithProfile(true)
+                if (lastFmAccess.get().changes.first().scrobblesOnly) return@runCatching
                 val history = lastFmHistory.get()
                 if (history.getSummary(username) == null) {
                     history.startFullImport(username, LastFmImportNetworkPolicy.UNMETERED)

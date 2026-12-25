@@ -106,6 +106,7 @@ object MetadataModule {
         chosenHosts: ChosenHosts,
         hostGuard: Optional<HostGuardPolicy>,
         lastFmGuard: LastFmGuard,
+        lastFmConfig: LastFmConfigProvider,
         dns: Optional<ProviderDns>,
     ): OkHttpClient {
         val userAgentInterceptor = Interceptor { chain ->
@@ -125,7 +126,7 @@ object MetadataModule {
                 .cookieJar(LastFmCookieJar())
                 .apply { dns.getOrNull()?.let(::dns) }
                 .addInterceptor(offlineModeInterceptor)
-                .addInterceptor(LastFmGuardInterceptor(lastFmGuard))
+                .addInterceptor(LastFmGuardInterceptor(lastFmGuard) { lastFmConfig.current().apiKey })
                 .addInterceptor(userAgentInterceptor)
                 .addInterceptor(lastFmHtmlPacingInterceptor)
                 .addInterceptor(HostRateLimitInterceptor(rateLimiter))
@@ -163,6 +164,7 @@ object MetadataModule {
         artistSearchService: ArtistSearchService,
         behaviorHolder: com.tanos.inami.data.metadata.EnricherBehaviorHolder,
         lastFmConfig: LastFmConfigProvider,
+        lastFmGuard: LastFmGuard,
         extensions: MetadataExtensions,
         telemetry: javax.inject.Provider<com.tanos.inami.data.TelemetryRepository>,
         sourceHealth: com.tanos.inami.data.SourceHealthGate,
@@ -171,6 +173,7 @@ object MetadataModule {
         musicBrainzRateLimit = { rateLimiter.awaitSlot() },
         // The Last.fm chips (tags, listeners, song lookup) answer only with the app's API key.
         lastFmApiKey = { lastFmConfig.current().apiKey },
+        lastFmScrobblesOnly = { lastFmGuard.state.value.scrobblesOnly },
         artistSearchService = artistSearchService,
         behavior = { behaviorHolder.current },
         extensions = extensions,

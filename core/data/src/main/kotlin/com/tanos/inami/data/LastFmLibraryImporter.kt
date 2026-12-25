@@ -87,6 +87,7 @@ enum class LastFmImportStage {
 class LastFmLibraryImporter @Inject internal constructor(
     private val settingsRepository: SettingsRepository,
     private val lastFmRepository: Provider<LastFmRepository>,
+    private val lastFmAccess: Provider<LastFmAccessRepository>,
     @param:LocalBackend private val musicRepository: MusicRepository,
     private val streamingRepository: StreamingRepository,
     @param:LocalBackend private val playlistRepository: Provider<PlaylistRepository>,
@@ -222,6 +223,9 @@ class LastFmLibraryImporter @Inject internal constructor(
         } catch (cancelled: CancellationException) {
             _status.update { it.copy(running = false, waiting = false) }
             throw cancelled
+        } catch (noChart: NoChartException) {
+            _status.update { it.copy(running = false, waiting = false, failure = noChart.message) }
+            if (noChart.refused) Outcome.DONE else Outcome.FAILED
         } catch (error: Exception) {
             _status.update { it.copy(running = false, waiting = false, failure = error.message ?: "Couldn't reach Last.fm") }
             Outcome.FAILED
@@ -237,6 +241,7 @@ class LastFmLibraryImporter @Inject internal constructor(
     private suspend fun pick(config: LastFmLibraryImport): List<LastFmTrackPlayCount> {
         val lastFm = lastFmRepository.get()
         val chart = lastFm.topTracks(config.period.lastFmPeriod, config.maxSongs * CHART_HEADROOM)
+        if (chart.isEmpty()) throw NoChartException(refused = lastFmAccess.get().changes.first().scrobblesOnly)
         val excludedArtists = config.excludedArtists.mapNotNullTo(HashSet(), LastFmTrackIdentity::primaryArtistKey)
         val excludedGenres = config.excludedGenres.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
         val candidates = ArrayList<LastFmTrackPlayCount>()
@@ -320,6 +325,11 @@ class LastFmLibraryImporter @Inject internal constructor(
         }
         _status.update { it.copy(checked = it.checked + 1) }
     }
+
+    /** An empty chart mostly means Last.fm didn't answer. Going on with it would take every song brought in before out of the library. */
+    private class NoChartException(val refused: Boolean) : Exception(
+        if (refused) "Last.fm shares charts only with API keys that have Last.fm Pro" else "Last.fm sent no songs for this period",
+    )
 
     private data class LibraryPick(val id: Long, val track: RemoteTrack)
 
