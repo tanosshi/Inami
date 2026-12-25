@@ -38,6 +38,8 @@ data class YouTubeMusicResultInfo(
     val videoRank: Int? = null,
     /** The other half of a two-script catalog title ("Cirno's Perfect Math Class"), dropped from the shown name. */
     val otherTitle: String? = null,
+    /** YouTube channels of the credited artists, or of the uploader; empty when the source names none. */
+    val channelIds: List<String> = emptyList(),
 )
 
 data class RemoteArtist(
@@ -73,6 +75,7 @@ data class StreamResult(
     val durationMs: Long? = null,
     val thumbnailUrl: String? = null,
     val sourceUrl: String? = null,
+    val channelId: String? = null,
 )
 
 /** One source or stage that could not open a song, kept so the failure dialog can list every attempt. */

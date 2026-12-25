@@ -239,6 +239,7 @@ class YouTubeDirectClient @Inject constructor(
             artist = details?.string("author")?.takeIf(String::isNotBlank),
             title = details?.string("title")?.takeIf(String::isNotBlank),
             durationMs = details?.string("lengthSeconds")?.toLongOrNull()?.times(1000L),
+            channelId = details?.string("channelId")?.takeIf(String::isNotBlank),
         )
     }
 

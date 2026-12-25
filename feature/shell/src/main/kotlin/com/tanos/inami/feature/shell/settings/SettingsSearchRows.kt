@@ -154,6 +154,11 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.TRANSLATION, "Automatically translate comments", "Comments in your language", "translate comments", requires = needs(ProviderCapability.COMMENTS)),
     row(SettingsCategory.TRANSLATION, "Show translate icon on lyrics", "A button on the lyrics page", "translate button hide"),
     row(SettingsCategory.DOWNLOADS, "Concurrent downloads", "How many songs download at once", "parallel downloads speed limit"),
+    row(
+        SettingsCategory.PROVIDERS, "Hide AI music", "Leave out artists on community lists of AI music",
+        "ai generated artists blocklist block suno udio slop anti ai", "spotai surasshu blocked artists",
+        requires = needs(ProviderCapability.SEARCH),
+    ),
     row(SettingsCategory.YOUTUBE_MUSIC, "Skip non-music parts", "SponsorBlock for music videos", "sponsorblock intro outro talking", requires = youTube),
     row(SettingsCategory.YOUTUBE_MUSIC, "Open YouTube links in Inami", "Links from other apps play here", "default app links youtube", requires = youTube),
     row(SettingsCategory.YOUTUBE_MUSIC, "Custom yt-dlp flags", "Extra options for downloads", "custom arguments command line", requires = youTube),

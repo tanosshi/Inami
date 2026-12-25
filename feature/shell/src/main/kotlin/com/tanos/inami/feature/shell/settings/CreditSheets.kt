@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
@@ -47,9 +48,11 @@ import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.groupRowShape
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.AiMusicList
 import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -103,6 +106,10 @@ private fun installedCredits(
         .distinctBy { it.name } + retained
 }
 
+private val aiMusicListCredits = AiMusicList.entries.map { list ->
+    DataSourceCredit(list.siteName, "List of artists that publish AI music", list.siteUrl, Icons.Filled.SmartToy)
+}
+
 /** Built-in sources and the wording their terms ask for. Sources the build doesn't have are left out. */
 private fun dataSourceCredits(
     options: Set<MetadataEnricherOption>,
@@ -148,7 +155,8 @@ internal fun DataSourcesSheet(onDismiss: () -> Unit, viewModel: DataSourcesViewM
     val haptic = LocalHapticController.current
     val sourceCredits by viewModel.credits.collectAsStateWithLifecycle()
     val credits = remember(providers, sourceCredits) {
-        installedCredits(sourceCredits, providers.metadataLabels.keys, providers.translationProviders)
+        installedCredits(sourceCredits, providers.metadataLabels.keys, providers.translationProviders) +
+            if (providers.supports(ProviderCapability.SEARCH)) aiMusicListCredits else emptyList()
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,

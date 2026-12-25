@@ -6,6 +6,7 @@ import com.tanos.inami.common.OnlineRowPurpose
 import com.tanos.inami.provider.youtube.data.internal.SearchPipeline
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicResultInfo
 import com.tanos.inami.model.uploaderArtistOrNull
 import java.net.URI
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,6 +49,7 @@ class NewPipeRelatedItemsProvider @Inject constructor(
             durationMs = duration * 1_000L,
             thumbnailUrl = thumbnails.maxByOrNull { it.width }?.url,
             backend = StreamSource.NEWPIPE,
+            youtubeInfo = YouTubeMusicResultInfo(videoId = id, channelIds = listOfNotNull(youtubeChannelId(uploaderUrl))),
         )
     }
 

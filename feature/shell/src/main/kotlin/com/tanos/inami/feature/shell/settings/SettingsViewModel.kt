@@ -556,6 +556,9 @@ class SettingsViewModel @Inject constructor(
     fun setShowExtraSearchInformation(enabled: Boolean) =
         launchUpdate { settingsRepository.setShowExtraSearchInformation(enabled) }
 
+    fun setAiMusic(settings: com.tanos.inami.model.AiMusicSettings) =
+        launchUpdate { settingsRepository.setAiMusic(settings) }
+
     fun setDeezerArtistSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setDeezerArtistSearchEnabled(enabled) }
 

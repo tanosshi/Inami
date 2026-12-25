@@ -157,6 +157,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -256,6 +257,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -327,6 +329,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -396,6 +399,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(unmetered = false),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -458,6 +462,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
         viewModel.onQueryChange("query")
         advanceTimeBy(351)
@@ -516,6 +521,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
         viewModel.onQueryChange("query")
         val open = viewModel.uiState.launchIn(backgroundScope)
@@ -581,6 +587,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
 
         viewModel.play(track)
@@ -642,6 +649,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
 
         viewModel.play(track)
@@ -721,6 +729,7 @@ class StreamingViewModelsTest {
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
             unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")

@@ -6,6 +6,7 @@ import android.util.LruCache
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.OnlineRowPurpose
+import com.tanos.inami.data.AiMusicBlocklist
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
@@ -87,6 +88,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private val lastFmRepository: Lazy<LastFmRepository>,
     private val settingsRepository: SettingsRepository,
     private val railSeedIds: RailSeedIdStore,
+    private val aiMusicBlocklist: AiMusicBlocklist,
 ) : RecommendationRepository {
     private val relatedTracks = relatedTracksSource.getOrNull()
 
@@ -319,8 +321,12 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     /** YouTube Music radio rows carry raw upload titles ("Artist - Song" by the uploader); search never shows those. */
     private suspend fun RecommendationProviderResult.cleaned(): RecommendationProviderResult {
         if (this !is RecommendationProviderResult.Success) return this
+        val aiMusic = aiMusicBlocklist.current()
         val candidates = withContext(Dispatchers.Default) {
-            page.candidates.cleanedBy { rows -> streamingRepository.cleanOnlineRows(rows, OnlineRowPurpose.DISCOVERY) }
+            // Cleaning can move the act from the title into the credit, so the credit is checked before and after.
+            page.candidates.filterNot(aiMusic::blocks)
+                .cleanedBy { rows -> streamingRepository.cleanOnlineRows(rows, OnlineRowPurpose.DISCOVERY) }
+                .filterNot(aiMusic::blocks)
         }
         return copy(page = page.copy(candidates = candidates))
     }
@@ -451,7 +457,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
                     val raw = related.related(
                         fallbackUrl,
                         limit.coerceIn(1, MAX_RADIO_PAGE_SIZE),
-                    ).mapIndexed { index, track -> track.toRecommendationCandidate(index) }
+                    ).filterNot(aiMusicBlocklist.current()::blocks).mapIndexed { index, track -> track.toRecommendationCandidate(index) }
                     val prepared = prepareRadioCandidatesWithDiagnostics(
                         seed = seed,
                         candidates = raw,
@@ -598,6 +604,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             ?: return null
         return try {
             val raw = (relatedTracks ?: return null).related(seedUrl, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
+                .filterNot(aiMusicBlocklist.current()::blocks)
                 .mapIndexed { index, track -> track.toRecommendationCandidate(index) }
             val candidates = prepareRadioCandidates(
                 seed = seed,
@@ -747,6 +754,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             providerRank = index,
             contentType = RecommendationContentType.UNKNOWN,
             playability = RecommendationPlayability.UNKNOWN,
+            channelIds = youtubeInfo?.channelIds.orEmpty(),
         )
 
     override fun evaluateBored(

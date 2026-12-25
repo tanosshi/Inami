@@ -88,6 +88,7 @@ class InvidiousClient @Inject constructor(
             artist = video.string("author")?.takeIf(String::isNotBlank),
             title = video.string("title")?.takeIf(String::isNotBlank),
             durationMs = video.string("lengthSeconds")?.toLongOrNull()?.times(1000L),
+            channelId = video.string("authorId")?.takeIf(String::isNotBlank),
         )
     }
 

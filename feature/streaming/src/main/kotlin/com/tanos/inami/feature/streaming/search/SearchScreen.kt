@@ -280,6 +280,7 @@ private fun SearchScaffoldContent(
                 onRemoveRecentSearch = onRemoveRecentSearch,
                 onClearRecentSearches = onClearRecentSearches,
                 onProviderReady = onRefresh,
+                hidesAiMusic = state.hidesAiMusic,
                 onTrackOptions = onTrackOptions,
             )
         }

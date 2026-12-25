@@ -97,6 +97,7 @@ class SearchViewModel @Inject constructor(
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     private val lastFmRepositoryProvider: javax.inject.Provider<com.tanos.inami.data.LastFmRepository>,
     private val connectivity: com.tanos.inami.network.http.ConnectivityMonitor,
+    aiMusicBlocklist: com.tanos.inami.data.AiMusicBlocklist,
 ) : ViewModel() {
     private val soulseekController = soulseekControllerSlot.getOrNull()
 
@@ -117,19 +118,20 @@ class SearchViewModel @Inject constructor(
     private val isLyricsSearchLoading = MutableStateFlow(false)
     private var playJob: Job? = null
 
-    private val remoteSearchProviders = settingsRepository.observeSettings()
-        .map { settings ->
-            val online = !settings.networking.isOffline
-            SearchProviders(
-                tracksEnabled = online && settings.hasPlayableOnlineSource,
-                soundCloudEnabled = online && settings.soundCloudSearchEnabled,
-                youtubeMusicEnabled = online && settings.streamingEnabled,
-                deezerArtistsEnabled = online && settings.deezerArtistSearchActive,
-                strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
-                minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled,
-            )
-        }
-        .distinctUntilChanged()
+    private val aiMusicFilter = aiMusicBlocklist.filter.map { it?.fingerprint ?: 0 }.distinctUntilChanged()
+
+    private val remoteSearchProviders = combine(settingsRepository.observeSettings(), aiMusicFilter) { settings, aiMusic ->
+        val online = !settings.networking.isOffline
+        SearchProviders(
+            tracksEnabled = online && settings.hasPlayableOnlineSource,
+            soundCloudEnabled = online && settings.soundCloudSearchEnabled,
+            youtubeMusicEnabled = online && settings.streamingEnabled,
+            deezerArtistsEnabled = online && settings.deezerArtistSearchActive,
+            strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
+            minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled,
+            aiMusicFilter = aiMusic,
+        )
+    }.distinctUntilChanged()
 
     private val searchByLyricsEnabled = settingsRepository.observeSettings()
         .map { it.searchByLyricsEnabled }
@@ -516,6 +518,7 @@ class SearchViewModel @Inject constructor(
                     soulseekFirst = UserGoal.SOULSEEK in settings.goals,
                     soundCloudFilterEnabled = settings.soundCloudSearchEnabled && !settings.networking.isOffline,
                     youtubeMusicFilterEnabled = settings.streamingEnabled && !settings.networking.isOffline,
+                    hidesAiMusic = settings.aiMusic.activeLists.isNotEmpty(),
                 )
             },
         ) { args ->
@@ -539,6 +542,7 @@ class SearchViewModel @Inject constructor(
                 soulseekFirst = disclosure.soulseekFirst,
                 soundCloudFilterEnabled = disclosure.soundCloudFilterEnabled,
                 youtubeMusicFilterEnabled = disclosure.youtubeMusicFilterEnabled,
+                hidesAiMusic = disclosure.hidesAiMusic,
                 lyricsQuery = lq,
                 matchedLyrics = ml,
                 isLyricsSearchLoading = ill,
@@ -601,6 +605,7 @@ class SearchViewModel @Inject constructor(
         val soulseekFirst: Boolean,
         val soundCloudFilterEnabled: Boolean,
         val youtubeMusicFilterEnabled: Boolean,
+        val hidesAiMusic: Boolean,
     )
 
     fun onQueryChange(value: String) {
@@ -1021,6 +1026,8 @@ class SearchViewModel @Inject constructor(
         val deezerArtistsEnabled: Boolean,
         val strictYouTubeSearchEnabled: Boolean,
         val minimalQuickFilterEnabled: Boolean,
+        /** A search under other AI music lists is another search. */
+        val aiMusicFilter: Int,
     )
 
     private data class AdvancedSearchSettings(

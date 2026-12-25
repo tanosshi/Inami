@@ -463,6 +463,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setYouTubeMusicAutoDownloadLiked(enabled) }
     override suspend fun setYouTubeDns(service: DnsService) = store.edit { it.setYouTubeDns(service) }
 
+    override suspend fun setAiMusic(settings: com.tanos.inami.model.AiMusicSettings) = store.edit { it.setAiMusic(settings) }
+
     override suspend fun setNewPipeResolveAmount(amount: Int) =
         store.edit { it.setNewPipeResolveAmount(amount) }
     override suspend fun setYtDlpCustomArguments(arguments: String) =

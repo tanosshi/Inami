@@ -103,6 +103,7 @@ fun StreamResultsList(
     onRemoveRecentSearch: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
     onProviderReady: () -> Unit = {},
+    hidesAiMusic: Boolean = false,
     onTrackOptions: ((RemoteTrack) -> Unit)? = null,
 ) {
     val gate = LocalProviders.current.uis.firstOrNull { it.providerId == filter.providerId }
@@ -261,7 +262,8 @@ fun StreamResultsList(
                         }
                     }
                     SearchPhase.Empty -> item {
-                        InlineMessage(if (localResults.isEmpty()) "No results found" else "No online results")
+                        val nothing = if (localResults.isEmpty()) "No results found" else "No online results"
+                        InlineMessage(if (hidesAiMusic) "$nothing. AI music is hidden in Settings › Accounts & sources." else nothing)
                     }
                     is SearchPhase.Error -> {
                         if (shouldShowOnlineSearchError(phase.reason)) {

@@ -36,6 +36,10 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import javax.inject.Inject
 import com.tanos.inami.provider.newpipe.NewPipeInitializer
 
+private val CHANNEL_ID = Regex("UC[A-Za-z0-9_-]{22}")
+
+internal fun youtubeChannelId(channelUrl: String?): String? = channelUrl?.let(CHANNEL_ID::find)?.value
+
 class NewPipeStreamExtractor @Inject constructor(
     private val client: OkHttpClient,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -120,6 +124,7 @@ class NewPipeStreamExtractor @Inject constructor(
             expiresAtMillis = expiryFromUrl(best.content),
             backend = StreamSource.NEWPIPE,
             artist = info.uploaderName?.uploaderArtistOrNull(),
+            channelId = youtubeChannelId(info.uploaderUrl),
         )
     }
 
@@ -146,6 +151,7 @@ class NewPipeStreamExtractor @Inject constructor(
             youtubeInfo = YouTubeMusicResultInfo(
                 resultType = "song".takeIf { fromMusicSearch },
                 videoId = url.videoIdOrNull(),
+                channelIds = listOfNotNull(youtubeChannelId(uploaderUrl)),
             ),
             viewCount = viewCount.coerceAtLeast(0L),
         )

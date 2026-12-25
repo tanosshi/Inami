@@ -69,6 +69,7 @@ data class RecommendationCandidate(
     val contentType: RecommendationContentType = RecommendationContentType.UNKNOWN,
     val explicit: Boolean? = null,
     val playability: RecommendationPlayability = RecommendationPlayability.UNKNOWN,
+    val channelIds: List<String> = emptyList(),
 )
 
 data class RadioPage(

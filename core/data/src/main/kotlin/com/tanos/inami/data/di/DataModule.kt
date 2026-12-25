@@ -5,6 +5,8 @@ package com.tanos.inami.data.di
 import com.tanos.inami.common.LocalBackend
 
 import com.tanos.inami.data.CommentsRepository
+import com.tanos.inami.data.AiMusicBlocklist
+import com.tanos.inami.data.aimusic.AiMusicBlocklistImpl
 import com.tanos.inami.data.autoeq.AutoEqRepository
 import com.tanos.inami.data.autoeq.AutoEqRepositoryImpl
 
@@ -238,6 +240,12 @@ internal interface DataModule {
     @Binds @Singleton
 
     fun bindImageCreditsRepository(impl: ImageCreditsRepositoryImpl): ImageCreditsRepository
+
+
+
+    @Binds @Singleton
+
+    fun bindAiMusicBlocklist(impl: AiMusicBlocklistImpl): AiMusicBlocklist
 
 
 

@@ -28,6 +28,12 @@ data class PlaybackErrorSummary(
                     hint = "Pick another result for this song, ideally one with a free slot.",
                     canRetry = false,
                 )
+                "AI MUSIC LISTS" in text -> PlaybackErrorSummary(
+                    title = "AI music is hidden",
+                    message = raw,
+                    hint = "Change this in Settings › Accounts & sources › Hide AI music.",
+                    canRetry = false,
+                )
                 "SAME UNPLAYABLE" in text -> expiredStream
                 http == 403 || http == 401 -> PlaybackErrorSummary(
                     title = "The stream was refused",

@@ -526,6 +526,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setEnsureYouTubeMusicResults(s.ensureYouTubeMusicResults)
                 settingsRepository.setNewPipeResolveAmount(s.newPipeResolveAmount)
                 settingsRepository.setYouTubeDns(s.youTubeDns)
+                settingsRepository.setAiMusic(s.aiMusic)
                 settingsRepository.setShowExtraSearchInformation(s.showExtraSearchInformation)
                 settingsRepository.setDeezerArtistSearchEnabled(s.deezerArtistSearchEnabled)
                 settingsRepository.setSoulseekUsername(s.soulseekUsername)

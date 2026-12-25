@@ -12,6 +12,8 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.common.unescapeHtml
+import com.tanos.inami.data.AiMusicBlockedException
+import com.tanos.inami.data.AiMusicBlocklist
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SourceHealthGate
@@ -61,6 +63,7 @@ import com.tanos.inami.model.StreamFailuresException
 import com.tanos.inami.model.StreamFallbackSource
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.streamFailures
+import com.tanos.inami.model.uploaderArtistOrNull
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.model.withSpeedTagsFrom
 import com.tanos.inami.network.ArtistSearchService
@@ -128,6 +131,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val sponsorSegments: SponsorSegmentCache,
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
     spotifySongMatches: SpotifySongMatchDao,
+    private val aiMusicBlocklist: AiMusicBlocklist,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
@@ -176,8 +180,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         strict: Boolean,
         musicOnly: Boolean,
         sources: Set<StreamSource>,
+        aiMusic: Int,
     ): String =
-        "${query.trim().lowercase()}#$limit#strict=$strict#musicOnly=$musicOnly#sources=${sources.sortedBy { it.name }}"
+        "${query.trim().lowercase()}#$limit#strict=$strict#musicOnly=$musicOnly#sources=${sources.sortedBy { it.name }}#ai=$aiMusic"
 
     private fun cachedSearch(key: String): List<RemoteTrack>? = synchronized(searchCache) {
         searchCache[key]
@@ -224,7 +229,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         return try {
             val found = withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.searchSongs(query, limit) }
                 ?: return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
-            Result.success(found.map { it.withNormalizedDisplay() })
+            Result.success(found.filterNot(aiMusicBlocklist.current()::blocks).map { it.withNormalizedDisplay() })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -244,7 +249,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         return try {
             val found = withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
                 ?: return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
-            Result.success(SearchPipeline.cleanVideoRows(query, found))
+            val aiMusic = aiMusicBlocklist.current()
+            Result.success(SearchPipeline.cleanVideoRows(query, found.filterNot(aiMusic::blocks)).filterNot(aiMusic::blocks))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -287,12 +293,14 @@ internal class StreamingRepositoryImpl @Inject constructor(
             return@channelFlow
         }
 
+        val aiMusic = aiMusicBlocklist.current()
         val cacheKey = searchCacheKey(
             query = query,
             limit = limit,
             strict = settings.strictYouTubeSearchEnabled,
             musicOnly = settings.ensureYouTubeMusicResults,
             sources = enabledStreamSources + setOfNotNull(StreamSource.SOULSEEK.takeIf { includeSoulseek }),
+            aiMusic = aiMusic.fingerprint,
         )
         cachedSearch(cacheKey)?.let { cached ->
             send(InamiResult.Success(cached))
@@ -301,6 +309,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
         val resultsMap = ConcurrentHashMap<StreamSource, List<RemoteTrack>>()
         var lastError: Throwable? = null
+        val hidAiMusic = AtomicBoolean(false)
         val withCovers = settings.improveStreamedAlbumCovers && !settings.networking.isOffline
         val streamCovers = ConcurrentHashMap<String, CoverMatch>()
         val coverRequests: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -310,6 +319,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val emitLock = Mutex()
         // Credits are agreed on first, so catalog lookups ask for "Sidney Gish - Imposter Syndrome" and never for an
         fun rankNamed(): List<RemoteTrack> = SearchPipeline.rank(query, resultsMap.toMap(), streamCovers.toMap(), typedSongs.get())
+            .filterNot(aiMusic::blocks)
         suspend fun emitRanked(): List<RemoteTrack> = emitLock.withLock {
             coversSincePublish.set(false)
             val ranked = rankNamed()
@@ -367,7 +377,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                 }
                                 val processed = SearchPipeline.cleanProviderRows(
                                     query = query,
-                                    rows = hits,
+                                    rows = hits.filterNot(aiMusic::blocks).also { if (it.size < hits.size) hidAiMusic.set(true) },
                                     strict = settings.strictYouTubeSearchEnabled,
                                     musicOnly = settings.ensureYouTubeMusicResults,
                                 )
@@ -506,7 +516,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
         if (searchOutcomes.isNotEmpty()) sourceHealth.reportRace(SEARCH_AREA, searchOutcomes)
 
-        if (resultsMap.isEmpty()) {
+        if (resultsMap.isEmpty() && hidAiMusic.get()) {
+            send(InamiResult.Success(emptyList()))
+        } else if (resultsMap.isEmpty()) {
             send(InamiResult.Error(lastError ?: IllegalStateException("All search backends exhausted")))
         } else {
             val final = rankNamed()
@@ -617,6 +629,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
         val result = runCatching {
             withTimeout(ARTIST_SEARCH_TIMEOUT_MS) { artistSearchService.search(query, limit) }
+                .filterNot(aiMusicBlocklist.current()::blocks)
         }
         result.onSuccess { artists ->
             Log.i(TAG, "Artist search returned ${artists.size} results for \"$query\"")
@@ -637,13 +650,27 @@ internal class StreamingRepositoryImpl @Inject constructor(
         if (track.spotifyUri == null) Result.success(track) else spotifySongs.recordingOf(track)
 
     private suspend fun <T> withPlayable(track: RemoteTrack, resolve: suspend (RemoteTrack) -> InamiResult<T>): InamiResult<T> =
-        playableTrack(track).fold(
+        aiMusicBlock(track) ?: playableTrack(track).fold(
             onSuccess = { playable ->
-                if (playable != null) resolve(playable)
+                if (playable != null) aiMusicBlock(playable) ?: resolve(playable)
                 else InamiResult.Error(UserFacingException("This song isn't on YouTube Music, so it can't play here."))
             },
             onFailure = { InamiResult.Error(it) },
         )
+
+    private suspend fun aiMusicBlock(track: RemoteTrack): InamiResult.Error? =
+        if (aiMusicBlocklist.current().blocks(track)) InamiResult.Error(AiMusicBlockedException(track.title)) else null
+
+    /** Queued and playlist songs come without a channel; the stream names it, so the last check happens here. */
+    private suspend fun InamiResult<StreamResult>.unlessAiMusic(track: RemoteTrack): InamiResult<StreamResult> {
+        val stream = (this as? InamiResult.Success)?.data ?: return this
+        val channelId = stream.channelId ?: return this
+        val videoId = stream.sourceUrl?.let(::youtubeVideoIdOf) ?: track.youTubeVideoId() ?: track.sourceId
+        if (!aiMusicBlocklist.current().blocks(stream.artist?.uploaderArtistOrNull(), listOf(channelId), videoId)) return this
+        // The saved address forgets its channel, so it must not outlive this answer.
+        listOf(true, false).forEach { light -> urlCache.invalidate(track.urlKey(light)) }
+        return InamiResult.Error(AiMusicBlockedException(track.title))
+    }
 
     private suspend fun resolveStream(
         track: RemoteTrack,
@@ -651,7 +678,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         forceRefresh: Boolean = false,
     ): InamiResult<StreamResult> = withContext(ioDispatcher) {
         // One pass across every source; a blocked or offline device fails in seconds instead of retrying for minutes.
-        withTimeoutOrNull(RESOLVE_CEILING_MS) { resolveWithinBudget(track, mode, forceRefresh) }
+        withTimeoutOrNull(RESOLVE_CEILING_MS) { resolveWithinBudget(track, mode, forceRefresh) }?.unlessAiMusic(track)
             ?: InamiResult.Error(IOException("Stream resolve stopped after ${RESOLVE_CEILING_MS / 1_000} s"))
     }
 
@@ -1068,7 +1095,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         )
         val youTubeTrack = try {
             withTimeoutOrNull(STAND_IN_SEARCH_TIMEOUT_MS) {
-                searchOrder.firstOrNull { it.backend == StreamSource.NEWPIPE }?.search(searchQuery, limit = 5)?.firstOrNull()
+                searchOrder.firstOrNull { it.backend == StreamSource.NEWPIPE }?.search(searchQuery, limit = 5)
+                    ?.firstOrNull { !aiMusicBlocklist.current().blocks(it) }
             }
         } catch (error: CancellationException) {
             throw error
@@ -1191,6 +1219,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         forceRefresh: Boolean,
     ): InamiResult<MediaItemSpec> {
+        aiMusicBlock(track)?.let { return it }
         val engine = peerEngineFor(track) ?: return resolveCatalogToSpec(track, forceRefresh)
         return coroutineScope {
             val catalog = async(start = CoroutineStart.LAZY) { resolveCatalogToSpec(track, forceRefresh) }
@@ -1213,6 +1242,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         resolveCatalogToSpec(track, forceRefresh = false)
 
     override suspend fun preresolveToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> {
+        aiMusicBlock(track)?.let { return it }
         val engine = peerEngineFor(track) ?: return prefetchToSpec(track)
         val peer = openPeer(engine, track, ahead = true) ?: return prefetchToSpec(track)
         return InamiResult.Success(peer.toSpec(track))

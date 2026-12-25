@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -198,6 +199,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Tidy artist list" to { Icons.Filled.FilterList },
     "Better covers for streamed songs" to { Icons.Filled.Image },
     "Deezer artist search" to { Icons.Filled.PersonSearch },
+    "Hide AI music" to { Icons.Filled.SmartToy },
     "Skip non-music parts" to { Icons.Filled.ContentCut },
     "Keep synced lyrics in time" to { Icons.Filled.Lyrics },
     "Strict search" to { Icons.Filled.SavedSearch },

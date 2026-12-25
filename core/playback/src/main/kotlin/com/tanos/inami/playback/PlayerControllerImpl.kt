@@ -60,6 +60,10 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SoulseekPeerStream
 import com.tanos.inami.model.streamFailures
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.data.AiMusicBlockedException
+import com.tanos.inami.data.AiMusicBlocklist
+import com.tanos.inami.data.isAiMusicBlock
+import com.tanos.inami.model.AiMusicFilter
 import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.playback.queue.StreamMediaCache
 import com.tanos.inami.playback.session.InamiCommands
@@ -116,6 +120,7 @@ class PlayerControllerImpl @Inject constructor(
     private val freshMixSeedPicker: FreshMixSeedPicker,
     private val distributionFeatures: com.tanos.inami.common.DistributionFeatures,
     private val adaptiveRepository: com.tanos.inami.data.AdaptiveRepository,
+    private val aiMusicBlocklist: AiMusicBlocklist,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -408,7 +413,11 @@ class PlayerControllerImpl @Inject constructor(
             }
             val restoredPaused = mediaItem != null && MediaItemMapper.isRestored(mediaItem) &&
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
-            if (
+            if (mediaItem != null && !restoredPaused && aiMusicBlocklist.filter.value.blocks(mediaItem)) {
+                mainHandler.post {
+                    controller?.takeIf { it.currentMediaItem?.mediaId == mediaItem.mediaId }?.let { dropAiMusic(it, mediaItem) }
+                }
+            } else if (
                 mediaItem != null && !restoredPaused &&
                 (MediaItemMapper.isPendingStream(mediaItem) || MediaItemMapper.isPendingRemote(mediaItem))
             ) {
@@ -663,7 +672,7 @@ class PlayerControllerImpl @Inject constructor(
             val existingIds = (0 until controller.mediaItemCount)
                 .mapTo(hashSetOf()) { controller.getMediaItemAt(it).mediaId }
             val additions = items
-                .filter { it.remoteId !in existingIds }
+                .filter { it.remoteId !in existingIds && aiMusicBlocklist.filter.value?.blocks(it) != true }
                 .mapNotNull { it.applyMinimalQuickFilter(minimalQuickFilterEnabled) }
                 .map { MediaItemMapper.fromSpec(it.toPendingSpec()) }
             if (additions.isNotEmpty()) {
@@ -1339,6 +1348,10 @@ class PlayerControllerImpl @Inject constructor(
             streamResolveMediaId = item.mediaId
             streamResolveJob = scope.launch {
                 try {
+                    if (aiMusicBlocklist.current().blocks(item)) {
+                        controller?.let { dropAiMusic(it, item) }
+                        return@launch
+                    }
                     if (prefersStreamedCopy && !forceRefresh && playCachedCopy(index, item, sourceUrl, positionMs, playAfter, notice = false)) {
                         return@launch
                     }
@@ -1416,6 +1429,8 @@ class PlayerControllerImpl @Inject constructor(
                         if (enriched != null && !enriched.isCompleted) {
                             scope.launch { applyLateMetadata(item.mediaId, enriched.await()) }
                         }
+                    } else if (resolved.isAiMusicBlock()) {
+                        controller?.let { dropAiMusic(it, item) }
                     } else if (resolved is InamiResult.Error) {
                         _state.value = _state.value.copy(
                             playbackError = "Stream URL refresh failed: ${resolved.throwable.userFacingMessage()}",
@@ -2095,6 +2110,11 @@ class PlayerControllerImpl @Inject constructor(
                     }
                 }
                 var resolved = withTimeoutOrNull(waitMs) { remoteDeferred.await() }
+                if (resolved.isAiMusicBlock()) {
+                    fallbackDeferred.cancel()
+                    dropAiMusic(player, remoteItem)
+                    return@launch
+                }
                 if (resolved !is InamiResult.Success && player.currentMediaItem?.mediaId == remoteItem.mediaId) {
                     remoteDeferred.cancel()
                     delay(SECOND_TRY_DELAY_MS)
@@ -2301,6 +2321,40 @@ class PlayerControllerImpl @Inject constructor(
         player.prepare()
         player.play()
         return true
+    }
+
+    private fun AiMusicFilter?.blocks(item: MediaItem): Boolean =
+        this != null && !isEmpty && MediaItemMapper.sourceOf(item) == SongSource.STREAM &&
+            item.toRemoteTrack()?.let { track -> blocks(track) } == true
+
+    private fun InamiResult<*>?.isAiMusicBlock(): Boolean = this is InamiResult.Error && throwable.isAiMusicBlock()
+
+    /** Takes a song by a listed AI artist out of the queue, so a repeated queue never comes back to it. */
+    private fun dropAiMusic(player: Player, item: MediaItem) {
+        if (pendingStreamMediaId == item.mediaId) pendingStreamMediaId = null
+        val isCurrent = player.currentMediaItem?.mediaId == item.mediaId
+        val index = if (isCurrent) player.currentMediaItemIndex else player.indexOfMediaId(item.mediaId)
+        if (index == C.INDEX_UNSET) return
+        if (!isCurrent) {
+            player.removeMediaItem(index)
+            return
+        }
+        val title = item.mediaMetadata.title?.toString().orEmpty()
+        val next = player.nextMediaItemIndex
+        if (next == C.INDEX_UNSET || next == index) {
+            player.stop()
+            _state.value = _state.value.copy(playbackError = AiMusicBlockedException(title).message)
+            return
+        }
+        skippedToMediaId = player.getMediaItemAt(next).mediaId
+        _state.value = _state.value.copy(
+            playbackError = null,
+            playbackNotice = if (title.isBlank()) "Skipped a song by an AI artist." else "Skipped \u201c$title\u201d: its artist is on your AI music lists.",
+        )
+        player.seekTo(next, 0L)
+        player.removeMediaItem(index)
+        player.prepare()
+        player.play()
     }
 
     private fun recoverFailedRemote(

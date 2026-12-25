@@ -634,6 +634,7 @@ internal class SettingsDataStore(
             prefs[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED] = enabled
         }
         fun setYouTubeDns(service: DnsService) { prefs[Keys.YOUTUBE_DNS] = service.name }
+        fun setAiMusic(settings: com.tanos.inami.model.AiMusicSettings) { prefs[Keys.AI_MUSIC] = settingsJson.encodeToString(settings) }
         fun setNewPipeResolveAmount(amount: Int) {
             prefs[Keys.NEWPIPE_RESOLVE_AMOUNT] = amount.coerceIn(1, 24)
         }
@@ -897,6 +898,7 @@ internal class SettingsDataStore(
         val FRESH_MIX_SUGGESTIONS = booleanPreferencesKey("fresh_mix_suggestions")
         val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val YOUTUBE_DNS = stringPreferencesKey("youtube_dns")
+        val AI_MUSIC = stringPreferencesKey("ai_music")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val ENSURE_YOUTUBE_MUSIC_RESULTS = booleanPreferencesKey("ensure_youtube_music_results")
         val YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS =
@@ -1248,6 +1250,9 @@ internal class SettingsDataStore(
             lastFmRecommendationImprovementEnabled = this[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT]
                 ?: defaults.lastFmRecommendationImprovementEnabled,
             youTubeDns = enumOrDefault(this[Keys.YOUTUBE_DNS], defaults.youTubeDns),
+            aiMusic = this[Keys.AI_MUSIC]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.AiMusicSettings>(encoded) }.getOrNull() }
+                ?: defaults.aiMusic,
             strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]
                 ?: defaults.strictYouTubeSearchEnabled,
             ensureYouTubeMusicResults = this[Keys.ENSURE_YOUTUBE_MUSIC_RESULTS]

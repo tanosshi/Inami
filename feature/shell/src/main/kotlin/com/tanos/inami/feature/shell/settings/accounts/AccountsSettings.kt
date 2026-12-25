@@ -125,6 +125,7 @@ internal fun AccountsSettings(
             onCheckedChange = viewModel::setDeezerArtistSearchEnabled,
             feature = FeatureId.DEEZER_ARTISTS,
         )
+        AiMusicSettingsRows(settings.aiMusic, settings.networking.isOffline, onChange = viewModel::setAiMusic)
         SwitchRow(
             title = stringResource(R.string.settings_show_resolving_status),
             subtitle = stringResource(R.string.settings_what_search_is_resolving_or_playing),

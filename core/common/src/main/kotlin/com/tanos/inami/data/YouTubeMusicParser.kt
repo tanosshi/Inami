@@ -102,6 +102,7 @@ object YouTubeMusicParser {
                     // Official catalog audio; anything else is a video whose title may name the act.
                     resultType = "song".takeIf { renderer.findFirstString("musicVideoType") == "MUSIC_VIDEO_TYPE_ATV" },
                     videoId = videoId,
+                    channelIds = renderer.findStrings("browseId").filter { it.startsWith("UC") }.distinct(),
                 ),
             )
         }
@@ -167,6 +168,7 @@ object YouTubeMusicParser {
                 },
                 explicit = null,
                 playability = RecommendationPlayability.UNKNOWN,
+                channelIds = track.youtubeInfo?.channelIds.orEmpty(),
             )
         }
         return RadioPage(
