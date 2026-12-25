@@ -30,7 +30,7 @@ class GoalDefaultsTest {
 
     @Test
     fun `other goals leave lyrics alone`() {
-        listOf(UserGoal.SOULSEEK, UserGoal.BEST_SOUND, UserGoal.RELAX, UserGoal.STATS).forEach { goal ->
+        listOf(UserGoal.SOULSEEK, UserGoal.RELAX, UserGoal.STATS).forEach { goal ->
             assertEquals(goal.name, LyricsSource.LOCAL_ONLY, answer(goal).lyricsSource)
         }
     }
@@ -52,7 +52,7 @@ class GoalDefaultsTest {
 
     @Test
     fun `no goal switches anything online on`() {
-        val settings = GoalDefaults.finish(GoalDefaults.answer(fresh, UserGoal.entries.toSet()))
+        val settings = GoalDefaults.answer(fresh, UserGoal.entries.toSet())
 
         assertFalse(settings.streamingEnabled)
         assertFalse(settings.soundCloudSearchEnabled)
@@ -60,21 +60,6 @@ class GoalDefaultsTest {
         assertFalse(settings.autoEnrichEnabled)
         assertFalse(settings.scrobblingEnabled)
         assertEquals(fresh.metadataEnricherOptions, settings.metadataEnricherOptions)
-    }
-
-    @Test
-    fun `best sound downloads from soulseek only when it is on`() {
-        val best = answer(UserGoal.BEST_SOUND)
-
-        assertEquals(StreamLikeDownloadSource.YOUTUBE_MUSIC, GoalDefaults.finish(best).streamLikeDownloadSource)
-        assertEquals(
-            StreamLikeDownloadSource.SOULSEEK,
-            GoalDefaults.finish(best.copy(soulseekSearchEnabled = true)).streamLikeDownloadSource,
-        )
-        assertEquals(
-            StreamLikeDownloadSource.YOUTUBE_MUSIC,
-            GoalDefaults.finish(fresh.copy(soulseekSearchEnabled = true)).streamLikeDownloadSource,
-        )
     }
 
     @Test

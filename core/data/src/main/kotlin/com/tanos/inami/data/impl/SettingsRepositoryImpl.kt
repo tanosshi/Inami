@@ -491,8 +491,6 @@ internal class SettingsRepositoryImpl @Inject constructor(
     ) = store.edit { it.updateLastFmPreferences(transform) }
     override suspend fun answerGoals(goals: Set<UserGoal>) = store.updateGoalDefaults { GoalDefaults.answer(it, goals) }
 
-    override suspend fun finishGoals() = store.updateGoalDefaults(GoalDefaults::finish)
-
     override suspend fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) = store.edit { it.setHomeLayout(layout) }
     override suspend fun updateHomeLayout(
         transform: (com.tanos.inami.model.HomeLayout) -> com.tanos.inami.model.HomeLayout,

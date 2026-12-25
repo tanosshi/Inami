@@ -306,9 +306,6 @@ interface SettingsRepository {
     /** Saves the answer to "What do you want Inami for?" and moves the starting values that belong to it. */
     suspend fun answerGoals(goals: Set<com.tanos.inami.model.UserGoal>) = Unit
 
-    /** Settles the starting values that depend on what was switched on later in setup. */
-    suspend fun finishGoals() = Unit
-
     suspend fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) = Unit
 
     /** Changes the layout that is saved right now, so quick changes in a row all count. */

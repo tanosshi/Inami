@@ -34,8 +34,8 @@ class LastFmKeyValidator @Inject constructor(private val client: OkHttpClient) {
                     error?.code == 10 -> LastFmKeyCheck.InvalidKey
                     error?.code == 13 -> LastFmKeyCheck.BadSecret
                     error?.code == 26 -> LastFmKeyCheck.Suspended
-                    error != null -> LastFmKeyCheck.Failed(error.message)
-                    else -> LastFmKeyCheck.Failed("Last.fm answered with HTTP ${response.code}")
+                    error != null -> LastFmKeyCheck.Failed(error.message, apiCode = error.code, httpCode = response.code)
+                    else -> LastFmKeyCheck.Failed("Last.fm couldn't check the key. Try again later.", httpCode = response.code)
                 }
             }
         } catch (_: IOException) {

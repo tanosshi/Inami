@@ -1,14 +1,7 @@
 package com.tanos.inami.feature.shell.setup
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -20,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.UserGoal
 import com.tanos.inami.provider.ProviderCapability
@@ -39,7 +31,6 @@ internal fun UserGoal.text(online: Boolean): GoalText = when (this) {
         if (online) "Bring playlists from Spotify, YouTube Music, Apple Music and more" else "Bring playlists, sound settings and stats",
     )
     UserGoal.SOULSEEK -> GoalText(Icons.Rounded.Hub, "Soulseek", "Rare and lossless files from other people's collections")
-    UserGoal.BEST_SOUND -> GoalText(Icons.Rounded.HighQuality, "Best possible sound", "FLAC, hi-res and USB DACs")
     UserGoal.RELAX -> GoalText(Icons.Rounded.Bedtime, "Relax, sleep or focus", "Rain, ocean, streams and noise, with or without music")
     UserGoal.SING_ALONG -> GoalText(Icons.Rounded.Mic, "Sing along", "Synced lyrics and translations")
     UserGoal.STATS -> GoalText(Icons.Rounded.Insights, "See my listening", "Last.fm, stats and recaps")
@@ -57,7 +48,7 @@ internal fun availableGoals(providers: ProviderEnvironment): List<UserGoal> = Us
 @Composable
 internal fun SetupGoalsPage(goals: Set<UserGoal>, onToggle: (UserGoal) -> Unit, modifier: Modifier = Modifier) {
     val providers = LocalProviders.current
-    val rows = remember(providers) { availableGoals(providers).chunked(COLUMNS) }
+    val offered = remember(providers) { availableGoals(providers) }
     SetupPageLayout(
         page = SetupPage.GOALS,
         title = stringResource(R.string.setup_what_do_you_want_inami_for),
@@ -65,29 +56,19 @@ internal fun SetupGoalsPage(goals: Set<UserGoal>, onToggle: (UserGoal) -> Unit, 
         hero = null,
         modifier = modifier,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
-            rows.forEachIndexed { row, pair ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
-                    modifier = Modifier.height(IntrinsicSize.Min),
-                ) {
-                    pair.forEachIndexed { column, goal ->
-                        val text = remember(goal, providers) { goal.text(online = providers.hasProviders) }
-                        SetupOptionTile(
-                            corners = OuterCorners.grid(row, column, rows.size, pair.size),
-                            selected = goal in goals,
-                            multiple = true,
-                            icon = text.icon,
-                            title = text.title,
-                            description = text.detail,
-                            onClick = { onToggle(goal) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-                }
-            }
+        SetupTileGrid(offered) { goal, corners, wide, tileModifier ->
+            val text = remember(goal, providers) { goal.text(online = providers.hasProviders) }
+            SetupOptionTile(
+                corners = corners,
+                wide = wide,
+                selected = goal in goals,
+                multiple = true,
+                icon = text.icon,
+                title = text.title,
+                description = text.detail,
+                onClick = { onToggle(goal) },
+                modifier = tileModifier,
+            )
         }
     }
 }
-
-private const val COLUMNS = 2

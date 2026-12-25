@@ -24,8 +24,6 @@ class SetupPagesTest {
             UserGoal.FIND_ONLINE to SetupPage.SOURCES,
             UserGoal.MOVE_IN to SetupPage.IMPORT,
             UserGoal.SOULSEEK to SetupPage.SOULSEEK,
-            UserGoal.BEST_SOUND to SetupPage.SOUND,
-            UserGoal.RELAX to SetupPage.RELAX,
             UserGoal.SING_ALONG to SetupPage.LYRICS,
             UserGoal.STATS to SetupPage.LAST_FM,
         ).forEach { (goal, page) ->
@@ -40,6 +38,23 @@ class SetupPagesTest {
 
         assertTrue(shown.indexOf(SetupPage.LIBRARY) < shown.indexOf(SetupPage.IMPORT))
         assertTrue(shown.indexOf(SetupPage.IMPORT) < shown.indexOf(SetupPage.SOURCES))
+    }
+
+    @Test
+    fun `sounds to relax with are on Home and need no page here`() {
+        assertEquals(basics + SetupPage.LAYOUT, pages(UserGoal.RELAX).sortedBy { it == SetupPage.LAYOUT })
+    }
+
+    @Test
+    fun `nobody is asked to sign in to Last fm when it refuses the key`() {
+        assertFalse(SetupPage.LAST_FM in setupPages(setOf(UserGoal.STATS), hasSearch = true, hasSoulseek = true, lastFmWorks = false))
+    }
+
+    @Test
+    fun `an odd first tile takes a whole row`() {
+        assertEquals(listOf(listOf(1), listOf(2, 3), listOf(4, 5)), tileRows(listOf(1, 2, 3, 4, 5), columns = 2))
+        assertEquals(listOf(listOf(1, 2), listOf(3, 4)), tileRows(listOf(1, 2, 3, 4), columns = 2))
+        assertEquals(listOf(listOf(1), listOf(2)), tileRows(listOf(1, 2), columns = 1))
     }
 
     @Test

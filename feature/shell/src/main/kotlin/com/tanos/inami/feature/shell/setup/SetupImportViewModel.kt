@@ -6,24 +6,30 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.ScanState
-import com.tanos.inami.data.YouTubeMusicConnection
-import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.data.AccountConnections
+import com.tanos.inami.data.OnlineAccounts
+import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.toUserMessage
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.migration.AppMigrationRepository
 import com.tanos.inami.data.migration.MigrationException
 import com.tanos.inami.data.migration.MigrationSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal enum class ReceiptKind { PLAYLISTS, BACKUP, EQUALIZER, YOUTUBE }
+internal enum class ReceiptKind { PLAYLISTS, BACKUP, EQUALIZER, YOUTUBE, SPOTIFY }
 
 internal data class ImportReceipt(
     val id: Long,
@@ -49,40 +55,40 @@ internal data class ImportUiState(
 internal class SetupImportViewModel @Inject constructor(
     private val migration: AppMigrationRepository,
     private val libraryRepository: LibraryRepository,
-    private val youTubeMusic: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     private val features: DistributionFeatures,
+    @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ImportUiState())
     val state: StateFlow<ImportUiState> = _state.asStateFlow()
     private var job: Job? = null
 
-    val youTubeConnection: StateFlow<YouTubeMusicConnection> = youTubeMusic.connection
+    val connections: StateFlow<AccountConnections> =
+        accounts.connections.stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_MS), accounts.current)
 
-    private val _youTubeError = MutableStateFlow<String?>(null)
-    val youTubeError: StateFlow<String?> = _youTubeError.asStateFlow()
+    private val _loginErrors = MutableStateFlow<Map<OnlineService, String>>(emptyMap())
+    val loginErrors: StateFlow<Map<OnlineService, String>> = _loginErrors.asStateFlow()
 
-    /** Links the account from the login sheet's cookies; the repository then loads its playlists and library. */
-    fun connectYouTube(cookies: String) {
-        if (cookies.isBlank()) {
-            _youTubeError.value = "Finish signing in to YouTube Music first."
+    /** Links the account from the session of the login sheet and loads its playlists, also when setup ends meanwhile. */
+    fun connect(service: OnlineService, session: String) {
+        if (session.isBlank()) {
+            _loginErrors.update { it + (service to "Finish signing in to ${service.label} first.") }
             return
         }
-        _youTubeError.value = null
-        viewModelScope.launch {
-            youTubeMusic.connect(cookies)
+        _loginErrors.update { it - service }
+        appScope.launch {
+            accounts.of(service).connect(session)
                 .onSuccess { library ->
-                    _state.update {
-                        it.copy(
-                            receipts = it.receipts + receipt(
-                                ReceiptKind.YOUTUBE,
-                                "YouTube Music linked",
-                                "${plural(library.playlists.size, "playlist")} loaded into your library",
-                            ),
-                        )
-                    }
+                    val receipt = receipt(
+                        if (service == OnlineService.SPOTIFY) ReceiptKind.SPOTIFY else ReceiptKind.YOUTUBE,
+                        "${service.label} linked",
+                        "${plural(library.playlists.size, "playlist")} loaded into your library",
+                    )
+                    _state.update { it.copy(receipts = it.receipts + receipt) }
                 }
                 .onFailure { error ->
-                    _youTubeError.value = error.message?.takeIf(String::isNotBlank) ?: "YouTube Music couldn't be linked. Try again."
+                    val message = error.toUserMessage("${service.label} couldn't be linked. Try again.")
+                    _loginErrors.update { it + (service to message) }
                 }
         }
     }
@@ -203,6 +209,7 @@ internal class SetupImportViewModel @Inject constructor(
     private companion object {
         const val GENERIC_ERROR = "Inami couldn't read this file."
         const val SCAN_WAIT_MS = 120_000L
+        const val KEEP_MS = 5_000L
     }
 }
 

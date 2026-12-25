@@ -40,7 +40,7 @@ internal fun homeStartOptions(goals: Set<UserGoal>, audioAllowed: Boolean, canFi
     ).sortedByDescending { (wanted, _) -> wanted.any(goals::contains) }.flatMap { it.second }
 }
 
-private val localGoals = setOf(UserGoal.MY_MUSIC, UserGoal.BEST_SOUND)
+private val localGoals = setOf(UserGoal.MY_MUSIC)
 private val onlineGoals = setOf(UserGoal.FIND_ONLINE, UserGoal.MOVE_IN, UserGoal.SOULSEEK)
 
 @HiltViewModel

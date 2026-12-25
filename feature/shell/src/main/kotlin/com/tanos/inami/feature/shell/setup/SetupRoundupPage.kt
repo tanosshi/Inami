@@ -35,7 +35,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.isDynamicColorSupported
-import com.tanos.inami.feature.shell.settings.enricherGroups
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.feature.shell.settings.activeLook
@@ -63,13 +62,13 @@ internal fun SetupRoundupPage(
     val haptic = LocalHapticController.current
     val songCount by viewModel.songCount.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
-    val pendingAutoEnrich by viewModel.autoEnrich.collectAsStateWithLifecycle()
     val currentPage by viewModel.page.collectAsStateWithLifecycle()
     val formatter = remember { NumberFormat.getIntegerInstance() }
     val pages by viewModel.pages.collectAsStateWithLifecycle()
     val goals by viewModel.goals.collectAsStateWithLifecycle()
     val providers = LocalProviders.current
     val rows = remember(pages) { pages - setOf(SetupPage.WELCOME, SetupPage.ROUNDUP) }
+    val lookedUp = FillIn.entries.filter { it.isOn(settings) }.map { stringResource(it.title) }
     val summary: (SetupPage) -> String = { page ->
         when (page) {
             SetupPage.LIBRARY -> listOfNotNull(
@@ -79,10 +78,8 @@ internal fun SetupRoundupPage(
             SetupPage.IMPORT -> importState.receipts.joinToString(" · ") { it.title }.ifEmpty { "Nothing imported" }
             SetupPage.GOALS -> goals.joinToString(" · ") { it.text(providers.hasProviders).title }.ifEmpty { "Play my music" }
             SetupPage.SOULSEEK -> if (settings.soulseekEnabled) "On" else "Not set up"
-            SetupPage.SOUND -> "Full quality"
-            SetupPage.RELAX -> if (settings.ambience.keepPlayingWithMedia) "On their own or under your music" else "Pause while music plays"
             SetupPage.LYRICS -> listOfNotNull(
-                lyricsSourceLabel(settings.lyricsSource),
+                if (settings.lyricsSource.looksOnline) "Looked up online" else "From your files",
                 "word by word".takeIf { settings.wordSyncedLyrics },
                 "translated".takeIf { settings.autoTranslateLyrics },
             ).joinToString(" · ")
@@ -126,13 +123,7 @@ internal fun SetupRoundupPage(
                     AnimationSpeed.NONE -> "no motion"
                 },
             ).joinToString(" · ")
-            SetupPage.ENRICHER -> listOfNotNull(
-                enricherGroups(providers.metadataLabels).filter { it.isOn(settings.metadataEnricherOptions) }
-                    .joinToString(", ") { it.title }
-                    .ifEmpty { "Nothing chosen" },
-                if (pendingAutoEnrich ?: settings.autoEnrichEnabled) "automatic" else null,
-                "lyrics: ${lyricsSourceLabel(settings.lyricsSource).lowercase()}",
-            ).joinToString(" · ")
+            SetupPage.ENRICHER -> lookedUp.joinToString(", ").ifEmpty { "Nothing chosen" }
             SetupPage.WELCOME, SetupPage.ROUNDUP -> ""
         }
     }

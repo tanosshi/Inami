@@ -1,8 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
-import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Lyrics
 import com.tanos.inami.feature.shell.settings.LastFmLogo
@@ -27,8 +25,6 @@ internal enum class SetupPage(val shortTitle: String, val icon: ImageVector) {
     IMPORT("Import", Icons.Rounded.SwapHoriz),
     SOURCES("Sources", Icons.Rounded.TravelExplore),
     SOULSEEK("Soulseek", Icons.Rounded.Hub),
-    SOUND("Sound", Icons.Rounded.HighQuality),
-    RELAX("Relaxing sounds", Icons.Rounded.Bedtime),
     LYRICS("Lyrics", Icons.Rounded.Lyrics),
     ENRICHER("Song info", Icons.Rounded.AutoAwesome),
     LAST_FM("Last.fm", LastFmLogo),
@@ -46,8 +42,6 @@ internal enum class SetupPage(val shortTitle: String, val icon: ImageVector) {
             SOURCES -> listOf(MaterialShapes.SoftBurst, MaterialShapes.Gem, MaterialShapes.Pentagon)
             GOALS -> listOf(MaterialShapes.Clover4Leaf, MaterialShapes.Cookie7Sided, MaterialShapes.Diamond)
             SOULSEEK -> listOf(MaterialShapes.Gem, MaterialShapes.Clover8Leaf, MaterialShapes.Circle)
-            SOUND -> listOf(MaterialShapes.Sunny, MaterialShapes.Pill, MaterialShapes.Cookie12Sided)
-            RELAX -> listOf(MaterialShapes.Puffy, MaterialShapes.Oval, MaterialShapes.Circle)
             LYRICS -> listOf(MaterialShapes.Heart, MaterialShapes.Slanted, MaterialShapes.Cookie6Sided)
             LAST_FM -> listOf(MaterialShapes.Clover8Leaf, MaterialShapes.Heart, MaterialShapes.Cookie4Sided)
             PERSONALIZE -> listOf(MaterialShapes.Flower, MaterialShapes.Puffy, MaterialShapes.Oval)
@@ -64,8 +58,6 @@ internal enum class SetupPage(val shortTitle: String, val icon: ImageVector) {
             SOURCES -> MaterialShapes.SoftBurst
             GOALS -> MaterialShapes.Clover4Leaf
             SOULSEEK -> MaterialShapes.Gem
-            SOUND -> MaterialShapes.Cookie12Sided
-            RELAX -> MaterialShapes.Puffy
             LYRICS -> MaterialShapes.Cookie6Sided
             LAST_FM -> MaterialShapes.Clover8Leaf
             PERSONALIZE -> MaterialShapes.Flower
@@ -76,7 +68,12 @@ internal enum class SetupPage(val shortTitle: String, val icon: ImageVector) {
 }
 
 /** The pages for what someone wants Inami for. "Play my music" alone is over after the library and the look. */
-internal fun setupPages(goals: Set<UserGoal>, hasSearch: Boolean, hasSoulseek: Boolean): List<SetupPage> {
+internal fun setupPages(
+    goals: Set<UserGoal>,
+    hasSearch: Boolean,
+    hasSoulseek: Boolean,
+    lastFmWorks: Boolean = true,
+): List<SetupPage> {
     fun wants(vararg goal: UserGoal) = goal.any(goals::contains)
     return SetupPage.entries.filter { page ->
         when (page) {
@@ -85,11 +82,9 @@ internal fun setupPages(goals: Set<UserGoal>, hasSearch: Boolean, hasSoulseek: B
             // Playlists from another app mostly hold songs that aren't on the phone, and those play from a source.
             SetupPage.SOURCES -> hasSearch && wants(UserGoal.FIND_ONLINE, UserGoal.MOVE_IN)
             SetupPage.SOULSEEK -> hasSoulseek && wants(UserGoal.SOULSEEK)
-            SetupPage.SOUND -> wants(UserGoal.BEST_SOUND)
-            SetupPage.RELAX -> wants(UserGoal.RELAX)
             SetupPage.LYRICS -> wants(UserGoal.SING_ALONG)
             SetupPage.ENRICHER -> wants(UserGoal.FIND_ONLINE, UserGoal.MOVE_IN, UserGoal.SING_ALONG)
-            SetupPage.LAST_FM -> wants(UserGoal.STATS)
+            SetupPage.LAST_FM -> lastFmWorks && wants(UserGoal.STATS)
             SetupPage.LAYOUT -> (goals - UserGoal.MY_MUSIC).isNotEmpty()
         }
     }

@@ -1,10 +1,7 @@
 package com.tanos.inami.feature.shell.setup
 
-import com.tanos.inami.data.AvailablePlugin
-import com.tanos.inami.data.PluginRepository
 import com.tanos.inami.data.news.AppNews
 import com.tanos.inami.model.ColorSource
-import com.tanos.inami.model.PluginType
 import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.UserGoal
 import com.tanos.inami.provider.InstalledProviders
@@ -16,25 +13,24 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmHistoryRepository
 import com.tanos.inami.data.LastFmImportNetworkPolicy
 import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LastFmWarmupState
 import com.tanos.inami.data.LibraryRepository
-import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.feature.shell.markPermissionPromptsHandled
-import com.tanos.inami.feature.shell.settings.EnricherGroup
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.LyricsSource
-import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.refusesKey
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
@@ -44,10 +40,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -64,45 +60,15 @@ internal class SetupViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val libraryRepository: Lazy<LibraryRepository>,
     private val musicRepository: MusicRepository,
-    private val metadataRepository: Lazy<MetadataRepository>,
     private val lastFmHistory: Lazy<LastFmHistoryRepository>,
     lastFmWarmup: LastFmWarmup,
     installedProviders: InstalledProviders,
-    private val pluginRepository: PluginRepository,
+    private val lastFmAccess: Lazy<LastFmAccessRepository>,
+    /** What the song info page switches on. */
+    val fillIns: SetupFillIns,
     private val news: Lazy<AppNews>,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
-
-    /** Source plugins the default repository offers; picking one installs it so its sources show up below. */
-    val sourcePlugins: StateFlow<List<AvailablePlugin>> = pluginRepository.catalog
-        .map { catalog -> catalog.repositories.flatMap { it.plugins }.filter { it.entry.type == PluginType.SOURCE } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    private val _sourcesLoading = MutableStateFlow(true)
-    val sourcesLoading: StateFlow<Boolean> = _sourcesLoading
-
-    private val _busySources = MutableStateFlow<Set<String>>(emptySet())
-    val busySources: StateFlow<Set<String>> = _busySources
-
-    fun loadSources() {
-        viewModelScope.launch {
-            _sourcesLoading.value = true
-            pluginRepository.refresh()
-            _sourcesLoading.value = false
-        }
-    }
-
-    fun toggleSource(plugin: AvailablePlugin) {
-        val id = plugin.entry.id
-        if (id in _busySources.value || !plugin.compatible) return
-        _busySources.value = _busySources.value + id
-        // Installs outlive the page so a quick swipe onward doesn't cancel them.
-        appScope.launch {
-            val installed = plugin.installed
-            if (installed == null) pluginRepository.install(plugin) else pluginRepository.uninstall(installed)
-            _busySources.value = _busySources.value - id
-        }
-    }
 
     val settings: StateFlow<AppSettings?> = settingsRepository.observeSettings()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -116,8 +82,11 @@ internal class SetupViewModel @Inject constructor(
     val goals: StateFlow<Set<UserGoal>> = combine(pickedGoals, settings) { picked, saved -> picked ?: saved?.goals.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, pickedGoals.value.orEmpty())
 
-    val pages: StateFlow<List<SetupPage>> = goals.map(::pagesFor)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, pagesFor(goals.value))
+    /** False once Last.fm refused the key of this build; signing in would fail too, so its page goes. */
+    private val lastFmWorks = savedState.getStateFlow(KEY_LAST_FM_WORKS, true)
+
+    val pages: StateFlow<List<SetupPage>> = combine(goals, lastFmWorks, ::pagesFor)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, pagesFor(goals.value, lastFmWorks.value))
 
     val page: StateFlow<SetupPage> = combine(savedState.getStateFlow(KEY_PAGE, SetupPage.WELCOME.name), pages, ::pageNamed)
         .stateIn(viewModelScope, SharingStarted.Eagerly, pageNamed(savedState[KEY_PAGE], pages.value))
@@ -145,13 +114,9 @@ internal class SetupViewModel @Inject constructor(
 
     val lastFmHistoryState: StateFlow<LastFmHistoryImportState> = lastFmHistory.get().importState
 
-    /** Applied when the enricher page is left, so the background service only starts once the user moves on. */
-    private val _autoEnrich = MutableStateFlow<Boolean?>(null)
-    val autoEnrich: StateFlow<Boolean?> = _autoEnrich.asStateFlow()
-
-
     private var libraryPageSeen = false
     private var lastFmImportStartedFor: String? = null
+    private var lastFmCheck: Job? = null
 
     init {
         // Running setup again from Settings starts over at the first page.
@@ -173,8 +138,11 @@ internal class SetupViewModel @Inject constructor(
         val current = page.value
         if (current == target) return
         if (current == SetupPage.LIBRARY) libraryPageSeen = true
-        if (current == SetupPage.ENRICHER) applyAutoEnrich()
-        if (current == SetupPage.GOALS && target > current) answerGoals()
+        if (current == SetupPage.ENRICHER) fillIns.finish()
+        if (current == SetupPage.GOALS && target > current) {
+            answerGoals()
+            if (UserGoal.STATS in goals.value) checkLastFmKey()
+        }
         savedState[KEY_PAGE] = target.name
     }
 
@@ -201,7 +169,18 @@ internal class SetupViewModel @Inject constructor(
         appScope.launch { runCatching { settingsRepository.answerGoals(answer) } }
     }
 
-    private fun pagesFor(goals: Set<UserGoal>): List<SetupPage> = setupPages(goals, hasSearch, hasSoulseek)
+    private fun pagesFor(goals: Set<UserGoal>, lastFmWorks: Boolean): List<SetupPage> =
+        setupPages(goals, hasSearch, hasSoulseek, lastFmWorks)
+
+    /** Asked once, some pages before the one about Last.fm, and only when someone is going to see that page. */
+    private fun checkLastFmKey() {
+        if (lastFmCheck != null || savedState.get<Boolean>(KEY_LAST_FM_CHECKED) == true) return
+        lastFmCheck = viewModelScope.launch {
+            val refused = runCatching { lastFmAccess.get().checkCurrentKey() }.getOrNull()?.refusesKey ?: return@launch
+            savedState[KEY_LAST_FM_CHECKED] = true
+            if (page.value != SetupPage.LAST_FM) savedState[KEY_LAST_FM_WORKS] = !refused
+        }
+    }
 
     private fun pageNamed(name: String?, shown: List<SetupPage>): SetupPage =
         shown.firstOrNull { it.name == name } ?: SetupPage.WELCOME
@@ -210,7 +189,7 @@ internal class SetupViewModel @Inject constructor(
 
     /** Finishing and skipping both keep everything chosen so far; only the remaining steps are left at defaults. */
     fun complete() {
-        if (page.value == SetupPage.ENRICHER) applyAutoEnrich()
+        if (page.value == SetupPage.ENRICHER) fillIns.finish()
         if (page.value == SetupPage.LIBRARY) libraryPageSeen = true
         val current = settings.value
         // Skipping without an answer leaves every starting value alone, so running setup again can't rearrange Home.
@@ -224,7 +203,6 @@ internal class SetupViewModel @Inject constructor(
                     settingsRepository.setLegalDisclaimerAccepted(true)
                 }
                 if (answer != null) settingsRepository.answerGoals(answer)
-                settingsRepository.finishGoals()
                 news.get().startFresh()
                 settingsRepository.setSetupCompleted(true)
             }
@@ -277,18 +255,6 @@ internal class SetupViewModel @Inject constructor(
         appScope.launch { runCatching { libraryRepository.get().rescan() } }
     }
 
-    fun setEnricherGroup(group: EnricherGroup, enabled: Boolean) {
-        update { setMetadataSources(group.options.mapTo(HashSet()) { it.first }, enabled) }
-    }
-
-    fun setAutoEnrich(enabled: Boolean) {
-        _autoEnrich.value = enabled
-    }
-
-    fun setTelemetry(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setTelemetryEnabled(enabled) }
-    }
-
     fun onLastFmConnected(username: String) {
         if (username.isBlank() || lastFmImportStartedFor.equals(username, ignoreCase = true)) return
         lastFmImportStartedFor = username
@@ -314,17 +280,6 @@ internal class SetupViewModel @Inject constructor(
         appScope.launch { runCatching { lastFmHistory.get().action() } }
     }
 
-    private fun applyAutoEnrich() {
-        val choice = _autoEnrich.value ?: return
-        _autoEnrich.value = null
-        appScope.launch {
-            runCatching {
-                settingsRepository.setAutoEnrichEnabled(choice)
-                if (choice) metadataRepository.get().enrichNewSongs()
-            }
-        }
-    }
-
     private fun update(block: suspend SettingsRepository.() -> Unit) {
         viewModelScope.launch { runCatching { settingsRepository.block() } }
     }
@@ -336,10 +291,9 @@ internal class SetupViewModel @Inject constructor(
     private companion object {
         const val KEY_PAGE = "setup_page_name"
         const val KEY_GOALS = "setup_goals"
+        const val KEY_LAST_FM_WORKS = "setup_last_fm_works"
+        const val KEY_LAST_FM_CHECKED = "setup_last_fm_checked"
         const val STOP_TIMEOUT_MS = 5_000L
         const val PREVIEW_ARTWORK_CANDIDATES = 12
     }
 }
-
-internal fun EnricherGroup.isOn(options: Set<MetadataEnricherOption>): Boolean =
-    options.containsAll(this.options.map { it.first })

@@ -104,6 +104,12 @@ internal class LastFmAccessRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun checkCurrentKey(): LastFmKeyCheck {
+        val current = withContext(io) { config.current() }
+        if (!current.isConfigured) return LastFmKeyCheck.InvalidKey
+        return validator.check(LastFmCredentials(current.apiKey, current.sharedSecret))
+    }
+
     override suspend fun resume() {
         withContext(io) { guard.resume() }
     }

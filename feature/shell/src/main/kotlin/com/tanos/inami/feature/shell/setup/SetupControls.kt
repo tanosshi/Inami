@@ -1,6 +1,19 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import com.tanos.inami.designsystem.health.FeatureLine
+import com.tanos.inami.model.FeatureId
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import com.tanos.inami.designsystem.component.InamiSwitch
@@ -166,6 +179,7 @@ internal fun SetupPageLayout(
                 text = title,
                 style = if (compact) MaterialTheme.typography.headlineSmallEmphasized else MaterialTheme.typography.headlineMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = subtitle,
@@ -486,7 +500,39 @@ internal fun <T> SetupConnectedChoice(
     }
 }
 
-/** A square-ish option tile for picking one of a few choices laid out in a grid. */
+/** Two tiles to a row, one where text is large. An odd first tile takes a whole row, so none hangs alone at the end. */
+@Composable
+internal fun <T> SetupTileGrid(
+    items: List<T>,
+    modifier: Modifier = Modifier,
+    tile: @Composable (item: T, corners: OuterCorners, wide: Boolean, modifier: Modifier) -> Unit,
+) {
+    BoxWithConstraints(modifier) {
+        val columns = if (maxWidth / LocalDensity.current.fontScale < TileGridMinWidth) 1 else 2
+        val rows = remember(items, columns) { tileRows(items, columns) }
+        Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+            rows.forEachIndexed { row, tiles ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                ) {
+                    tiles.forEachIndexed { column, item ->
+                        tile(item, OuterCorners.grid(row, column, rows.size, tiles.size), tiles.size == 1, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun <T> tileRows(items: List<T>, columns: Int): List<List<T>> {
+    val first = items.size % columns
+    return listOfNotNull(items.take(first).takeIf { it.isNotEmpty() }) + items.drop(first).chunked(columns)
+}
+
+private val TileGridMinWidth = 240.dp
+
+/** An option in a [SetupTileGrid]: upright in a pair, its text beside the badge when it has the row to itself. */
 @Composable
 internal fun SetupOptionTile(
     selected: Boolean,
@@ -498,6 +544,10 @@ internal fun SetupOptionTile(
     corners: OuterCorners = OuterCorners.Alone,
     /** Several tiles can be on at once. */
     multiple: Boolean = false,
+    wide: Boolean = false,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    failed: Boolean = false,
 ) {
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
@@ -513,11 +563,27 @@ internal fun SetupOptionTile(
         motion.effects(),
         label = "setupTileContent",
     )
+    val badge = @Composable {
+        AnimatedContent(targetState = busy, transitionSpec = motion.crossfade(), label = "setupTileBadge") { working ->
+            if (working) LoadingIndicator(Modifier.size(TileBadgeSize)) else SetupMorphBadge(selected = selected, icon = icon, size = TileBadgeSize)
+        }
+    }
+    val text = @Composable {
+        Column {
+            Text(title, style = if (selected) MaterialTheme.typography.titleSmallEmphasized else MaterialTheme.typography.titleSmall)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (failed) colors.error else content.copy(alpha = 0.78f),
+            )
+        }
+    }
     Surface(
         onClick = {
             haptic.pillTabSwitch()
             onClick()
         },
+        enabled = enabled,
         shape = pressMorphShape(corners, interactionSource),
         color = container,
         contentColor = content,
@@ -527,14 +593,69 @@ internal fun SetupOptionTile(
             role = if (multiple) Role.Checkbox else Role.RadioButton
         },
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SetupMorphBadge(selected = selected, icon = icon, size = 40.dp)
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(description, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.78f))
+        val inner = Modifier.padding(14.dp).alpha(if (enabled) 1f else 0.38f)
+        if (wide) {
+            Row(inner, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                badge()
+                text()
+            }
+        } else {
+            Column(inner, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                badge()
+                text()
             }
         }
     }
+}
+
+private val TileBadgeSize = 40.dp
+
+/** A row that opens to show more about its [title]; the chevron turns with it. */
+@Composable
+internal fun SetupExpandableRow(
+    index: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    summary: String? = null,
+    details: @Composable ColumnScope.() -> Unit,
+) {
+    val motion = InamiMotion.current
+    val haptic = LocalHapticController.current
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, motion.spatial(), label = "setupChevron")
+    SegmentedListItem(
+        index = index,
+        count = count,
+        onClick = {
+            haptic.quickClick()
+            expanded = !expanded
+        },
+        onClickLabel = stringResource(if (expanded) R.string.shell_collapse else R.string.shell_expand),
+        contentPadding = SetupRowPadding,
+        modifier = Modifier.animateContentSize(motion.spatial()),
+    ) {
+        SetupIconBadge(icon)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (summary != null) {
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (expanded) details()
+        }
+        Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.graphicsLayer { rotationZ = turn })
+    }
+}
+
+/** What a switch of a connected group still lacks, as a member of that group between two of its rows. */
+@Composable
+internal fun SetupFeatureNeed(id: FeatureId) {
+    FeatureLine(
+        id,
+        Modifier
+            .clip(groupShape(OuterCorners(topStart = false, topEnd = false, bottomEnd = false, bottomStart = false)))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+    )
 }
 
 /** A compact line inside a card: an icon and a label, with an optional note under it. */

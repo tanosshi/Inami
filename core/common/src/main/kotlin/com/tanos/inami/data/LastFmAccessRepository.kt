@@ -14,5 +14,8 @@ interface LastFmAccessRepository {
 
     suspend fun useBuiltInKey()
 
+    /** Asks Last.fm once whether it accepts the key in use. Sends the key and its signature, nothing about the person. */
+    suspend fun checkCurrentKey(): LastFmKeyCheck
+
     suspend fun resume()
 }

@@ -2,49 +2,41 @@ package com.tanos.inami.feature.shell.setup
 
 import androidx.compose.ui.res.stringResource
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.settings.SpotifyLogo
 import com.tanos.inami.feature.shell.settings.YouTubeLogo
-import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ui.accountUi
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.SmartDisplay
 import com.tanos.inami.data.YouTubeMusicConnection
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,11 +51,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +63,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.migration.MigrationSource
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.SegmentedListItem
 
 private class ExportGuide(val icon: ImageVector, val app: String, val steps: String)
 
@@ -124,28 +115,22 @@ private val exportGuides = listOf(
 )
 
 @Composable
-internal fun SetupImportPage(
-    viewModel: SetupImportViewModel,
-    onNext: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun SetupImportPage(viewModel: SetupImportViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var migrating by rememberSaveable { mutableStateOf(state.receipts.isNotEmpty()) }
-    val motion = InamiMotion.current
+    val connections by viewModel.connections.collectAsStateWithLifecycle()
+    val loginErrors by viewModel.loginErrors.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.inspect(uri)
     }
-    val youTubeConnection by viewModel.youTubeConnection.collectAsStateWithLifecycle()
-    val youTubeError by viewModel.youTubeError.collectAsStateWithLifecycle()
-    var showYouTubeLogin by rememberSaveable { mutableStateOf(false) }
-    val youTube = LocalProviders.current.uis.firstOrNull { it.providerId == ProviderIds.YOUTUBE }
-    val cardCount = if (youTube != null) 3 else 2
-    if (showYouTubeLogin) {
-        youTube?.AccountLoginSheet(
-            onDismiss = { showYouTubeLogin = false },
-            onLoggedIn = { cookies ->
-                showYouTubeLogin = false
-                viewModel.connectYouTube(cookies)
+    var loggingInTo by rememberSaveable { mutableStateOf<OnlineService?>(null) }
+    val providers = LocalProviders.current
+    val services = remember(providers) { listOf(OnlineService.SPOTIFY, OnlineService.YOUTUBE_MUSIC).filter { providers.accountUi(it) != null } }
+    loggingInTo?.let { service ->
+        providers.accountUi(service)?.AccountLoginSheet(
+            onDismiss = { loggingInTo = null },
+            onLoggedIn = { session ->
+                loggingInTo = null
+                viewModel.connect(service, session)
             },
         )
     }
@@ -156,80 +141,38 @@ internal fun SetupImportPage(
         subtitle = stringResource(R.string.setup_bring_your_playlists_equalizer_presets_or),
         modifier = modifier,
     ) {
-        // The question collapses away once answered with yes, and the import tools grow in where it was.
-        AnimatedVisibility(
-            visible = !migrating,
-            enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
-            exit = fadeOut(motion.fastEffects()) +
-                scaleOut(motion.spatial(), targetScale = 0.94f) +
-                shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SetupSegmentedColumn {
-                SetupChoiceCard(
-                    corners = OuterCorners.stacked(0, 2),
-                    selected = false,
-                    radio = true,
-                    icon = Icons.Rounded.SwapHoriz,
-                    title = stringResource(R.string.setup_yes_bring_my_music_over),
-                    description = stringResource(R.string.setup_import_exports_from_spotify_youtube_music),
-                    onClick = { migrating = true },
-                )
-                SetupChoiceCard(
-                    corners = OuterCorners.stacked(1, 2),
-                    selected = false,
-                    radio = true,
-                    icon = Icons.Rounded.NewReleases,
-                    title = stringResource(R.string.setup_no_im_starting_fresh),
-                    description = stringResource(R.string.setup_skip_this_step_settings_backup_import),
-                    onClick = onNext,
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = migrating,
-            enter = fadeIn(motion.effects()) +
-                slideInVertically(motion.spatial()) { it / 6 } +
-                expandVertically(motion.spatial(), expandFrom = Alignment.Top),
-            exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SetupSegmentedColumn {
-                    ImportStepCard(
-                        step = state.step,
-                        corners = OuterCorners.stacked(0, cardCount),
-                        onPick = { picker.launch(arrayOf("*/*")) },
-                        onToggle = viewModel::toggle,
-                        onToggleAll = viewModel::toggleAll,
-                        onConfirm = viewModel::confirm,
-                        onDismiss = viewModel::dismiss,
-                    )
-                    if (youTube != null) {
-                        YouTubeLoginCard(
-                            connection = youTubeConnection,
-                            error = youTubeError,
-                            corners = OuterCorners.stacked(1, cardCount),
-                            onLogin = { showYouTubeLogin = true },
-                        )
-                    }
-                    SetupChoiceCard(
-                        corners = OuterCorners.stacked(cardCount - 1, cardCount),
-                        selected = false,
-                        icon = Icons.AutoMirrored.Rounded.Undo,
-                        title = stringResource(R.string.setup_not_switching_apps),
-                        description = stringResource(R.string.setup_go_back_to_the_question),
-                        onClick = { migrating = false },
+                services.forEachIndexed { index, service ->
+                    AccountLoginCard(
+                        service = service,
+                        connection = connections[service],
+                        error = loginErrors[service],
+                        corners = OuterCorners.stacked(index, services.size + 1),
+                        onLogin = { loggingInTo = service },
                     )
                 }
-                state.receipts.asReversed().forEach { receipt -> ReceiptRow(receipt) }
-                SetupGroupTitle(stringResource(R.string.setup_how_to_export_from_your_old_app))
-                ExportGuides()
+                ImportStepCard(
+                    step = state.step,
+                    corners = OuterCorners.stacked(services.size, services.size + 1),
+                    onPick = { picker.launch(arrayOf("*/*")) },
+                    onToggle = viewModel::toggle,
+                    onToggleAll = viewModel::toggleAll,
+                    onConfirm = viewModel::confirm,
+                    onDismiss = viewModel::dismiss,
+                    mainAction = services.isEmpty(),
+                )
             }
+            state.receipts.asReversed().forEach { receipt -> ReceiptRow(receipt) }
+            SetupGroupTitle(stringResource(R.string.setup_guides_to_export))
+            ExportGuides()
         }
     }
 }
 
 @Composable
-private fun YouTubeLoginCard(
+private fun AccountLoginCard(
+    service: OnlineService,
     connection: YouTubeMusicConnection,
     error: String?,
     corners: OuterCorners,
@@ -237,64 +180,60 @@ private fun YouTubeLoginCard(
 ) {
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
+    val spotify = service == OnlineService.SPOTIFY
     val connected = connection as? YouTubeMusicConnection.Connected
+    val problem = error ?: (connection as? YouTubeMusicConnection.Error)?.message
+    val state = when {
+        connected != null -> LoginState.CONNECTED
+        connection == YouTubeMusicConnection.Loading -> LoginState.LOADING
+        else -> LoginState.SIGNED_OUT
+    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = groupShape(corners),
         modifier = Modifier.fillMaxWidth().animateContentSize(motion.spatial()),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                SetupMorphBadge(selected = connected != null, icon = Icons.Rounded.SmartDisplay)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (connected != null) stringResource(R.string.setup_youtube_music_connected) else stringResource(R.string.setup_log_in_to_youtube),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        if (connected != null) {
-                            stringResource(R.string.setup_and_your_library_are_loaded_in, plural(connected.library.playlists.size, "playlist"))
-                        } else {
-                            stringResource(R.string.setup_connecting_your_account_loads_your)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        Row(
+            modifier = Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SetupMorphBadge(selected = connected != null, icon = if (spotify) SpotifyLogo else YouTubeLogo, size = 32.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(if (connected != null) R.string.setup_connected else R.string.setup_log_in_to, service.label),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    when {
+                        connected != null -> stringResource(R.string.setup_loaded, plural(connected.library.playlists.size, "playlist"))
+                        state == LoginState.LOADING -> stringResource(R.string.setup_loading_your_playlists)
+                        problem != null -> problem
+                        spotify -> stringResource(R.string.setup_spotify_loads)
+                        else -> stringResource(R.string.setup_youtube_loads)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state == LoginState.SIGNED_OUT && problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            AnimatedContent(
-                targetState = when (connection) {
-                    is YouTubeMusicConnection.Connected -> YouTubeCardState.CONNECTED
-                    YouTubeMusicConnection.Loading -> YouTubeCardState.LOADING
-                    else -> YouTubeCardState.SIGNED_OUT
-                },
-                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                label = "setupYouTubeLogin",
-            ) { state ->
-                when (state) {
-                    YouTubeCardState.LOADING -> BusyLine(stringResource(R.string.setup_loading_your_youtube_music_library))
-                    YouTubeCardState.CONNECTED -> Unit
-                    YouTubeCardState.SIGNED_OUT -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val message = error ?: (connection as? YouTubeMusicConnection.Error)?.message
-                        if (message != null) {
-                            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.quickClick()
-                                onLogin()
-                            },
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (message != null) stringResource(R.string.shell_try_again) else stringResource(R.string.setup_log_in_to_youtube)) }
-                    }
+            AnimatedContent(targetState = state, transitionSpec = motion.crossfade(), label = "setupAccountLogin") { shown ->
+                when (shown) {
+                    LoginState.LOADING -> LoadingIndicator(Modifier.size(48.dp))
+                    LoginState.CONNECTED -> Unit
+                    LoginState.SIGNED_OUT -> FilledTonalButton(
+                        onClick = {
+                            haptic.quickClick()
+                            onLogin()
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text(stringResource(if (problem != null) R.string.shell_try_again else R.string.setup_log_in)) }
                 }
             }
         }
     }
 }
 
-private enum class YouTubeCardState { SIGNED_OUT, LOADING, CONNECTED }
+private enum class LoginState { SIGNED_OUT, LOADING, CONNECTED }
 
 @Composable
 internal fun ImportStepCard(
@@ -481,6 +420,7 @@ internal fun ReceiptRow(receipt: ImportReceipt) {
         ReceiptKind.BACKUP -> Icons.Rounded.Restore
         ReceiptKind.EQUALIZER -> Icons.Rounded.GraphicEq
         ReceiptKind.YOUTUBE -> YouTubeLogo
+        ReceiptKind.SPOTIFY -> SpotifyLogo
     }
     SetupNote(icon = icon, text = "${receipt.title}. ${receipt.detail}.", tone = MaterialTheme.colorScheme.secondaryContainer)
 }
@@ -489,34 +429,11 @@ internal fun ReceiptRow(receipt: ImportReceipt) {
 @Composable
 internal fun ExportGuides() {
     SetupSegmentedColumn {
-        exportGuides.forEachIndexed { index, guide -> GuideRow(index, exportGuides.size, guide) }
-    }
-}
-
-@Composable
-private fun GuideRow(index: Int, count: Int, guide: ExportGuide) {
-    val motion = InamiMotion.current
-    var expanded by rememberSaveable(guide.app) { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (expanded) 180f else 0f, motion.spatial(), label = "guideChevron")
-    SegmentedListItem(
-        index = index,
-        count = count,
-        onClick = { expanded = !expanded },
-        contentPadding = SetupRowPadding,
-        modifier = Modifier.animateContentSize(motion.spatial()),
-    ) {
-        SetupIconBadge(guide.icon)
-        Column(Modifier.weight(1f)) {
-            Text(guide.app, style = MaterialTheme.typography.titleSmall)
-            if (expanded) {
+        exportGuides.forEachIndexed { index, guide ->
+            SetupExpandableRow(index, exportGuides.size, guide.icon, guide.app) {
                 Text(guide.steps, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Icon(
-            Icons.Rounded.ExpandMore,
-            contentDescription = if (expanded) stringResource(R.string.shell_collapse) else stringResource(R.string.shell_expand),
-            modifier = Modifier.graphicsLayer { rotationZ = turn },
-        )
     }
 }
 

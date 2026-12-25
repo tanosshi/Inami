@@ -118,17 +118,15 @@ internal fun SetupFlow(
                         when (target) {
                             SetupPage.WELCOME -> SetupWelcomePage()
                             SetupPage.LIBRARY -> SetupLibraryPage(viewModel, onAudioPermissionGranted)
-                            SetupPage.IMPORT -> SetupImportPage(importViewModel, onNext = viewModel::next)
+                            SetupPage.IMPORT -> SetupImportPage(importViewModel)
                             SetupPage.GOALS -> SetupGoalsPage(goals, viewModel::toggleGoal)
                             SetupPage.SOURCES -> SetupSourcesPage(settings, soulseekHasOwnPage = SetupPage.SOULSEEK in pages)
                             SetupPage.SOULSEEK -> SetupSoulseekPage()
-                            SetupPage.SOUND -> SetupSoundPage()
-                            SetupPage.RELAX -> SetupRelaxPage(shown = page == SetupPage.RELAX)
                             SetupPage.LYRICS -> SetupLyricsPage(settings, viewModel)
                             SetupPage.LAST_FM -> SetupLastFmPage(settings, viewModel, lastFm, onNext = viewModel::next)
                             SetupPage.PERSONALIZE -> SetupPersonalizePage(settings, viewModel)
                             SetupPage.LAYOUT -> SetupLayoutPage(settings, viewModel)
-                            SetupPage.ENRICHER -> SetupEnricherPage(settings, viewModel, lyricsHavePage = SetupPage.LYRICS in pages)
+                            SetupPage.ENRICHER -> SetupEnricherPage(settings, viewModel.fillIns, lyricsHavePage = SetupPage.LYRICS in pages)
                             SetupPage.ROUNDUP -> SetupRoundupPage(
                                 settings = settings,
                                 viewModel = viewModel,

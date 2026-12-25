@@ -21,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SegmentedListItem
-import com.tanos.inami.designsystem.health.FeatureLine
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LanguagePickerDialog
@@ -59,7 +58,7 @@ internal fun SetupLyricsPage(settings: AppSettings, viewModel: SetupViewModel, m
                     }
                 },
             )
-            FeatureLine(FeatureId.ONLINE_LYRICS)
+            SetupFeatureNeed(FeatureId.ONLINE_LYRICS)
             SetupSwitchItem(
                 index = 1,
                 count = 2,
@@ -81,7 +80,7 @@ internal fun SetupLyricsPage(settings: AppSettings, viewModel: SetupViewModel, m
                 checked = settings.autoTranslateLyrics,
                 onCheckedChange = { on -> health.toggle(FeatureId.AUTO_TRANSLATE, on) { viewModel.setAutoTranslate(on) } },
             )
-            FeatureLine(FeatureId.AUTO_TRANSLATE)
+            SetupFeatureNeed(FeatureId.AUTO_TRANSLATE)
             SegmentedListItem(
                 index = 1,
                 count = 2,

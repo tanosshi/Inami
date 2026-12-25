@@ -438,6 +438,16 @@ class CrossSyncRepositoryImplTest {
     }
 
     @Test
+    fun `a local copy plays the songs that are on the phone from their files`() = run {
+        val mine = song("Shared")
+        spotify.tracks[SPOTIFY_PLAYLIST] = mutableListOf(spotifyTrack("a", "Shared"), spotifyTrack("b", "Only Online"))
+
+        val id = offline.makeLocalCopy(YouTubeMusicPlaylist(id = SPOTIFY_PLAYLIST, title = "Online")).getOrThrow()
+
+        assertEquals(mapOf("spotify:track:a" to mine, "spotify:track:b" to null), backing(id))
+    }
+
+    @Test
     fun `downloading keeps a synced playlist the YouTube Music one until syncing stops`() = run {
         online.tracks["PL1"] = mutableListOf(track("id000000001", "First"))
         val id = offline.keepSynced(YouTubeMusicPlaylist(id = "PL1", title = "Online")).getOrThrow()

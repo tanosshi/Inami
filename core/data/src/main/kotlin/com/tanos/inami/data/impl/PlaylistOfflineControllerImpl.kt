@@ -168,6 +168,8 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
             }
         }
         playlist.thumbnailUrl?.let { playlistRepository.setPlaylistCover(playlistId, it) }
+        // Nothing looks for its songs on the phone later: only linked playlists are matched again.
+        linkedPlaylists.backOwnedSongs(playlistId, linkedPlaylists.libraryMatcher())
         playlistRepository.unlinkYouTubeMusicPlaylist(playlistId)
     }
 
