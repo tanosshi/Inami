@@ -11,7 +11,7 @@
   "gain_db": 12.6,
   "lufs": -17.1,
   "eq_max_db": 6.0,
-  "bytes": 830602
+  "bytes": 681830
  },
  {
   "file": "ocean_02.opus",
@@ -25,7 +25,7 @@
   "gain_db": 12.5,
   "lufs": -17.0,
   "eq_max_db": 6.0,
-  "bytes": 1118630
+  "bytes": 917062
  },
  {
   "file": "ocean_03.opus",
@@ -39,7 +39,7 @@
   "gain_db": 14.0,
   "lufs": -17.0,
   "eq_max_db": 6.0,
-  "bytes": 1124473
+  "bytes": 922729
  },
  {
   "file": "ocean_04.opus",
@@ -53,7 +53,7 @@
   "gain_db": 11.0,
   "lufs": -17.0,
   "eq_max_db": 6.0,
-  "bytes": 725763
+  "bytes": 594913
  },
  {
   "file": "ocean_05.opus",
@@ -67,7 +67,7 @@
   "gain_db": 16.2,
   "lufs": -17.0,
   "eq_max_db": 4.3,
-  "bytes": 1175209
+  "bytes": 965566
  },
  {
   "file": "ocean_06.opus",
@@ -81,7 +81,7 @@
   "gain_db": 16.9,
   "lufs": -17.0,
   "eq_max_db": 5.1,
-  "bytes": 1094375
+  "bytes": 898361
  },
  {
   "file": "ocean_07.opus",
@@ -95,7 +95,7 @@
   "gain_db": 13.0,
   "lufs": -17.0,
   "eq_max_db": 3.7,
-  "bytes": 1374746
+  "bytes": 1131033
  },
  {
   "file": "ocean_08.opus",
@@ -109,7 +109,7 @@
   "gain_db": 12.1,
   "lufs": -17.0,
   "eq_max_db": 3.6,
-  "bytes": 1351057
+  "bytes": 1111485
  },
  {
   "file": "ocean_09.opus",
@@ -123,7 +123,7 @@
   "gain_db": 12.8,
   "lufs": -17.0,
   "eq_max_db": 3.0,
-  "bytes": 1475364
+  "bytes": 1211724
  },
  {
   "file": "ocean_10.opus",
@@ -137,7 +137,7 @@
   "gain_db": 12.7,
   "lufs": -17.0,
   "eq_max_db": 3.4,
-  "bytes": 1026092
+  "bytes": 843672
  },
  {
   "file": "ocean_11.opus",
@@ -151,6 +151,6 @@
   "gain_db": 11.7,
   "lufs": -17.0,
   "eq_max_db": 3.6,
-  "bytes": 984795
+  "bytes": 809549
  }
 ]

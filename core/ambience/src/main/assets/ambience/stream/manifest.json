@@ -53,7 +53,7 @@
   "gain_db": -5.9,
   "lufs": -22.0,
   "eq_max_db": 7.6,
-  "bytes": 1144483
+  "bytes": 716095
  },
  {
   "file": "stream_05.opus",
@@ -67,7 +67,7 @@
   "gain_db": -6.0,
   "lufs": -22.0,
   "eq_max_db": 7.0,
-  "bytes": 1176237
+  "bytes": 735893
  },
  {
   "file": "stream_06.opus",
@@ -81,7 +81,7 @@
   "gain_db": -6.1,
   "lufs": -22.0,
   "eq_max_db": 6.9,
-  "bytes": 1130370
+  "bytes": 707316
  },
  {
   "file": "stream_07.opus",
