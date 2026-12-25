@@ -118,6 +118,7 @@ class LastFmConnectViewModel @Inject constructor(
                 is InamiResult.Success -> {
                     LastFmDebugLog.i("ui/completeAuth", "Session exchange succeeded for ${result.data.profile.username}")
                     setState(LastFmAuthState.Verification(result.data), "Show account verification")
+                    if (result.data.profile.avatarUrl.isNullOrBlank()) loadPendingPicture(result.data.profile.username)
                 }
                 is InamiResult.Error -> {
                     val code = (result.throwable as? LastFmApiException)?.code
@@ -140,6 +141,16 @@ class LastFmConnectViewModel @Inject constructor(
                 }
                 InamiResult.Loading -> Unit
             }
+        }
+    }
+
+    private fun loadPendingPicture(username: String) {
+        viewModelScope.launch {
+            val picture = lastFmRepository.pendingAccountPicture() ?: return@launch
+            val shown = _authState.value as? LastFmAuthState.Verification ?: return@launch
+            if (shown.data.profile.username != username) return@launch
+            val profile = shown.data.profile.copy(avatarUrl = picture)
+            setState(shown.copy(data = shown.data.copy(profile = profile)), "Account picture loaded")
         }
     }
 

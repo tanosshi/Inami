@@ -29,21 +29,25 @@ import org.json.JSONTokener
 
 internal data class RawShout(val user: String, val text: String, val avatar: String, val date: String)
 
-internal sealed interface BrowserShoutbox {
-    data class Shouts(val shouts: List<RawShout>) : BrowserShoutbox
-    data object NotFound : BrowserShoutbox
-    data object RateLimited : BrowserShoutbox
-    data class Failed(val reason: String) : BrowserShoutbox
+internal sealed interface BrowserPage<out T> {
+    data class Loaded<T>(val content: T) : BrowserPage<T>
+    data object NotFound : BrowserPage<Nothing>
+    data object RateLimited : BrowserPage<Nothing>
+    data class Failed(val reason: String) : BrowserPage<Nothing>
 }
 
 internal fun interface ShoutboxBrowser {
-    suspend fun read(url: String): BrowserShoutbox
+    suspend fun read(url: String): BrowserPage<List<RawShout>>
+}
+
+internal fun interface ProfilePictureBrowser {
+    suspend fun readPicture(profileUrl: String): BrowserPage<String>
 }
 
 internal class WebViewShoutboxBrowser(
     private val context: Context,
     private val networkAccess: NetworkAccessPolicy,
-) : ShoutboxBrowser {
+) : ShoutboxBrowser, ProfilePictureBrowser {
     private val mutex = Mutex()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
@@ -51,15 +55,19 @@ internal class WebViewShoutboxBrowser(
     private var lastLoadEndMs = Long.MIN_VALUE / 2
     private var providerLoaded = false
 
-    override suspend fun read(url: String): BrowserShoutbox = mutex.withLock {
+    override suspend fun read(url: String): BrowserPage<List<RawShout>> = load(url, SNAPSHOT_SCRIPT) { it.shouts() }
+
+    override suspend fun readPicture(profileUrl: String): BrowserPage<String> = load(profileUrl, PICTURE_SCRIPT) { it.optString("a") }
+
+    private suspend fun <T> load(url: String, script: String, content: (JSONObject) -> T): BrowserPage<T> = mutex.withLock {
         val wait = lastLoadEndMs + MIN_INTERVAL_MS - SystemClock.elapsedRealtime()
         if (wait > 0) delay(wait)
-        if (networkAccess.isOffline) return@withLock BrowserShoutbox.Failed(NetworkAccessPolicy.OFFLINE_MESSAGE)
+        if (networkAccess.isOffline) return@withLock BrowserPage.Failed(NetworkAccessPolicy.OFFLINE_MESSAGE)
         loadWebViewProvider()
         try {
             withContext(Dispatchers.Main) {
-                withTimeoutOrNull(LOAD_TIMEOUT_MS) { readOnMain(url) }
-                    ?: BrowserShoutbox.Failed("Last.fm browser check timed out")
+                withTimeoutOrNull(LOAD_TIMEOUT_MS) { readOnMain(url, script, content) }
+                    ?: BrowserPage.Failed("Last.fm browser check timed out")
             }
         } finally {
             lastLoadEndMs = SystemClock.elapsedRealtime()
@@ -67,8 +75,8 @@ internal class WebViewShoutboxBrowser(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun readOnMain(url: String): BrowserShoutbox {
-        val webView = obtainWebView() ?: return BrowserShoutbox.Failed("WebView unavailable")
+    private suspend fun <T> readOnMain(url: String, script: String, content: (JSONObject) -> T): BrowserPage<T> {
+        val webView = obtainWebView() ?: return BrowserPage.Failed("WebView unavailable")
         val frame = MainFrameState()
         var keepForReuse = false
         try {
@@ -102,29 +110,29 @@ internal class WebViewShoutboxBrowser(
             var unrecognized = 0
             while (true) {
                 delay(POLL_MS)
-                frame.error?.let { return BrowserShoutbox.Failed("Last.fm page failed: $it") }
+                frame.error?.let { return BrowserPage.Failed("Last.fm page failed: $it") }
                 when (frame.httpStatus) {
                     404 -> {
                         keepForReuse = true
-                        return BrowserShoutbox.NotFound
+                        return BrowserPage.NotFound
                     }
                     429 -> {
                         keepForReuse = true
-                        return BrowserShoutbox.RateLimited
+                        return BrowserPage.RateLimited
                     }
                 }
-                val snapshot = webView.evaluate(SNAPSHOT_SCRIPT)?.let(::JSONObject) ?: continue
+                val snapshot = webView.evaluate(script)?.let(::JSONObject) ?: continue
                 when (snapshot.optString("s")) {
                     "limited" -> {
                         keepForReuse = true
-                        return BrowserShoutbox.RateLimited
+                        return BrowserPage.RateLimited
                     }
                     "ok" -> {
                         keepForReuse = true
-                        return BrowserShoutbox.Shouts(snapshot.shouts())
+                        return BrowserPage.Loaded(content(snapshot))
                     }
                     "other" -> if (++unrecognized >= UNRECOGNIZED_POLLS) {
-                        return BrowserShoutbox.Failed("unrecognized Last.fm page \"${snapshot.optString("t")}\"")
+                        return BrowserPage.Failed("unrecognized Last.fm page \"${snapshot.optString("t")}\"")
                     }
                     else -> unrecognized = 0
                 }
@@ -223,12 +231,25 @@ internal class WebViewShoutboxBrowser(
         const val LASTFM_HOST = "last.fm"
         val BLOCKED_EXTENSIONS = listOf(".css", ".json", ".woff", ".woff2", ".ttf", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico")
 
-        val SNAPSHOT_SCRIPT = """
-            (function () {
+        const val PAGE_CHECKS = """
               var d = document;
               if (d.readyState !== 'complete' || d.title === 'Client Challenge' ||
                   d.querySelector('script[src*="/_fs-ch-"]')) return JSON.stringify({ s: 'wait' });
               if (/rate limited/i.test(d.title)) return JSON.stringify({ s: 'limited' });
+        """
+
+        /** Only the header shows the account itself; the shouts below it carry other people's pictures. */
+        val PICTURE_SCRIPT = """
+            (function () {
+              $PAGE_CHECKS
+              var picture = d.querySelector('.header-avatar img[src*="/i/u/"]');
+              return JSON.stringify({ s: picture ? 'ok' : 'other', t: d.title, a: picture ? picture.src : '' });
+            })()
+        """.trimIndent()
+
+        val SNAPSHOT_SCRIPT = """
+            (function () {
+              $PAGE_CHECKS
               var items = d.querySelectorAll('li.shout-list-item'), out = [];
               for (var i = 0; i < items.length; i++) {
                 var li = items[i], user = li.querySelector('.link-block-target'), body = li.querySelector('.shout-body'),

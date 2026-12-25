@@ -89,6 +89,12 @@ interface LastFmPageCommentsSource {
     suspend fun artistComments(name: String, http: MetadataHttp): List<EnrichedComment>
 }
 
+/** The picture on a Last.fm profile page, for API keys that may not read accounts; read from the website, so full build only. */
+fun interface LastFmProfilePictureSource {
+    /** Null when the page couldn't be read. */
+    suspend fun pictureUrl(username: String): String?
+}
+
 /** Everything the provider modules add to enrichment. The play build passes [None]. */
 data class MetadataExtensions(
     val comments: List<OnlineCommentSource> = emptyList(),

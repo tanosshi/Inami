@@ -5,12 +5,15 @@ import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmLibraryImporter
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.internal.LastFmProfileCacheStore
 import com.tanos.inami.data.internal.LastFmSessionStore
+import com.tanos.inami.data.metadata.sources.LastFmProfilePictureSource
 import com.tanos.inami.data.scan.LibraryIndexer
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LastFmAccessState
 import com.tanos.inami.model.LastFmLibraryImport
 import com.tanos.inami.model.LastFmPreferences
+import com.tanos.inami.model.LastFmProfile
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.network.LastFmApi
 import com.tanos.inami.network.lastfm.LASTFM_PRO_REQUIRED
@@ -19,11 +22,16 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.io.IOException
+import java.util.Optional
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,6 +65,7 @@ class LastFmScrobblesOnlyKeyTest {
             catalog = mockk(relaxed = true),
             artworkResolver = mockk(relaxed = true),
             snapshots = mockk(relaxed = true),
+            profilePictures = Optional.of(LastFmProfilePictureSource { "https://pictures/$it.png" }),
             context = RuntimeEnvironment.getApplication(),
             applicationScope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
@@ -68,6 +77,49 @@ class LastFmScrobblesOnlyKeyTest {
         assertEquals("listener", profile.username)
         assertTrue(profile.isLoggedIn)
         assertEquals("nothing was read", 0L, profile.lastUpdatedEpochMillis)
+        assertEquals("https://pictures/listener.png", repository.pendingAccountPicture())
+    }
+
+    @Test
+    fun `the picture comes from the profile page when the key may not read it`() = runTest {
+        val refused = LastFmApiException(LASTFM_PRO_REQUIRED, "user.getInfo", "Pro Required")
+        var pageReads = 0
+        val stored = LastFmProfile(username = "listener", sessionKey = "session")
+        val offline = OkHttpClient.Builder().addInterceptor { throw IOException("no network") }.build()
+        val repository = LastFmRepositoryImpl(
+            api = mockk {
+                coEvery { getUserInfo(any()) } throws refused
+                coEvery { getRecentTracks(any(), any(), any()) } throws refused
+                coEvery { getTopArtists(any(), any(), any()) } throws refused
+                coEvery { getTopTracks(any(), any(), any()) } throws refused
+                coEvery { getTopAlbums(any(), any()) } throws refused
+            },
+            sessionStore = mockk<LastFmSessionStore>(relaxed = true) { every { profile } returns MutableStateFlow(stored) },
+            profileCacheStore = LastFmProfileCacheStore(RuntimeEnvironment.getApplication(), offline),
+            settingsRepository = mockk(relaxed = true) { every { observeSettings() } returns flowOf(AppSettings()) },
+            configProvider = mockk(relaxed = true),
+            catalog = mockk(relaxed = true),
+            artworkResolver = mockk(relaxed = true),
+            snapshots = mockk(relaxed = true),
+            profilePictures = Optional.of(
+                LastFmProfilePictureSource {
+                    pageReads++
+                    "https://pictures/$it.png"
+                },
+            ),
+            context = RuntimeEnvironment.getApplication(),
+            applicationScope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        repository.refreshProfile()
+        repository.refreshProfile()
+        val shown = repository.observeProfile().first { it.avatarUrl != null }
+        runCurrent()
+
+        assertEquals("https://pictures/listener.png", shown.avatarUrl)
+        assertTrue(shown.isLoggedIn)
+        assertEquals("one page load answers everyone", 1, pageReads)
     }
 
     @Test

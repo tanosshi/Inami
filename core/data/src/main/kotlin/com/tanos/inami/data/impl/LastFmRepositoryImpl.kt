@@ -8,6 +8,7 @@ import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
 import android.content.Context
+import android.os.SystemClock
 import com.tanos.inami.data.internal.LastFmArtworkResolver
 import com.tanos.inami.data.internal.LastFmCatalogSource
 import com.tanos.inami.data.internal.CoverTarget
@@ -18,6 +19,7 @@ import com.tanos.inami.data.internal.withPhotos
 import com.tanos.inami.data.internal.withRecentCovers
 import com.tanos.inami.data.internal.withCovers
 import com.tanos.inami.data.internal.LastFmProfileCacheStore
+import com.tanos.inami.data.metadata.sources.LastFmProfilePictureSource
 import com.tanos.inami.data.internal.LastFmSnapshotStore
 import com.tanos.inami.data.scrobble.ScrobbleQueueFlush
 import com.tanos.inami.data.scrobble.ScrobbleSendOutcome
@@ -60,10 +62,12 @@ import com.tanos.inami.network.lastfm.LastFmDebugLog
 import com.tanos.inami.network.lastfm.MutableLastFmConfigProvider
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Optional
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.jvm.optionals.getOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +112,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private val catalog: LastFmCatalogSource,
     private val artworkResolver: LastFmArtworkResolver,
     private val snapshots: LastFmSnapshotStore,
+    private val profilePictures: Optional<LastFmProfilePictureSource>,
     @ApplicationContext private val context: Context,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -140,6 +145,10 @@ internal class LastFmRepositoryImpl @Inject constructor(
     @Volatile
     private var pendingVerification: LastFmVerification? = null
 
+    private val pictureMutex = Mutex()
+    private var pictureLookup: PictureLookup? = null
+    private val profilePersistLock = Any()
+
     init {
         LastFmDebugLog.i("repository/init", "LastFmRepository created")
         applicationScope.launch {
@@ -170,7 +179,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                     )
                 if (!trackingEnabled) return@collectLatest
                 while (currentCoroutineContext().isActive) {
-                    refreshStoredProfile(storedProfile)
+                    if (refreshStoredProfile(storedProfile).isReadRefused()) showPagePicture(storedProfile, reload = false)
                     delay(PROFILE_REFRESH_INTERVAL_MS)
                 }
             }
@@ -725,6 +734,13 @@ internal class LastFmRepositoryImpl @Inject constructor(
             )
         }
 
+    override suspend fun pendingAccountPicture(): String? = withContext(ioDispatcher) {
+        val pending = pendingProfile ?: return@withContext null
+        // A profile that was read and has no picture has none to look for.
+        if (pendingVerification?.profile?.lastUpdatedEpochMillis != 0L) return@withContext null
+        pagePicture(pending.username, PICTURE_RETRY_MS)
+    }
+
     override suspend fun confirmAuth(): InamiResult<Unit> = withContext(ioDispatcher) {
         LastFmDebugLog.i("auth/confirm", "User confirmed the shown Last.fm account")
         val profile = pendingProfile ?: run {
@@ -791,6 +807,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                     throw error
                 } catch (error: Throwable) {
                     LastFmDebugLog.e("profile/refresh", "Manual refresh failed", error)
+                    if (error.isReadRefused()) applicationScope.launch { showPagePicture(storedProfile, reload = true) }
                     InamiResult.Error(error)
                 }
             }
@@ -985,7 +1002,8 @@ internal class LastFmRepositoryImpl @Inject constructor(
     }
 
 
-    private suspend fun refreshStoredProfile(profile: LastFmProfile) {
+    /** Returns why nothing could be read, or null when the refresh worked. */
+    private suspend fun refreshStoredProfile(profile: LastFmProfile): Throwable? =
         refreshMutex.withLock {
             withContext(ioDispatcher) {
                 try {
@@ -998,6 +1016,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                     } else {
                         LastFmDebugLog.w("profile/background", "Refresh result ignored because session changed")
                     }
+                    null
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Throwable) {
@@ -1012,8 +1031,41 @@ internal class LastFmRepositoryImpl @Inject constructor(
                             isLoggedIn = true,
                         )
                     }
+                    error
                 }
             }
+        }
+
+    private fun Throwable?.isReadRefused(): Boolean = (this as? LastFmApiException)?.code == LASTFM_PRO_REQUIRED
+
+    /** Fills in the picture an API key without Last.fm Pro can't read. [reload] also replaces one that is already known. */
+    private suspend fun showPagePicture(profile: LastFmProfile, reload: Boolean) = withContext(ioDispatcher) {
+        if (!reload && profileCacheStore.read(profile.username)?.remoteAvatarUrl != null) return@withContext
+        val url = pagePicture(profile.username, if (reload) PICTURE_RELOAD_MS else PICTURE_RETRY_MS) ?: return@withContext
+        refreshMutex.withLock {
+            if (sessionStore.profile.value?.sessionKey != profile.sessionKey) return@withLock
+            profileState.value = persistProfileRefresh(profile, ProfileRefresh(profileState.value.copy(avatarUrl = url), url))
+        }
+    }
+
+    /** One page load at a time; whoever asks meanwhile gets the same answer. */
+    private suspend fun pagePicture(username: String, maxAgeMs: Long): String? {
+        val source = profilePictures.getOrNull() ?: return null
+        return pictureMutex.withLock {
+            pictureLookup
+                ?.takeIf { it.username == username && SystemClock.elapsedRealtime() - it.atMs < maxAgeMs }
+                ?.let { return@withLock it.url }
+            val url = try {
+                source.pictureUrl(username)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                LastFmDebugLog.w("profile/picture", "Profile page could not be read", error)
+                null
+            }
+            LastFmDebugLog.d("profile/picture", "Read from the profile page: found=${url != null}")
+            pictureLookup = PictureLookup(username, url, SystemClock.elapsedRealtime())
+            url
         }
     }
 
@@ -1160,7 +1212,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private fun persistProfileRefresh(
         profile: LastFmProfile,
         refresh: ProfileRefresh,
-    ): ProfileUiState {
+    ): ProfileUiState = synchronized(profilePersistLock) {
         val cached = profileCacheStore.read(profile.username)
         val avatar = profileCacheStore.cacheAvatar(
             username = profile.username,
@@ -1174,7 +1226,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             remoteAvatarUrl = avatar.remoteUrl,
             localAvatarPath = avatar.localPath,
         )
-        return profileCacheStore.read(profile.username)?.state ?: refresh.state
+        profileCacheStore.read(profile.username)?.state ?: refresh.state
     }
 
     private suspend fun <T> safeApiCall(name: String, onFailure: (Throwable) -> Unit, block: suspend () -> T): T? {
@@ -1229,6 +1281,8 @@ internal class LastFmRepositoryImpl @Inject constructor(
 
     private class TasteSnapshot(val username: String, val builtAt: Long, val profile: LastFmTasteProfile)
 
+    private class PictureLookup(val username: String, val url: String?, val atMs: Long)
+
     private data class ProfileRefresh(
         val state: ProfileUiState,
         val remoteAvatarUrl: String?,
@@ -1270,6 +1324,8 @@ internal class LastFmRepositoryImpl @Inject constructor(
         /** Kept in the queue: nothing is wrong with the play itself, so it is sent once the key or the session works. */
         val RetryableApiErrors = setOf(8, 9, 10, 11, 16, 26, 29, LASTFM_PRO_REQUIRED)
         const val PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000L
+        const val PICTURE_RETRY_MS = 30 * 60 * 1_000L
+        const val PICTURE_RELOAD_MS = 60 * 1_000L
         const val RECENT_TRACK_LIMIT = 10
         const val TOP_ITEM_LIMIT = 10
         const val TasteTrackLimit = 50

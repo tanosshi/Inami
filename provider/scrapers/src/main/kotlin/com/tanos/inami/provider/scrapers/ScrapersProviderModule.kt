@@ -11,6 +11,7 @@ import com.tanos.inami.provider.scrapers.fetchers.GoogleChromeTranslation
 import com.tanos.inami.provider.scrapers.fetchers.GoogleGtxTranslation
 import com.tanos.inami.provider.scrapers.fetchers.KugouLyricsSource
 import com.tanos.inami.provider.scrapers.fetchers.LrcRedLyricsSource
+import com.tanos.inami.provider.scrapers.fetchers.LastFmProfilePictures
 import com.tanos.inami.provider.scrapers.fetchers.LyricsPlusSource
 import com.tanos.inami.provider.scrapers.fetchers.MozhiTranslation
 import com.tanos.inami.provider.scrapers.fetchers.MusixmatchLyricsSource
@@ -26,6 +27,7 @@ import com.tanos.inami.provider.scrapers.fetchers.WordSyncedSources
 import com.tanos.inami.data.metadata.sources.AlbumCoverSource
 import com.tanos.inami.data.metadata.sources.ArtistPageImageSource
 import com.tanos.inami.data.metadata.sources.LastFmPageCommentsSource
+import com.tanos.inami.data.metadata.sources.LastFmProfilePictureSource
 import com.tanos.inami.data.metadata.sources.ListenerCountSource
 import com.tanos.inami.data.metadata.sources.LyricsSource
 import com.tanos.inami.data.metadata.sources.TranslationSource
@@ -103,8 +105,15 @@ internal object ScrapersProviderModule {
 
     @Provides
     @Singleton
-    fun provideLastFmPageComments(
+    fun provideShoutboxBrowser(
         @ApplicationContext context: Context,
         networkAccess: NetworkAccessPolicy,
-    ): LastFmPageCommentsSource = ShoutboxCommentsFetcher(WebViewShoutboxBrowser(context, networkAccess))
+    ): WebViewShoutboxBrowser = WebViewShoutboxBrowser(context, networkAccess)
+
+    @Provides
+    @Singleton
+    fun provideLastFmPageComments(browser: WebViewShoutboxBrowser): LastFmPageCommentsSource = ShoutboxCommentsFetcher(browser)
+
+    @Provides
+    fun provideLastFmProfilePictures(browser: WebViewShoutboxBrowser): LastFmProfilePictureSource = LastFmProfilePictures(browser)
 }

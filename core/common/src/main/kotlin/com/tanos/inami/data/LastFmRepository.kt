@@ -29,6 +29,9 @@ interface LastFmRepository {
 
     suspend fun completeAuth(token: String): InamiResult<LastFmVerification>
 
+    /** Picture of the account awaiting confirmation when the API key wasn't allowed to read it; can take seconds. */
+    suspend fun pendingAccountPicture(): String? = null
+
     suspend fun confirmAuth(): InamiResult<Unit>
 
     fun cancelAuth()

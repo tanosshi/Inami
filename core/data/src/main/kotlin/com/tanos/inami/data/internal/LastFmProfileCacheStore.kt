@@ -103,7 +103,8 @@ internal class LastFmProfileCacheStore @Inject constructor(
             CachedLastFmAvatar(finalFile.absolutePath, remoteAvatarUrl)
         }.getOrElse {
             temporaryFile.delete()
-            CachedLastFmAvatar(previous, cachedRemoteAvatarUrl)
+            // Without a saved copy the address still lets the screens load the picture themselves.
+            CachedLastFmAvatar(previous, if (previous != null) cachedRemoteAvatarUrl else remoteAvatarUrl)
         }
     }
 

@@ -40,6 +40,8 @@ class ChosenHostsTracker @Inject internal constructor(
     }
 
     private companion object {
-        val LAST_FM_IMAGE_HOSTS = setOf("lastfm.freetls.fastly.net", "lastfm-img2.akamaized.net", "ws.audioscrobbler.com", "www.last.fm")
+        val LAST_FM_IMAGE_HOSTS = setOf(
+            "lastfm.freetls.fastly.net", "lastfm-img.freetls.fastly.net", "lastfm-img2.akamaized.net", "ws.audioscrobbler.com", "www.last.fm",
+        )
     }
 }

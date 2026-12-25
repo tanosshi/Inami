@@ -10,6 +10,7 @@ import dagger.BindsOptionalOf
 import com.tanos.inami.data.metadata.sources.AlbumCoverSource
 import com.tanos.inami.data.metadata.sources.ArtistPageImageSource
 import com.tanos.inami.data.metadata.sources.LastFmPageCommentsSource
+import com.tanos.inami.data.metadata.sources.LastFmProfilePictureSource
 import com.tanos.inami.data.metadata.sources.ListenerCountSource
 import com.tanos.inami.data.metadata.sources.LyricsSource
 import com.tanos.inami.data.metadata.sources.MetadataExtensions
@@ -85,6 +86,9 @@ interface MetadataSlotsModule {
 
     @BindsOptionalOf
     fun lastFmPageCommentsSource(): LastFmPageCommentsSource
+
+    @BindsOptionalOf
+    fun lastFmProfilePictureSource(): LastFmProfilePictureSource
 
     @BindsOptionalOf
     fun metadataPolicy(): MetadataPolicy

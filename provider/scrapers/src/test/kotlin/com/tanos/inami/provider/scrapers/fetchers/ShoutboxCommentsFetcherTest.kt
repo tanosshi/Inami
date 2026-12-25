@@ -20,6 +20,19 @@ class ShoutboxCommentsFetcherTest {
     private val client = OkHttpClient()
 
     @Test
+    fun `profile picture is read from the user's page in the large size`() = runBlocking {
+        var opened = ""
+        val pictures = LastFmProfilePictures { url ->
+            opened = url
+            BrowserPage.Loaded("https://lastfm.freetls.fastly.net/i/u/avatar170s/abc.png")
+        }
+
+        assertEquals("https://lastfm.freetls.fastly.net/i/u/300x300/abc.png", pictures.pictureUrl("listener"))
+        assertEquals("https://www.last.fm/user/listener", opened)
+        assertEquals(null, LastFmProfilePictures { BrowserPage.RateLimited }.pictureUrl("listener"))
+    }
+
+    @Test
     @Ignore("Manual Last.fm integration diagnostic; the service rate-limits automated runs")
     fun `diagnoses real Lastfm song shoutbox request`() {
         val artist = System.getProperty("inami.test.artist") ?: DEFAULT_ARTIST
@@ -210,7 +223,7 @@ class ShoutboxCommentsFetcherTest {
         val fetcher = ShoutboxCommentsFetcher(
             browser = { url ->
                 reads += url
-                BrowserShoutbox.Shouts(
+                BrowserPage.Loaded(
                     listOf(
                         RawShout("listener", "  first line \n\n second\tline ", "https://x/avatar64s/a.png", "2026-01-01"),
                         RawShout("abc", "too short a name", "", ""),
@@ -234,7 +247,7 @@ class ShoutboxCommentsFetcherTest {
 
     @Test
     fun `rate limited browser read is an incomplete fetch`() {
-        val fetcher = ShoutboxCommentsFetcher(browser = { BrowserShoutbox.RateLimited })
+        val fetcher = ShoutboxCommentsFetcher(browser = { BrowserPage.RateLimited })
 
         val result = runBlocking {
             fetcher.songComments("Radiohead", "Creep", htmlHttp(java.util.concurrent.atomic.AtomicInteger(), CHALLENGE_PAGE))

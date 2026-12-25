@@ -58,6 +58,7 @@ class LastFmAndCommentsViewModelsTest {
         )
         coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
         coEvery { repository.completeAuth("token") } returns InamiResult.Success(verification)
+        coEvery { repository.pendingAccountPicture() } returns "https://pictures/listener.png"
         coEvery { repository.confirmAuth() } returns InamiResult.Success(Unit)
         val viewModel = LastFmConnectViewModel(repository, access)
 
@@ -68,7 +69,9 @@ class LastFmAndCommentsViewModelsTest {
         viewModel.completeAuth()
         advanceUntilIdle()
         assertEquals(
-            LastFmAuthState.Verification(verification),
+            LastFmAuthState.Verification(
+                LastFmVerification(verification.profile.copy(avatarUrl = "https://pictures/listener.png")),
+            ),
             viewModel.authState.value,
         )
 
@@ -160,6 +163,7 @@ class LastFmAndCommentsViewModelsTest {
         )
         coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
         coEvery { repository.completeAuth("token") } returns InamiResult.Success(verification)
+        coEvery { repository.pendingAccountPicture() } returns null
         val viewModel = LastFmConnectViewModel(repository, access)
 
         viewModel.requestAuth()

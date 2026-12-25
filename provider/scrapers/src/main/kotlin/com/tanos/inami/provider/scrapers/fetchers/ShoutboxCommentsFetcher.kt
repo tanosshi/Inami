@@ -40,15 +40,15 @@ internal class ShoutboxCommentsFetcher(
         val reader = browser
             ?: return ShoutboxFetchResult(emptyList(), false, "Last.fm answered with a browser check")
         return when (val page = reader.read(url)) {
-            is BrowserShoutbox.Shouts -> ShoutboxFetchResult(
-                page.shouts.mapNotNull { shoutComment(it.user, it.text, it.avatar, it.date, normalizeAvatar) },
+            is BrowserPage.Loaded -> ShoutboxFetchResult(
+                page.content.mapNotNull { shoutComment(it.user, it.text, it.avatar, it.date, normalizeAvatar) },
                 completed = true,
             )
-            BrowserShoutbox.NotFound ->
+            BrowserPage.NotFound ->
                 ShoutboxFetchResult(emptyList(), completed = true, diagnostic = "HTTP 404", notFound = true)
-            BrowserShoutbox.RateLimited ->
+            BrowserPage.RateLimited ->
                 ShoutboxFetchResult(emptyList(), false, "Last.fm is rate-limiting this connection; try again later")
-            is BrowserShoutbox.Failed -> ShoutboxFetchResult(emptyList(), false, page.reason)
+            is BrowserPage.Failed -> ShoutboxFetchResult(emptyList(), false, page.reason)
         }
     }
 
