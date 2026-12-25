@@ -115,6 +115,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun spotifySongMatchDao(): SpotifySongMatchDao
     abstract fun perfLabDao(): PerfLabDao
     abstract fun storageSenseDao(): StorageSenseDao
+    abstract fun libraryCleanupDao(): LibraryCleanupDao
 
     companion object {
         const val NAME = "inami.db"

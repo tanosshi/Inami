@@ -404,7 +404,7 @@ private fun ScanState.statusText(key: ScanStatusKey): String = when (val scan = 
     } else {
         "Scan finished · ${scan.added} added · ${scan.updated} updated · ${scan.removed} removed"
     }
-    is ScanState.Error -> "Scan failed: ${scan.message}"
+    is ScanState.Error -> scan.message
 }
 
 private fun LazyListScope.sourcesSection(

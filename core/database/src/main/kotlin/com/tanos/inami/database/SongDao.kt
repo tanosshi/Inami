@@ -201,9 +201,6 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE isDeleted = 0 OR (duplicateOfId IS NOT NULL AND dateDeletedSec IS NULL)")
     suspend fun getDuplicateCandidates(): List<SongEntity>
 
-    @Query("SELECT COUNT(*) FROM songs WHERE duplicateOfId IS NOT NULL AND dateDeletedSec IS NULL")
-    fun observeHiddenDuplicateCount(): kotlinx.coroutines.flow.Flow<Int>
-
     /** Swaps the hidden set in one step, so lists never flash every copy while duplicates are re-checked. */
     @Transaction
     suspend fun replaceDuplicates(groups: Map<Long, List<Long>>) {

@@ -19,12 +19,15 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.LibraryCleanup
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MetadataRepository
+import com.tanos.inami.data.MissingSong
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.internal.AudioPermissionChecker
 import com.tanos.inami.data.internal.AudioPermissionStateTracker
 import com.tanos.inami.data.internal.SettingsDataStore
+import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.data.internal.MediaStoreChangeTracker
 import com.tanos.inami.data.scan.LibraryIndexer
 import com.tanos.inami.data.scan.MediaStoreScanner
@@ -33,17 +36,23 @@ import com.tanos.inami.data.work.LibraryScanWorker
 import com.tanos.inami.database.AlbumDao
 import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.GenreDao
+import com.tanos.inami.database.LibraryCleanupDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.model.ScanSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
@@ -64,6 +73,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
     private val albumDao: AlbumDao,
     private val artistDao: ArtistDao,
     private val genreDao: GenreDao,
+    private val cleanupDao: LibraryCleanupDao,
     private val workManager: Lazy<WorkManager>,
     private val mediaStoreChangeTracker: MediaStoreChangeTracker,
     private val audioPermissionChecker: AudioPermissionChecker,
@@ -103,11 +113,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
         persistTreeAccess(Uri.parse(treeUri))
         val trees = settingsStore.safTrees.first().toMutableSet().apply { add(treeUri) }
         settingsStore.edit { it.setSafTrees(trees) }
-        indexer.scanState.value = ScanState.Scanning(scanned = 0, total = 0)
-        val ignoredTrees = settingsStore.ignoredSafTrees.first()
-        indexer.index(
-            safScanner.scan(listOf(treeUri), ignoredTrees),
-        )
+        indexer.shown { indexer.index(safScanner.scan(listOf(treeUri), settingsStore.ignoredSafTrees.first())) }
         hideDuplicatesIfEnabled()
         runCatching { metadataRepository.get().enrichNewSongs() }
         Unit
@@ -217,7 +223,21 @@ internal class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun removeDuplicatesNow(): Int = indexer.hideDuplicates(settingsStore.duplicateRules.first())
 
-    override fun observeHiddenDuplicateCount(): Flow<Int> = songDao.observeHiddenDuplicateCount()
+    override fun observeCleanup(): Flow<LibraryCleanup> = cleanupDao.observeCleanup().distinctUntilChanged()
+        .map { LibraryCleanup(it.duplicates, it.duplicateBytes, it.missing, it.recycled, it.recycledBytes) }
+
+    override fun observeMissingSongs(limit: Int): Flow<List<MissingSong>> = cleanupDao.observeMissingSongs(limit)
+        .distinctUntilChanged()
+        .map { rows -> rows.map { MissingSong(it.song.toSong(), it.playlists) } }
+        .flowOn(ioDispatcher)
+
+    override suspend fun removeMissingFromPlaylists(): Int = cleanupDao.removeMissingMembers()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeUnreadableFolders(): Flow<Set<String>> =
+        combine(settingsStore.safTrees, indexer.scanState.map { it is ScanState.Scanning }.distinctUntilChanged()) { trees, _ -> trees }
+            .mapLatest(safScanner::unreadable)
+            .distinctUntilChanged()
 
     override suspend fun unhideDuplicates() = indexer.unhideDuplicates()
 

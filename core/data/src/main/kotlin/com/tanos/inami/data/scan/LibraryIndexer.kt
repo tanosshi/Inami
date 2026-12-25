@@ -25,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -48,6 +49,21 @@ internal class LibraryIndexer @Inject constructor(
     val scanState = MutableStateFlow<ScanState>(ScanState.Idle)
 
     private val indexing = Mutex()
+
+    private val shownScans = AtomicInteger(0)
+
+    /** Shows [scan] from its first moment. One that is stopped halfway goes quietly, unless another has taken over. */
+    suspend fun <T> shown(scan: suspend () -> T): T {
+        shownScans.incrementAndGet()
+        scanState.value = ScanState.Scanning(scanned = 0, total = 0)
+        try {
+            return scan()
+        } finally {
+            if (shownScans.decrementAndGet() == 0) {
+                scanState.update { if (it is ScanState.Scanning) ScanState.Idle else it }
+            }
+        }
+    }
 
     private fun publish(state: ScanState, quiet: Boolean) {
         if (!quiet) scanState.value = state

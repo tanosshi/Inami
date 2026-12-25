@@ -32,6 +32,9 @@ class PhoneMemory @Inject constructor(
     /** When a backup file was last written from here; null when there was none. */
     val lastBackupAtMs: Flow<Long?> = remembered { getLong(LAST_BACKUP, 0L).takeIf { it > 0L } }
 
+    /** When a scan last went through the music on this phone; null when that was before Inami kept track. */
+    val lastScanAtMs: Flow<Long?> = remembered { getLong(LAST_SCAN, 0L).takeIf { it > 0L } }
+
     val galaxyBudsSeen: Flow<Boolean> = remembered { getBoolean(GALAXY_BUDS, false) }
 
     val backupReminder: Flow<Boolean> = remembered { getBoolean(BACKUP_REMINDER, false) }
@@ -53,6 +56,8 @@ class PhoneMemory @Inject constructor(
 
     fun wroteBackup(atMs: Long = System.currentTimeMillis()) = write { putLong(LAST_BACKUP, atMs) }
 
+    fun scannedLibrary(atMs: Long = System.currentTimeMillis()) = write { putLong(LAST_SCAN, atMs) }
+
     fun remindOfBackups(on: Boolean) = write { putBoolean(BACKUP_REMINDER, on) }
 
     fun sawGalaxyBuds() = write { putBoolean(GALAXY_BUDS, true) }
@@ -68,6 +73,7 @@ class PhoneMemory @Inject constructor(
     private companion object {
         const val PREFERENCES = "this_phone"
         const val LAST_BACKUP = "last_backup_at"
+        const val LAST_SCAN = "last_scan_at"
         const val BACKUP_REMINDER = "backup_reminder"
         const val GALAXY_BUDS = "galaxy_buds_seen"
         const val ASKED = "asked_"

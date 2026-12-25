@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_music_folders">Music folders</string>
+    <plurals name="library_songs">
+        <item quantity="one">%1$s song</item>
+        <item quantity="other">%1$s songs</item>
+    </plurals>
+    <plurals name="library_songs_word">
+        <item quantity="one">song</item>
+        <item quantity="other">songs</item>
+    </plurals>
+    <plurals name="library_folders">
+        <item quantity="one">%1$s folder</item>
+        <item quantity="other">%1$s folders</item>
+    </plurals>
+    <string name="library_music_from">Music from</string>
+    <string name="library_this_phone">This phone</string>
+    <string name="library_this_phone_and">This phone and %1$s</string>
+    <string name="library_last_scan">Last scan</string>
+    <string name="library_scan_now">Scan now</string>
+    <string name="library_folders">Folders</string>
+    <string name="library_allow_access">Allow access</string>
+    <string name="library_looking_for_music">Looking for music</string>
+    <string name="library_reading_count">Reading %1$s of %2$s</string>
+    <plurals name="library_added">
+        <item quantity="one">%1$s song added</item>
+        <item quantity="other">%1$s songs added</item>
+    </plurals>
+    <string name="library_removed">%1$s removed</string>
+    <string name="library_nothing_new">Up to date, nothing new</string>
+    <string name="library_scan_failed">Your music couldn\'t be read</string>
+    <plurals name="library_folders_lost">
+        <item quantity="one">%1$d folder can\'t be opened</item>
+        <item quantity="other">%1$d folders can\'t be opened</item>
+    </plurals>
+    <string name="library_folders_lost_help">Put the memory card back in, or add the folder again. Its songs stay in your library.</string>
+    <string name="library_no_access">Music on this phone is locked</string>
+    <string name="library_no_access_help">Android asks you before Inami can read it.</string>
+    <string name="library_no_songs_help">Add a folder with music, or copy songs to this phone and scan.</string>
+
+    <string name="library_duplicates">Duplicates</string>
+    <string name="library_duplicates_size">%1$s, hidden and not deleted</string>
+    <string name="library_no_duplicates">No copies found</string>
+    <string name="library_checked_now">Checked just now</string>
+    <string name="library_check_failed">Couldn\'t check. Try again.</string>
+    <string name="library_missing_files">Missing files</string>
+    <string name="library_missing_in_playlists">In your playlists</string>
+    <string name="library_missing_none">All files are there</string>
+    <string name="library_show">Show</string>
+    <string name="library_recycling_bin">Recycling bin</string>
+    <string name="library_bin_empty">Nothing in it</string>
+    <string name="library_look_inside">Look inside</string>
+    <string name="library_empty">Empty</string>
+    <string name="library_counting">Counting</string>
+    <string name="library_all_clean">All clean</string>
+    <string name="library_all_clean_detail">Nothing to tidy up</string>
+    <string name="library_artists_and_duplicates">Artists and duplicates</string>
+
+    <plurals name="library_missing_title">
+        <item quantity="one">%1$s song without a file</item>
+        <item quantity="other">%1$s songs without a file</item>
+    </plurals>
+    <string name="library_missing_help">They\'re still in your playlists. Scan again once the files or the memory card are back.</string>
+    <string name="library_missing_row">%1$s · in %2$s</string>
+    <string name="library_find_again">Find this song again</string>
+    <plurals name="library_and_more">
+        <item quantity="one">and %1$s more</item>
+        <item quantity="other">and %1$s more</item>
+    </plurals>
+    <string name="library_recovery_looking">Looking for it</string>
+    <string name="library_recovery_downloading">Downloading</string>
+    <string name="library_recovery_adding">Adding it back</string>
+    <string name="library_take_all_out">Take out of playlists</string>
+    <string name="library_take_out">Take out</string>
+    <string name="library_take_out_title">Take them out of your playlists?</string>
+    <plurals name="library_take_out_text">
+        <item quantity="one">%1$s song without a file leaves your playlists. This can\'t be undone.</item>
+        <item quantity="other">%1$s songs without a file leave your playlists. This can\'t be undone.</item>
+    </plurals>
+</resources>

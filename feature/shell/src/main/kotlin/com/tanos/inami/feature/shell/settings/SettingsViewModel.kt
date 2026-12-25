@@ -718,11 +718,6 @@ class SettingsViewModel @Inject constructor(
     fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) =
         launchUpdate { settingsRepository.setSponsorBlock(settings) }
 
-    fun recheckDuplicates() = launchUpdate { libraryRepository.removeDuplicatesNow() }
-
-    val hiddenDuplicateCount: kotlinx.coroutines.flow.StateFlow<Int> = libraryRepository.observeHiddenDuplicateCount()
-        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), 0)
-
     fun setShowTranslateIconOnLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setShowTranslateIconOnLyrics(enabled) }
 

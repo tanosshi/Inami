@@ -2,7 +2,9 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.model.ScanSource
+import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 interface LibraryRepository {
     fun observeScanState(): Flow<ScanState>
@@ -42,7 +44,16 @@ interface LibraryRepository {
     /** Un-hides all duplicate-hidden songs (used when the setting is turned off). */
     suspend fun unhideDuplicates()
 
-    fun observeHiddenDuplicateCount(): kotlinx.coroutines.flow.Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
+    fun observeCleanup(): Flow<LibraryCleanup> = flowOf(LibraryCleanup())
+
+    /** Playlist songs whose file is gone, by title. */
+    fun observeMissingSongs(limit: Int): Flow<List<MissingSong>> = flowOf(emptyList())
+
+    /** Takes every song without a file out of its playlists; returns how many songs that were. */
+    suspend fun removeMissingFromPlaylists(): Int = 0
+
+    /** Added folders Inami can't open now: the card was taken out, or the access was withdrawn. Checked again after a scan. */
+    fun observeUnreadableFolders(): Flow<Set<String>> = flowOf(emptySet())
 
     suspend fun debugCorruptHalfLibrary(): Int
 
@@ -54,6 +65,17 @@ interface LibraryRepository {
 
     fun observePeriodicScanScheduled(): Flow<Boolean>
 }
+
+/** What can be tidied: copies kept out of sight, playlist songs without a file, and the recycling bin. */
+data class LibraryCleanup(
+    val duplicates: Int = 0,
+    val duplicateBytes: Long = 0,
+    val missing: Int = 0,
+    val recycled: Int = 0,
+    val recycledBytes: Long = 0,
+)
+
+data class MissingSong(val song: Song, val playlists: String)
 
 sealed interface ScanState {
     data object Idle : ScanState

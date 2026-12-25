@@ -3,10 +3,13 @@ package com.tanos.inami.data.work
 import com.tanos.inami.data.internal.AudioPermissionChecker
 import com.tanos.inami.data.scan.ScanCoverage
 import android.content.Context
+import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.tanos.inami.data.MetadataRepository
+import com.tanos.inami.data.PhoneMemory
+import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.audio.AudioIndexController
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.MediaStoreChangeTracker
@@ -18,6 +21,7 @@ import com.tanos.inami.model.ScanSource
 import dagger.Lazy
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 @HiltWorker
@@ -32,22 +36,35 @@ internal class LibraryScanWorker @AssistedInject constructor(
     private val audioIndex: AudioIndexController,
     private val audioPermissionChecker: AudioPermissionChecker,
     private val metadataRepository: Lazy<MetadataRepository>,
+    private val phoneMemory: PhoneMemory,
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result = runCatching {
-        val source = inputData.getString(KEY_SOURCE)?.let {
-            runCatching { ScanSource.valueOf(it) }.getOrNull()
-        }
-
-        val ignoredTrees = settingsStore.ignoredSafTrees.first()
+    override suspend fun doWork(): Result {
         val quiet = inputData.getBoolean(KEY_QUIET, false)
+        val source = inputData.getString(KEY_SOURCE)?.let { name -> ScanSource.entries.firstOrNull { it.name == name } }
+        return try {
+            if (quiet) scan(source, quiet = true) else indexer.shown { scan(source, quiet = false) }
+            if (source != ScanSource.SAF_TREE) phoneMemory.scannedLibrary()
+            Result.success()
+        } catch (stopped: CancellationException) {
+            throw stopped
+        } catch (error: Throwable) {
+            Log.w(TAG, "Library scan failed", error)
+            if (!quiet) indexer.scanState.value = ScanState.Error(error.toScanErrorMessage())
+            // Retry transient failures (e.g. cursor closed mid-scan) with WorkManager backoff.
+            // Error subtypes (LinkageError etc.) are permanent — retrying can never succeed.
+            if (error is Exception) Result.retry() else Result.failure()
+        }
+    }
+
+    private suspend fun scan(source: ScanSource?, quiet: Boolean) {
+        val ignoredTrees = settingsStore.ignoredSafTrees.first()
         val quickLaunch = inputData.getBoolean(KEY_QUICK_LAUNCH, false)
         if (quickLaunch) {
             val journaledIds = settingsStore.debugCorruptedSongIds.first()
                 .mapNotNullTo(mutableSetOf()) { it.toLongOrNull() }
             val repairIds = journaledIds + indexer.findLegacyDebugCorruption()
             val safItems = if (indexer.requiresSafRecovery(repairIds)) {
-                indexer.scanState.value = com.tanos.inami.data.ScanState.Scanning(0, repairIds.size)
                 safScanner.scan(settingsStore.safTrees.first(), ignoredTrees)
             } else {
                 emptyList()
@@ -59,10 +76,9 @@ internal class LibraryScanWorker @AssistedInject constructor(
             runMetadataBackfillIfNeeded(mediaStoreItems)
             hideDuplicatesIfEnabled()
             followUp()
-            return@runCatching Result.success()
+            return
         }
 
-        if (!quiet) indexer.scanState.value = com.tanos.inami.data.ScanState.Scanning(scanned = 0, total = 0)
         val readsMediaStore = source != ScanSource.SAF_TREE
         val readsFolders = source != ScanSource.MEDIA_STORE
         val trees = if (readsFolders) settingsStore.safTrees.first() else emptySet()
@@ -90,14 +106,6 @@ internal class LibraryScanWorker @AssistedInject constructor(
         }
         hideDuplicatesIfEnabled()
         followUp()
-        Result.success()
-    }.getOrElse {
-        if (!inputData.getBoolean(KEY_QUIET, false)) {
-            indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.toScanErrorMessage())
-        }
-        // Retry transient failures (e.g. cursor closed mid-scan) with WorkManager backoff.
-        // Error subtypes (LinkageError etc.) are permanent — retrying can never succeed.
-        if (it is Exception) Result.retry() else Result.failure()
     }
 
     /**
@@ -124,12 +132,13 @@ internal class LibraryScanWorker @AssistedInject constructor(
     }
 
     private fun Throwable.toScanErrorMessage(): String = when (this) {
-        is LinkageError -> "Scan failed because of an inconsistent app build. Please reinstall the app and try again."
-        is SecurityException -> "Scan failed: media access permission is missing."
-        else -> message ?: "Scan failed"
+        is LinkageError -> "Inami isn't installed correctly. Install it again, then scan once more."
+        is SecurityException -> "Inami isn't allowed to read the music on this phone."
+        else -> "Your music couldn't be read. Try scanning again."
     }
 
     companion object {
+        private const val TAG = "InamiScan"
         const val KEY_SOURCE = "scan_source"
         const val KEY_REMOVE_MISSING = "remove_missing"
         const val KEY_QUICK_LAUNCH = "quick_launch"

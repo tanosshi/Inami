@@ -445,7 +445,7 @@ class PlaylistResolveController @Inject constructor(
             val started = withTimeoutOrNull(SCAN_START_TIMEOUT_MS) {
                 states.first { it is ScanState.Scanning }
             } != null
-            if (started) states.first { it is ScanState.Done || it is ScanState.Error }
+            if (started) states.first { it !is ScanState.Scanning }
         } ?: log("Library scan is taking long — continuing without waiting")
     }
 

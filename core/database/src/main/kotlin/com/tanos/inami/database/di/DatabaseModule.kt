@@ -29,6 +29,7 @@ import com.tanos.inami.database.SmartShuffleDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongInfoDao
 import com.tanos.inami.database.StorageSenseDao
+import com.tanos.inami.database.LibraryCleanupDao
 import com.tanos.inami.database.StreamUrlCacheDao
 import com.tanos.inami.database.TelemetryDao
 import dagger.Module
@@ -94,4 +95,6 @@ object DatabaseModule {
     @Provides fun providePerfLabDao(db: InamiDatabase): PerfLabDao = db.perfLabDao()
 
     @Provides fun provideStorageSenseDao(db: InamiDatabase): StorageSenseDao = db.storageSenseDao()
+
+    @Provides fun provideLibraryCleanupDao(db: InamiDatabase): LibraryCleanupDao = db.libraryCleanupDao()
 }
