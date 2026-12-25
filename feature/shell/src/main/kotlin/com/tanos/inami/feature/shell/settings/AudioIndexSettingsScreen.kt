@@ -50,6 +50,7 @@ import com.tanos.inami.data.audio.AudioIndexController
 import com.tanos.inami.data.audio.AudioIndexStatus
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -333,10 +334,10 @@ internal fun AudioIndexSummaryRow(
     val subtitle = when {
         status == null -> "Reading the library"
         status!!.total == 0 -> "Starts after a library scan"
-        status!!.running -> "Analysing ${status!!.done} of ${status!!.total} songs"
-        status!!.isComplete -> "All ${status!!.total} songs measured"
-        status!!.passActive -> "${status!!.remaining} songs queued"
-        else -> "${status!!.remaining} of ${status!!.total} songs left"
+        status!!.running -> "Analysing ${status!!.done.grouped()} of ${status!!.total.grouped()} songs"
+        status!!.isComplete -> "All ${status!!.total.grouped()} songs measured"
+        status!!.passActive -> "${status!!.remaining.grouped()} songs queued"
+        else -> "${status!!.remaining.grouped()} of ${status!!.total.grouped()} songs left"
     }
     val running = status?.running == true
     SettingsNavigationRow(

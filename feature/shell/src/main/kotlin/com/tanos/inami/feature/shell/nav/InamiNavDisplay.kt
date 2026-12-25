@@ -212,7 +212,6 @@ fun InamiNavDisplay(
             }
             entry<AccountLogin> { key ->
                 SettingsRoute(
-                    onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
                     onConnectAccount = { backStack.add(AccountLogin(it)) },
                     contentPadding = contentPadding,
                     openLoginInitially = key.service,
@@ -506,21 +505,6 @@ fun InamiNavDisplay(
             entry<Settings> {
                 SettingsRoute(
                     contentPadding = contentPadding,
-                    onOpenMusicInsight = { backStack.add(MusicInsight) },
-                    onOpenMetadataInspector = { backStack.add(MetadataInspector) },
-                    onOpenSongInfo = { backStack.add(SongInfoPage(it)) },
-                    onOpenEqualizer = { backStack.add(EqualizerSettings) },
-                    onOpenStorage = { backStack.add(StorageSense) },
-                    onOpenDeviceCapabilities = { backStack.add(DeviceCapabilities) },
-                    onOpenTaildrive = { backStack.add(TaildriveBrowser) },
-                    onOpenTranslationProgress = { backStack.add(TranslationProgress) },
-                    onOpenNotificationStyle = { backStack.add(NotificationStyle) },
-                    onOpenDownloads = onOpenDownloads,
-                    onOpenPlayerLook = { backStack.add(PlayerLook) },
-                    onOpenLyricsAppearance = { backStack.add(LyricsAppearance) },
-                    onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
-                    onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
-                    onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
                     onConnectAccount = { backStack.add(AccountLogin(it)) },
                     onOpenCategory = { category, targetSettingId ->
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
@@ -532,8 +516,8 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     selectedCategory = key.category,
                     selectedSettingId = key.targetSettingId,
-                    onOpenMusicInsight = { backStack.add(MusicInsight) },
                     onNavigateUp = { onNavigateBack() },
+                    onConnectAccount = { backStack.add(AccountLogin(it)) },
                     onOpenCategory = { category, targetSettingId ->
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
                     },
@@ -541,21 +525,6 @@ fun InamiNavDisplay(
                         if (backStack.currentTop is SettingsCategoryDetail) backStack.removeLast()
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
                     },
-                    onOpenMetadataInspector = { backStack.add(MetadataInspector) },
-                    onOpenSongInfo = { backStack.add(SongInfoPage(it)) },
-                    onOpenEqualizer = { backStack.add(EqualizerSettings) },
-                    onOpenStorage = { backStack.add(StorageSense) },
-                    onOpenDeviceCapabilities = { backStack.add(DeviceCapabilities) },
-                    onOpenTaildrive = { backStack.add(TaildriveBrowser) },
-                    onOpenTranslationProgress = { backStack.add(TranslationProgress) },
-                    onOpenNotificationStyle = { backStack.add(NotificationStyle) },
-                    onOpenDownloads = onOpenDownloads,
-                    onOpenPlayerLook = { backStack.add(PlayerLook) },
-                    onOpenLyricsAppearance = { backStack.add(LyricsAppearance) },
-                    onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
-                    onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
-                    onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
-                    onConnectAccount = { backStack.add(AccountLogin(it)) },
                 )
             }
             entry<HeadGestures> { key ->

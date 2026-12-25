@@ -141,6 +141,10 @@ enum class SettingsCategory(
         title = "Plugins",
         description = "Extra sources and themes",
     ),
+    ADAPTIVE(
+        title = "Adapts to you",
+        description = "What Inami changed by itself, and what it suggests",
+    ),
     ;
 
     companion object {

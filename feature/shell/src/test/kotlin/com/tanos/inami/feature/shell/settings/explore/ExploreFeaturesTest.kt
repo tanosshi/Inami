@@ -68,9 +68,14 @@ class ExploreFeaturesTest {
     @Test
     fun `a phone that can't do it says why`() {
         val old = ExploreFacts(AppSettings(), usbHost = false, sdk = 30)
-        listOf("USB DAC", "Head gestures", "Material You dynamic color").forEach { assertTrue(it, state(it, old) is FeatureState.NotHere) }
+        listOf("USB DAC", "Head gestures", "Colours from your wallpaper").forEach { assertTrue(it, state(it, old) is FeatureState.NotHere) }
         assertEquals(FeatureState.SetUp, state("Head gestures", old.copy(galaxyBudsSeen = true)))
-        assertEquals(FeatureState.On, state("Material You dynamic color", old.copy(sdk = 36)))
+        val new = old.copy(sdk = 36)
+        assertEquals("cover colours win", FeatureState.SetUp, state("Colours from your wallpaper", new))
+        assertEquals(
+            FeatureState.On,
+            state("Colours from your wallpaper", new.copy(settings = AppSettings(syncThemeToAlbum = false))),
+        )
     }
 
     @Test

@@ -1,5 +1,12 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.shell.settings.downloads.IMPORTED_PLAYLISTS_TITLE
+import com.tanos.inami.feature.shell.settings.look.COLOURS_FROM_TITLE
+import com.tanos.inami.feature.shell.settings.look.COVER_TINT_TITLE
+import com.tanos.inami.feature.shell.settings.lyrics.FAST_LYRICS_SEARCH_TITLE
+import com.tanos.inami.feature.shell.settings.playback.TRANSITION_TITLE
+import com.tanos.inami.feature.shell.settings.translation.ASK_OTHERS_TITLE
+import com.tanos.inami.feature.shell.settings.translation.TRANSLATORS_TITLE
 import com.tanos.inami.provider.ui.ProviderEnvironment
 
 internal enum class SettingsSearchId {
@@ -15,7 +22,6 @@ internal enum class SettingsSearchId {
     AMOLED_DARK,
     SYNC_THEME_TO_ALBUM,
     COVER_TINTED_BACKGROUNDS,
-    COVER_TINTED_PLAYER,
     EXPRESSIVE_VIBRATIONS,
     EQUALIZER,
     EXTERNAL_AUDIO,
@@ -131,6 +137,8 @@ internal data class SettingsSearchEntry(
     val description: String,
     val aliases: List<String> = emptyList(),
     val requires: ((ProviderEnvironment) -> Boolean)? = null,
+    /** Title of the row to open at, for a choice inside a row and for rows that only show now and then. */
+    val target: String = title,
 ) {
     /** Names the entry in navigation keys, so it has to stay the same between app versions. */
     val key: String get() = id?.name ?: "${category.name}/$title"
@@ -176,8 +184,9 @@ private val namedSettingsEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.DYNAMIC_COLOR,
         SettingsCategory.PERSONALIZATION,
-        "Material You dynamic color",
-        "Use the system wallpaper accent on supported Android versions.",
+        "Colours from your wallpaper",
+        "Inami matches the rest of your phone. Needs Android 12.",
+        target = COLOURS_FROM_TITLE,
     ),
     SettingsSearchEntry(
         SettingsSearchId.AMOLED_DARK,
@@ -188,20 +197,16 @@ private val namedSettingsEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.SYNC_THEME_TO_ALBUM,
         SettingsCategory.PERSONALIZATION,
-        "Sync theme to album cover",
-        "App colours follow the current artwork.",
+        "Colours from the album cover",
+        "App colours follow the song that plays.",
+        target = COLOURS_FROM_TITLE,
     ),
     SettingsSearchEntry(
         SettingsSearchId.COVER_TINTED_BACKGROUNDS,
         SettingsCategory.PERSONALIZATION,
-        "Cover-tinted backgrounds",
-        "Backgrounds take a faint wash of the cover's colour.",
-    ),
-    SettingsSearchEntry(
-        SettingsSearchId.COVER_TINTED_PLAYER,
-        SettingsCategory.PERSONALIZATION,
-        "Tint the player too",
-        "The now playing screen takes the cover-tinted wash.",
+        COVER_TINT_TITLE,
+        "Backgrounds take a faint wash of the cover, in the app or the player too. Needs colours from the album cover.",
+        target = COLOURS_FROM_TITLE,
     ),
     SettingsSearchEntry(
         SettingsSearchId.HOME_SCREEN_WIDGETS,
@@ -310,6 +315,7 @@ private val namedSettingsEntries = listOf(
         SettingsCategory.PLAYBACK,
         "Gapless playback",
         "Play queued tracks without added silence between them.",
+        target = TRANSITION_TITLE,
     ),
     SettingsSearchEntry(
         SettingsSearchId.SMART_SHUFFLE,
@@ -321,7 +327,8 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.CROSSFADE,
         SettingsCategory.PLAYBACK,
         "Crossfade",
-        "Fade between songs.",
+        "Songs blend into each other, for as long as you like.",
+        target = TRANSITION_TITLE,
     ),
     SettingsSearchEntry(
         SettingsSearchId.VOLUME_NORMALIZING,
@@ -464,8 +471,8 @@ private val namedSettingsEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.DOWNLOAD_RESOLVED_SONGS,
         SettingsCategory.DOWNLOADS,
-        "Download resolved songs",
-        "Save resolved online songs into the library and replace temporary entries.",
+        IMPORTED_PLAYLISTS_TITLE,
+        "Songs found online for a playlist you bring in are saved to your library.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.DOWNLOAD_WIFI_ONLY,
@@ -513,7 +520,7 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.AUTOMATIC_SLEEP_TIMER,
         SettingsCategory.PLAYBACK,
         "Automatic sleep timer",
-        "Schedule the sleep timer to start at midnight or when the phone is inactive.",
+        "Fades the music out at bedtime, or once the phone lies unused.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.REMOVE_DUPLICATES,
@@ -548,8 +555,8 @@ private val namedSettingsEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.PRE_INDEX_LYRICS,
         SettingsCategory.LYRICS,
-        "Faster lyrics search",
-        "Build a local index for faster searches by lyric text.",
+        FAST_LYRICS_SEARCH_TITLE,
+        "Reads all saved lyrics once, so searching by words is instant.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.PLAYLIST_COVERS,
@@ -604,6 +611,7 @@ private val namedSettingsEntries = listOf(
         SettingsCategory.LAST_FM,
         "Last.fm scrobbling",
         "Submit completed plays to the connected Last.fm profile.",
+        target = SCROBBLE_TITLE,
     ),
     SettingsSearchEntry(
         SettingsSearchId.REPLACE_SETTINGS_WITH_PROFILE,
@@ -620,7 +628,7 @@ private val namedSettingsEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.LASTFM_TRACKING,
         SettingsCategory.LAST_FM,
-        "Use Last.fm data",
+        LASTFM_DATA_TITLE,
         "Control background profile refreshes, startup fetching and enabled scrobbles.",
     ),
     SettingsSearchEntry(
@@ -644,8 +652,9 @@ private val namedSettingsEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.SINGLE_TRANSLATION_ENGINE,
         SettingsCategory.TRANSLATION,
-        "Use one translation engine",
-        "Only ask the top translation engine.",
+        ASK_OTHERS_TITLE,
+        "Whether the next translator helps out when the first one has no answer.",
+        target = TRANSLATORS_TITLE,
     ),
     SettingsSearchEntry(
         SettingsSearchId.AUTO_TRANSLATE_LYRICS,
@@ -667,7 +676,7 @@ private val namedSettingsEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.ADAPTIVE,
-        SettingsCategory.PERSONALIZATION,
+        SettingsCategory.ADAPTIVE,
         AdaptiveSearchTitle,
         "Changes Inami made from your habits, suggestions and lyrics source health",
     ),

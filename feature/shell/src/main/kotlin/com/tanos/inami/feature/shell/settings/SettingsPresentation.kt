@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.runtime.State
@@ -139,6 +140,7 @@ enum class SettingsCategoryGroup(
 fun SettingsCategory.groupTint(): SettingsGroupTint = SettingsCategoryGroup.of(this)?.tint ?: when (this) {
     SettingsCategory.DEVICE_CAPABILITIES -> SettingsCategoryGroup.SOUND.tint
     SettingsCategory.TRANSLATION -> SettingsCategoryGroup.LOOK.tint
+    SettingsCategory.ADAPTIVE -> SettingsCategoryGroup.APP.tint
     else -> SettingsCategoryGroup.ONLINE.tint
 }
 
@@ -397,4 +399,5 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.DEVICE_CAPABILITIES -> Icons.Filled.Memory
     SettingsCategory.PLUGINS -> Icons.Filled.Extension
     SettingsCategory.DISCORD -> DiscordLogo
+    SettingsCategory.ADAPTIVE -> Icons.Rounded.AutoAwesome
 }

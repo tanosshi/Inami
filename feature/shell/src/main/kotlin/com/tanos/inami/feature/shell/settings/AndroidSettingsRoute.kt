@@ -1,243 +1,71 @@
 package com.tanos.inami.feature.shell.settings
 
-import com.tanos.inami.designsystem.health.OpenNeeds
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
-import com.tanos.inami.provider.ui.accountUi
-import com.tanos.inami.model.OnlineService
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.tanos.inami.data.downloadFolderPickerStart
-import com.tanos.inami.provider.ui.LocalProviders
-import com.tanos.inami.feature.widget.WidgetIntents
-
-import com.tanos.inami.common.userMessage
-
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TriStateCheckbox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.BackupCatalog
-import com.tanos.inami.data.BackupExportSelection
-import com.tanos.inami.data.BackupImportSelection
-import com.tanos.inami.data.BackupMetadataField
-import com.tanos.inami.data.BackupPreview
-import com.tanos.inami.data.BackupResult
-import com.tanos.inami.data.BackupSettingsGroup
-import com.tanos.inami.designsystem.isDynamicColorSupported
-import com.tanos.inami.feature.player.SleepTimerSheet
-import com.tanos.inami.feature.shell.profile.ProfileViewModel
-import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
-import com.tanos.inami.feature.streaming.download.DownloadsViewModel
+import com.tanos.inami.common.userMessage
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.common.deviceLanguageCode
-import com.tanos.inami.feature.shell.settings.remote.AndroidRemoteSettings
+import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
+import com.tanos.inami.feature.widget.WidgetIntents
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ui.accountUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
+/** Settings as one place: the directory or one page. Pages with a screen of their own open that screen instead. */
 @Composable
 fun SettingsRoute(
-    onOpenPlaylistSync: (Long) -> Unit,
     onConnectAccount: (OnlineService) -> Unit,
+    onOpenCategory: (SettingsCategory, String?) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     searchActive: Boolean = false,
     onSearchActiveChange: (Boolean) -> Unit = {},
-    onOpenLibrarySources: () -> Unit = {},
-    onConnectLastFm: () -> Unit = {},
-    onOpenProgressStyles: () -> Unit = {},
-    onOpenNotificationStyle: () -> Unit = {},
-    onOpenDownloads: () -> Unit = {},
-    onOpenPlayerLook: () -> Unit = {},
-    onOpenLyricsAppearance: () -> Unit = {},
-    onOpenMetadataInspector: () -> Unit = {},
-    onOpenSongInfo: (SongInfoDestination) -> Unit = {},
-    onOpenEqualizer: () -> Unit = {},
-    onOpenStorage: () -> Unit = {},
-    onOpenDeviceCapabilities: () -> Unit = {},
-    onOpenTaildrive: () -> Unit = {},
-    onOpenTranslationProgress: () -> Unit = {},
-    onOpenLogs: () -> Unit = {},
-    onOpenDebug: () -> Unit = {},
-    onOpenPerfLab: () -> Unit = {},
-    onOpenBpmPredictor: () -> Unit = {},
-    onOpenMusicInsight: () -> Unit = {},
-    onOpenAudioIndex: () -> Unit = {},
-    onOpenRecommendationAnalysis: () -> Unit = {},
-    onOpenTelemetry: () -> Unit = {},
-    onOpenFloatingLyricsCustomizer: () -> Unit = {},
-    onOpenHeadGestures: (String?) -> Unit = {},
     openLoginInitially: OnlineService? = null,
     selectedCategory: SettingsCategory? = null,
     selectedSettingId: String? = null,
-    onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
     onSelectCategory: (SettingsCategory, String?) -> Unit = onOpenCategory,
     onNavigateUp: () -> Unit = {},
     allowTwoPane: Boolean = supportsTwoPane(),
     viewModel: SettingsViewModel = hiltViewModel(),
-    profileViewModel: ProfileViewModel = hiltViewModel(),
-    sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
-    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
-    val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
-    val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
-    val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
-    val lyricsIndexState by viewModel.lyricsIndexState.collectAsStateWithLifecycle()
-    val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
-    val spotifyConnection by viewModel.spotifyConnection.collectAsStateWithLifecycle()
-    val downloadFolderProblem by viewModel.downloadFolderProblem.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(viewModel) {
-        viewModel.refreshDownloadFolder()
-        onPauseOrDispose {}
-    }
-    val youtubeMusicAutoDownloadState by viewModel.youtubeMusicAutoDownloadState.collectAsStateWithLifecycle()
-    val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
-    val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
-    val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val links = LocalSettingsLinks.current
     val focusManager = LocalFocusManager.current
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticController.current
-
-    LaunchedEffect(Unit) {
-        haptic.screenTransition()
-    }
-
-    var showSleepSheet by remember { mutableStateOf(false) }
     var loginService by rememberSaveable(openLoginInitially) { mutableStateOf(openLoginInitially) }
-    var cookieFileService by rememberSaveable { mutableStateOf(OnlineService.YOUTUBE_MUSIC) }
-    var showLastFmLogout by remember { mutableStateOf(false) }
 
-    LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.sectionOpen() }
-    LaunchedEffect(loginService) { if (loginService != null) haptic.sectionOpen() }
-    LaunchedEffect(showLastFmLogout) { if (showLastFmLogout) haptic.sectionOpen() }
-    LaunchedEffect(showBackupSheet) { if (showBackupSheet) haptic.sectionOpen() }
-
-    val downloadTreePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            viewModel.setDownloadTreeUri(uri.toString())
+    LaunchedEffect(Unit) { haptic.screenTransition() }
+    LaunchedEffect(loginService) {
+        if (loginService != null) {
+            focusManager.clearFocus(force = true)
+            haptic.sectionOpen()
         }
     }
-
-    val lyricsExportTreePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            }
-            viewModel.exportSyncedLyrics(uri.toString())
-        }
-    }
-
-    val cookieFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("The selected cookies file could not be read.")
-                }
-            }.onSuccess { viewModel.connectAccount(cookieFileService, it) }
-                .onFailure { viewModel.notify(it.userMessage ?: "The selected cookies file could not be read.") }
-        }
-    }
-
-
-    var backupOptions by remember { mutableStateOf(BackupExportSelection()) }
-
-    val backupExporter = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            viewModel.exportBackup(
-                destDocumentUri = uri.toString(),
-                selection = backupOptions,
-            )
-        }
-    }
-    val backupImporter = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? -> if (uri != null) viewModel.inspectBackup(uri.toString()) }
-
-    val settingsModalVisible = showSleepSheet ||
-        loginService != null ||
-        showLastFmLogout ||
-        showBackupSheet
-    LaunchedEffect(settingsModalVisible) {
-        if (settingsModalVisible) focusManager.clearFocus(force = true)
-    }
-
     LaunchedEffect(userMessage) {
         userMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -245,219 +73,43 @@ fun SettingsRoute(
         }
     }
 
-    Scaffold(
-        modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { innerPadding ->
-        CompositionLocalProvider(
-            LocalSettingsSectionTelemetry provides viewModel::recordSectionOpened,
-        ) {
-        fun openSettingsCategory(
-            category: SettingsCategory,
-            targetSettingId: String?,
-            open: (SettingsCategory, String?) -> Unit,
-        ) {
-            when (category) {
-                SettingsCategory.HEAD_GESTURES -> onOpenHeadGestures(targetSettingId)
-                SettingsCategory.WIDGETS -> context.startActivity(WidgetIntents.studio(context))
-                SettingsCategory.STORAGE -> onOpenStorage()
-                SettingsCategory.DEVICE_CAPABILITIES -> onOpenDeviceCapabilities()
-                else -> open(category, targetSettingId)
+    val accountActions = rememberAccountActions(viewModel, onLogin = { loginService = it })
+    fun opening(open: (SettingsCategory, String?) -> Unit): (SettingsCategory, String?) -> Unit = { category, settingId ->
+        when (category) {
+            SettingsCategory.HEAD_GESTURES -> links.headGestures(settingId)
+            SettingsCategory.WIDGETS -> context.startActivity(WidgetIntents.studio(context))
+            SettingsCategory.STORAGE -> links.storage()
+            SettingsCategory.DEVICE_CAPABILITIES -> links.deviceCapabilities()
+            else -> open(category, settingId)
+        }
+    }
+
+    Scaffold(modifier = modifier, snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+        CompositionLocalProvider(LocalSettingsSectionTelemetry provides viewModel::recordSectionOpened) {
+            SettingsScreen(
+                selectedCategory = selectedCategory,
+                selectedSettingId = selectedSettingId,
+                searchActive = searchActive,
+                onSearchActiveChange = onSearchActiveChange,
+                onOpenCategory = opening(onOpenCategory),
+                onSelectCategory = opening(onSelectCategory),
+                onNavigateUp = onNavigateUp,
+                allowTwoPane = allowTwoPane,
+                contentPadding = PaddingValues(
+                    top = maxOf(innerPadding.calculateTopPadding(), contentPadding.calculateTopPadding()),
+                    bottom = maxOf(innerPadding.calculateBottomPadding(), contentPadding.calculateBottomPadding()),
+                ),
+            ) { category ->
+                SettingsPage(
+                    category = category,
+                    settings = settings,
+                    viewModel = viewModel,
+                    accountActions = accountActions,
+                    onConnectAccount = onConnectAccount,
+                    onOpen = opening(onOpenCategory),
+                )
             }
         }
-        SettingsScreen(
-            settings = settings,
-            profile = profileState,
-            sleepTimerState = sleepTimerState,
-            downloadItems = downloadsState.items,
-            lyricsExportState = lyricsExportState,
-            lyricsIndexState = lyricsIndexState,
-            youtubeMusicConnection = youtubeMusicConnection,
-            spotifyConnection = spotifyConnection,
-            youtubeMusicAutoDownloadState = youtubeMusicAutoDownloadState,
-            downloadFolderProblem = downloadFolderProblem,
-            searchActive = searchActive,
-            onSearchActiveChange = onSearchActiveChange,
-            selectedCategory = selectedCategory,
-            selectedSettingId = selectedSettingId,
-            onOpenCategory = { category, targetSettingId ->
-                openSettingsCategory(category, targetSettingId, onOpenCategory)
-            },
-            onSelectCategory = { category, targetSettingId ->
-                openSettingsCategory(category, targetSettingId, onSelectCategory)
-            },
-            onNavigateUp = onNavigateUp,
-            allowTwoPane = allowTwoPane,
-            dynamicColorSupported = isDynamicColorSupported,
-            deviceLanguage = deviceLanguageCode(context),
-            crossSyncingContent = {
-                CrossSyncingSettingsContent(
-                    onOpenPlaylistSync = onOpenPlaylistSync,
-                    onConnectAccount = onConnectAccount,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            remoteContent = {
-                AndroidRemoteSettings(modifier = Modifier.fillMaxWidth())
-            },
-            lastFmHistoryContent = {
-                LastFmHistorySettings(
-                    username = profileState.username.takeIf { profileState.isLoggedIn },
-                    connected = profileState.isLoggedIn,
-                )
-            },
-            contentPadding = PaddingValues(
-                top = maxOf(
-                    innerPadding.calculateTopPadding(),
-                    contentPadding.calculateTopPadding(),
-                ),
-                bottom = maxOf(
-                    innerPadding.calculateBottomPadding(),
-                    contentPadding.calculateBottomPadding(),
-                ),
-            ),
-            onThemeModeChange = viewModel::setThemeMode,
-            onThemePresetChange = viewModel::setThemePreset,
-            onUseDynamicColorChange = viewModel::setUseDynamicColor,
-            onAmoledDarkChange = viewModel::setAmoledDark,
-            onCustomSeedChange = viewModel::setCustomSeedColor,
-            onSyncThemeToAlbumChange = viewModel::setSyncThemeToAlbum,
-            onCoverTintedBackgroundsChange = viewModel::setCoverTintedBackgrounds,
-            onCoverTintedPlayerChange = viewModel::setCoverTintedPlayer,
-            onAutomaticSleepTimerEnabledChange = viewModel::setAutomaticSleepTimerEnabled,
-            onAutomaticSleepTimerScheduleChange = viewModel::setAutomaticSleepTimerSchedule,
-            onAutomaticSleepTimerBedtimeMinutesChange = viewModel::setAutomaticSleepTimerBedtimeMinutes,
-            onAutomaticSleepTimerInactivityChecksChange = viewModel::setAutomaticSleepTimerInactivityChecks,
-            onGaplessPlaybackEnabledChange = viewModel::setGaplessPlaybackEnabled,
-            onSmartShuffleEnabledChange = viewModel::setSmartShuffleEnabled,
-            onCrossfadeEnabledChange = viewModel::setCrossfadeEnabled,
-            onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
-            onVolumeNormalizationEnabledChange = viewModel::setVolumeNormalizationEnabled,
-            onAppFontChange = viewModel::setAppFont,
-            onAnimationSpeedChange = viewModel::setAnimationSpeed,
-            onCornerRadiusChange = viewModel::setCornerRadiusDp,
-            onBottomBarAlbumBackdropChange = viewModel::setBottomBarAlbumBackdrop,
-            onMiniPlayerSkipButtonChange = viewModel::setMiniPlayerSkipButton,
-            onMiniPlayerPlayButtonFilledChange = viewModel::setMiniPlayerPlayButtonFilled,
-            onExpressiveVibrationsEnabledChange = viewModel::setExpressiveVibrationsEnabled,
-            onReduceMotionChange = viewModel::setReduceMotion,
-            onOpenSleepTimer = { haptic.quickClick(); showSleepSheet = true },
-            onOpenProgressStyles = onOpenProgressStyles,
-            onOpenNotificationStyle = onOpenNotificationStyle,
-            onOpenDownloads = onOpenDownloads,
-            onOpenPlayerLook = onOpenPlayerLook,
-            onOpenLyricsAppearance = { haptic.quickClick(); onOpenLyricsAppearance() },
-            onOpenLogs = onOpenLogs,
-            onOpenDebug = onOpenDebug,
-            onOpenPerfLab = onOpenPerfLab,
-            onOpenBpmPredictor = onOpenBpmPredictor,
-            onOpenMusicInsight = onOpenMusicInsight,
-            onOpenAudioIndex = onOpenAudioIndex,
-            onOpenRecommendationAnalysis = onOpenRecommendationAnalysis,
-            onOpenTelemetry = onOpenTelemetry,
-            onTelemetryChange = viewModel::setTelemetryEnabled,
-            onOpenLibrarySources = onOpenLibrarySources,
-            onScrobblingChange = viewModel::setScrobblingEnabled,
-            onReplaceSettingsWithProfileChange = viewModel::setReplaceSettingsWithProfile,
-            onOfflineModeChange = viewModel::setOfflineMode,
-            onLastFmTrackingChange = viewModel::setLastFmTrackingEnabled,
-            onAutomaticCommentFetchChange = viewModel::setAutomaticCommentFetchEnabled,
-            onCommentProfilePicturesChange = viewModel::setCommentProfilePicturesEnabled,
-            onTranslationsEnabledChange = viewModel::setTranslationsEnabled,
-            onSingleTranslationEngineChange = viewModel::setSingleTranslationEngine,
-            onOnlineSongPreloadingChange = viewModel::setOnlineSongPreloadingEnabled,
-            onAutoplaySimilarSongsChange = viewModel::setAutoplaySimilarSongs,
-            onFreshMixSuggestionsChange = viewModel::setFreshMixSuggestions,
-            onLastFmRecommendationImprovementChange = viewModel::setLastFmRecommendationImprovementEnabled,
-            onFindMissingAlbumSongsChange = viewModel::setFindMissingAlbumSongs,
-            onConnectLastFm = onConnectLastFm,
-            onSignOutLastFm = { showLastFmLogout = true },
-            onFloatingLyricsChange = viewModel::setFloatingLyricsEnabled,
-            onOpenFloatingLyricsCustomizer = { haptic.quickClick(); onOpenFloatingLyricsCustomizer() },
-            onLyricsSourceChange = viewModel::setLyricsSource,
-            onLyricsLookChange = viewModel::setLyricsLook,
-            onPlayerLyricsFontScaleChange = viewModel::setPlayerLyricsFontScalePercent,
-            onLyricsTimingOffsetChange = viewModel::setLyricsTimingOffsetMs,
-            onLyricsLooseFileMatchingChange = viewModel::setLyricsLooseFileMatching,
-            onProcessLyricsChange = viewModel::setProcessLyrics,
-            onWordSyncedLyricsChange = viewModel::setWordSyncedLyrics,
-            onPredictiveWordLyricsChange = viewModel::setPredictiveWordLyrics,
-            onSearchByLyricsChange = viewModel::setSearchByLyricsEnabled,
-            onLyricsPreIndexChange = viewModel::setLyricsPreIndexEnabled,
-            onStartLyricsIndex = viewModel::startIndexing,
-            onPauseLyricsIndex = viewModel::pauseIndexing,
-            onResumeLyricsIndex = viewModel::resumeIndexing,
-            onCancelLyricsIndex = viewModel::cancelIndexing,
-            onClearLyricsIndex = viewModel::clearLyricsIndex,
-            onTranslationProviderToggle = viewModel::setTranslationProviderEnabled,
-            onConfirmMusixmatchTranslation = viewModel::enableMusixmatchTranslationWithLyrics,
-            onTranslationOrderChange = viewModel::setTranslationProviderOrder,
-            onTranslationTargetLanguageChange = viewModel::setTranslationTargetLanguage,
-            onAutoTranslateLyricsChange = viewModel::setAutoTranslateLyrics,
-            onAutoTranslateCommentsChange = viewModel::setAutoTranslateComments,
-            onAutoSaveTranslationsChange = viewModel::setAutoSaveTranslations,
-            onPlayerSwipeModeChange = viewModel::setPlayerSwipeMode,
-            onLikeActionChange = viewModel::setLikeAction,
-            onHideDuplicatesChange = viewModel::setHideDuplicatesEnabled,
-            onSaveAllTranslations = {
-                viewModel.startBatchTranslation()
-                onOpenTranslationProgress()
-            },
-            onShowTranslateIconChange = viewModel::setShowTranslateIconOnLyrics,
-            onImproveStreamedAlbumCoversChange = viewModel::setImproveStreamedAlbumCovers,
-            onAutoEnrichOnlineOnlyChange = viewModel::setAutoEnrichOnlineOnly,
-            onMinimalQuickFilterChange = viewModel::setMinimalQuickFilterEnabled,
-            onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
-            onOpenSongInfo = onOpenSongInfo,
-            onOpenEqualizer = { haptic.quickClick(); onOpenEqualizer() },
-            onOpenTaildrive = onOpenTaildrive,
-            onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
-            onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
-            onMaxConcurrentDownloadsChange = viewModel::setMaxConcurrentDownloads,
-            onDownloadOnWifiOnlyChange = viewModel::setDownloadOnWifiOnly,
-            onResolveImportDownloadsChange = viewModel::setResolveImportDownloadsEnabled,
-            onPickDownloadFolder = { haptic.quickClick(); downloadTreePicker.launch(downloadFolderPickerStart(settings.downloadTreeUri)) },
-            accountActions = { service ->
-                OnlineAccountActions(
-                    onBrowserLogin = { loginService = service },
-                    onCookieFile = {
-                        cookieFileService = service
-                        cookieFilePicker.launch(arrayOf("text/plain", "application/json", "*/*"))
-                    },
-                    onRefresh = { viewModel.refreshAccount(service) },
-                    onDisconnect = { viewModel.disconnectAccount(service) },
-                )
-            },
-            onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
-            onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
-            onYouTubeMusicStartDownloads = { haptic.quickClick(); viewModel.startAllYouTubeMusicDownloads() },
-            onExportBackup = { haptic.quickClick(); viewModel.openBackupSheet() },
-            onImportBackup = { haptic.quickClick(); backupImporter.launch(arrayOf("application/json")) },
-            onRunSetupAgain = viewModel::runSetupAgain,
-        )
-        }
-    }
-
-    if (showSleepSheet) {
-        SleepTimerSheet(
-            state = sleepTimerState,
-            onStartDuration = { sleepTimerViewModel.start(it); showSleepSheet = false },
-            onStartEndOfTrack = { sleepTimerViewModel.startEndOfTrack(); showSleepSheet = false },
-            onExtend = sleepTimerViewModel::extend,
-            onPause = sleepTimerViewModel::pause,
-            onResume = sleepTimerViewModel::resume,
-            onCancel = { sleepTimerViewModel.cancel(); showSleepSheet = false },
-            onDismiss = { showSleepSheet = false },
-        )
-    }
-
-    if (showBackupSheet) {
-        BackupSelectionSheet(
-            state = backupUiState,
-            onDismiss = viewModel::dismissBackupSheet,
-            onExport = { selection -> backupOptions = selection; backupExporter.launch("inami-backup.json") },
-            onImport = viewModel::importBackup,
-        )
     }
 
     loginService?.let { service ->
@@ -469,418 +121,44 @@ fun SettingsRoute(
             },
         )
     }
-
-    if (showLastFmLogout) {
-        ModalBottomSheet(
-            onDismissRequest = { showLastFmLogout = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("Logout of Last.fm?", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Profile data and scrobbling will disconnect from this device.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(
-                    onClick = {
-                        haptic.quickClick()
-                        showLastFmLogout = false
-                        profileViewModel.signOut()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Logout")
-                }
-                OutlinedButton(
-                    onClick = {
-                        haptic.quickClick()
-                        showLastFmLogout = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Cancel")
-                }
-            }
-        }
-    }
 }
 
 @Composable
-fun BackupSelectionSheet(
-    state: BackupUiState,
-    onDismiss: () -> Unit,
-    onExport: (BackupExportSelection) -> Unit,
-    onImport: (String, BackupImportSelection) -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        when (state) {
-            BackupUiState.Idle, BackupUiState.LoadingExport, BackupUiState.LoadingImport, BackupUiState.Restoring -> {
-                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
+private fun rememberAccountActions(
+    viewModel: SettingsViewModel,
+    onLogin: (OnlineService) -> Unit,
+): (OnlineService) -> OnlineAccountActions {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cookieFileService by rememberSaveable { mutableStateOf(OnlineService.YOUTUBE_MUSIC) }
+    val cookieFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: error(COOKIE_FILE_PROBLEM)
+                    }
                 }
+                    .onSuccess { viewModel.connectAccount(cookieFileService, it) }
+                    .onFailure { viewModel.notify(it.userMessage ?: COOKIE_FILE_PROBLEM) }
             }
-            is BackupUiState.Export -> ExportBackupContent(state.catalog, onExport, onDismiss)
-            is BackupUiState.Import -> ImportBackupContent(state.uri, state.preview, onImport, onDismiss)
-            is BackupUiState.Restored -> RestoredBackupContent(state.result, onDismiss)
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
-    val haptic = LocalHapticController.current
-    LaunchedEffect(result) { haptic.successPulse() }
-    val restored = remember(result) {
-        listOf(
-            result.settingsGroupsRestored to "settings groups",
-            result.playlistsRestored to "playlists",
-            result.statsRestored to "listening records",
-            result.metadataRestored to "song details",
-        ).filter { (count, _) -> count > 0 }.joinToString(" · ") { (count, what) -> "$count $what" }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Backup restored", style = MaterialTheme.typography.headlineSmallEmphasized)
-            Text(
-                restored.ifEmpty { "Nothing new was in the parts you picked" },
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val login by rememberUpdatedState(onLogin)
+    return remember(viewModel, cookieFilePicker) {
+        { service ->
+            OnlineAccountActions(
+                onBrowserLogin = { login(service) },
+                onCookieFile = {
+                    cookieFileService = service
+                    cookieFilePicker.launch(arrayOf("text/plain", "application/json", "*/*"))
+                },
+                onRefresh = { viewModel.refreshAccount(service) },
+                onDisconnect = { viewModel.disconnectAccount(service) },
             )
         }
-        OpenNeeds(Modifier.fillMaxWidth())
-        val height = ButtonDefaults.MediumContainerHeight
-        Button(
-            onClick = { haptic.quickClick(); onDone() },
-            modifier = Modifier.fillMaxWidth().heightIn(min = height),
-            shapes = ButtonDefaults.shapesFor(height),
-        ) { Text("Done", style = ButtonDefaults.textStyleFor(height)) }
     }
 }
 
-@Composable
-private fun ExportBackupContent(
-    catalog: BackupCatalog,
-    onExport: (BackupExportSelection) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    val availableSettings = remember(catalog) {
-        BackupSettingsGroup.entries.filterNot {
-            it == BackupSettingsGroup.CUSTOM_PROVIDERS && !catalog.hasCustomProviders
-        }
-    }
-    var settings by remember(catalog) { mutableStateOf(availableSettings.toSet()) }
-    var playlists by remember(catalog) { mutableStateOf(catalog.playlists.map { it.id }.toSet()) }
-    var smartPlaylists by remember(catalog) { mutableStateOf(catalog.smartPlaylists.map { it.id }.toSet()) }
-    var stats by remember(catalog) { mutableStateOf(true) }
-    var telemetry by remember(catalog) { mutableStateOf(false) }
-    var metadata by remember(catalog) { mutableStateOf(emptySet<BackupMetadataField>()) }
-    val any = settings.isNotEmpty() || playlists.isNotEmpty() || smartPlaylists.isNotEmpty() || stats || telemetry ||
-        metadata.isNotEmpty()
-
-    BackupSheetFrame(
-        icon = Icons.Filled.Backup,
-        title = "Create a backup",
-        subtitle = "Pick exactly what travels with this file.",
-        action = "Back up",
-        actionEnabled = any,
-        onAction = {
-            haptic.quickClick()
-            onExport(BackupExportSelection(settings, playlists, smartPlaylists, stats, metadata, includeTelemetry = telemetry))
-        },
-        onDismiss = onDismiss,
-    ) {
-        BackupAllControls(
-            onAll = {
-                haptic.quickClick()
-                settings = availableSettings.toSet()
-                playlists = catalog.playlists.map { it.id }.toSet()
-                smartPlaylists = catalog.smartPlaylists.map { it.id }.toSet()
-                stats = true
-                telemetry = true
-                metadata = BackupMetadataField.entries.toSet()
-            },
-            onNone = {
-                haptic.quickClick()
-                settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; telemetry = false
-                metadata = emptySet()
-            },
-        )
-        BackupGroup(
-            title = "Settings",
-            subtitle = "${settings.size} of ${availableSettings.size} groups",
-            selectedCount = settings.size,
-            totalCount = availableSettings.size,
-        ) {
-            availableSettings.forEach { item ->
-                BackupChoice(item.label, item in settings, supporting = item.description) { 
-                    haptic.microDialPrecision()
-                    settings = settings.toggle(item) 
-                }
-            }
-        }
-        BackupGroup(
-            title = "Playlists",
-            subtitle = "${playlists.size + smartPlaylists.size} selected",
-            selectedCount = playlists.size + smartPlaylists.size,
-            totalCount = catalog.playlists.size + catalog.smartPlaylists.size,
-        ) {
-            catalog.playlists.forEach { item -> BackupChoice(item.name, item.id in playlists) { haptic.microDialPrecision(); playlists = playlists.toggle(item.id) } }
-            catalog.smartPlaylists.forEach { item -> BackupChoice("${item.name} • Smart", item.id in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(item.id) } }
-            if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup("No playlists yet")
-        }
-        BackupGroup(
-            title = "Listening stats",
-            subtitle = "${listOf(stats, telemetry).count { it }} of 2 selected",
-            selectedCount = listOf(stats, telemetry).count { it },
-            totalCount = 2,
-        ) {
-            BackupChoice("Play counts and listening history", stats) {
-                haptic.microDialPrecision()
-                stats = !stats
-            }
-            BackupChoice(
-                "What you use in Inami",
-                telemetry,
-                supporting = "Counted on this phone. Only for backups you keep.",
-            ) {
-                haptic.microDialPrecision()
-                telemetry = !telemetry
-            }
-        }
-        BackupGroup(
-            title = "Metadata cache",
-            subtitle = "${metadata.size} of ${BackupMetadataField.entries.size} types",
-            selectedCount = metadata.size,
-            totalCount = BackupMetadataField.entries.size,
-        ) {
-            BackupMetadataField.entries.forEach { item -> BackupChoice(item.label, item in metadata) { haptic.microDialPrecision(); metadata = metadata.toggle(item) } }
-        }
-    }
-}
-
-@Composable
-private fun ImportBackupContent(
-    uri: String,
-    preview: BackupPreview,
-    onImport: (String, BackupImportSelection) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    var settings by remember(preview) { mutableStateOf(preview.settingsGroups) }
-    var playlists by remember(preview) { mutableStateOf(preview.playlists.indices.toSet()) }
-    var smartPlaylists by remember(preview) { mutableStateOf(preview.smartPlaylists.indices.toSet()) }
-    var stats by remember(preview) { mutableStateOf(preview.hasStats) }
-    var metadata by remember(preview) { mutableStateOf(preview.metadataFields) }
-    val any = settings.isNotEmpty() || playlists.isNotEmpty() || smartPlaylists.isNotEmpty() || stats || metadata.isNotEmpty()
-
-    BackupSheetFrame(
-        icon = Icons.Filled.Restore,
-        title = "Restore a backup",
-        subtitle = "Turn off anything to keep as is",
-        action = "Restore selected",
-        actionEnabled = any,
-        onAction = { 
-            haptic.quickClick()
-            onImport(uri, BackupImportSelection(settings, playlists, smartPlaylists, stats, metadata)) 
-        },
-        onDismiss = onDismiss,
-    ) {
-        BackupAllControls(
-            onAll = {
-                haptic.quickClick()
-                settings = preview.settingsGroups
-                playlists = preview.playlists.indices.toSet()
-                smartPlaylists = preview.smartPlaylists.indices.toSet()
-                stats = preview.hasStats
-                metadata = preview.metadataFields
-            },
-            onNone = { 
-                haptic.quickClick()
-                settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() 
-            },
-        )
-        if (preview.settingsGroups.isNotEmpty()) BackupGroup(
-            title = "Settings",
-            subtitle = "${settings.size} selected",
-            selectedCount = settings.size,
-            totalCount = preview.settingsGroups.size,
-        ) {
-            preview.settingsGroups.forEach { item ->
-                BackupChoice(item.label, item in settings, supporting = item.description) { haptic.microDialPrecision(); settings = settings.toggle(item) }
-            }
-        }
-        if (preview.playlists.isNotEmpty() || preview.smartPlaylists.isNotEmpty()) BackupGroup(
-            title = "Playlists",
-            subtitle = "${playlists.size + smartPlaylists.size} selected",
-            selectedCount = playlists.size + smartPlaylists.size,
-            totalCount = preview.playlists.size + preview.smartPlaylists.size,
-        ) {
-            preview.playlists.forEachIndexed { i, name -> BackupChoice(name, i in playlists) { haptic.microDialPrecision(); playlists = playlists.toggle(i) } }
-            preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice("$name • Smart", i in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(i) } }
-        }
-        if (preview.hasStats) BackupGroup(
-            title = "Listening stats",
-            subtitle = if (stats) "Included" else "Not included",
-            selectedCount = if (stats) 1 else 0,
-            totalCount = 1,
-        ) {
-            BackupChoice("Play counts, listening history and what you use", stats) {
-                haptic.microDialPrecision()
-                stats = !stats
-            }
-        }
-        if (preview.metadataFields.isNotEmpty()) BackupGroup(
-            title = "Metadata cache",
-            subtitle = "${metadata.size} selected",
-            selectedCount = metadata.size,
-            totalCount = preview.metadataFields.size,
-        ) {
-            preview.metadataFields.forEach { item -> BackupChoice(item.label, item in metadata) { haptic.microDialPrecision(); metadata = metadata.toggle(item) } }
-        }
-    }
-}
-
-@Composable
-private fun BackupSheetFrame(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    action: String,
-    actionEnabled: Boolean,
-    onAction: () -> Unit,
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
-            )
-            Text(title, style = MaterialTheme.typography.titleLarge)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) { content() }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text(action) }
-        }
-        Spacer(Modifier.height(10.dp))
-    }
-}
-
-@Composable
-private fun BackupAllControls(onAll: () -> Unit, onNone: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = onNone, shapes = ButtonDefaults.shapes()) { Text("Clear") }
-        TextButton(onClick = onAll, shapes = ButtonDefaults.shapes()) { Text("Select all") }
-    }
-}
-
-@Composable
-private fun BackupGroup(
-    title: String,
-    subtitle: String,
-    selectedCount: Int,
-    totalCount: Int,
-    content: @Composable () -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val haptic = LocalHapticController.current
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().clickable { 
-                    if (expanded) haptic.sectionClose() else haptic.sectionOpen()
-                    expanded = !expanded 
-                }.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TriStateCheckbox(
-                    state = when {
-                        totalCount == 0 || selectedCount == 0 -> ToggleableState.Off
-                        selectedCount >= totalCount -> ToggleableState.On
-                        else -> ToggleableState.Indeterminate
-                    },
-                    onClick = null,
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.bodyLarge)
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(Icons.Filled.ExpandMore, null, Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f })
-            }
-            AnimatedVisibility(expanded) {
-                Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
-                    Spacer(Modifier.height(6.dp))
-                    content()
-                }
-            }
-        }
-    }
-}
-
-
-@Composable
-private fun BackupChoice(label: String, checked: Boolean, supporting: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, onCheckedChange = { onClick() })
-        Column(Modifier.padding(start = 8.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            if (supporting != null) {
-                Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyBackupGroup(text: String) { Text(text, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-
-private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
-
+private const val COOKIE_FILE_PROBLEM = "The selected cookies file could not be read."

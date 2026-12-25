@@ -1,18 +1,19 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SwapCalls
@@ -25,8 +26,15 @@ import androidx.compose.ui.Modifier
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.isDynamicColorSupported
+import com.tanos.inami.feature.shell.settings.look.icon
+import com.tanos.inami.feature.shell.settings.playback.label
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.colorSource
+import com.tanos.inami.model.hasOwnAccent
+import com.tanos.inami.model.songTransition
 
 @Composable
 internal fun SetupPersonalizePage(
@@ -38,9 +46,8 @@ internal fun SetupPersonalizePage(
     val haptic = LocalHapticController.current
     val systemDark = isSystemInDarkTheme()
     val showAmoled = settings.themeMode == ThemeMode.DARK || (settings.themeMode == ThemeMode.SYSTEM && systemDark)
-    val materialYouIndex = if (showAmoled) 2 else 1
-    val albumSyncIndex = materialYouIndex + if (isDynamicColorSupported) 1 else 0
-    val vibrationsIndex = albumSyncIndex + 1
+    val coloursIndex = if (showAmoled) 2 else 1
+    val vibrationsIndex = coloursIndex + 1
     val appearanceRows = vibrationsIndex + 1
 
     SetupPageLayout(
@@ -87,26 +94,30 @@ internal fun SetupPersonalizePage(
                     onCheckedChange = viewModel::setAmoledDark,
                 )
             }
-            if (isDynamicColorSupported) {
-                SetupSwitchItem(
-                    index = materialYouIndex,
-                    count = appearanceRows,
-                    icon = Icons.Rounded.Palette,
-                    title = "Material You",
-                    description = "Colours from your wallpaper.",
-                    checked = settings.useDynamicColor,
-                    onCheckedChange = viewModel::setMaterialYou,
+            SetupSegment(index = coloursIndex, count = appearanceRows) {
+                val source = settings.colorSource(isDynamicColorSupported)
+                SetupChoiceTitle(
+                    title = "Colours from",
+                    description = when (source) {
+                        ColorSource.ALBUM_COVER -> "They follow the song that plays."
+                        ColorSource.WALLPAPER -> "Inami matches the rest of your phone."
+                        ColorSource.MY_COLOR -> if (settings.hasOwnAccent) "The colour you picked." else "Inami's own palette."
+                    },
+                )
+                SetupConnectedChoice(
+                    options = ColorSource.entries.filter { it != ColorSource.WALLPAPER || isDynamicColorSupported },
+                    selected = source,
+                    onSelect = viewModel::chooseColorSource,
+                    label = {
+                        when (it) {
+                            ColorSource.ALBUM_COVER -> "Cover"
+                            ColorSource.WALLPAPER -> "Wallpaper"
+                            ColorSource.MY_COLOR -> if (settings.hasOwnAccent) "Mine" else "Inami"
+                        }
+                    },
+                    icon = ColorSource::icon,
                 )
             }
-            SetupSwitchItem(
-                index = albumSyncIndex,
-                count = appearanceRows,
-                icon = Icons.Rounded.Album,
-                title = "Sync theme to album cover",
-                description = "Colours follow the playing song.",
-                checked = settings.syncThemeToAlbum,
-                onCheckedChange = viewModel::setSyncThemeToAlbum,
-            )
             SetupSwitchItem(
                 index = vibrationsIndex,
                 count = appearanceRows,
@@ -124,40 +135,56 @@ internal fun SetupPersonalizePage(
         SetupSegmentedColumn {
             SetupSwitchItem(
                 index = 0,
-                count = 4,
+                count = 3,
                 icon = Icons.Rounded.Shuffle,
                 title = "Smart shuffle",
                 description = "Shuffles by mood and energy.",
                 checked = settings.smartShuffleEnabled,
                 onCheckedChange = viewModel::setSmartShuffle,
             )
-            SetupSwitchItem(
-                index = 1,
-                count = 4,
-                icon = Icons.Rounded.Waves,
-                title = "Gapless playback",
-                description = if (settings.crossfadeEnabled) "Turns crossfade off." else "No silence between tracks.",
-                checked = settings.gaplessPlaybackEnabled,
-                onCheckedChange = viewModel::setGapless,
-            )
+            SetupSegment(index = 1, count = 3) {
+                SetupChoiceTitle(
+                    title = "Between songs",
+                    description = when (settings.songTransition) {
+                        SongTransition.NONE -> "A short silence before the next song."
+                        SongTransition.GAPLESS -> "The next song starts right away."
+                        SongTransition.CROSSFADE -> "Songs blend into each other."
+                    },
+                )
+                SetupConnectedChoice(
+                    options = SongTransition.entries,
+                    selected = settings.songTransition,
+                    onSelect = viewModel::chooseTransition,
+                    label = SongTransition::label,
+                    icon = {
+                        when (it) {
+                            SongTransition.NONE -> Icons.Rounded.Pause
+                            SongTransition.GAPLESS -> Icons.Rounded.Waves
+                            SongTransition.CROSSFADE -> Icons.Rounded.SwapCalls
+                        }
+                    },
+                )
+            }
             SetupSwitchItem(
                 index = 2,
-                count = 4,
-                icon = Icons.Rounded.SwapCalls,
-                title = "Crossfade",
-                description = if (settings.gaplessPlaybackEnabled) "Turns gapless off." else "Songs blend into each other.",
-                checked = settings.crossfadeEnabled,
-                onCheckedChange = viewModel::setCrossfade,
-            )
-            SetupSwitchItem(
-                index = 3,
-                count = 4,
+                count = 3,
                 icon = Icons.AutoMirrored.Rounded.VolumeUp,
                 title = "Volume normalization",
                 description = "Keeps loudness even.",
                 checked = settings.volumeNormalizationEnabled,
                 onCheckedChange = viewModel::setVolumeNormalization,
             )
+        }
+    }
+}
+
+@Composable
+private fun SetupChoiceTitle(title: String, description: String) {
+    val motion = InamiMotion.current
+    Column {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        AnimatedContent(targetState = description, transitionSpec = motion.crossfade(), label = "setupChoice") { text ->
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

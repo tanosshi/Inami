@@ -200,8 +200,6 @@ class LyricsViewModelTest {
         override suspend fun setAmoledDark(enabled: Boolean) = Unit
         override suspend fun setCustomSeedColor(color: Long?) = Unit
         override suspend fun setSyncThemeToAlbum(enabled: Boolean) = Unit
-        override suspend fun setCoverTintedBackgrounds(enabled: Boolean) = Unit
-        override suspend fun setCoverTintedPlayer(enabled: Boolean) = Unit
         override suspend fun setCrossfadeEnabled(enabled: Boolean) = Unit
         override suspend fun setSmartShuffleEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit

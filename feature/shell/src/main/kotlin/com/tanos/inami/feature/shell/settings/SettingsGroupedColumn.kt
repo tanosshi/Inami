@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -194,8 +195,13 @@ internal fun Modifier.settingsCardPadding(surface: SettingsCardSurface): Modifie
         ) { placeable.place(horizontal, vertical) }
     }
 
+/** Scrolls to the row a search result points at and lights it up. A card has its own colour, so that gets an outline. */
 @Composable
-internal fun searchTargetModifier(title: String, shape: Shape = MaterialTheme.shapes.large): Modifier {
+internal fun searchTargetModifier(
+    title: String,
+    shape: Shape = MaterialTheme.shapes.large,
+    onCard: Boolean = false,
+): Modifier {
     val isTarget = title.equals(LocalSettingsSearchTargetTitle.current, ignoreCase = true)
     val requester = remember { BringIntoViewRequester() }
     var lit by remember { mutableStateOf(false) }
@@ -209,7 +215,7 @@ internal fun searchTargetModifier(title: String, shape: Shape = MaterialTheme.sh
         delay(SearchHighlightHoldMs)
         lit = false
     }
-    val highlight = MaterialTheme.colorScheme.secondaryContainer
+    val highlight = if (onCard) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.secondaryContainer
     val fill by animateColorAsState(
         targetValue = if (lit) highlight else highlight.copy(alpha = 0f),
         animationSpec = InamiMotion.current.effects(),
@@ -217,7 +223,7 @@ internal fun searchTargetModifier(title: String, shape: Shape = MaterialTheme.sh
     )
     return Modifier
         .bringIntoViewRequester(requester)
-        .background(fill, shape)
+        .then(if (onCard) Modifier.border(3.dp, fill, shape) else Modifier.background(fill, shape))
 }
 
 /**
@@ -322,12 +328,15 @@ private fun CardBackground(first: Boolean, last: Boolean, color: Color) {
 }
 
 @Composable
-fun SettingsSubheader(text: String) {
+fun SettingsSubheader(text: String, searchTitle: String = text) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.settingsRole(SettingsItemRole.HEADER).padding(horizontal = 8.dp),
+        modifier = Modifier
+            .settingsRole(SettingsItemRole.HEADER)
+            .then(searchTargetModifier(searchTitle, MaterialTheme.shapes.small))
+            .padding(horizontal = 8.dp),
     )
 }
 

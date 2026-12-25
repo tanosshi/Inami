@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -21,18 +22,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ToggleButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.style.TextOverflow
 import com.tanos.inami.feature.shell.activity.activityMuteSummary
 import com.tanos.inami.feature.shell.activity.rememberActivityMuted
 import com.tanos.inami.feature.shell.settings.home.ManageTabsSheet
@@ -88,29 +84,36 @@ private const val MaxCustomRadius = 48
 private const val DefaultRadius = 20
 
 @Composable
-internal fun LookAndFeelSettingsContent(
-    appFont: AppFont,
-    allowAutomaticFont: Boolean,
-    cornerRadiusDp: Int?,
-    expressiveVibrations: Boolean,
-    reduceMotion: ReduceMotion,
-    onAppFontChange: (AppFont) -> Unit,
-    onCornerRadiusChange: (Int?) -> Unit,
-    onExpressiveVibrationsChange: (Boolean) -> Unit,
-    onReduceMotionChange: (ReduceMotion) -> Unit,
-) {
+internal fun LookAndFeelSettingsContent(settings: AppSettings, viewModel: SettingsViewModel) {
     SettingsSubheader("Type & shape")
-    AppFontRow(selected = appFont, allowAutomatic = allowAutomaticFont, onSelect = onAppFontChange)
-    CornerRadiusCard(valueDp = cornerRadiusDp, onChange = onCornerRadiusChange)
+    AppFontRow(selected = settings.appFont, allowAutomatic = true, onSelect = viewModel::setAppFont)
+    CornerRadiusCard(valueDp = settings.cornerRadiusDp, onChange = viewModel::setCornerRadiusDp)
     LauncherIdentitySettings()
 
     SettingsSubheader("Motion & haptics")
-    ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)
+    SettingsChoiceCard(
+        title = "Reduce motion",
+        subtitle = when (settings.reduceMotion) {
+            ReduceMotion.SYSTEM -> "As calm or lively as the rest of your phone"
+            ReduceMotion.ON -> "Things fade instead of moving"
+            ReduceMotion.OFF -> "Always moves, whatever your phone is set to"
+        },
+        options = ReduceMotion.entries,
+        selected = settings.reduceMotion,
+        onSelect = viewModel::setReduceMotion,
+        label = { mode ->
+            when (mode) {
+                ReduceMotion.SYSTEM -> "Like the phone"
+                ReduceMotion.ON -> "On"
+                ReduceMotion.OFF -> "Off"
+            }
+        },
+    )
     SwitchRow(
         title = "Rich haptics",
         subtitle = "Detailed vibrations on most taps",
-        checked = expressiveVibrations,
-        onCheckedChange = onExpressiveVibrationsChange,
+        checked = settings.expressiveVibrationsEnabled,
+        onCheckedChange = viewModel::setExpressiveVibrationsEnabled,
     )
 }
 
@@ -172,52 +175,6 @@ internal fun RunningTasksSettings(settings: AppSettings, viewModel: SettingsView
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ReduceMotionCard(selected: ReduceMotion, onSelect: (ReduceMotion) -> Unit) {
-    val haptic = LocalHapticController.current
-    val options = ReduceMotion.entries
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Reduce motion")
-        Row(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        ) {
-            options.forEachIndexed { index, mode ->
-                ToggleButton(
-                    checked = mode == selected,
-                    onCheckedChange = {
-                        if (mode != selected) {
-                            haptic.quickClick()
-                            onSelect(mode)
-                        }
-                    },
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .semantics { role = Role.RadioButton },
-                ) {
-                    Text(
-                        when (mode) {
-                            ReduceMotion.SYSTEM -> "System"
-                            ReduceMotion.ON -> "On"
-                            ReduceMotion.OFF -> "Off"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun AppFontRow(selected: AppFont, allowAutomatic: Boolean, onSelect: (AppFont) -> Unit) {
     val haptic = LocalHapticController.current
@@ -225,17 +182,15 @@ private fun AppFontRow(selected: AppFont, allowAutomatic: Boolean, onSelect: (Ap
     SettingsNavigationRow(
         icon = Icons.Filled.TextFields,
         title = "Font",
-        subtitle = "Built-in typefaces, your own fonts, or the phone's",
+        subtitle = appFontDisplayName(selected),
         onClick = { haptic.quickClick(); showSheet = true },
         trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    appFontDisplayName(selected),
-                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = appFontFamily(selected)),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            }
+            Text(
+                "Aa",
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = appFontFamily(selected)),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
         },
     )
     if (showSheet) {
@@ -261,7 +216,7 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
     val shown = draft?.roundToInt() ?: valueDp
     val sampleCorner by animateDpAsState((shown ?: DefaultRadius).coerceIn(0, MaxCustomRadius).dp, motion.fastSpatial(), label = "radiusSample")
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().then(searchTargetModifier("Corner radius"))) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(
                 Modifier

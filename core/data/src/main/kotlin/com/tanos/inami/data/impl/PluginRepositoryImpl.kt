@@ -238,8 +238,7 @@ internal class PluginRepositoryImpl @Inject constructor(
     override suspend fun applyTheme(installed: InstalledPlugin) {
         val theme = installed.theme ?: return
         val color = PluginValidation.parseColor(theme.seedColor) ?: return
-        settingsRepository.setUseDynamicColor(false)
-        settingsRepository.setCustomSeedColor(color)
+        settingsRepository.setAccent(preset = null, seed = color)
         settingsRepository.setAmoledDark(theme.amoledDark)
         theme.cornerRadiusDp?.let { settingsRepository.setCornerRadiusDp(it) }
     }

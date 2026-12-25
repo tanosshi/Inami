@@ -1,6 +1,9 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.CoverTint
+import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
@@ -12,6 +15,7 @@ import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.DownloadFormat
@@ -55,8 +59,20 @@ interface SettingsRepository {
     suspend fun setAmoledDark(enabled: Boolean)
     suspend fun setCustomSeedColor(color: Long?)
     suspend fun setSyncThemeToAlbum(enabled: Boolean)
-    suspend fun setCoverTintedBackgrounds(enabled: Boolean)
-    suspend fun setCoverTintedPlayer(enabled: Boolean)
+
+    /** A null [preset] keeps the current one; a null [seed] leaves the colours to the preset. */
+    suspend fun setAccent(preset: ThemePresetId?, seed: Long?) = Unit
+
+    /** Leaves an own accent colour in place to come back to. */
+    suspend fun setColorSource(source: ColorSource) = Unit
+
+    /** What the colours are while no cover is there to take them from. */
+    suspend fun setRestingColorSource(source: ColorSource) = Unit
+
+    suspend fun setCoverTint(tint: CoverTint) = Unit
+
+    suspend fun setSongTransition(transition: SongTransition) = Unit
+
     suspend fun setLauncherIdentity(iconId: String, nameId: String)
 
     suspend fun repairLauncherEntry() = Unit
@@ -101,9 +117,13 @@ interface SettingsRepository {
     suspend fun setPreAmpDb(db: Float)
     suspend fun setSkipSilence(enabled: Boolean)
     suspend fun setAutomaticSleepTimerEnabled(enabled: Boolean)
+
+    /** Null switches it off and keeps the schedule for the next time. */
+    suspend fun setAutomaticSleepTimer(schedule: AutomaticSleepTimerSchedule?) = Unit
     suspend fun setAutomaticSleepTimerSchedule(schedule: AutomaticSleepTimerSchedule)
     suspend fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int)
     suspend fun setAutomaticSleepTimerInactivityChecks(checks: Set<AutomaticSleepTimerInactivityCheck>)
+    suspend fun toggleSleepSign(sign: AutomaticSleepTimerInactivityCheck) = Unit
     suspend fun setGaplessPlaybackEnabled(enabled: Boolean)
     suspend fun setSmartShuffleEnabled(enabled: Boolean)
     suspend fun setCrossfadeEnabled(enabled: Boolean)
@@ -119,6 +139,10 @@ interface SettingsRepository {
     suspend fun updateHeadGestures(transform: (HeadGestureSettings) -> HeadGestureSettings) =
         setHeadGestures(transform(observeSettings().first().headGestures))
     suspend fun setNetworking(settings: NetworkingSettings)
+
+    /** Read-modify-write in one step, so rapid toggles never undo each other. */
+    suspend fun updateNetworking(transform: (NetworkingSettings) -> NetworkingSettings) =
+        setNetworking(transform(observeSettings().first().networking))
     suspend fun setStreamingFallbacks(settings: StreamingFallbackSettings)
 
     /** Read-modify-write inside one DataStore transaction, so rapid toggles never undo each other. */
@@ -154,6 +178,9 @@ interface SettingsRepository {
     suspend fun setTranslationProvidersEnabled(providers: Set<TranslationProvider>)
 
     suspend fun setTranslationProviderOrder(order: List<TranslationProvider>)
+
+    /** The engines to ask, in this order. The others are off and keep their place behind them. */
+    suspend fun setTranslationEngines(used: List<TranslationProvider>) = Unit
 
     suspend fun setTranslationTargetLanguage(code: String)
 
@@ -243,7 +270,7 @@ interface SettingsRepository {
     suspend fun setSoundCloudSearchEnabled(enabled: Boolean) = Unit
 
     suspend fun setResolveImportDownloadsEnabled(enabled: Boolean)
-    suspend fun setLikeActions(actions: Set<com.tanos.inami.model.LikeAction>) = Unit
+    suspend fun setLikeAction(action: LikeAction, enabled: Boolean) = Unit
     suspend fun setActivityIndicatorMutedUntil(untilMs: Long) = Unit
     suspend fun setStreamingEnabled(enabled: Boolean)
     suspend fun setAutoplaySimilarSongs(enabled: Boolean) = Unit

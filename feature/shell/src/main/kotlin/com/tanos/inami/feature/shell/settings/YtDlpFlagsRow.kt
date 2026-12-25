@@ -162,3 +162,25 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
 }
 
 private const val TITLE = "Custom yt-dlp flags"
+
+internal fun ytDlpArgumentsError(value: String): String? = runCatching {
+    val tokens = mutableListOf<String>()
+    val current = StringBuilder()
+    var quote: Char? = null
+    var escaping = false
+    value.forEach { char ->
+        when {
+            escaping -> { current.append(char); escaping = false }
+            char == '\\' && quote == '"' -> escaping = true
+            quote != null && char == quote -> quote = null
+            quote == null && (char == '\'' || char == '"') -> quote = char
+            quote == null && char.isWhitespace() -> if (current.isNotEmpty()) { tokens += current.toString(); current.clear() }
+            else -> current.append(char)
+        }
+    }
+    require(quote == null) { "Close the quoted argument" }
+    if (current.isNotEmpty()) tokens += current.toString()
+    val forbidden = setOf("--exec", "--exec-before-download", "--output", "-o", "--paths", "-P", "--config-locations")
+    require(tokens.none { it.substringBefore('=') in forbidden }) { "File, output, config and command flags are managed by Inami" }
+    require(tokens.none { it.startsWith("http://") || it.startsWith("https://") }) { "URLs are not allowed in custom flags" }
+}.exceptionOrNull()?.message

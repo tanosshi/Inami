@@ -6,7 +6,10 @@ import com.tanos.inami.data.internal.CustomProviderSecretStore
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.withoutStoredHeaders
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.CoverTint
 import com.tanos.inami.model.GoalDefaults
+import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
@@ -18,6 +21,7 @@ import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.UserGoal
@@ -122,8 +126,11 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAmoledDark(enabled: Boolean) = store.edit { it.setAmoledDark(enabled) }
     override suspend fun setCustomSeedColor(color: Long?) = store.edit { it.setCustomSeedColor(color) }
     override suspend fun setSyncThemeToAlbum(enabled: Boolean) = store.edit { it.setSyncThemeToAlbum(enabled) }
-    override suspend fun setCoverTintedBackgrounds(enabled: Boolean) = store.edit { it.setCoverTintedBackgrounds(enabled) }
-    override suspend fun setCoverTintedPlayer(enabled: Boolean) = store.edit { it.setCoverTintedPlayer(enabled) }
+    override suspend fun setAccent(preset: ThemePresetId?, seed: Long?) = store.edit { it.setAccent(preset, seed) }
+    override suspend fun setColorSource(source: ColorSource) = store.edit { it.setColorSource(source) }
+    override suspend fun setRestingColorSource(source: ColorSource) = store.edit { it.setRestingColorSource(source) }
+    override suspend fun setCoverTint(tint: CoverTint) = store.edit { it.setCoverTint(tint) }
+    override suspend fun setSongTransition(transition: SongTransition) = store.edit { it.setSongTransition(transition) }
     override suspend fun setLauncherIdentity(iconId: String, nameId: String) {
         val icon = LauncherIcon.fromId(iconId)
         val name = LauncherName.fromId(nameId)
@@ -197,6 +204,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setSkipSilence(enabled: Boolean) = store.edit { it.setSkipSilence(enabled) }
     override suspend fun setAutomaticSleepTimerEnabled(enabled: Boolean) =
         store.edit { it.setAutomaticSleepTimerEnabled(enabled) }
+    override suspend fun setAutomaticSleepTimer(schedule: AutomaticSleepTimerSchedule?) = store.edit {
+        if (schedule != null) it.setAutomaticSleepTimerSchedule(schedule)
+        it.setAutomaticSleepTimerEnabled(schedule != null)
+    }
     override suspend fun setAutomaticSleepTimerSchedule(schedule: AutomaticSleepTimerSchedule) =
         store.edit { it.setAutomaticSleepTimerSchedule(schedule) }
     override suspend fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int) =
@@ -225,6 +236,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.updateHeadGestures(transform) }
     override suspend fun setNetworking(settings: NetworkingSettings) =
         store.edit { it.setNetworking(settings) }
+    override suspend fun updateNetworking(transform: (NetworkingSettings) -> NetworkingSettings) =
+        store.edit { it.updateNetworking(transform) }
     override suspend fun setStreamingFallbacks(settings: StreamingFallbackSettings) =
         store.edit { it.setStreamingFallbacks(settings) }
     override suspend fun updateStreamingFallbacks(
@@ -279,6 +292,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setTranslationProviderOrder(order: List<TranslationProvider>) =
         store.edit { it.setTranslationProviderOrder(order) }
+
+    override suspend fun setTranslationEngines(used: List<TranslationProvider>) = store.edit { it.setTranslationEngines(used) }
 
     override suspend fun setTranslationTargetLanguage(code: String) =
         store.edit { it.setTranslationTargetLanguage(code) }
@@ -416,8 +431,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setResolveImportDownloadsEnabled(enabled: Boolean) =
         store.edit { it.setResolveImportDownloadsEnabled(enabled) }
-    override suspend fun setLikeActions(actions: Set<com.tanos.inami.model.LikeAction>) =
-        store.edit { it.setLikeActions(actions) }
+    override suspend fun setLikeAction(action: LikeAction, enabled: Boolean) = store.edit { it.setLikeAction(action, enabled) }
+    override suspend fun toggleSleepSign(sign: AutomaticSleepTimerInactivityCheck) = store.edit { it.toggleSleepSign(sign) }
     override suspend fun setActivityIndicatorMutedUntil(untilMs: Long) =
         store.edit { it.setActivityIndicatorMutedUntil(untilMs) }
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }

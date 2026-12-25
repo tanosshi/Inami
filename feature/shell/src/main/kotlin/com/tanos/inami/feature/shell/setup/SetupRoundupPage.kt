@@ -4,6 +4,10 @@ import androidx.compose.material.icons.rounded.Explore
 import com.tanos.inami.designsystem.health.OpenNeeds
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.SongTransition
+import com.tanos.inami.model.colorSource
+import com.tanos.inami.model.songTransition
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,12 +101,18 @@ internal fun SetupRoundupPage(
                     ThemeMode.DARK -> "Dark"
                 },
                 "AMOLED".takeIf { settings.amoledDark && settings.themeMode != ThemeMode.LIGHT },
-                "Material You".takeIf { settings.useDynamicColor && isDynamicColorSupported },
-                "album colours".takeIf { settings.syncThemeToAlbum },
+                when (settings.colorSource(isDynamicColorSupported)) {
+                    ColorSource.ALBUM_COVER -> "album colours"
+                    ColorSource.WALLPAPER -> "wallpaper colours"
+                    ColorSource.MY_COLOR -> null
+                },
                 "vibrations".takeIf { settings.expressiveVibrationsEnabled },
                 "smart shuffle".takeIf { settings.smartShuffleEnabled },
-                "gapless".takeIf { settings.gaplessPlaybackEnabled },
-                "crossfade".takeIf { settings.crossfadeEnabled },
+                when (settings.songTransition) {
+                    SongTransition.NONE -> null
+                    SongTransition.GAPLESS -> "gapless"
+                    SongTransition.CROSSFADE -> "crossfade"
+                },
                 "normalizing".takeIf { settings.volumeNormalizationEnabled },
             ).joinToString(" · ")
             SetupPage.LAYOUT -> listOf(

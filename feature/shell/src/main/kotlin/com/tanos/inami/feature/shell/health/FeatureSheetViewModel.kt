@@ -193,10 +193,7 @@ internal class FeatureSheetViewModel @Inject constructor(
     }
 
     fun stopSavingLikes() {
-        viewModelScope.launch {
-            val current = settings.observeSettings().first().likeActions
-            settings.setLikeActions(current - LikeAction.DOWNLOAD)
-        }
+        viewModelScope.launch { settings.setLikeAction(LikeAction.DOWNLOAD, enabled = false) }
         clear()
     }
 

@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class TranslationBatchControllerTest {
 
     private fun row(id: Long, lang: String?, has: Boolean) =
-        TranslationCandidateRow(songId = id, title = "T$id", artist = "A$id", translatedLang = lang, hasTranslation = has)
+        TranslationCandidateRow(songId = id, title = "T$id", artist = "A$id", translatedLang = lang, hasTranslation = has, lyricsBytes = 1_000)
 
     @Test
     fun `cached translations for the target are filtered out`() {
@@ -33,6 +33,12 @@ class TranslationBatchControllerTest {
     fun `all cached yields empty pending`() {
         val candidates = listOf(row(1, "en", true), row(2, "en", true))
         assertTrue(pendingTranslationCandidates(candidates, "en").isEmpty())
+    }
+
+    @Test
+    fun `the plan counts what is left and its data both ways`() {
+        val left = pendingTranslationCandidates(listOf(row(1, "en", true), row(2, null, false), row(3, "de", true)), "en")
+        assertEquals(LibraryTranslationPlan(songs = 2, bytes = 6_000), left.toPlan())
     }
 
     @Test

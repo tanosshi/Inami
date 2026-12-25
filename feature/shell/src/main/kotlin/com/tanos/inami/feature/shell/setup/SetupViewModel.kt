@@ -3,7 +3,9 @@ package com.tanos.inami.feature.shell.setup
 import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.PluginRepository
 import com.tanos.inami.data.news.AppNews
+import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.PluginType
+import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.UserGoal
 import com.tanos.inami.provider.InstalledProviders
 import android.content.Context
@@ -231,8 +233,7 @@ internal class SetupViewModel @Inject constructor(
 
     fun setThemeMode(mode: ThemeMode) = update { setThemeMode(mode) }
     fun setAmoledDark(enabled: Boolean) = update { setAmoledDark(enabled) }
-    fun setMaterialYou(enabled: Boolean) = update { setUseDynamicColor(enabled) }
-    fun setSyncThemeToAlbum(enabled: Boolean) = update { setSyncThemeToAlbum(enabled) }
+    fun chooseColorSource(source: ColorSource) = update { setColorSource(source) }
     fun setExpressiveVibrations(enabled: Boolean) = update { setExpressiveVibrationsEnabled(enabled) }
     fun setSmartShuffle(enabled: Boolean) = update { setSmartShuffleEnabled(enabled) }
     fun setVolumeNormalization(enabled: Boolean) = update { setVolumeNormalizationEnabled(enabled) }
@@ -256,16 +257,7 @@ internal class SetupViewModel @Inject constructor(
     fun setTranslationLanguage(code: String) = update { setTranslationTargetLanguage(code) }
     fun setScrobbling(enabled: Boolean) = update { setScrobblingEnabled(enabled) }
 
-    fun setGapless(enabled: Boolean) = update {
-        setGaplessPlaybackEnabled(enabled)
-        if (enabled) setCrossfadeEnabled(false)
-    }
-
-    fun setCrossfade(enabled: Boolean) = update {
-        setCrossfadeEnabled(enabled)
-        if (enabled) setGaplessPlaybackEnabled(false)
-    }
-
+    fun chooseTransition(transition: SongTransition) = update { setSongTransition(transition) }
 
     fun addMusicFolder(treeUri: Uri) {
         runCatching {

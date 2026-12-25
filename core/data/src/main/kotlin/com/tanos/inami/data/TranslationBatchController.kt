@@ -62,11 +62,11 @@ class TranslationBatchController @Inject constructor() {
         TranslationBatchWorker.enqueue(context, runId)
     }
 
+    /** Also stops a run that WorkManager kept from before the app was restarted, which has no status here yet. */
     fun stop(context: Context) {
-        if (_status.value !is TranslationBatchStatus.Running) return
         stopRequested = true
         WorkManager.getInstance(context).cancelUniqueWork(TranslationBatchWorker.WORK_NAME)
-        markStopped()
+        if (_status.value is TranslationBatchStatus.Running) markStopped()
     }
 
     fun resume(context: Context) {

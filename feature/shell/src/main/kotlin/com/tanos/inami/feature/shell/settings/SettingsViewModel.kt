@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.data.LyricsExportSummary
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.CoverTint
+import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.PlaylistChangeKind
@@ -15,12 +19,10 @@ import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.LibraryRepository
-import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.TelemetryRepository
-import com.tanos.inami.data.TranslationBatchController
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.AutoDownloadScope
 import com.tanos.inami.data.YouTubeMusicAutoDownloadState
@@ -43,17 +45,15 @@ import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ClassicPlayerStyle
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerLookPreset
-import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.toPlayerLook
 import com.tanos.inami.model.normalized
 import kotlinx.coroutines.sync.withLock
 import com.tanos.inami.model.withPlayerLook
-import com.tanos.inami.model.withPlayerLookOf
 import com.tanos.inami.model.PlayerActionPosition
-import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.Playlist
@@ -82,13 +82,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -100,7 +100,6 @@ class SettingsViewModel @Inject constructor(
     private val accounts: OnlineAccounts,
     private val crossSyncRepository: CrossSyncRepository,
     private val playlistRepository: PlaylistRepository,
-    private val translationBatchController: TranslationBatchController,
     private val lyricsIndexController: LyricsIndexController,
     private val telemetryRepository: TelemetryRepository,
     private val recommendationRepository: RecommendationRepository,
@@ -110,6 +109,7 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
     private var customAccentJob: Job? = null
     private var backupJob: Job? = null
+    private var lyricsExportJob: Job? = null
 
     val settings: StateFlow<AppSettings> =
         settingsRepository.observeSettings()
@@ -117,14 +117,6 @@ class SettingsViewModel @Inject constructor(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = AppSettings(),
-            )
-
-    val scanState: StateFlow<ScanState> =
-        libraryRepository.observeScanState()
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = ScanState.Idle,
             )
 
     val lyricsIndexState: StateFlow<IndexState> =
@@ -141,7 +133,6 @@ class SettingsViewModel @Inject constructor(
 
     private val _lyricsExportState = MutableStateFlow<LyricsExportUiState>(LyricsExportUiState.Idle)
     val lyricsExportState: StateFlow<LyricsExportUiState> = _lyricsExportState.asStateFlow()
-
 
     private val _showBackupSheet = MutableStateFlow(false)
     val showBackupSheet: StateFlow<Boolean> = _showBackupSheet.asStateFlow()
@@ -192,14 +183,16 @@ class SettingsViewModel @Inject constructor(
 
     fun setThemeMode(mode: ThemeMode) = launchUpdate { settingsRepository.setThemeMode(mode) }
 
-    fun setThemePreset(id: ThemePresetId) =
-        launchUpdate {
-            settingsRepository.setThemePreset(id)
-            settingsRepository.setCustomSeedColor(null)
-        }
+    fun setColorSource(source: ColorSource) = launchUpdate { settingsRepository.setColorSource(source) }
 
-    fun setUseDynamicColor(enabled: Boolean) =
-        launchUpdate { settingsRepository.setUseDynamicColor(enabled) }
+    fun setRestingColorSource(source: ColorSource) = launchUpdate { settingsRepository.setRestingColorSource(source) }
+
+    fun setCoverTint(tint: CoverTint) = launchUpdate { settingsRepository.setCoverTint(tint) }
+
+    fun setThemePreset(id: ThemePresetId) {
+        customAccentJob?.cancel()
+        launchUpdate { settingsRepository.setAccent(id, seed = null) }
+    }
 
     fun setAmoledDark(enabled: Boolean) =
         launchUpdate { settingsRepository.setAmoledDark(enabled) }
@@ -208,8 +201,7 @@ class SettingsViewModel @Inject constructor(
         customAccentJob?.cancel()
         customAccentJob = viewModelScope.launch {
             if (color != null) delay(24)
-            settingsRepository.setCustomSeedColor(color)
-            if (color != null) settingsRepository.setUseDynamicColor(false)
+            settingsRepository.setAccent(preset = null, seed = color)
         }
     }
 
@@ -233,48 +225,6 @@ class SettingsViewModel @Inject constructor(
         launchUpdate { settingsRepository.setPlayerLikePosition(position) }
     fun setPlayerSleepTimerPosition(position: com.tanos.inami.model.PlayerActionPosition) =
         launchUpdate { settingsRepository.setPlayerSleepTimerPosition(position) }
-    fun setPlayerActionPosition(
-        action: com.tanos.inami.model.PlayerCustomAction,
-        position: com.tanos.inami.model.PlayerActionPosition,
-    ) = launchUpdate {
-        val visible = position != com.tanos.inami.model.PlayerActionPosition.HIDDEN
-        when (action) {
-            com.tanos.inami.model.PlayerCustomAction.LIKE -> settingsRepository.setPlayerShowLike(visible)
-            com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER -> settingsRepository.setPlayerTopShowSleepTimer(visible)
-            com.tanos.inami.model.PlayerCustomAction.LYRICS -> {
-                settingsRepository.setPlayerTopShowLyrics(visible)
-                settingsRepository.setPlayerShowLyrics(visible)
-            }
-            com.tanos.inami.model.PlayerCustomAction.QUEUE -> settingsRepository.setPlayerTopShowQueue(visible)
-            com.tanos.inami.model.PlayerCustomAction.SHUFFLE -> settingsRepository.setPlayerShowShuffle(visible)
-            com.tanos.inami.model.PlayerCustomAction.REPEAT -> settingsRepository.setPlayerShowRepeat(visible)
-            com.tanos.inami.model.PlayerCustomAction.COMMENTS -> settingsRepository.setPlayerCommentButtonEnabled(visible)
-            com.tanos.inami.model.PlayerCustomAction.AMBIENCE -> settingsRepository.updateAmbience { it.copy(showInPlayer = visible) }
-        }
-        // One action per side of play: whatever sat there moves to the bottom row instead of vanishing.
-        if (position.isTransportSide()) {
-            val current = settings.value
-            val bottom = com.tanos.inami.model.PlayerActionPosition.BOTTOM
-            if (current.playerLikePosition == position && action != com.tanos.inami.model.PlayerCustomAction.LIKE) settingsRepository.setPlayerLikePosition(bottom)
-            if (current.playerSleepTimerPosition == position && action != com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER) settingsRepository.setPlayerSleepTimerPosition(bottom)
-            if (current.playerLyricsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.LYRICS) settingsRepository.setPlayerLyricsPosition(bottom)
-            if (current.playerQueuePosition == position && action != com.tanos.inami.model.PlayerCustomAction.QUEUE) settingsRepository.setPlayerQueuePosition(bottom)
-            if (current.playerShufflePosition == position && action != com.tanos.inami.model.PlayerCustomAction.SHUFFLE) settingsRepository.setPlayerShufflePosition(bottom)
-            if (current.playerRepeatPosition == position && action != com.tanos.inami.model.PlayerCustomAction.REPEAT) settingsRepository.setPlayerRepeatPosition(bottom)
-            if (current.playerCommentsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.COMMENTS) settingsRepository.setPlayerCommentsPosition(bottom)
-            if (current.ambience.playerPosition == position && action != com.tanos.inami.model.PlayerCustomAction.AMBIENCE) settingsRepository.updateAmbience { it.copy(playerPosition = bottom) }
-        }
-        when (action) {
-            com.tanos.inami.model.PlayerCustomAction.LIKE -> settingsRepository.setPlayerLikePosition(position)
-            com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER -> settingsRepository.setPlayerSleepTimerPosition(position)
-            com.tanos.inami.model.PlayerCustomAction.LYRICS -> settingsRepository.setPlayerLyricsPosition(position)
-            com.tanos.inami.model.PlayerCustomAction.QUEUE -> settingsRepository.setPlayerQueuePosition(position)
-            com.tanos.inami.model.PlayerCustomAction.SHUFFLE -> settingsRepository.setPlayerShufflePosition(position)
-            com.tanos.inami.model.PlayerCustomAction.REPEAT -> settingsRepository.setPlayerRepeatPosition(position)
-            com.tanos.inami.model.PlayerCustomAction.COMMENTS -> settingsRepository.setPlayerCommentsPosition(position)
-            com.tanos.inami.model.PlayerCustomAction.AMBIENCE -> settingsRepository.updateAmbience { it.copy(playerPosition = position) }
-        }
-    }
     fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerArtworkTapShowsLyrics(enabled) }
     fun setPlayerAlwaysShowLyrics(enabled: Boolean) =
@@ -307,21 +257,6 @@ class SettingsViewModel @Inject constructor(
         launchUpdate { settingsRepository.setNotificationPlayerActions(actions) }
     fun setNotificationSmallIcon(icon: com.tanos.inami.model.NotificationSmallIcon) =
         launchUpdate { settingsRepository.setNotificationSmallIcon(icon) }
-    fun movePlayerAction(action: com.tanos.inami.model.PlayerCustomAction, direction: Int) = launchUpdate {
-        val current = settings.value
-        val order = current.playerActionOrder.toMutableList()
-        val from = order.indexOf(action)
-        if (from < 0) return@launchUpdate
-        val targetPosition = current.effectivePositionOf(action)
-        val candidates = order.indices.filter { it != from && current.effectivePositionOf(order[it]) == targetPosition }
-        val to = if (direction < 0) candidates.lastOrNull { it < from } else candidates.firstOrNull { it > from }
-        if (to != null) {
-            val other = order[to]
-            order[to] = action
-            order[from] = other
-            settingsRepository.setPlayerActionOrder(order)
-        }
-    }
     private val customLook = MutableStateFlow<AppSettings?>(null)
 
     val customPlayerLook: StateFlow<AppSettings?> = customLook
@@ -414,10 +349,6 @@ class SettingsViewModel @Inject constructor(
 
     fun applyPlayerLookSnapshot(look: com.tanos.inami.model.PlayerLookSnapshot) = startLookSession(look)
 
-    fun restorePlayerLook(snapshot: AppSettings) = launchUpdate {
-        settingsRepository.updatePlayerLook { it.withPlayerLookOf(snapshot) }
-    }
-
     fun applyPlayerLookPreset(preset: PlayerLookPreset) =
         startLookSession(preset.applyTo(liveLookSettings).toPlayerLook())
 
@@ -475,9 +406,6 @@ class SettingsViewModel @Inject constructor(
         if (!known) customLook.value = current
     }
 
-    fun updatePlayerStyle(transform: (PlayerStyle) -> PlayerStyle) = launchUpdate {
-        settingsRepository.updatePlayerLook { it.copy(playerStyle = transform(it.playerStyle)) }
-    }
     fun setClassicPlayerStyle(style: ClassicPlayerStyle) =
         launchUpdate { settingsRepository.updatePlayerLook { it.copy(classicPlayerStyle = style) } }
 
@@ -550,8 +478,6 @@ class SettingsViewModel @Inject constructor(
     fun setReplaceSettingsWithProfile(enabled: Boolean) =
         launchUpdate { settingsRepository.setReplaceSettingsWithProfile(enabled) }
 
-
-
     fun setStreamingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStreamingEnabled(enabled) }
 
@@ -585,7 +511,7 @@ class SettingsViewModel @Inject constructor(
         updateNetworking { copy(onlineSongPreloadingEnabled = enabled) }
 
     private fun updateNetworking(transform: NetworkingSettings.() -> NetworkingSettings) =
-        launchUpdate { settingsRepository.setNetworking(settings.value.networking.transform()) }
+        launchUpdate { settingsRepository.updateNetworking { it.transform() } }
 
     fun updateStreamingFallbacks(transform: (StreamingFallbackSettings) -> StreamingFallbackSettings) =
         launchUpdate { settingsRepository.updateStreamingFallbacks(transform) }
@@ -661,16 +587,7 @@ class SettingsViewModel @Inject constructor(
     fun setSearchByLyricsEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setSearchByLyricsEnabled(enabled) }
 
-    fun setLyricsPreIndexEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setLyricsPreIndexEnabled(enabled)
-            if (enabled) {
-                lyricsIndexController.start(context, rebuild = true)
-            } else {
-                lyricsIndexController.stop(context)
-            }
-        }
-    }
+    fun setFastLyricsSearch(enabled: Boolean) = lyricsIndexController.setEnabled(enabled)
 
     fun startIndexing() = lyricsIndexController.start(context, rebuild = true)
 
@@ -678,58 +595,25 @@ class SettingsViewModel @Inject constructor(
 
     fun resumeIndexing() = lyricsIndexController.resumeIndexing()
 
-    fun cancelIndexing() {
-        viewModelScope.launch {
-            lyricsIndexController.cancelIndexing(context)
-        }
-    }
-
-    fun clearLyricsIndex() {
-        viewModelScope.launch {
-            lyricsIndexController.clearLyricsIndex()
-        }
-    }
-
     fun setFloatingLyricsEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFloatingLyricsEnabled(enabled) }
 
     fun updateFloatingLyrics(transform: (FloatingLyricsSettings) -> FloatingLyricsSettings) =
         launchUpdate { settingsRepository.updateFloatingLyrics(transform) }
 
-    fun setSyncThemeToAlbum(enabled: Boolean) =
-        launchUpdate { settingsRepository.setSyncThemeToAlbum(enabled) }
-
-    fun setCoverTintedBackgrounds(enabled: Boolean) =
-        launchUpdate { settingsRepository.setCoverTintedBackgrounds(enabled) }
-
-    fun setCoverTintedPlayer(enabled: Boolean) =
-        launchUpdate { settingsRepository.setCoverTintedPlayer(enabled) }
-
-    fun setAutomaticSleepTimerEnabled(enabled: Boolean) =
-        launchUpdate {
-            settingsRepository.setAutomaticSleepTimerEnabled(enabled)
-            if (enabled) {
-                _userMessage.value = "The sleep timer will be toggled back on every day."
-            }
-        }
-
-    fun setAutomaticSleepTimerSchedule(schedule: AutomaticSleepTimerSchedule) =
-        launchUpdate { settingsRepository.setAutomaticSleepTimerSchedule(schedule) }
+    fun setAutomaticSleepTimer(schedule: AutomaticSleepTimerSchedule?) =
+        launchUpdate { settingsRepository.setAutomaticSleepTimer(schedule) }
 
     fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int) =
         launchUpdate { settingsRepository.setAutomaticSleepTimerBedtimeMinutes(minutes) }
 
-    fun setAutomaticSleepTimerInactivityChecks(checks: Set<AutomaticSleepTimerInactivityCheck>) =
-        launchUpdate { settingsRepository.setAutomaticSleepTimerInactivityChecks(checks) }
+    fun toggleSleepSign(sign: AutomaticSleepTimerInactivityCheck) = launchUpdate { settingsRepository.toggleSleepSign(sign) }
 
-    fun setGaplessPlaybackEnabled(enabled: Boolean) =
-        launchUpdate { settingsRepository.setGaplessPlaybackEnabled(enabled) }
+    fun setSongTransition(transition: SongTransition) =
+        launchUpdate { settingsRepository.setSongTransition(transition) }
 
     fun setSmartShuffleEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setSmartShuffleEnabled(enabled) }
-
-    fun setCrossfadeEnabled(enabled: Boolean) =
-        launchUpdate { settingsRepository.setCrossfadeEnabled(enabled) }
 
     fun setCrossfadeDurationMs(ms: Int) =
         launchUpdate { settingsRepository.setCrossfadeDurationMs(ms) }
@@ -799,25 +683,14 @@ class SettingsViewModel @Inject constructor(
     fun setMinimalQuickFilterEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setMinimalQuickFilterEnabled(enabled) }
 
-    fun setTranslationProviderEnabled(provider: TranslationProvider, enabled: Boolean) =
-        launchUpdate {
-            val current = settings.value.translationProvidersEnabled
-            settingsRepository.setTranslationProvidersEnabled(
-                if (enabled) current + provider else current - provider,
-            )
-        }
+    fun setTranslationEngines(used: List<TranslationProvider>) =
+        launchUpdate { settingsRepository.setTranslationEngines(used) }
 
-    fun enableMusixmatchTranslationWithLyrics() =
-        launchUpdate {
-            val current = settings.value
-            settingsRepository.setTranslationProvidersEnabled(
-                current.translationProvidersEnabled + TranslationProvider.MUSIXMATCH,
-            )
-            settingsRepository.setMetadataSources(setOf(MetadataEnricherOption.LYRICS_MUSIXMATCH), true)
-        }
-
-    fun setTranslationProviderOrder(order: List<TranslationProvider>) =
-        launchUpdate { settingsRepository.setTranslationProviderOrder(order) }
+    /** Musixmatch only translates lyrics it delivered itself, so it joins the lyrics sources as well. */
+    fun useMusixmatch(used: List<TranslationProvider>) = launchUpdate {
+        settingsRepository.setMetadataSources(setOf(MetadataEnricherOption.LYRICS_MUSIXMATCH), true)
+        settingsRepository.setTranslationEngines(used)
+    }
 
     fun setTranslationTargetLanguage(code: String) =
         launchUpdate { settingsRepository.setTranslationTargetLanguage(code) }
@@ -828,16 +701,10 @@ class SettingsViewModel @Inject constructor(
     fun setAutoTranslateComments(enabled: Boolean) =
         launchUpdate { settingsRepository.setAutoTranslateComments(enabled) }
 
-    fun setAutoSaveTranslations(enabled: Boolean) =
-        launchUpdate { settingsRepository.setAutoSaveTranslations(enabled) }
-
     fun setPlayerSwipeMode(mode: PlayerSwipeMode) =
         launchUpdate { settingsRepository.setPlayerSwipeMode(mode) }
 
-    fun setLikeAction(action: com.tanos.inami.model.LikeAction, enabled: Boolean) = launchUpdate {
-        val current = settingsRepository.observeSettings().first().likeActions
-        settingsRepository.setLikeActions(if (enabled) current + action else current - action)
-    }
+    fun setLikeAction(action: LikeAction, enabled: Boolean) = launchUpdate { settingsRepository.setLikeAction(action, enabled) }
 
     fun setActivityIndicatorMutedUntil(untilMs: Long) =
         launchUpdate { settingsRepository.setActivityIndicatorMutedUntil(untilMs) }
@@ -863,42 +730,26 @@ class SettingsViewModel @Inject constructor(
     val hiddenDuplicateCount: kotlinx.coroutines.flow.StateFlow<Int> = libraryRepository.observeHiddenDuplicateCount()
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), 0)
 
-    fun startBatchTranslation() = translationBatchController.start(context)
-
     fun setShowTranslateIconOnLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setShowTranslateIconOnLyrics(enabled) }
 
     fun exportSyncedLyrics(destinationTreeUri: String) {
         if (_lyricsExportState.value is LyricsExportUiState.Exporting) return
         _lyricsExportState.value = LyricsExportUiState.Exporting
-        viewModelScope.launch {
-            runCatching {
-                metadataRepository.exportCachedSyncedLyrics(destinationTreeUri)
-            }.fold(
-                    onSuccess = { result ->
-                        val message = if (result.syncedFound == 0) {
-                            "No cached synchronized lyrics were found."
-                        } else {
-                            buildString {
-                                append("Exported ${result.exported} of ${result.syncedFound} synchronized lyrics.")
-                                if (result.skipped > 0) append(" ${result.skipped} skipped by storage access.")
-                                if (result.failed > 0) append(" ${result.failed} failed.")
-                            }
-                        }
-                        _lyricsExportState.value = if (result.failed == 0 && result.skipped == 0) {
-                            LyricsExportUiState.Success(message)
-                        } else {
-                            LyricsExportUiState.Failed(message)
-                        }
-                        _userMessage.value = message
-                    },
-                    onFailure = {
-                        val message = "Lyrics export failed: ${it.readableMessage()}"
-                        _lyricsExportState.value = LyricsExportUiState.Failed(message)
-                        _userMessage.value = message
-                    },
-                )
+        lyricsExportJob = viewModelScope.launch {
+            _lyricsExportState.value = try {
+                metadataRepository.exportCachedSyncedLyrics(destinationTreeUri).toUiState()
+            } catch (cancelled: CancellationException) {
+                _lyricsExportState.value = LyricsExportUiState.Idle
+                throw cancelled
+            } catch (error: Exception) {
+                LyricsExportUiState.Failed("Couldn't save the lyrics. ${error.readableMessage()}")
+            }
         }
+    }
+
+    fun cancelLyricsExport() {
+        lyricsExportJob?.cancel()
     }
 
     fun setDownloadTreeUri(uri: String) =
@@ -930,6 +781,13 @@ class SettingsViewModel @Inject constructor(
         _userMessage.value = null
     }
 
+    /** Kept here: the file picker can outlive the screen that opened it. */
+    private var backupSelection = BackupExportSelection()
+
+    fun chooseBackupParts(selection: BackupExportSelection) {
+        backupSelection = selection
+    }
+
     fun openBackupSheet() {
         _showBackupSheet.value = true
         _backupUiState.value = BackupUiState.LoadingExport
@@ -943,11 +801,9 @@ class SettingsViewModel @Inject constructor(
         _backupUiState.value = BackupUiState.Idle
     }
 
-    fun exportBackup(
-        destDocumentUri: String,
-        selection: BackupExportSelection,
-    ) {
+    fun exportBackup(destDocumentUri: String) {
         if (backupJob?.isActive == true) return
+        val selection = backupSelection
         backupJob = viewModelScope.launch {
             _showBackupSheet.value = false
             // Leaving Settings mid-way must not cut a backup file short.
@@ -1006,6 +862,18 @@ class SettingsViewModel @Inject constructor(
 
     private fun Throwable.readableMessage(): String = ProviderDiagnostics.redact(
         message?.takeIf(String::isNotBlank) ?: javaClass.simpleName,
+    )
+}
+
+internal fun LyricsExportSummary.toUiState(): LyricsExportUiState = when {
+    syncedFound == 0 -> LyricsExportUiState.Failed("No synced lyrics saved yet. Play a few songs with lyrics first.")
+    exported == 0 -> LyricsExportUiState.Failed("Inami couldn't write to that folder. Pick another one.")
+    else -> LyricsExportUiState.Success(
+        listOfNotNull(
+            if (exported == 1) "Saved the lyrics of 1 song" else "Saved the lyrics of $exported songs",
+            "$skipped left out, another song has the same file name".takeIf { skipped > 0 },
+            "$failed couldn't be written".takeIf { failed > 0 },
+        ).joinToString(". "),
     )
 }
 

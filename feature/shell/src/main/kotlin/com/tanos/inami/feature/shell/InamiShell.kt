@@ -12,6 +12,8 @@ import com.tanos.inami.feature.shell.nav.SongInfoPage
 import com.tanos.inami.feature.shell.news.CoversHint
 import com.tanos.inami.feature.shell.news.HardwareQuestion
 import com.tanos.inami.feature.shell.news.NewsSheetHost
+import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
+import com.tanos.inami.feature.shell.settings.SettingsLinks
 import com.tanos.inami.feature.shell.settings.settingsCategory
 import android.util.Log
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
@@ -322,6 +324,47 @@ private fun InamiShellContent(
         showLogs || showBpmPredictor || showRecommendationAnalysis || showAudioIndex || showTelemetry || showDebug || showPerfLab ||
         showHeadGestures || showStorage || showDeviceCapabilities
 
+    val lastFmConnectViewModel: LastFmConnectViewModel? =
+        if (showLastFmConnect) hiltViewModel() else null
+    val dismissLastFmConnect: () -> Unit = { showLastFmConnect = false }
+    val cancelAndCloseLastFm: () -> Unit = {
+        lastFmConnectViewModel?.cancelConnection()
+        dismissLastFmConnect()
+    }
+
+    /** Every page that can lie above settings and search. A new one has to be listed here and in [shellChromeCovered]. */
+    fun closeSubpages() {
+        returnToPlayerLook = false
+        returnToSettingsAfterDownloads = false
+        showDownloads = false
+        showLibrarySources = false
+        cancelAndCloseLastFm()
+        showRecyclingBin = false
+        showFloatingLyricsCustomizer = false
+        showMetadataInspector = false
+        showEqualizer = false
+        showProgressStyles = false
+        showNotificationStyle = false
+        showPlayerLook = false
+        showLyricsAppearance = false
+        showLogs = false
+        showBpmPredictor = false
+        showRecommendationAnalysis = false
+        showAudioIndex = false
+        showTelemetry = false
+        showDebug = false
+        showPerfLab = false
+        showHeadGestures = false
+        showStorage = false
+        showDeviceCapabilities = false
+    }
+
+    fun closeOverlays() {
+        closeSubpages()
+        showSettings = false
+        showSearch = false
+    }
+
     val freshMixSurfaceVisible = !showFreshMixPicker && !showPlayerSongOptions && !shellChromeCovered &&
         (!showFullPlayer || !playerCardHidden)
     LaunchedEffect(freshMixSurfaceVisible) {
@@ -337,9 +380,7 @@ private fun InamiShellContent(
     }
     val openDownloads = {
         seenDownloadIds = markDownloadsSeen(seenDownloadIds, activeDownloadIds)
-        returnToSettingsAfterDownloads = false
-        showSettings = false
-        showSearch = false
+        closeOverlays()
         showDownloads = true
     }
     val closeDownloads: () -> Unit = {
@@ -347,34 +388,6 @@ private fun InamiShellContent(
         if (returnToSettingsAfterDownloads) {
             returnToSettingsAfterDownloads = false
             showSettings = true
-        }
-    }
-    val featureHealth = LocalFeatureHealth.current
-    LaunchedEffect(featureHealth) {
-        featureHealth.destinations.collect { destination ->
-            haptic.screenTransition()
-            val category = when (destination) {
-                FeatureDestination.LAST_FM -> {
-                    showLastFmConnect = true
-                    return@collect
-                }
-                FeatureDestination.YOUTUBE_MUSIC -> SettingsCategory.YOUTUBE_MUSIC
-                FeatureDestination.SOULSEEK -> SettingsCategory.SOULSEEK
-                FeatureDestination.AUDIO_OUTPUT -> SettingsCategory.EXTERNAL_AUDIO
-                FeatureDestination.DATA_AND_OFFLINE -> SettingsCategory.NETWORKING
-            }
-            showFullPlayer = false
-            showPlayerLook = false
-            showEqualizer = false
-            if (showSettings) {
-                selectedSettingsCategory?.let { current ->
-                    settingsCategoryTrail = settingsCategoryTrail + "${current.name}|${selectedSettingsTargetId.orEmpty()}"
-                }
-                selectedSettingsCategory = category
-                selectedSettingsTargetId = null
-            } else {
-                backStack.add(SettingsCategoryDetail(category))
-            }
         }
     }
     val settingsSubpageOpen = showMetadataInspector || showEqualizer ||
@@ -394,7 +407,7 @@ private fun InamiShellContent(
     fun openFromSearch(route: NavKey) {
         searchReturnTab = keyId(backStack.topLevelRoute)
         searchReturnDepth = backStack.currentTabDepth
-        showSearch = false
+        closeOverlays()
         haptic.screenTransition()
         backStack.add(route)
     }
@@ -409,7 +422,7 @@ private fun InamiShellContent(
     fun openFromSettings(route: NavKey) {
         settingsReturnTab = keyId(backStack.topLevelRoute)
         settingsReturnDepth = backStack.currentTabDepth
-        showSettings = false
+        closeOverlays()
         haptic.screenTransition()
         backStack.add(route)
     }
@@ -417,13 +430,88 @@ private fun InamiShellContent(
         if (showSettings) {
             openFromSettings(route)
         } else {
-            showSearch = false
+            closeOverlays()
             showFullPlayer = false
             haptic.screenTransition()
             backStack.add(route)
         }
     }
     val openProviderRoute: (NavKey) -> Unit = remember { { route -> openProviderRouteState.value(route) } }
+    val openFeatureDestination by rememberUpdatedState<(SettingsCategory) -> Unit> { category ->
+        closeSubpages()
+        when {
+            showSettings -> {
+                haptic.screenTransition()
+                selectedSettingsCategory?.let { current ->
+                    settingsCategoryTrail = settingsCategoryTrail + "${current.name}|${selectedSettingsTargetId.orEmpty()}"
+                }
+                selectedSettingsCategory = category
+                selectedSettingsTargetId = null
+            }
+            showSearch -> openFromSearch(SettingsCategoryDetail(category))
+            else -> {
+                haptic.screenTransition()
+                backStack.add(SettingsCategoryDetail(category))
+            }
+        }
+    }
+    val featureHealth = LocalFeatureHealth.current
+    LaunchedEffect(featureHealth) {
+        featureHealth.destinations.collect { destination ->
+            // The player lies above every page.
+            showFullPlayer = false
+            when (destination) {
+                FeatureDestination.LAST_FM -> {
+                    haptic.screenTransition()
+                    showLastFmConnect = true
+                }
+                FeatureDestination.YOUTUBE_MUSIC -> openFeatureDestination(SettingsCategory.YOUTUBE_MUSIC)
+                FeatureDestination.SOULSEEK -> openFeatureDestination(SettingsCategory.SOULSEEK)
+                FeatureDestination.AUDIO_OUTPUT -> openFeatureDestination(SettingsCategory.EXTERNAL_AUDIO)
+                FeatureDestination.DATA_AND_OFFLINE -> openFeatureDestination(SettingsCategory.NETWORKING)
+            }
+        }
+    }
+    val openDownloadsNow = rememberUpdatedState(openDownloads)
+    val settingsLinks = remember {
+        SettingsLinks(
+            librarySources = { showLibrarySources = true },
+            connectLastFm = { showLastFmConnect = true },
+            progressStyles = {
+                returnToPlayerLook = false
+                showProgressStyles = true
+            },
+            notificationStyle = { showNotificationStyle = true },
+            downloads = {
+                val fromSettings = showSettings
+                openDownloadsNow.value()
+                returnToSettingsAfterDownloads = fromSettings
+            },
+            playerLook = { showPlayerLook = true },
+            lyricsAppearance = { showLyricsAppearance = true },
+            floatingLyrics = { showFloatingLyricsCustomizer = true },
+            metadataInspector = { showMetadataInspector = true },
+            songInfo = { openProviderRoute(SongInfoPage(it)) },
+            equalizer = { showEqualizer = true },
+            storage = { showStorage = true },
+            deviceCapabilities = { showDeviceCapabilities = true },
+            headGestures = { target ->
+                headGesturesTarget = target
+                showHeadGestures = true
+            },
+            taildrive = { openProviderRoute(TaildriveBrowser) },
+            playlistSync = { openProviderRoute(PlaylistCrossSync(it)) },
+            translationProgress = { openProviderRoute(TranslationProgress) },
+            musicInsight = { openProviderRoute(MusicInsight) },
+            audioIndex = { showAudioIndex = true },
+            bpmPredictor = { showBpmPredictor = true },
+            recommendationAnalysis = { showRecommendationAnalysis = true },
+            stats = { showTelemetry = true },
+            logs = { showLogs = true },
+            debug = { showDebug = true },
+            performanceLab = { showPerfLab = true },
+        )
+    }
     LaunchedEffect(backStack.currentTabDepth, backStack.topLevelRoute) {
         val origin = settingsReturnTab ?: return@LaunchedEffect
         when {
@@ -467,14 +555,6 @@ private fun InamiShellContent(
         }
     }
 
-    val lastFmConnectViewModel: LastFmConnectViewModel? =
-        if (showLastFmConnect) hiltViewModel() else null
-    val dismissLastFmConnect: () -> Unit = { showLastFmConnect = false }
-    val cancelAndCloseLastFm: () -> Unit = {
-        lastFmConnectViewModel?.cancelConnection()
-        dismissLastFmConnect()
-    }
-
     LaunchedEffect(showSettings) { 
         if (showSettings) {
             haptic.screenTransition()
@@ -503,46 +583,33 @@ private fun InamiShellContent(
         onChooseMusicFolder = { showLibrarySources = true },
     )
 
+    /** A notification leads to one page, whatever lies on top of the app right now. */
+    fun openFromNotification(route: NavKey) {
+        closeOverlays()
+        showFullPlayer = false
+        showProfileSheet = false
+        showFreshMixPicker = false
+        if (backStack.currentTop != route) backStack.add(route)
+    }
     val playerReady by rememberUpdatedState(miniPlayerActive)
     LaunchedEffect(notificationAction) {
         when (notificationAction) {
-            BatchMetadataWorker.ACTION_OPEN_ENRICHMENT -> {
-                showSettings = false
-                backStack.add(SettingsCategoryDetail(SettingsCategory.METADATA))
-            }
-            FileWriteWorker.ACTION_OPEN_FILE_WRITE -> {
-                showSettings = false
-                backStack.add(SongInfoPage(SongInfoDestination.FILES))
-            }
+            BatchMetadataWorker.ACTION_OPEN_ENRICHMENT -> openFromNotification(SettingsCategoryDetail(SettingsCategory.METADATA))
+            FileWriteWorker.ACTION_OPEN_FILE_WRITE -> openFromNotification(SongInfoPage(SongInfoDestination.FILES))
             RecyclingBinRepository.ACTION_OPEN_RECYCLE_BIN -> {
-                showSettings = false
+                closeOverlays()
+                showFullPlayer = false
                 showRecyclingBin = true
             }
-            TranslationBatchWorker.ACTION_OPEN_PROGRESS -> {
-                showSettings = false
-                backStack.add(TranslationProgress)
-            }
-            ACTION_OPEN_DOWNLOADS -> openDownloads()
-            PluginLinkInbox.ACTION_OPEN_PLUGINS -> {
-                showSettings = false
+            TranslationBatchWorker.ACTION_OPEN_PROGRESS -> openFromNotification(TranslationProgress)
+            ACTION_OPEN_DOWNLOADS -> {
                 showFullPlayer = false
-                backStack.add(SettingsCategoryDetail(SettingsCategory.PLUGINS))
+                openDownloads()
             }
-            RemoteHostService.ACTION_OPEN_REMOTE -> {
-                showSettings = false
-                showFullPlayer = false
-                backStack.add(SettingsCategoryDetail(SettingsCategory.REMOTE))
-            }
-            BackupReminder.ACTION_OPEN_BACKUP -> {
-                showSettings = false
-                showFullPlayer = false
-                backStack.add(SettingsCategoryDetail(SettingsCategory.BACKUP_SYNC))
-            }
-            AmbienceIntents.ACTION_OPEN_AMBIENCE -> {
-                showSettings = false
-                showFullPlayer = false
-                backStack.add(SettingsCategoryDetail(SettingsCategory.AMBIENCE))
-            }
+            PluginLinkInbox.ACTION_OPEN_PLUGINS -> openFromNotification(SettingsCategoryDetail(SettingsCategory.PLUGINS))
+            RemoteHostService.ACTION_OPEN_REMOTE -> openFromNotification(SettingsCategoryDetail(SettingsCategory.REMOTE))
+            BackupReminder.ACTION_OPEN_BACKUP -> openFromNotification(SettingsCategoryDetail(SettingsCategory.BACKUP_SYNC))
+            AmbienceIntents.ACTION_OPEN_AMBIENCE -> openFromNotification(SettingsCategoryDetail(SettingsCategory.AMBIENCE))
             WidgetIntents.ACTION_OPEN_PLAYER -> {
                 showSettings = false
                 val ready = withTimeoutOrNull(WIDGET_PLAYER_WAIT_MS) { snapshotFlow { playerReady }.first { it } }
@@ -553,12 +620,7 @@ private fun InamiShellContent(
             }
             null -> return@LaunchedEffect
             else -> if (notificationAction.startsWith(ACTION_OPEN_ROUTE_PREFIX)) {
-                resolveKey(notificationAction.removePrefix(ACTION_OPEN_ROUTE_PREFIX))?.let { route ->
-                    showSettings = false
-                    showSearch = false
-                    showFullPlayer = false
-                    if (backStack.currentTop != route) backStack.add(route)
-                }
+                resolveKey(notificationAction.removePrefix(ACTION_OPEN_ROUTE_PREFIX))?.let(::openFromNotification)
             }
         }
         onNotificationActionConsumed()
@@ -760,6 +822,7 @@ private fun InamiShellContent(
             showSettings -> openFromSettings(route)
             showSearch -> openFromSearch(route)
             else -> {
+                closeSubpages()
                 haptic.screenTransition()
                 backStack.add(route)
             }
@@ -813,7 +876,7 @@ private fun InamiShellContent(
                 ambiencePosition = settings.ambience.playerPosition,
                 onOpenAmbienceSettings = {
                     onBack()
-                    backStack.add(SettingsCategoryDetail(SettingsCategory.AMBIENCE))
+                    openFromPlayer(SettingsCategoryDetail(SettingsCategory.AMBIENCE))
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -885,7 +948,6 @@ private fun InamiShellContent(
                     selectedSettingsTargetId = targetSettingId
                 }
                 SettingsRoute(
-                    onOpenPlaylistSync = { openFromSettings(PlaylistCrossSync(it)) },
                     onConnectAccount = { openCategory(it.settingsCategory, null) },
                     contentPadding = padding,
                     searchActive = settingsSearchActive,
@@ -899,33 +961,6 @@ private fun InamiShellContent(
                         selectedSettingsTargetId = targetSettingId
                     },
                     onNavigateUp = ::closeSettingsCategory,
-                    onOpenLibrarySources = { showLibrarySources = true },
-                    onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
-                    onOpenNotificationStyle = { showNotificationStyle = true },
-                    onOpenDownloads = { openDownloads(); returnToSettingsAfterDownloads = true },
-                    onConnectLastFm = { showLastFmConnect = true },
-                    onOpenPlayerLook = { showPlayerLook = true },
-                    onOpenLyricsAppearance = { showLyricsAppearance = true },
-                    onOpenMetadataInspector = { showMetadataInspector = true },
-                    onOpenSongInfo = { openFromSettings(SongInfoPage(it)) },
-                    onOpenEqualizer = { showEqualizer = true },
-                    onOpenStorage = { showStorage = true },
-                    onOpenDeviceCapabilities = { showDeviceCapabilities = true },
-                    onOpenTaildrive = { openFromSettings(TaildriveBrowser) },
-                    onOpenTranslationProgress = { openFromSettings(TranslationProgress) },
-                    onOpenLogs = { showLogs = true },
-                    onOpenDebug = { showDebug = true },
-                    onOpenPerfLab = { showPerfLab = true },
-                    onOpenHeadGestures = { target ->
-                        headGesturesTarget = target
-                        showHeadGestures = true
-                    },
-                    onOpenBpmPredictor = { showBpmPredictor = true },
-                    onOpenMusicInsight = { openFromSettings(MusicInsight) },
-                    onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
-                    onOpenAudioIndex = { showAudioIndex = true },
-                    onOpenTelemetry = { showTelemetry = true },
-                    onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
                 )
             }
         }
@@ -1116,6 +1151,7 @@ private fun InamiShellContent(
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalOpenProviderRoute provides openProviderRoute,
+            LocalSettingsLinks provides settingsLinks,
             LocalOpenArtistByName provides openArtistByName,
             LocalPlayerSharedTransition provides if (inWindowPlayer) {
                 PlayerSharedTransition(scope = this, expanded = showFullPlayer)
@@ -1338,24 +1374,6 @@ private fun InamiShellContent(
 
     LocalProviders.current.uis.forEach { it.Overlay() }
 
-    val closeOverlays = {
-        showSettings = false
-        showLibrarySources = false
-        showSearch = false
-        showProgressStyles = false
-        showPlayerLook = false
-        showLogs = false
-        showDebug = false
-        showPerfLab = false
-        showBpmPredictor = false
-        showRecommendationAnalysis = false
-        showAudioIndex = false
-        showTelemetry = false
-        showStorage = false
-        showDeviceCapabilities = false
-        cancelAndCloseLastFm()
-        showMetadataInspector = false
-    }
     BackgroundActivityHost(
         style = settings.activityIndicatorStyle,
         miniPlayerActive = miniPlayerActive,

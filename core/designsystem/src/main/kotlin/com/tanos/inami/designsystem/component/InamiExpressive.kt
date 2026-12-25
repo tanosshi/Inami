@@ -157,10 +157,11 @@ fun <T> InamiConnectedChoiceGroup(
     iconOnly: Boolean = false,
     disabledReason: (T) -> String? = { null },
     containerColor: Color? = null,
+    maxPerLine: Int = 4,
 ) {
     val haptic = LocalHapticController.current
-    // A long label needs room: past four options the group takes more lines instead of eliding every label.
-    val perLine = if (options.size <= 4) options.size else 3
+    // A long label needs room: past [maxPerLine] options the group takes more lines instead of eliding every label.
+    val perLine = if (options.size <= maxPerLine) options.size else maxPerLine.coerceAtMost(3)
     val lineCount = (options.size + perLine - 1) / perLine
     val baseCount = options.size / lineCount
     val extraCount = options.size % lineCount

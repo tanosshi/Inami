@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
@@ -97,13 +98,14 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.theme.ResolvedThemePreset
 import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal const val ThemeModeSearchTitle = "Theme mode"
-internal const val AccentColorSearchTitle = "Accent color"
+internal const val AccentColorSearchTitle = "Accent colour"
 
 private val ThemeModeOptions = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
 private val AccentTileShape = RoundedCornerShape(20.dp)
@@ -195,26 +197,35 @@ private class AccentTile(
     val presetId: ThemePresetId?,
     val palette: List<Color>,
     val pluginTheme: PluginThemeAccent? = null,
+    val wallpaper: Boolean = false,
 )
 
 private fun ColorScheme.previewPalette(): List<Color> =
     listOf(primary, secondary, tertiary, primaryContainer)
 
-private fun presetScheme(preset: ResolvedThemePreset, dark: Boolean, context: Context): ColorScheme =
-    if (preset.id == ThemePresetId.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else if (dark) {
-        preset.darkScheme
+private fun wallpaperPalette(dark: Boolean, context: Context): List<Color>? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).previewPalette()
     } else {
-        preset.lightScheme
+        null
     }
 
+/** Without the wallpaper's colours this preset is Inami's own palette. */
+private val ResolvedThemePreset.accentName: String get() = if (id == ThemePresetId.DYNAMIC) "Inami" else name
+
+/**
+ * The colours to pick from. While the album cover leads they show whenever nothing plays, so the wallpaper is one of them;
+ * while the wallpaper leads, picking one takes over from it.
+ */
 @Composable
 internal fun AccentPaletteGrid(
+    source: ColorSource,
+    restingSource: ColorSource,
     selectedPreset: ThemePresetId,
     customSeed: Long?,
     onSelectPreset: (ThemePresetId) -> Unit,
     onCustomSeedChange: (Long?) -> Unit,
+    onSelectWallpaper: () -> Unit,
     pluginThemes: List<PluginThemeAccent> = emptyList(),
     onSelectPluginTheme: (PluginThemeAccent) -> Unit = {},
 ) {
@@ -226,10 +237,17 @@ internal fun AccentPaletteGrid(
         ThemePresets.all.map { preset ->
             AccentTile(
                 key = preset.id.name,
-                label = preset.name,
+                label = preset.accentName,
                 presetId = preset.id,
-                palette = presetScheme(preset, isDark, context).previewPalette(),
+                palette = (if (isDark) preset.darkScheme else preset.lightScheme).previewPalette(),
             )
+        }
+    }
+    val ownColour = restingSource == ColorSource.MY_COLOR
+    val wallpaperTile = remember(isDark, context, source) {
+        if (source != ColorSource.ALBUM_COVER) return@remember null
+        wallpaperPalette(isDark, context)?.let { palette ->
+            AccentTile(key = "wallpaper", label = "Wallpaper", presetId = null, palette = palette, wallpaper = true)
         }
     }
     val customPalette = remember(customSeed, isDark) {
@@ -247,7 +265,7 @@ internal fun AccentPaletteGrid(
         }
     }
     val activePlugin = customSeed?.let { seed -> pluginThemes.firstOrNull { it.seed == seed } }
-    val tiles = presetTiles + pluginTiles + AccentTile(
+    val tiles = listOfNotNull(wallpaperTile) + presetTiles + pluginTiles + AccentTile(
         key = "custom",
         label = "Custom",
         presetId = null,
@@ -258,7 +276,12 @@ internal fun AccentPaletteGrid(
     } else if (customSeed != null) {
         "Custom ${formatHex(customSeed)}"
     } else {
-        presetTiles.firstOrNull { it.presetId == selectedPreset }?.label ?: "Material You"
+        presetTiles.firstOrNull { it.presetId == selectedPreset }?.label ?: "Inami"
+    }
+    val hint = when (source) {
+        ColorSource.MY_COLOR -> selectedLabel
+        ColorSource.WALLPAPER -> "Pick one to use it instead of your wallpaper"
+        ColorSource.ALBUM_COVER -> "${if (ownColour) selectedLabel else "Wallpaper"} while nothing plays"
     }
 
     Column(
@@ -270,7 +293,7 @@ internal fun AccentPaletteGrid(
         PickerHeader(
             icon = Icons.Filled.Palette,
             title = AccentColorSearchTitle,
-            subtitle = selectedLabel,
+            subtitle = hint,
             iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
             iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
         )
@@ -286,7 +309,11 @@ internal fun AccentPaletteGrid(
                     row.forEach { tile ->
                         val presetId = tile.presetId
                         val pluginTheme = tile.pluginTheme
-                        val selected = if (pluginTheme != null) {
+                        val selected = if (tile.wallpaper) {
+                            !ownColour
+                        } else if (!ownColour) {
+                            false
+                        } else if (pluginTheme != null) {
                             activePlugin?.key == pluginTheme.key
                         } else if (presetId == null) {
                             customSeed != null && activePlugin == null
@@ -299,7 +326,9 @@ internal fun AccentPaletteGrid(
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 haptic.quickClick()
-                                if (pluginTheme != null) {
+                                if (tile.wallpaper) {
+                                    if (!selected) onSelectWallpaper()
+                                } else if (pluginTheme != null) {
                                     if (!selected) onSelectPluginTheme(pluginTheme)
                                 } else if (presetId == null) {
                                     showCustomSheet = true
@@ -311,6 +340,7 @@ internal fun AccentPaletteGrid(
                             if (tile.palette.isNotEmpty()) {
                                 PalettePreview(tile.palette)
                                 when {
+                                    tile.wallpaper -> TileBadge(Icons.Filled.Wallpaper)
                                     pluginTheme != null -> TileBadge(Icons.Filled.Extension)
                                     presetId == null -> TileBadge(Icons.Filled.Edit)
                                 }

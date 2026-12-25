@@ -50,5 +50,5 @@ class FeatureSwitches @Inject constructor(
     }
 
     private suspend fun addLikeAction(action: LikeAction) =
-        settings.setLikeActions(settings.observeSettings().first().likeActions + action)
+        settings.setLikeAction(action, enabled = true)
 }

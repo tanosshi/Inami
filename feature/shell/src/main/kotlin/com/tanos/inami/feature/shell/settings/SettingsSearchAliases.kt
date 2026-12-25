@@ -167,6 +167,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "seed color for material palette",
     ),
     SettingsSearchId.DYNAMIC_COLOR to listOf(
+        "material you dynamic color",
         "wallpaper colors material you system accent palette android",
         "match phone colors",
         "use device theme colors wallpaper tint monet styling",
@@ -181,6 +182,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "blackout interface for oled phone",
     ),
     SettingsSearchId.SYNC_THEME_TO_ALBUM to listOf(
+        "sync theme to album cover",
         "artwork adaptive colors now playing palette accent",
         "match player colors to cover",
         "change theme for each song album art color extraction",
@@ -196,8 +198,6 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "background hue changes with track",
         "cover color surfaces home screen",
         "less plain background album palette",
-    ),
-    SettingsSearchId.COVER_TINTED_PLAYER to listOf(
         "tint now playing screen with cover color",
         "player background album wash",
         "colored player surfaces from artwork",
@@ -383,6 +383,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "stop downloads using cellular data",
     ),
     SettingsSearchId.DOWNLOAD_RESOLVED_SONGS to listOf(
+        "download resolved songs",
         "save temporary online tracks import streaming songs local library",
         "keep resolved music offline",
         "replace internet placeholders with downloaded files",
@@ -487,6 +488,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "online only metadata enrichment",
     ),
     SettingsSearchId.PRE_INDEX_LYRICS to listOf(
+        "faster lyrics search",
         "pre-index lyrics",
         "lyrics index faster word search build cache",
         "speed up search by song words",
@@ -789,6 +791,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "make the app blue purple orange",
     ),
     SettingsSearchId.DYNAMIC_COLOR to listOf(
+        "material you dynamic color",
         "material you monet wallpaper based theming",
         "system palette phone accent color",
         "android twelve dynamic theme colors",
@@ -809,6 +812,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "pure black player and library background",
     ),
     SettingsSearchId.SYNC_THEME_TO_ALBUM to listOf(
+        "sync theme to album cover",
         "album art adaptive theme now playing colors",
         "extract palette from current cover artwork",
         "change accent based on playing song",
@@ -1180,6 +1184,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "download songs only at home on wifi",
     ),
     SettingsSearchId.DOWNLOAD_RESOLVED_SONGS to listOf(
+        "download resolved songs",
         "automatically download resolved online library tracks",
         "replace temporary streaming entry with local file",
         "save matched remote songs permanently",
@@ -1262,6 +1267,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "limit metadata worker to internet songs",
     ),
     SettingsSearchId.PRE_INDEX_LYRICS to listOf(
+        "faster lyrics search",
         "build lyric search database ahead of time",
         "find songs by words faster",
         "cache searchable text from every lyric",
@@ -1393,6 +1399,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "prevent text from being sent to translation engines",
     ),
     SettingsSearchId.SINGLE_TRANSLATION_ENGINE to listOf(
+        "use one translation engine",
         "one translator provider sequential not parallel",
         "contact only the first enabled translation service",
         "stop sending translation requests to every provider",

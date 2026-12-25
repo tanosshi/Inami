@@ -18,6 +18,7 @@ import javax.inject.Singleton
 
 internal sealed interface LyricsWriteOutcome {
     data object Success : LyricsWriteOutcome
+    /** Another song has the same file name, and one folder holds only one of them. */
     data class Skipped(val reason: String) : LyricsWriteOutcome
     data class Failed(val reason: String) : LyricsWriteOutcome
 }
@@ -37,12 +38,12 @@ internal class LocalLyricsWriter @Inject constructor(
     ): List<LyricsWriteOutcome> = coroutineScope {
         if (files.isEmpty()) return@coroutineScope emptyList()
         val uri = runCatching { Uri.parse(destinationTreeUri) }.getOrNull()
-            ?: return@coroutineScope files.map { LyricsWriteOutcome.Skipped("Invalid export folder") }
+            ?: return@coroutineScope files.map { LyricsWriteOutcome.Failed("Invalid export folder") }
         try {
             val folder = DocumentFile.fromTreeUri(context, uri)
-                ?: return@coroutineScope files.map { LyricsWriteOutcome.Skipped("Export folder is unavailable") }
+                ?: return@coroutineScope files.map { LyricsWriteOutcome.Failed("Export folder is unavailable") }
             if (!folder.isDirectory || !folder.canWrite()) {
-                return@coroutineScope files.map { LyricsWriteOutcome.Skipped("Export folder is read-only") }
+                return@coroutineScope files.map { LyricsWriteOutcome.Failed("Export folder is read-only") }
             }
             val existingFiles = folder.listFiles().associateByTo(ConcurrentHashMap()) {
                 it.name.orEmpty().lowercase()
@@ -60,7 +61,7 @@ internal class LocalLyricsWriter @Inject constructor(
                 }
             }.awaitAll()
         } catch (error: SecurityException) {
-            files.map { LyricsWriteOutcome.Skipped("Access to the export folder was denied") }
+            files.map { LyricsWriteOutcome.Failed("Access to the export folder was denied") }
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             files.map { LyricsWriteOutcome.Failed(error.toUserMessage("Could not write LRC files")) }
@@ -88,7 +89,7 @@ internal class LocalLyricsWriter @Inject constructor(
             if (writeUri(target.uri, file.lyrics)) LyricsWriteOutcome.Success
             else LyricsWriteOutcome.Failed("Could not write $safeFileName")
         } catch (error: SecurityException) {
-            LyricsWriteOutcome.Skipped("Access to $safeFileName was denied")
+            LyricsWriteOutcome.Failed("Access to $safeFileName was denied")
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             LyricsWriteOutcome.Failed(error.toUserMessage("Could not write $safeFileName"))

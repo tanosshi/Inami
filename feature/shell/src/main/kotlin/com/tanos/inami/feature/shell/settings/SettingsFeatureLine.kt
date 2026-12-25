@@ -20,7 +20,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,7 +32,7 @@ internal fun SettingsFeatureLine(id: FeatureId) {
 }
 
 @Composable
-private fun settingsLineSurface(): Modifier = Modifier.settingsCardSurface(
+internal fun settingsLineSurface(): Modifier = Modifier.settingsCardSurface(
     surface = rememberSettingsCardSurface(),
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     standaloneShape = RectangleShape,
@@ -48,7 +47,7 @@ internal class OfflineNoticeViewModel @Inject constructor(private val settings: 
 
     fun turnOff() {
         viewModelScope.launch {
-            settings.setNetworking(settings.observeSettings().first().networking.copy(offlineMode = false))
+            settings.updateNetworking { it.copy(offlineMode = false) }
         }
     }
 }

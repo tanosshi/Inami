@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import com.tanos.inami.common.timeAgo
+import com.tanos.inami.data.audio.AudioIndexStatus
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
@@ -68,6 +69,7 @@ import com.tanos.inami.data.HabitDataReadiness
 import com.tanos.inami.data.LastFmHabitSource
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import com.tanos.inami.model.AutoPlaylistKind
 import com.tanos.inami.data.SoundPlaylistsStatus
 import com.tanos.inami.model.SOUND_PLAYLIST_LIMIT_RANGE
@@ -1034,7 +1036,7 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
             range = ONLINE_MIX_INTERVALS.first()..ONLINE_MIX_INTERVALS.last(),
             valueLabel = { "Every $it songs" },
             onCommit = viewModel::setOnlineMixInterval,
-        )
+        ) { shown -> SupportingLine("One online song after every $shown of yours.") }
         MixStepSlider(
             title = "Lined up ahead",
             value = mix.lookahead.coerceIn(ONLINE_MIX_LOOKAHEAD_RANGE),
@@ -1042,6 +1044,7 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
             valueLabel = { if (it == 1) "1 song" else "$it songs" },
             onCommit = viewModel::setOnlineMixLookahead,
         ) { shown ->
+            SupportingLine("Online songs found before their turn, so they start without a wait.")
             AnimatedVisibility(
                 visible = shown > ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE,
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
@@ -1133,9 +1136,13 @@ private fun MixChip(label: String, selected: Boolean, onClick: () -> Unit, enabl
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SoundPlaylistsSettings(viewModel: ListeningHabitsSettingsViewModel = hiltViewModel()) {
+internal fun SoundPlaylistsSettings(
+    viewModel: ListeningHabitsSettingsViewModel = hiltViewModel(),
+    analysisViewModel: AudioIndexViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val status by viewModel.soundPlaylists.collectAsStateWithLifecycle()
+    val analysis by analysisViewModel.status.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val enabled = state.habits.soundPlaylists
@@ -1178,6 +1185,7 @@ internal fun SoundPlaylistsSettings(viewModel: ListeningHabitsSettingsViewModel 
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(SoundPlaylistsTitle, style = MaterialTheme.typography.titleMedium)
                     SoundPlaylistsLine(enabled = enabled, status = status)
+                    AnalysisLine(analysis.takeIf { enabled }, onStart = analysisViewModel::start)
                 }
                 InamiSwitch(checked = enabled, onCheckedChange = null, enabled = state.loaded)
             }
@@ -1215,13 +1223,34 @@ private fun SoundPlaylistsLine(enabled: Boolean, status: SoundPlaylistsStatus) {
             status.playlists.joinToString(" · ") { "${it.name} ${it.songCount}" },
         )
         status.analysedSongs < SOUND_PLAYLIST_MIN_ANALYSED -> SupportingLine(
-            "Waiting for the audio index to analyse more songs",
+            "Needs at least $SOUND_PLAYLIST_MIN_ANALYSED measured songs",
             color = MaterialTheme.colorScheme.tertiary,
         )
         else -> SupportingLine(
             "No group of songs stands out enough yet",
             color = MaterialTheme.colorScheme.tertiary,
         )
+    }
+}
+
+/** The playlists are cut from measured songs, so how far measuring is explains why one is short or missing. */
+@Composable
+private fun AnalysisLine(analysis: AudioIndexStatus?, onStart: () -> Unit) {
+    if (analysis == null || analysis.remaining == 0) return
+    val haptic = LocalHapticController.current
+    SupportingLine(
+        "${if (analysis.isWorking) "Measuring your songs" else "Measured so far"}: " +
+            "${analysis.done.grouped()} of ${analysis.total.grouped()}",
+    )
+    if (!analysis.isWorking) {
+        TextButton(
+            onClick = {
+                haptic.quickClick()
+                onStart()
+            },
+            shapes = ButtonDefaults.shapes(),
+            contentPadding = PaddingValues(horizontal = 0.dp),
+        ) { Text("Measure the rest") }
     }
 }
 

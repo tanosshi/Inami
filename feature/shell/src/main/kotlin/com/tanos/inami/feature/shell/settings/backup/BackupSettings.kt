@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -25,12 +26,14 @@ import com.tanos.inami.common.timeAgo
 import com.tanos.inami.data.PhoneMemory
 import com.tanos.inami.data.toggle
 import com.tanos.inami.data.work.BackupReminder
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.feature.shell.settings.LoginTransferSettings
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
 import com.tanos.inami.feature.shell.settings.SettingsFeatureLine
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
+import com.tanos.inami.feature.shell.settings.SettingsViewModel
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 import com.tanos.inami.feature.shell.settings.songinfo.StateHeader
@@ -68,19 +71,52 @@ internal class BackupSettingsViewModel @Inject constructor(
 /** Everything that brings a library to another phone or into Inami. */
 @Composable
 internal fun BackupSettings(
-    onBackUp: () -> Unit,
-    onRestore: () -> Unit,
+    settingsViewModel: SettingsViewModel,
     viewModel: BackupSettingsViewModel = hiltViewModel(),
     importer: SetupImportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val sheetOpen by settingsViewModel.showBackupSheet.collectAsStateWithLifecycle()
+    val sheet by settingsViewModel.backupUiState.collectAsStateWithLifecycle()
+    val haptic = LocalHapticController.current
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_TYPE)) { uri ->
+        if (uri != null) settingsViewModel.exportBackup(uri.toString())
+    }
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) settingsViewModel.inspectBackup(uri.toString())
+    }
+    LaunchedEffect(sheetOpen) { if (sheetOpen) haptic.sectionOpen() }
+    if (sheetOpen) {
+        BackupSelectionSheet(
+            state = sheet,
+            onDismiss = settingsViewModel::dismissBackupSheet,
+            onExport = { selection ->
+                settingsViewModel.chooseBackupParts(selection)
+                saver.launch("inami-backup.json")
+            },
+            onImport = settingsViewModel::importBackup,
+        )
+    }
+
     val importState by importer.state.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importer.inspect(uri)
     }
     val health = LocalFeatureHealth.current
 
-    SettingsPlainItem { BackupCard(state, onBackUp, onRestore) }
+    SettingsPlainItem {
+        BackupCard(
+            state = state,
+            onBackUp = {
+                haptic.quickClick()
+                settingsViewModel.openBackupSheet()
+            },
+            onRestore = {
+                haptic.quickClick()
+                opener.launch(arrayOf(BACKUP_TYPE))
+            },
+        )
+    }
     SwitchRow(
         title = "Remind me once a month",
         subtitle = "A notification when the last backup gets old",
@@ -96,7 +132,7 @@ internal fun BackupSettings(
     SettingsSubheader("From another app")
     SettingsPlainItem {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(searchTargetModifier(IMPORT_TITLE, MaterialTheme.shapes.extraLarge)) {
+            Column(searchTargetModifier(IMPORT_TITLE, MaterialTheme.shapes.extraLarge, onCard = true)) {
                 ImportStepCard(
                     step = importState.step,
                     corners = OuterCorners.Alone,
@@ -132,8 +168,8 @@ private fun BackupCard(state: LastBackup?, onBackUp: () -> Unit, onRestore: () -
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .then(searchTargetModifier(CREATE_BACKUP_TITLE, MaterialTheme.shapes.extraLarge))
-            .then(searchTargetModifier(RESTORE_BACKUP_TITLE, MaterialTheme.shapes.extraLarge)),
+            .then(searchTargetModifier(CREATE_BACKUP_TITLE, MaterialTheme.shapes.extraLarge, onCard = true))
+            .then(searchTargetModifier(RESTORE_BACKUP_TITLE, MaterialTheme.shapes.extraLarge, onCard = true)),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             StateHeader(
@@ -150,6 +186,7 @@ private fun BackupCard(state: LastBackup?, onBackUp: () -> Unit, onRestore: () -
     }
 }
 
+private const val BACKUP_TYPE = "application/json"
 internal const val CREATE_BACKUP_TITLE = "Create a backup"
 internal const val RESTORE_BACKUP_TITLE = "Restore a backup"
 internal const val IMPORT_TITLE = "Import from another app"

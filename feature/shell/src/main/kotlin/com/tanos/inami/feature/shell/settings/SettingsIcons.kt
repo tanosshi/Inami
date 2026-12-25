@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Download
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.AvTimer
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.GTranslate
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.History
@@ -41,18 +43,14 @@ import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.LibraryAddCheck
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.LinearScale
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PictureInPicture
@@ -61,10 +59,12 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Recommend
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SavedSearch
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.ShuffleOn
 import androidx.compose.material.icons.filled.SkipNext
@@ -96,14 +96,13 @@ import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
@@ -111,10 +110,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.tanos.inami.feature.shell.settings.downloads.DOWNLOAD_SOURCE_TITLE
+import com.tanos.inami.feature.shell.settings.downloads.IMPORTED_PLAYLISTS_TITLE
+import com.tanos.inami.feature.shell.settings.look.COLOURS_FROM_TITLE
+import com.tanos.inami.feature.shell.settings.look.COVER_TINT_TITLE
+import com.tanos.inami.feature.shell.settings.lyrics.FAST_LYRICS_SEARCH_TITLE
+import com.tanos.inami.feature.shell.settings.lyrics.LYRICS_SOURCE_TITLE
+import com.tanos.inami.feature.shell.settings.playback.TRANSITION_TITLE
+import com.tanos.inami.feature.shell.settings.translation.ASK_OTHERS_TITLE
+import com.tanos.inami.feature.shell.settings.translation.TARGET_LANGUAGE_TITLE
+import com.tanos.inami.feature.shell.settings.translation.WHOLE_LIBRARY_TITLE
 
 internal fun settingsIconFor(title: String): ImageVector = SettingsIcons[title]?.invoke() ?: Icons.Filled.Tune
 
@@ -128,14 +139,24 @@ internal fun SettingsRowIcon(title: String, icon: ImageVector? = null, enabled: 
 }
 
 @Composable
-internal fun SettingsTitleRow(title: String, subtitle: String? = null, icon: ImageVector? = null) {
+internal fun SettingsTitleRow(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    subtitleColor: Color = Color.Unspecified,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().then(searchTargetModifier(title)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SettingsRowIcon(title = title, icon = icon)
-        SettingsRowText(title = title, subtitle = subtitle, modifier = Modifier.weight(1f))
+        SettingsRowText(
+            title = title,
+            subtitle = subtitle,
+            subtitleColor = subtitleColor.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -148,16 +169,14 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "SoundCloud fallback" to { SoundCloudLogo },
     "Invidious fallback" to { Icons.Filled.Shield },
     "Parallel fallbacks" to { Icons.AutoMirrored.Filled.CallSplit },
-    "yt-dlp nightly builds" to { Icons.Filled.NightsStay },
     "YouTube fallback for SoundCloud" to { Icons.Filled.SwapHoriz },
     "Skip songs that can't play" to { Icons.Filled.SkipNext },
-    "Material You dynamic color" to { Icons.Filled.ColorLens },
-    "Sync theme to album cover" to { Icons.Filled.Album },
+    COLOURS_FROM_TITLE to { Icons.Filled.ColorLens },
+    COVER_TINT_TITLE to { Icons.Filled.Album },
     "Rich haptics" to { Icons.Filled.Vibration },
     "Reduce motion" to { Icons.Filled.Animation },
-    "Gapless playback" to { Icons.Filled.LinearScale },
+    TRANSITION_TITLE to { Icons.Filled.SwapHoriz },
     "Smart shuffle" to { Icons.Filled.ShuffleOn },
-    "Crossfade" to { Icons.Filled.SwapHoriz },
     "Volume normalization" to { Icons.Filled.GraphicEq },
     "Sound playlists" to { Icons.Filled.GraphicEq },
     "Floating lyrics" to { Icons.Filled.PictureInPicture },
@@ -175,7 +194,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Strict search" to { Icons.Filled.SavedSearch },
     "Ensure results are music" to { Icons.Filled.MusicNote },
     "Search by lyrics" to { Icons.Filled.FindInPage },
-    "Faster lyrics search" to { Icons.Filled.Inventory2 },
+    FAST_LYRICS_SEARCH_TITLE to { Icons.Filled.Inventory2 },
     "Show resolving status" to { Icons.Filled.Insights },
     "Show album covers" to { Icons.Filled.PhotoLibrary },
     "Autoplay online recommendations" to { Icons.Filled.Recommend },
@@ -192,15 +211,15 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Automatic comment fetching" to { Icons.Filled.Forum },
     "Comment profile pictures" to { Icons.Filled.AccountCircle },
     "Online translations" to { Icons.Filled.Translate },
-    "Use one translation engine" to { Icons.Filled.Language },
+    ASK_OTHERS_TITLE to { Icons.Filled.AltRoute },
     "Preload upcoming online songs" to { Icons.Filled.Downloading },
-    "Download resolved songs" to { Icons.Filled.Download },
+    IMPORTED_PLAYLISTS_TITLE to { Icons.Filled.Download },
     "Download on Wi-Fi only" to { Icons.Filled.Wifi },
     "Listening stats on this phone" to { Icons.Filled.QueryStats },
     "Automatic sleep timer" to { Icons.Filled.Bedtime },
     "Automatically translate lyrics" to { Icons.Filled.Translate },
     "Automatically translate comments" to { Icons.Filled.Forum },
-    "Auto save translations" to { Icons.Filled.Save },
+    WHOLE_LIBRARY_TITLE to { Icons.Filled.Save },
     "Show translate icon on lyrics" to { Icons.Filled.GTranslate },
     "Playlist sync" to { Icons.Filled.Sync },
     "Match the output's sample rate" to { Icons.Filled.Speed },
@@ -208,14 +227,9 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Bit-perfect playback" to { Icons.Filled.HighQuality },
     "Resample rates the DAC can't play" to { Icons.Filled.Transform },
     "Native DSD (DoP)" to { Icons.Filled.Memory },
-    "Pause when disconnected" to { Icons.Filled.PauseCircle },
-    "Resume after reconnect" to { Icons.Filled.PlayCircle },
     "Stay connected while paused" to { Icons.Filled.Usb },
     "SACD reference level (+6 dB)" to { Icons.Filled.Album },
     "Full-resolution decoding" to { Icons.Filled.Hd },
-    "No background" to { Icons.Filled.LayersClear },
-    "Auto-contrast text" to { Icons.Filled.Contrast },
-    "Lock on screen" to { Icons.Filled.Lock },
     "Try the next source" to { Icons.Filled.SkipNext },
     "Saved songs" to { Icons.Filled.LibraryMusic },
     "Online matches" to { Icons.Filled.Public },
@@ -242,25 +256,23 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Player look" to { Icons.Filled.Style },
     "Manage current player style" to { Icons.Filled.Bookmarks },
     "Progress bar style" to { Icons.Filled.Timelapse },
-    "Notification style" to { Icons.Filled.Notifications },
     "Customize floating lyrics" to { Icons.Filled.PictureInPictureAlt },
     "Music folders" to { Icons.Filled.Folder },
     "Music Insight" to { Icons.Filled.Insights },
     "Upgrade to lossless" to { Icons.Filled.HighQuality },
     "Lyrics sources" to { Icons.Filled.Source },
+    LYRICS_SOURCE_TITLE to { Icons.Filled.Public },
     "Export synced lyrics" to { Icons.Filled.IosShare },
     "Output" to { Icons.Filled.Speaker },
     "Volume" to { Icons.AutoMirrored.Filled.VolumeUp },
     "Sample rate" to { Icons.Filled.GraphicEq },
     "Buffer" to { Icons.Filled.Storage },
-    "If the DAC can't play" to { Icons.Filled.Warning },
     "Convert DSD to" to { Icons.Filled.Transform },
     "Resampler quality" to { Icons.Filled.Tune },
     "YouTube toolkit" to { Icons.Filled.SystemUpdate },
     "Fixed rate" to { Icons.Filled.Speed },
     "Equalizer" to { Icons.Filled.Equalizer },
     "Sleep timer" to { Icons.Filled.Bedtime },
-    "Account linked" to { Icons.Filled.AccountCircle },
     "Download folder" to { Icons.Filled.FolderOpen },
     "Lyrics look" to { Icons.Filled.Lyrics },
     "Timing offset" to { Icons.Filled.AvTimer },
@@ -276,9 +288,21 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Skip button" to { Icons.Filled.SkipNext },
     "Play circle" to { Icons.Filled.PlayCircle },
     "Show running tasks" to { Icons.Filled.Pending },
-    "Translation engines" to { Icons.Filled.Translate },
-    "Language to translate to" to { Icons.Filled.Language },
-    "Save all song translations now" to { Icons.Filled.Save },
-    "Lyrics index" to { Icons.Filled.Inventory2 },
+    TARGET_LANGUAGE_TITLE to { Icons.Filled.Language },
     "Songs prepared ahead" to { Icons.Filled.Speed },
+    "Match similar titles" to { Icons.Filled.FindReplace },
+    "Merge artist spellings" to { Icons.Filled.Group },
+    "Float decoding for lossy formats" to { Icons.Filled.Hd },
+    "Show several releases" to { Icons.Filled.LibraryMusic },
+    "Bring Last.fm favourites into your library" to { Icons.Filled.Favorite },
+    "Skip-aware ranking" to { Icons.Filled.SkipNext },
+    "Mix in online songs" to { Icons.Filled.Public },
+    "Hold shuffle for Radio" to { Icons.Filled.Radio },
+    "Running tasks are muted" to { Icons.Filled.NotificationsOff },
+    "Use the recycling bin" to { Icons.Filled.Delete },
+    "Keep deleted songs for" to { Icons.Filled.Schedule },
+    DOWNLOAD_SOURCE_TITLE to { Icons.Filled.Source },
+    "Fresh mix suggestions" to { Icons.Filled.AutoAwesome },
+    "Download liked songs" to { Icons.Filled.DownloadForOffline },
+    "Love on Last.fm" to { Icons.Filled.Favorite },
 )

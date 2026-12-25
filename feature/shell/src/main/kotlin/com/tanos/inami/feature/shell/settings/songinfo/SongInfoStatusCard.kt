@@ -79,7 +79,7 @@ internal fun SongInfoStatusCard(
     Surface(
         shape = CardShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().then(searchTargetModifier(STATUS_CARD_TITLE, CardShape)),
+        modifier = Modifier.fillMaxWidth().then(searchTargetModifier(STATUS_CARD_TITLE, CardShape, onCard = true)),
     ) {
         AnimatedContent(
             targetState = card,

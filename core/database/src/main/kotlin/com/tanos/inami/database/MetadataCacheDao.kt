@@ -2,7 +2,6 @@ package com.tanos.inami.database
 
 import androidx.paging.PagingSource
 import androidx.room.Dao
-import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
@@ -178,7 +177,8 @@ interface MetadataCacheDao {
         """
         SELECT s.id AS songId, s.title AS title, s.artist AS artist,
                m.translatedLang AS translatedLang,
-               (m.translatedLyrics IS NOT NULL AND trim(m.translatedLyrics) != '') AS hasTranslation
+               (m.translatedLyrics IS NOT NULL AND trim(m.translatedLyrics) != '') AS hasTranslation,
+               length(CAST(m.lyrics AS BLOB)) AS lyricsBytes
         FROM songs s
         INNER JOIN metadata_cache m ON m.songId = s.id
         WHERE s.isDeleted = 0 AND m.lyrics IS NOT NULL AND trim(m.lyrics) != ''
@@ -298,6 +298,7 @@ data class TranslationCandidateRow(
     val artist: String,
     val translatedLang: String?,
     val hasTranslation: Boolean,
+    val lyricsBytes: Long,
 )
 
 data class CachedGenresRow(
@@ -308,11 +309,6 @@ data class CachedGenresRow(
 data class ArtistImageRow(
     val artist: String,
     val imageUrl: String,
-)
-
-data class SongWithLyricsRow(
-    @Embedded val song: SongEntity,
-    val lyrics: String,
 )
 
 data class RemoteHostMetadataRow(

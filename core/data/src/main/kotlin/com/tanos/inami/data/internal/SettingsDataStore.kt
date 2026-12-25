@@ -10,10 +10,14 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.CoverTint
+import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
@@ -202,8 +206,52 @@ internal class SettingsDataStore(
             if (argb == null) prefs.remove(Keys.CUSTOM_SEED) else prefs[Keys.CUSTOM_SEED] = argb
         }
         fun setSyncThemeToAlbum(enabled: Boolean) { prefs[Keys.SYNC_THEME_TO_ALBUM] = enabled }
-        fun setCoverTintedBackgrounds(enabled: Boolean) { prefs[Keys.COVER_TINTED_BACKGROUNDS] = enabled }
-        fun setCoverTintedPlayer(enabled: Boolean) { prefs[Keys.COVER_TINTED_PLAYER] = enabled }
+
+
+        fun setAccent(preset: ThemePresetId?, seed: Long?) {
+            if (preset != null) setThemePreset(preset)
+            setCustomSeedColor(seed)
+            prefs[Keys.DYNAMIC_COLOR] = false
+        }
+
+        fun setColorSource(source: ColorSource) {
+            prefs[Keys.SYNC_THEME_TO_ALBUM] = source == ColorSource.ALBUM_COVER
+            if (source != ColorSource.ALBUM_COVER) setRestingColorSource(source)
+        }
+
+        /** The wallpaper only shows without an own accent, so that one is put aside until "My colour" asks for it. */
+        fun setRestingColorSource(source: ColorSource) {
+            val ownAccent = prefs[Keys.CUSTOM_SEED] != null ||
+                (prefs[Keys.THEME_PRESET] ?: ThemePresetId.DYNAMIC.name) != ThemePresetId.DYNAMIC.name
+            val wallpaper = source == ColorSource.WALLPAPER
+            if (wallpaper && ownAccent) {
+                move(Keys.CUSTOM_SEED, Keys.OWN_SEED)
+                move(Keys.THEME_PRESET, Keys.OWN_PRESET)
+            } else if (!wallpaper && !ownAccent) {
+                move(Keys.OWN_SEED, Keys.CUSTOM_SEED)
+                move(Keys.OWN_PRESET, Keys.THEME_PRESET)
+            }
+            prefs[Keys.DYNAMIC_COLOR] = wallpaper
+        }
+
+        private fun <T> move(from: Preferences.Key<T>, to: Preferences.Key<T>) {
+            val value = prefs[from]
+            if (value == null) prefs.remove(to) else prefs[to] = value
+            prefs.remove(from)
+        }
+
+        fun setCoverTint(tint: CoverTint) {
+            prefs[Keys.COVER_TINTED_BACKGROUNDS] = tint != CoverTint.OFF
+            if (tint != CoverTint.OFF) prefs[Keys.COVER_TINTED_PLAYER] = tint == CoverTint.APP_AND_PLAYER
+        }
+
+        fun setSongTransition(transition: SongTransition) {
+            prefs[Keys.CROSSFADE_ENABLED] = transition == SongTransition.CROSSFADE
+            if (transition != SongTransition.CROSSFADE) {
+                prefs[Keys.GAPLESS_PLAYBACK_ENABLED] = transition == SongTransition.GAPLESS
+            }
+        }
+
         fun setLauncherIdentity(iconId: String, nameId: String) {
             prefs[Keys.LAUNCHER_ICON] = iconId
             prefs[Keys.LAUNCHER_NAME] = nameId
@@ -284,6 +332,10 @@ internal class SettingsDataStore(
         fun setAutomaticSleepTimerInactivityChecks(checks: Set<AutomaticSleepTimerInactivityCheck>) {
             prefs[Keys.AUTO_SLEEP_TIMER_INACTIVITY_CHECKS] = checks.mapTo(mutableSetOf()) { it.name }
         }
+        fun toggleSleepSign(sign: AutomaticSleepTimerInactivityCheck) {
+            val current = Keys.sleepSigns(prefs) ?: AppSettings().automaticSleepTimerInactivityChecks
+            setAutomaticSleepTimerInactivityChecks(if (sign in current) current - sign else current + sign)
+        }
         fun setGaplessPlaybackEnabled(enabled: Boolean) { prefs[Keys.GAPLESS_PLAYBACK_ENABLED] = enabled }
         fun setSmartShuffleEnabled(enabled: Boolean) { prefs[Keys.SMART_SHUFFLE_ENABLED] = enabled }
         fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
@@ -312,6 +364,12 @@ internal class SettingsDataStore(
         }
         fun setNetworking(settings: NetworkingSettings) {
             prefs[Keys.NETWORKING_SETTINGS] = settingsJson.encodeToString(settings)
+        }
+        fun updateNetworking(transform: (NetworkingSettings) -> NetworkingSettings) {
+            val current = prefs[Keys.NETWORKING_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<NetworkingSettings>(encoded) }.getOrNull() }
+                ?: AppSettings().networking
+            setNetworking(transform(current))
         }
         fun setStreamingFallbacks(settings: StreamingFallbackSettings) {
             prefs[Keys.STREAMING_FALLBACK_SETTINGS] = settingsJson.encodeToString(settings)
@@ -363,6 +421,14 @@ internal class SettingsDataStore(
         fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
         fun setTranslationProvidersEnabled(providers: Set<TranslationProvider>) {
             prefs[Keys.TRANSLATION_PROVIDERS_ENABLED] = providers.mapTo(mutableSetOf()) { it.name }
+        }
+        fun setTranslationEngines(used: List<TranslationProvider>) {
+            val current = prefs[Keys.TRANSLATION_PROVIDER_ORDER]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<List<String>>(encoded) }.getOrNull() }
+                .orEmpty()
+                .mapNotNull { name -> TranslationProvider.entries.firstOrNull { it.name == name } }
+            setTranslationProviderOrder(repairedTranslationOrder(used + current))
+            setTranslationProvidersEnabled(used.toSet())
         }
         fun setTranslationProviderOrder(order: List<TranslationProvider>) {
             prefs[Keys.TRANSLATION_PROVIDER_ORDER] = settingsJson.encodeToString(order.map { it.name })
@@ -524,7 +590,10 @@ internal class SettingsDataStore(
         fun setSoulseekStreamingEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_STREAMING] = enabled }
         fun setSoundCloudSearchEnabled(enabled: Boolean) { prefs[Keys.SOUNDCLOUD_SEARCH] = enabled }
         fun setResolveImportDownloadsEnabled(enabled: Boolean) { prefs[Keys.RESOLVE_IMPORT_DOWNLOADS] = enabled }
-        fun setLikeActions(actions: Set<com.tanos.inami.model.LikeAction>) { prefs[Keys.LIKE_ACTIONS] = actions.mapTo(HashSet()) { it.name } }
+        fun setLikeAction(action: LikeAction, enabled: Boolean) {
+            val current = Keys.likeActions(prefs) ?: AppSettings().likeActions
+            prefs[Keys.LIKE_ACTIONS] = (if (enabled) current + action else current - action).mapTo(HashSet()) { it.name }
+        }
         fun setActivityIndicatorMutedUntil(untilMs: Long) { prefs[Keys.ACTIVITY_MUTED_UNTIL] = untilMs }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
         fun setAutoplaySimilarSongs(enabled: Boolean) { prefs[Keys.AUTOPLAY_SIMILAR_SONGS] = enabled }
@@ -652,12 +721,22 @@ internal class SettingsDataStore(
     }
 
     private object Keys {
+        fun likeActions(prefs: Preferences): Set<LikeAction>? =
+            prefs[LIKE_ACTIONS]?.mapNotNullTo(HashSet()) { name -> LikeAction.entries.firstOrNull { it.name == name } }
+
+        fun sleepSigns(prefs: Preferences): Set<AutomaticSleepTimerInactivityCheck>? = prefs[AUTO_SLEEP_TIMER_INACTIVITY_CHECKS]
+            ?.mapNotNullTo(HashSet()) { name -> AutomaticSleepTimerInactivityCheck.entries.firstOrNull { it.name == name } }
+
         val NAV_MODE = stringPreferencesKey("nav_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PRESET = stringPreferencesKey("theme_preset")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
         val CUSTOM_SEED = androidx.datastore.preferences.core.longPreferencesKey("custom_seed_argb")
+
+        /** The own accent while the wallpaper colours are in use. */
+        val OWN_SEED = androidx.datastore.preferences.core.longPreferencesKey("own_seed_argb")
+        val OWN_PRESET = stringPreferencesKey("own_theme_preset")
         val SYNC_THEME_TO_ALBUM = booleanPreferencesKey("sync_theme_to_album")
         val COVER_TINTED_BACKGROUNDS = booleanPreferencesKey("cover_tinted_backgrounds")
         val COVER_TINTED_PLAYER = booleanPreferencesKey("cover_tinted_player")
@@ -926,11 +1005,7 @@ internal class SettingsDataStore(
             ),
             automaticSleepTimerBedtimeMinutes = (this[Keys.AUTO_SLEEP_TIMER_BEDTIME_MINUTES]
                 ?: defaults.automaticSleepTimerBedtimeMinutes).coerceIn(0, 23 * 60 + 59),
-            automaticSleepTimerInactivityChecks = this[Keys.AUTO_SLEEP_TIMER_INACTIVITY_CHECKS]
-                ?.mapNotNullTo(mutableSetOf()) { name ->
-                    runCatching { AutomaticSleepTimerInactivityCheck.valueOf(name) }.getOrNull()
-                }
-                ?: defaults.automaticSleepTimerInactivityChecks,
+            automaticSleepTimerInactivityChecks = Keys.sleepSigns(this) ?: defaults.automaticSleepTimerInactivityChecks,
             gaplessPlaybackEnabled = this[Keys.GAPLESS_PLAYBACK_ENABLED] ?: defaults.gaplessPlaybackEnabled,
             smartShuffleEnabled = this[Keys.SMART_SHUFFLE_ENABLED] ?: defaults.smartShuffleEnabled,
             crossfadeEnabled = this[Keys.CROSSFADE_ENABLED] ?: defaults.crossfadeEnabled,
@@ -1126,9 +1201,7 @@ internal class SettingsDataStore(
             soundCloudSearchEnabled = this[Keys.SOUNDCLOUD_SEARCH] ?: defaults.soundCloudSearchEnabled,
             resolveImportDownloadsEnabled = this[Keys.RESOLVE_IMPORT_DOWNLOADS]
                 ?: defaults.resolveImportDownloadsEnabled,
-            likeActions = this[Keys.LIKE_ACTIONS]
-                ?.mapNotNullTo(HashSet()) { name -> com.tanos.inami.model.LikeAction.entries.firstOrNull { it.name == name } }
-                ?: defaults.likeActions,
+            likeActions = Keys.likeActions(this) ?: defaults.likeActions,
             activityIndicatorMutedUntilMs = this[Keys.ACTIVITY_MUTED_UNTIL] ?: defaults.activityIndicatorMutedUntilMs,
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
             autoplaySimilarSongs = this[Keys.AUTOPLAY_SIMILAR_SONGS] ?: defaults.autoplaySimilarSongs,

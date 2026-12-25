@@ -6,10 +6,15 @@ import com.tanos.inami.feature.shell.settings.songinfo.SongInfoCard
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
 import com.tanos.inami.feature.shell.settings.songinfo.songs
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.PlayerLookPreset
+import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.colorSource
+import com.tanos.inami.model.hasOwnAccent
+import com.tanos.inami.model.songTransition
 import com.tanos.inami.playback.SleepTimerState
 import com.tanos.inami.playback.audio.AndroidOutputRoute
 import kotlin.math.roundToInt
@@ -58,10 +63,10 @@ internal fun sleepTimerLine(state: SleepTimerState): String? = when (state) {
 }
 
 internal fun playbackLine(settings: AppSettings, sleepTimer: String?): String {
-    val transition = when {
-        settings.crossfadeEnabled -> "Crossfade ${(settings.crossfadeDurationMs / 1_000f).roundToInt()} s"
-        settings.gaplessPlaybackEnabled -> "Gapless"
-        else -> "Pauses between songs"
+    val transition = when (settings.songTransition) {
+        SongTransition.CROSSFADE -> "Crossfade ${(settings.crossfadeDurationMs / 1_000f).roundToInt()} s"
+        SongTransition.GAPLESS -> "Gapless"
+        SongTransition.NONE -> "Pauses between songs"
     }
     return listOfNotNull(
         sleepTimer,
@@ -82,10 +87,10 @@ internal fun lookLine(settings: AppSettings, dynamicColorSupported: Boolean): St
         ThemeMode.LIGHT -> "Light"
         ThemeMode.DARK -> if (settings.amoledDark) "True black" else "Dark"
     }
-    val colours = when {
-        settings.syncThemeToAlbum -> "cover colours"
-        settings.useDynamicColor && dynamicColorSupported -> "wallpaper colours"
-        else -> "your accent"
+    val colours = when (settings.colorSource(dynamicColorSupported)) {
+        ColorSource.ALBUM_COVER -> "cover colours"
+        ColorSource.WALLPAPER -> "wallpaper colours"
+        ColorSource.MY_COLOR -> if (settings.hasOwnAccent) "your accent" else "Inami's own colours"
     }
     return "$mode · $colours"
 }

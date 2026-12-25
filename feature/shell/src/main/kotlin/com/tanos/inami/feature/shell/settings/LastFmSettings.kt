@@ -1,5 +1,12 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.LaunchedEffect
+import com.tanos.inami.feature.shell.health.SheetButtons
+import com.tanos.inami.feature.shell.health.SheetHeader
+import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.provider.ProviderCapability
@@ -79,6 +86,9 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
+internal const val SCROBBLE_TITLE = "Scrobble what I play"
+internal const val LASTFM_DATA_TITLE = "Use Last.fm data"
+
 @HiltViewModel
 class LastFmPreferencesViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
@@ -88,23 +98,17 @@ class LastFmPreferencesViewModel @Inject constructor(
     }
 }
 
-class LastFmSettingsActions(
-    val onConnect: () -> Unit,
-    val onSignOut: () -> Unit,
-    val onTrackingChange: (Boolean) -> Unit,
-    val onScrobblingChange: (Boolean) -> Unit,
-    val onReplaceSettingsWithProfileChange: (Boolean) -> Unit,
-)
-
 @Composable
-internal fun LastFmSettingsContent(
+internal fun LastFmSettings(
     settings: AppSettings,
-    profile: ProfileUiState,
-    actions: LastFmSettingsActions,
-    historyContent: @Composable () -> Unit,
+    settingsViewModel: SettingsViewModel,
+    onConnect: () -> Unit,
+    profiles: ProfileViewModel = hiltViewModel(),
     viewModel: LastFmPreferencesViewModel = hiltViewModel(),
     accessViewModel: LastFmAccessViewModel = hiltViewModel(),
 ) {
+    val profile by profiles.profileUiState.collectAsStateWithLifecycle()
+    var signingOut by rememberSaveable { mutableStateOf(false) }
     val preferences = settings.lastFm
     val motion = InamiMotion.current
     val access by accessViewModel.access.collectAsStateWithLifecycle()
@@ -118,7 +122,16 @@ internal fun LastFmSettingsContent(
     LastFmAccessNotices(access = access, onAddKey = openKeySheet, onResume = accessViewModel::resume)
 
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-        LastFmAccountHero(profile, actions)
+        LastFmAccountHero(profile, onConnect = onConnect, onSignOut = { signingOut = true })
+    }
+    if (signingOut) {
+        SignOutSheet(
+            onSignOut = {
+                signingOut = false
+                profiles.signOut()
+            },
+            onDismiss = { signingOut = false },
+        )
     }
 
     if (keySheetOpen) {
@@ -139,7 +152,7 @@ internal fun LastFmSettingsContent(
     ScrobbleMasterSwitch(
         enabled = settings.scrobblingEnabled,
         connected = profile.isLoggedIn,
-        onChange = actions.onScrobblingChange,
+        onChange = settingsViewModel::setScrobblingEnabled,
     )
     LastFmSliderRow(
         title = "Only scrobble tracks longer than",
@@ -195,7 +208,7 @@ internal fun LastFmSettingsContent(
             enabled = settings.networking.lastFmTrackingEnabled,
             connected = profile.isLoggedIn,
             preferences = preferences,
-            onEnabledChange = actions.onTrackingChange,
+            onEnabledChange = settingsViewModel::setLastFmTrackingEnabled,
             onToggle = { surface, visible ->
                 viewModel.update {
                     it.copy(hiddenSurfaces = if (visible) it.hiddenSurfaces - surface else it.hiddenSurfaces + surface)
@@ -214,23 +227,27 @@ internal fun LastFmSettingsContent(
         title = "Profile picture in top bar",
         subtitle = "Replaces the settings button while you're signed in",
         checked = settings.replaceSettingsWithProfile && profile.isLoggedIn,
-        onCheckedChange = actions.onReplaceSettingsWithProfileChange,
+        onCheckedChange = settingsViewModel::setReplaceSettingsWithProfile,
         feature = FeatureId.PROFILE_BUTTON,
     )
 
     SettingsSubheader("Import history")
-    Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { historyContent() }
+    Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
+        LastFmHistorySettings(username = profile.username.takeIf { profile.isLoggedIn }, connected = profile.isLoggedIn)
+    }
 
     SettingsAdvancedSection(stateKey = "lastFm", titles = setOf("API key")) {
         SettingsPlainItem {
-            LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
+            Box(searchTargetModifier("API key", MaterialTheme.shapes.extraLarge, onCard = true)) {
+                LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LastFmAccountHero(profile: ProfileUiState, actions: LastFmSettingsActions) {
+private fun LastFmAccountHero(profile: ProfileUiState, onConnect: () -> Unit, onSignOut: () -> Unit) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -291,7 +308,7 @@ private fun LastFmAccountHero(profile: ProfileUiState, actions: LastFmSettingsAc
                     OutlinedButton(
                         onClick = {
                             haptic.quickClick()
-                            actions.onSignOut()
+                            onSignOut()
                         },
                         modifier = Modifier.weight(1f),
                         shapes = ButtonDefaults.shapes(),
@@ -307,12 +324,45 @@ private fun LastFmAccountHero(profile: ProfileUiState, actions: LastFmSettingsAc
                 Button(
                     onClick = {
                         haptic.quickClick()
-                        actions.onConnect()
+                        onConnect()
                     },
                     modifier = Modifier.fillMaxWidth().height(height),
                     shapes = ButtonDefaults.shapesFor(height),
                 ) { Text("Connect Last.fm", style = ButtonDefaults.textStyleFor(height)) }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SignOutSheet(onSignOut: () -> Unit, onDismiss: () -> Unit) {
+    val haptic = LocalHapticController.current
+    LaunchedEffect(Unit) { haptic.sectionOpen() }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            SheetHeader(
+                icon = Icons.AutoMirrored.Rounded.Logout,
+                title = "Log out of Last.fm?",
+                body = "Inami stops sending your plays and forgets your profile on this phone. Your Last.fm account stays as it is.",
+            )
+            SheetButtons(
+                confirm = "Log out",
+                decline = "Stay",
+                enabled = true,
+                busy = false,
+                onConfirm = {
+                    haptic.quickClick()
+                    onSignOut()
+                },
+                onDecline = {
+                    haptic.quickClick()
+                    onDismiss()
+                },
+            )
         }
     }
 }
@@ -328,11 +378,16 @@ private fun LastFmSurfacesCard(
 ) {
     val haptic = LocalHapticController.current
     val chipsEnabled = enabled && connected
-    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+    val shape = MaterialTheme.shapes.extraLarge
+    Surface(
+        modifier = Modifier.fillMaxWidth().then(searchTargetModifier(LASTFM_DATA_TITLE, shape, onCard = true)),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Use Last.fm data", style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(LASTFM_DATA_TITLE, style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
                         if (enabled) "Shown in the places picked below." else "Inami only uses this device's plays.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -389,6 +444,7 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
         modifier = Modifier
             .fillMaxWidth()
             .settingsRole(SettingsItemRole.PLAIN)
+            .then(searchTargetModifier(SCROBBLE_TITLE, MaterialTheme.shapes.extraLarge, onCard = true))
             .semantics { role = Role.Switch },
         shape = MaterialTheme.shapes.extraLarge,
         color = container,
@@ -403,7 +459,7 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Scrobble what I play", style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(SCROBBLE_TITLE, style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
                     text = when {
                         !connected -> "Plays are saved and sent once you connect Last.fm."

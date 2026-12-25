@@ -76,7 +76,6 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
         viewModel.markSeen()
     }
 
-    SettingsSubheader("Adapts to you")
     SwitchRow(
         title = AdaptiveSearchTitle,
         subtitle = "Learns from how you use Inami on this device and tunes it. Every change shows up here and can be undone.",

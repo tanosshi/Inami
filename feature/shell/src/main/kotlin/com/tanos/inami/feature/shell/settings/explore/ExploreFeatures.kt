@@ -60,10 +60,12 @@ import com.tanos.inami.feature.shell.settings.SettingsSearchId
 import com.tanos.inami.feature.shell.settings.backup.IMPORT_TITLE
 import com.tanos.inami.feature.shell.settings.settingsCategoryIcon
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.FeatureStatus
 import com.tanos.inami.model.HomeSection
+import com.tanos.inami.model.colorSource
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.HigherQualitySongs
@@ -323,11 +325,11 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
             setting(SettingsCategory.WIDGETS, SettingsSearchId.HOME_SCREEN_WIDGETS),
         ) { on(it.widgets > 0) }
         feature(
-            this, "Material You dynamic color", "Colours from your wallpaper", Icons.Rounded.Wallpaper,
+            this, "Colours from your wallpaper", "Inami matches the rest of your phone", Icons.Rounded.Wallpaper,
             setting(SettingsCategory.PERSONALIZATION, SettingsSearchId.DYNAMIC_COLOR),
-        ) { if (it.sdk < Build.VERSION_CODES.S) FeatureState.NotHere("Needs Android 12") else on(it.settings.useDynamicColor) }
+        ) { if (it.sdk < Build.VERSION_CODES.S) FeatureState.NotHere("Needs Android 12") else on(it.settings.colorSource(true) == ColorSource.WALLPAPER) }
         feature(
-            this, "Sync theme to album cover", "Colours from the song that plays", Icons.Rounded.Palette,
+            this, "Colours from the album cover", "The app changes with the song that plays", Icons.Rounded.Palette,
             setting(SettingsCategory.PERSONALIZATION, SettingsSearchId.SYNC_THEME_TO_ALBUM),
         ) { on(it.settings.syncThemeToAlbum) }
         feature(
@@ -343,7 +345,7 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
         )
         feature(
             this, AdaptiveSearchTitle, "Learns your habits, on this phone only", Icons.Rounded.AutoMode,
-            setting(SettingsCategory.PERSONALIZATION, SettingsSearchId.ADAPTIVE),
+            setting(SettingsCategory.ADAPTIVE, SettingsSearchId.ADAPTIVE),
         ) { on(it.adapts) }
     }
 }

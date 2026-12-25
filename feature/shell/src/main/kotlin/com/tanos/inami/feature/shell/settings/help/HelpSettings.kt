@@ -32,12 +32,14 @@ import com.tanos.inami.common.timeAgo
 import com.tanos.inami.feature.shell.BuildConfig
 import com.tanos.inami.feature.shell.settings.ActivityDemoSettings
 import com.tanos.inami.feature.shell.settings.SettingsAdvancedSection
+import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.TelemetryOffDialog
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
+import com.tanos.inami.feature.shell.settings.settingsCategoryIcon
 import com.tanos.inami.feature.shell.settings.songinfo.PrimaryButton
 import com.tanos.inami.feature.shell.settings.songinfo.StateHeader
 import com.tanos.inami.provider.ProviderCapability
@@ -57,6 +59,7 @@ internal fun HelpSettings(
     onStatsChange: (Boolean) -> Unit,
     onOpenStats: () -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenAdaptive: () -> Unit,
     tools: DeveloperTools,
     report: ReportProblemViewModel = hiltViewModel(),
 ) {
@@ -71,7 +74,7 @@ internal fun HelpSettings(
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().then(searchTargetModifier(REPORT_TITLE, MaterialTheme.shapes.extraLarge)),
+            modifier = Modifier.fillMaxWidth().then(searchTargetModifier(REPORT_TITLE, MaterialTheme.shapes.extraLarge, onCard = true)),
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 StateHeader(
@@ -98,6 +101,12 @@ internal fun HelpSettings(
         title = "Look at the stats",
         subtitle = "Everything Inami counted so far",
         onClick = onOpenStats,
+    )
+    SettingsNavigationRow(
+        icon = settingsCategoryIcon(SettingsCategory.ADAPTIVE),
+        title = SettingsCategory.ADAPTIVE.title,
+        subtitle = SettingsCategory.ADAPTIVE.description,
+        onClick = onOpenAdaptive,
     )
     ForDevelopers(tools)
 }

@@ -43,6 +43,18 @@ class SettingsTextsTest {
         assertEquals(emptyList<Pair<String, String>>(), wrong)
     }
 
+    @Test
+    fun `every search result opens at a row or heading that is there`() {
+        val notPages = setOf("SettingsSearchIndex.kt", "SettingsSearchRows.kt", "SettingsSearchAliases.kt", "SettingsIcons.kt", "ExploreFeatures.kt")
+        val shown = texts.filter { (file, _) -> file !in notPages }.mapTo(HashSet()) { it.second }
+        // They start with what the result names.
+        val ownScreens = setOf(SettingsCategory.EXPLORE, SettingsCategory.WIDGETS, SettingsCategory.DEVICE_CAPABILITIES)
+        val missing = settingsSearchEntries.filter {
+            it.category !in ownScreens && it.target !in shown
+        }
+        assertEquals(emptyList<String>(), missing.map { "${it.category}: ${it.target}" })
+    }
+
     private companion object {
         val STRING = Regex("\"((?:[^\"\\\\\\n]|\\\\.)*)\"")
         val PATH = Regex("Settings › (.+)")

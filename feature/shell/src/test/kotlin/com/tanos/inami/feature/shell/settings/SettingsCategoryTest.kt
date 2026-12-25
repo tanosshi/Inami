@@ -50,6 +50,7 @@ class SettingsCategoryTest {
                 "Playlist sync",
                 "Device capabilities",
                 "Plugins",
+                "Adapts to you",
             ),
             SettingsCategory.entries.map(SettingsCategory::title),
         )

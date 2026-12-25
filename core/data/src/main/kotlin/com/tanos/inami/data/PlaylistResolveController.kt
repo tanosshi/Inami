@@ -80,7 +80,7 @@ data class ResolveRetryPickerState(
 /**
  * Resolves playlist-import entries that had no local match: searches the preferred provider
  * engine and either records the match as an online row on the playlist or downloads it into
- * the library (per the "Download resolved songs" setting). Lives in the application scope so
+ * the library (per the "Keep songs of imported playlists" setting). Lives in the application scope so
  * a run survives navigation; the UI observes [status]/[items]/[logs].
  */
 @Singleton
@@ -247,7 +247,7 @@ class PlaylistResolveController @Inject constructor(
             canYtm -> resolveViaYouTubeMusic(playlistId, item, current.resolveImportDownloadsEnabled, current.defaultDownloadFormat, current.downloadTreeUri)
             soulseekSlot.isPresent && current.soulseekEnabled && !current.resolveImportDownloadsEnabled -> {
                 updateItem(item.id) {
-                    ResolveItemState.Failed("Enable \"Download resolved songs\" to resolve via Soulseek")
+                    ResolveItemState.Failed("Soulseek can only save songs. Turn on \"Keep songs of imported playlists\" in Downloads.")
                 }
                 log("Failed: ${item.displayTitle} — Soulseek needs downloads enabled", isError = true)
             }

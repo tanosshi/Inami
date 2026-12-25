@@ -5,6 +5,11 @@ import com.tanos.inami.feature.shell.settings.backup.IMPORT_TITLE
 import com.tanos.inami.feature.shell.settings.backup.RESTORE_BACKUP_TITLE
 import com.tanos.inami.feature.shell.settings.explore.exploreFeatures
 import com.tanos.inami.feature.shell.settings.help.REPORT_TITLE
+import com.tanos.inami.feature.shell.settings.lyrics.LYRICS_SOURCE_TITLE
+import com.tanos.inami.feature.shell.settings.playback.TRANSITION_TITLE
+import com.tanos.inami.feature.shell.settings.translation.TARGET_LANGUAGE_TITLE
+import com.tanos.inami.feature.shell.settings.translation.TRANSLATORS_TITLE
+import com.tanos.inami.feature.shell.settings.translation.WHOLE_LIBRARY_TITLE
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.ProviderEnvironment
@@ -64,6 +69,7 @@ private val settingsPageAliases: Map<SettingsCategory, List<String>> = mapOf(
     SettingsCategory.DIAGNOSTICS to listOf("crash report bug problem support developer"),
     SettingsCategory.ABOUT to listOf("version credits licences help"),
     SettingsCategory.CROSS_SYNCING to listOf("cross syncing sync playlists youtube spotify accounts"),
+    SettingsCategory.ADAPTIVE to listOf("learns habits automatic tuning personal suggestions undo changes"),
     SettingsCategory.PLUGINS to listOf("extensions add-ons repository install sources deezer"),
 )
 
@@ -72,8 +78,9 @@ private fun row(
     title: String,
     description: String,
     vararg aliases: String,
+    target: String = title,
     requires: ((ProviderEnvironment) -> Boolean)? = null,
-) = SettingsSearchEntry(null, page, title, description, aliases.toList(), requires)
+) = SettingsSearchEntry(null, page, title, description, aliases.toList(), requires, target)
 
 private fun needs(capability: ProviderCapability): (ProviderEnvironment) -> Boolean = { it.supports(capability) }
 
@@ -84,7 +91,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.PERSONALIZATION, "Corner radius", "How round cards and buttons are", "rounded square corners shape"),
     row(SettingsCategory.PERSONALIZATION, "App icon & name", "How Inami shows on your home screen", "launcher icon change logo rename app"),
     row(SettingsCategory.PERSONALIZATION, "Reduce motion", "Calmer transitions", "disable animations motion sickness accessibility less movement"),
-    row(SettingsCategory.PERSONALIZATION, "Match album cover", "Mini player takes the cover's colours", "mini player colour artwork"),
+    row(SettingsCategory.PLAYER, "Match album cover", "Mini player takes the cover's colours", "mini player colour artwork"),
     row(SettingsCategory.HOME, "Manage tabs", "Show, hide and reorder library tabs", "library tabs order hide tab"),
     row(SettingsCategory.HOME, "Show tab labels", "Names under the icons", "bottom bar text icons only"),
     row(SettingsCategory.HOME, "Tab indicator", "How the open tab is marked", "selected tab pill highlight"),
@@ -96,17 +103,17 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.PLAYER, "Progress bar style", "The shape of the seek bar", "wavy seek bar slider squiggly"),
     row(SettingsCategory.PLAYER, "Swipe to change song", "Swipe the album art or the whole page", "gesture swipe next previous skip"),
     row(SettingsCategory.PLAYBACK, "Sleep timer", "Stop the music after a while", "fall asleep stop music bedtime"),
-    row(SettingsCategory.PLAYBACK, "Crossfade duration", "How long songs overlap", "fade length seconds"),
-    row(SettingsCategory.PLAYBACK, "Audio analysis", "Tempo, energy and mood of your songs", "bpm analyse songs index"),
+    row(SettingsCategory.PLAYBACK, "Crossfade duration", "How long songs overlap", "fade length seconds", target = TRANSITION_TITLE),
+    row(SettingsCategory.LIBRARY, "Audio analysis", "Tempo, energy and mood of your songs", "bpm analyse songs index"),
     row(SettingsCategory.EXTERNAL_AUDIO, "Bit-perfect playback", "Send the file to the DAC unchanged", "hires hi-res lossless exclusive"),
     row(SettingsCategory.EXTERNAL_AUDIO, "Dolby Atmos & sound effects", "Your phone's own sound effects", "system equalizer surround spatial"),
     row(SettingsCategory.EXTERNAL_AUDIO, "Native DSD (DoP)", "Send DSD files to the DAC as they are", "dsf dff sacd"),
     row(SettingsCategory.LIBRARY, "Music folders", "Folders Inami scans", "add folder scan sd card exclude directory", "where is my music"),
-    row(SettingsCategory.LIBRARY, "Auto playlists", "On repeat, forgotten favourites and more", "automatic smart playlists on repeat disliked"),
+    row(SettingsCategory.LIBRARY, "Automatic playlists", "On repeat, forgotten favourites and more", "auto playlists smart playlists on repeat disliked"),
     row(SettingsCategory.LIBRARY, "Skip-aware ranking", "Songs you skip count less", "listening habits skipped songs suggestions"),
     row(SettingsCategory.LIBRARY, "Mix in online songs", "Online songs between your own", "radio shuffle discover online"),
-    row(SettingsCategory.LIBRARY, "Match similar titles", "Treat small title differences as one song", "duplicates remaster live versions"),
-    row(SettingsCategory.LIBRARY, "Merge artist spellings", "Group one artist's different spellings", "duplicate artists names"),
+    row(SettingsCategory.LIBRARY, "Match similar titles", "Treat small title differences as one song", "duplicates remaster live versions", target = "Remove duplicates"),
+    row(SettingsCategory.LIBRARY, "Merge artist spellings", "Group one artist's different spellings", "duplicate artists names", target = "Remove duplicates"),
     row(
         SettingsCategory.SOULSEEK, "Upgrade to lossless", "Replace lossy files with Soulseek copies", "flac better quality mp3",
         requires = needs(ProviderCapability.LIBRARY_UPGRADE),
@@ -130,11 +137,13 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
         requires = { it.channel == DistributionChannel.FULL },
     ),
     row(SettingsCategory.LYRICS, "Customize lyrics", "Fonts, colours, spacing and motion", "lyrics text size blur alignment"),
-    row(SettingsCategory.LYRICS, "Lyrics sources", "Where online lyrics come from", "lyrics providers musixmatch lrclib"),
+    row(SettingsCategory.LYRICS, LYRICS_SOURCE_TITLE, "The internet, your own files, or both", "lyrics source prefer online local only files off none"),
+    row(SettingsCategory.LYRICS, "Lyrics sources", "Which services online lyrics come from", "lyrics providers musixmatch lrclib"),
     row(SettingsCategory.LYRICS, "Export synced lyrics", "Save .lrc files next to your songs", "lrc files save lyrics"),
-    row(SettingsCategory.TRANSLATION, "Language to translate to", "The language you read", "target language english"),
+    row(SettingsCategory.TRANSLATION, WHOLE_LIBRARY_TITLE, "Every song with lyrics, in one go", "save all song translations now batch translate offline", "auto save translations store translated lyrics"),
+    row(SettingsCategory.TRANSLATION, TRANSLATORS_TITLE, "Who translates, and who is asked first", "translation engines google deepl musixmatch translators order"),
+    row(SettingsCategory.TRANSLATION, TARGET_LANGUAGE_TITLE, "The language you read", "target language english"),
     row(SettingsCategory.TRANSLATION, "Automatically translate comments", "Comments in your language", "translate comments"),
-    row(SettingsCategory.TRANSLATION, "Auto save translations", "Keep translations for offline use", "store translated lyrics"),
     row(SettingsCategory.TRANSLATION, "Show translate icon on lyrics", "A button on the lyrics page", "translate button hide"),
     row(SettingsCategory.DOWNLOADS, "Concurrent downloads", "How many songs download at once", "parallel downloads speed limit"),
     row(SettingsCategory.YOUTUBE_MUSIC, "Skip non-music parts", "SponsorBlock for music videos", "sponsorblock intro outro talking", requires = youTube),
