@@ -18,7 +18,7 @@
     <string name="setup_starts_in_the_background_when_you_leave">Starts in the background when you leave this page.</string>
     <string name="setup_statistics">Statistics</string>
     <string name="setup_local_listening_statistics">Local listening statistics</string>
-    <string name="setup_records_how_you_use_inami_for_your">Records how you use Inami for your own stats and diagnostics. It never leaves this phone.</string>
+    <string name="setup_records_how_you_use_inami_for_your">Records how you use Inami for your own stats and diagnostics. Inami never sends it anywhere.</string>
     <string name="setup_pick_something_to_look_for_above">Pick something to look for above, otherwise this has nothing to do.</string>
     <string name="setup_get_started">Get started</string>
     <string name="setup_just_play_my_music">Just play my music</string>

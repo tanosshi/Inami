@@ -33,7 +33,7 @@ internal fun SpotifyLoginSheet(onDismiss: () -> Unit, onLoggedIn: (String) -> Un
 private fun spotifySession(): String? = CookieManager.getInstance().getCookie(PLAYER_URL)?.split(';')?.map(String::trim)
     ?.firstOrNull { it.startsWith("$SESSION_COOKIE=") && it.length > SESSION_COOKIE.length + 1 }
 
-/** Only Spotify's cookies go; the same store holds the YouTube Music login. */
+/** Only Spotify's cookies go; the same store may hold a YouTube Music sign-in that isn't finished yet. */
 private fun forgetSpotifySession(cookies: CookieManager) {
     SPOTIFY_URLS.forEach { url ->
         cookies.getCookie(url)?.split(';')?.map { it.substringBefore('=').trim() }?.filter(String::isNotEmpty)?.forEach { name ->

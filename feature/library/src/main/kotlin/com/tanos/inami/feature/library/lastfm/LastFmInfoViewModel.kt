@@ -23,13 +23,16 @@ class LastFmInfoViewModel @Inject constructor(
 ) : ViewModel() {
     val profile = lastFmRepository.observeProfile()
 
+    /** Nothing goes to Last.fm before the person signs in there or installs it as a source. */
     val allowed: Flow<Boolean> = combine(
         settingsRepository.observeSettings()
-            .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
+            .map { (it.networking.lastFmTrackingEnabled && !it.networking.isOffline) to it.lastFmSourceInstalled }
             .distinctUntilChanged(),
+        profile.map { it.isLoggedIn }.distinctUntilChanged(),
         accessRepository.changes,
-    ) { enabled, access -> enabled && !access.isPaused(System.currentTimeMillis()) }
-        .distinctUntilChanged()
+    ) { (enabled, installed), signedIn, access ->
+        enabled && (signedIn || installed) && !access.isPaused(System.currentTimeMillis())
+    }.distinctUntilChanged()
 
     suspend fun artist(name: String): LastFmArtistInfo? =
         if (name.isBlank()) null else lastFmRepository.artistInfo(name)

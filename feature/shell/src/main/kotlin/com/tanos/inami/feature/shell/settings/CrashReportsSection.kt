@@ -72,6 +72,7 @@ import com.tanos.inami.common.diagnostics.CrashKind
 import com.tanos.inami.common.diagnostics.CrashReport
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.settings.help.withoutPrivateBits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -208,6 +209,7 @@ private fun CrashReportRow(report: CrashReport, onClick: () -> Unit) {
 
 @Composable
 private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    val shareable = remember(report) { report.text.withoutPrivateBits() }
     val context = LocalContext.current
     val haptics = LocalHapticController.current
     val scope = rememberCoroutineScope()
@@ -216,7 +218,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(report.text.toByteArray()) } != null
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(shareable.toByteArray()) } != null
                 }.getOrDefault(false)
             }
             if (saved) haptics.successPulse()
@@ -263,7 +265,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
                         val send = Intent(Intent.ACTION_SEND)
                             .setType("text/plain")
                             .putExtra(Intent.EXTRA_SUBJECT, "Inami ${report.kind.label.lowercase()} report")
-                            .putExtra(Intent.EXTRA_TEXT, report.text)
+                            .putExtra(Intent.EXTRA_TEXT, shareable)
                         context.startActivity(Intent.createChooser(send, "Share report"))
                     },
                     shapes = ButtonDefaults.shapes(),

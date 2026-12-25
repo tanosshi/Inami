@@ -20,6 +20,7 @@ import com.tanos.inami.provider.scrapers.fetchers.NeteaseLyricsSource
 import com.tanos.inami.provider.scrapers.fetchers.QqLyricsSource
 import com.tanos.inami.provider.scrapers.fetchers.ShoutboxCommentsFetcher
 import com.tanos.inami.provider.scrapers.fetchers.WebViewShoutboxBrowser
+import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.provider.scrapers.fetchers.SoundCloudFollowers
 import com.tanos.inami.provider.scrapers.fetchers.WordSyncedSources
 import com.tanos.inami.data.metadata.sources.AlbumCoverSource
@@ -102,6 +103,8 @@ internal object ScrapersProviderModule {
 
     @Provides
     @Singleton
-    fun provideLastFmPageComments(@ApplicationContext context: Context): LastFmPageCommentsSource =
-        ShoutboxCommentsFetcher(WebViewShoutboxBrowser(context))
+    fun provideLastFmPageComments(
+        @ApplicationContext context: Context,
+        networkAccess: NetworkAccessPolicy,
+    ): LastFmPageCommentsSource = ShoutboxCommentsFetcher(WebViewShoutboxBrowser(context, networkAccess))
 }

@@ -1403,7 +1403,7 @@
     <string name="settings_stats">Stats</string>
     <string name="settings_look_at_the_stats">Look at the stats</string>
     <string name="settings_everything_inami_counted_so_far">Everything Inami counted so far</string>
-    <string name="settings_counts_what_you_use_so_inami_can">Counts what you use, so Inami can adapt to you. Nothing is sent anywhere.</string>
+    <string name="settings_counts_what_you_use_so_inami_can">Counts what you use, so Inami can adapt to you. Inami never sends it anywhere.</string>
     <string name="settings_recommendation_analysis">Recommendation analysis</string>
     <string name="settings_profiled_diagnostics">Profiled diagnostics</string>
     <string name="settings_performance_lab">Performance lab</string>

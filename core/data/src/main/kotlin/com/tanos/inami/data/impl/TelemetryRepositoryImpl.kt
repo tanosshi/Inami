@@ -29,6 +29,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -73,7 +74,11 @@ class TelemetryRepositoryImpl @Inject constructor(
 
     init {
         scope.launch {
-            settingsRepository.get().observeSettings().map { it.telemetryEnabled }.collect { enabled = it }
+            settingsRepository.get().observeSettings().map { it.telemetryEnabled }.distinctUntilChanged().collect { on ->
+                enabled = on
+                // Opening the app is counted before this setting is read, so anything unsaved goes when it is off.
+                if (!on) flushMutex.withLock { forgetUnsaved() }
+            }
         }
         // "Most changed setting": one collector diffing raw preference snapshots — every
         // mutated key bumps settingChange/<key>, with zero per-setter instrumentation.
@@ -398,11 +403,15 @@ class TelemetryRepositoryImpl @Inject constructor(
 
     override suspend fun reset() = withContext(ioDispatcher) {
         flushMutex.withLock {
-            buffer.clear()
-            habits.clear()
-            eventLog.clear()
+            forgetUnsaved()
             dao.clear()
         }
+    }
+
+    private fun forgetUnsaved() {
+        buffer.clear()
+        habits.clear()
+        eventLog.clear()
     }
 
     private companion object {

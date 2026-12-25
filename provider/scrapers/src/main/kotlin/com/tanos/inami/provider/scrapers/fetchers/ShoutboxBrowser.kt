@@ -13,6 +13,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.network.http.sanitizeHttpPath
 import java.io.ByteArrayInputStream
 import kotlin.coroutines.resume
@@ -39,7 +40,10 @@ internal fun interface ShoutboxBrowser {
     suspend fun read(url: String): BrowserShoutbox
 }
 
-internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBrowser {
+internal class WebViewShoutboxBrowser(
+    private val context: Context,
+    private val networkAccess: NetworkAccessPolicy,
+) : ShoutboxBrowser {
     private val mutex = Mutex()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
@@ -50,6 +54,7 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
     override suspend fun read(url: String): BrowserShoutbox = mutex.withLock {
         val wait = lastLoadEndMs + MIN_INTERVAL_MS - SystemClock.elapsedRealtime()
         if (wait > 0) delay(wait)
+        if (networkAccess.isOffline) return@withLock BrowserShoutbox.Failed(NetworkAccessPolicy.OFFLINE_MESSAGE)
         loadWebViewProvider()
         try {
             withContext(Dispatchers.Main) {

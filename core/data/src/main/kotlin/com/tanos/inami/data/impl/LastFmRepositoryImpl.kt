@@ -179,6 +179,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
 
     override suspend fun recommendationSignals(seed: RecommendationSeed?): LastFmSignalBundle = coroutineScope {
         val username = sessionStore.profile.value?.username?.takeIf { profileState.value.isLoggedIn || it.isNotBlank() }
+        if (username == null && !settingsRepository.observeSettings().first().lastFmSourceInstalled) return@coroutineScope LastFmSignalBundle()
         val similarTracksRequest = seed?.let { async { catalog.similarTracks(cleanArtist(it.artist), cleanTitle(it.title, it.artist), SimilarTrackLimit) } }
         val similarArtistsRequest = seed?.let { async { catalog.similarArtists(cleanArtist(it.artist), SimilarArtistLimit) } }
         val taste = username?.let { tasteSignals(it) }

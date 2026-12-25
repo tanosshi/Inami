@@ -3,21 +3,31 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="app_news.xml" />
         <exclude domain="sharedpref" path="custom_provider_secure.xml" />
+        <exclude domain="sharedpref" path="discord_secure.xml" />
+        <exclude domain="sharedpref" path="inami_remote_credentials.xml" />
+        <exclude domain="sharedpref" path="lastfm_own_key.xml" />
         <exclude domain="sharedpref" path="lastfm_secure.xml" />
         <exclude domain="sharedpref" path="soulseek_secure.xml" />
         <exclude domain="sharedpref" path="spotify_account.xml" />
         <exclude domain="sharedpref" path="this_phone.xml" />
         <exclude domain="sharedpref" path="youtube_music_account.xml" />
+        <exclude domain="file" path="crash_reports/" />
         <exclude domain="file" path="lastfm-history/" />
+        <exclude domain="root" path="app_webview/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="app_news.xml" />
         <exclude domain="sharedpref" path="custom_provider_secure.xml" />
+        <exclude domain="sharedpref" path="discord_secure.xml" />
+        <exclude domain="sharedpref" path="inami_remote_credentials.xml" />
+        <exclude domain="sharedpref" path="lastfm_own_key.xml" />
         <exclude domain="sharedpref" path="lastfm_secure.xml" />
         <exclude domain="sharedpref" path="soulseek_secure.xml" />
         <exclude domain="sharedpref" path="spotify_account.xml" />
         <exclude domain="sharedpref" path="this_phone.xml" />
         <exclude domain="sharedpref" path="youtube_music_account.xml" />
+        <exclude domain="file" path="crash_reports/" />
         <exclude domain="file" path="lastfm-history/" />
+        <exclude domain="root" path="app_webview/" />
     </device-transfer>
 </data-extraction-rules>

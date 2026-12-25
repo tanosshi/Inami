@@ -276,6 +276,10 @@ data class AppSettings(
 
     val deezerArtistSearchActive: Boolean
         get() = deezerArtistSearchEnabled && hasPlayableOnlineSource
+
+    /** Last.fm may be asked about music without an account. Without this it only hears from people who signed in. */
+    val lastFmSourceInstalled: Boolean
+        get() = MetadataEnricherOption.TAGS_LAST_FM in installedSources.options
 }
 
 @Serializable

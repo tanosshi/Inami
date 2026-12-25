@@ -27,6 +27,7 @@ import com.tanos.inami.network.http.ChosenHostsInterceptor
 import com.tanos.inami.network.http.HostGuardPolicy
 import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.NetworkAccessPolicy
+import com.tanos.inami.network.http.OfflineModeInterceptor
 import com.tanos.inami.playback.session.SessionArtworkSchemes
 import com.tanos.inami.remote.backend.RemoteUris
 import java.util.Optional
@@ -172,6 +173,7 @@ class InamiApplication : Application(), Configuration.Provider {
                 .apply {
                     // Images obey the same host guard as metadata requests: only servers of sources the user installed.
                     val clientBuilder = HttpClientProvider.instrument(OkHttpClient.Builder())
+                        .addInterceptor(OfflineModeInterceptor(networkAccessPolicy))
                     hostGuard.getOrNull()?.let { guard ->
                         clientBuilder.addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts.get(), guard.mode))
                     }

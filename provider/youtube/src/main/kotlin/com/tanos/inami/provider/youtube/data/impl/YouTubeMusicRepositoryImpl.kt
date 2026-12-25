@@ -5,6 +5,8 @@ import com.tanos.inami.common.ListMove
 import com.tanos.inami.common.reorderedLike
 import android.content.Context
 import android.util.Log
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.ProviderDiagnostics
@@ -16,12 +18,8 @@ import com.tanos.inami.model.ArtistDiscography
 import com.tanos.inami.model.ArtistRelease
 import com.tanos.inami.model.RadioPage
 import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.model.RecommendationCandidate
-import com.tanos.inami.model.RecommendationContentType
 import com.tanos.inami.model.RecommendationFailure
-import com.tanos.inami.model.RecommendationPlayability
 import com.tanos.inami.model.RecommendationProviderResult
-import com.tanos.inami.model.RecommendationSource
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.model.YouTubeMusicLibrary
@@ -58,7 +56,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -152,6 +149,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     library = library,
                     lastSuccessfulUpdateMillis = cachedLibraryUpdatedAt(),
                 )
+                forgetBrowserLogin()
             }
         }.onFailure { error ->
             preferences.edit().remove(COOKIES_KEY).remove(AUTH_USER_KEY).apply()
@@ -948,6 +946,18 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         editor.apply()
         synchronized(radioCache) { radioCache.clear() }
         _connection.value = YouTubeMusicConnection.Disconnected
+        forgetBrowserLogin()
+    }
+
+    /** The session lives encrypted in Inami; the sign-in browser would keep a readable copy. A failed sign-in keeps it for the retry. */
+    private fun forgetBrowserLogin() {
+        runCatching {
+            CookieManager.getInstance().run {
+                removeAllCookies(null)
+                flush()
+            }
+            WebStorage.getInstance().deleteAllData()
+        }.onFailure { Log.w(TAG, "clearing the sign-in browser failed", it) }
     }
 
     override suspend fun diagnosticReport(): String = withContext(ioDispatcher) {
