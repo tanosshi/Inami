@@ -69,7 +69,7 @@ class CoverCacheTest {
     @Test
     fun `while data is saved a seen cover shows and a new one waits`() {
         assertNull((load(SEEN) as? ErrorResult)?.throwable)
-        policy.isSavingData = true
+        policy.coversWait = true
 
         assertTrue("already on the phone", load(SEEN) is SuccessResult)
         assertTrue("not fetched", load(NEW) is ErrorResult)

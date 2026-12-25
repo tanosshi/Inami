@@ -62,7 +62,7 @@ internal class SearchMetadataResolver @Inject constructor(
 
     /** Catalog songs for the typed query itself, see [TypedCatalog]. */
     suspend fun songsFor(typed: String, settings: AppSettings): List<CoverMatch> =
-        if (settings.enricherBehavior.allows(EnrichmentContext.SEARCH)) namer.songsFor(typed) else emptyList()
+        if (settings.looksUp(EnrichmentContext.SEARCH)) namer.songsFor(typed) else emptyList()
 
     suspend fun resolve(info: SoulseekTrackInfo, durationSeconds: Int?, settings: AppSettings): CoverMatch? {
         val key = lookupKey(info, settings) ?: return null
@@ -129,7 +129,7 @@ internal class SearchMetadataResolver @Inject constructor(
     }
 
     private fun lookupKey(info: SoulseekTrackInfo, settings: AppSettings): String? {
-        if (!settings.enricherBehavior.allows(EnrichmentContext.SEARCH)) return null
+        if (!settings.looksUp(EnrichmentContext.SEARCH)) return null
         val songKey = keyOf(info) ?: return null
         // Changing the customizer's sources must not keep serving covers found with the old ones.
         return "$songKey|${enricherOptions(settings).sorted().joinToString(",")}|" +

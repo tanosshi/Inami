@@ -166,6 +166,7 @@ class InamiApplication : Application(), Configuration.Provider {
         if (BuildConfig.TESTERS_BUILD) TestersBuild.enable()
         if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
         super.onCreate()
+        networkAccessPolicy.waitForSettings()
         appCreatedElapsedRealtime = SystemClock.elapsedRealtime()
         RemoteLog.install { Log.i("InamiRemote", it) }
         SingletonImageLoader.setSafe { context ->
@@ -200,7 +201,7 @@ class InamiApplication : Application(), Configuration.Provider {
         SessionArtworkSchemes.register(RemoteUris.SCHEME, loader = ::sessionCover)
         // Online covers obey the data saver there too: one that is on the phone shows, a new one isn't fetched.
         listOf("https", "http").forEach { scheme ->
-            SessionArtworkSchemes.register(scheme, applies = networkAccessPolicy::isSavingData, loader = ::sessionCover)
+            SessionArtworkSchemes.register(scheme, applies = networkAccessPolicy::coversWait, loader = ::sessionCover)
         }
 
         applicationScope.launch {

@@ -10,6 +10,7 @@ import com.tanos.inami.data.AppUpdateRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.compareVersions
 import com.tanos.inami.model.ReleaseNotes
+import com.tanos.inami.model.SaverTopic
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -100,11 +101,11 @@ class AppNews internal constructor(
             ?: Result.success(AppUpdateCheck.NoReleases)
     }
 
-    /** At most once a day and without a word when it fails; the switch in About and offline mode stop it. */
+    /** At most once a day and without a word when it fails; the switch in About, offline mode and Data saver stop it. */
     suspend fun checkQuietly() {
         if (updates == null) return
         val current = settings.observeSettings().first()
-        if (!current.automaticUpdateCheck || current.networking.isOffline) return
+        if (!current.automaticUpdateCheck || current.networking.isOffline || current.networking.holdsBack(SaverTopic.UPDATES)) return
         val last = withContext(ioDispatcher) { prefs.getLong(KEY_CHECKED_AT, 0L) }
         if (now() - last in 0 until CHECK_EVERY) return
         check()

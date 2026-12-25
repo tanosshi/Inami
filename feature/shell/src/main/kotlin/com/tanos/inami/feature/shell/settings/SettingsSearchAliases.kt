@@ -1376,6 +1376,8 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "low quality streaming lower bitrate audio quality",
         "data usage limit roaming expensive metered network",
         "don't load pictures on mobile data",
+        "what does data saver do on wifi always save data",
+        "stop syncing playlists and update checks on mobile data",
     ),
     SettingsSearchId.LASTFM_TRACKING to listOf(
         "disable lastfm startup fetching background refresh scrobbling",

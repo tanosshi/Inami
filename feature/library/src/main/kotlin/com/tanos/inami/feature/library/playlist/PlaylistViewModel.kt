@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
 import com.tanos.inami.feature.library.browse.namedLike
+import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.service
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.OnlineAccounts
@@ -302,7 +303,8 @@ class PlaylistViewModel @Inject constructor(
     fun refreshLinkedOnlinePlaylistsOnce() {
         if (linkedOnlineRefreshStarted.get()) return
         viewModelScope.launch {
-            if (!settings.first().streamingEnabled) return@launch
+            // Data saver may hold this back; it then runs once that ends, while this screen lives.
+            settings.first { it.networking.syncsByItself }.takeIf { it.streamingEnabled } ?: return@launch
             if (!linkedOnlineRefreshStarted.compareAndSet(false, true)) return@launch
             refreshLinkedOnlinePlaylists(asked = false)
         }
@@ -727,7 +729,7 @@ class PlaylistViewModel @Inject constructor(
             // Resolve the stream URL immediately — don't block on metadata cleaning.
             val resolveDeferred = launchResolve(track)
 
-            val enricherWantsStreamData = settings.value.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.PLAYLISTS) &&
+            val enricherWantsStreamData = settings.value.looksUp(EnrichmentContext.PLAYLISTS) &&
                 settings.value.metadataEnricherOptions.any { option ->
                     option.name.startsWith("COVERS_") || option.name.startsWith("TAGS_")
                 }

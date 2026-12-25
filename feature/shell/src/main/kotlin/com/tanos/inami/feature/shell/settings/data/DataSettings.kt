@@ -1,179 +1,246 @@
 package com.tanos.inami.feature.shell.settings.data
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.automirrored.rounded.Comment
+import androidx.compose.material.icons.rounded.DataSaverOn
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.InamiSwitch
+import androidx.core.net.toUri
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.SettingsExplainer
-import com.tanos.inami.feature.shell.settings.SettingsItemRole
+import com.tanos.inami.feature.shell.settings.SettingsActionRow
+import com.tanos.inami.feature.shell.settings.SettingsChoiceCard
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
+import com.tanos.inami.feature.shell.settings.SettingsRevealedRows
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SettingsViewModel
 import com.tanos.inami.feature.shell.settings.SwitchRow
-import com.tanos.inami.feature.shell.settings.searchTargetModifier
-import com.tanos.inami.feature.shell.settings.settingsRole
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.SaverTopic
+import com.tanos.inami.network.http.NetworkState
+import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
 
-private const val OFFLINE_TITLE = "Offline mode"
 internal const val DATA_SAVER_TITLE = "Data saver"
-private const val PAUSED_BY_SAVER = "Paused by Data saver until you're on Wi-Fi"
 
 @Composable
-internal fun DataSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+internal fun DataSettings(settings: AppSettings, viewModel: SettingsViewModel, data: DataViewModel = hiltViewModel()) {
+    val network by data.network.collectAsStateWithLifecycle()
+    val androidDataSaver by data.androidDataSaver.collectAsStateWithLifecycle()
     val providers = LocalProviders.current
-    val hasStreaming = providers.supports(ProviderCapability.STREAM)
-    val hasComments = providers.supports(ProviderCapability.COMMENTS)
+    val options = remember(providers, settings.soulseekStreamingEnabled) {
+        DataOptions(
+            streams = providers.supports(ProviderCapability.STREAM),
+            youTube = providers.has(ProviderIds.YOUTUBE),
+            soulseek = settings.soulseekStreamingEnabled,
+            comments = providers.supports(ProviderCapability.COMMENTS),
+            updates = providers.channel == DistributionChannel.FULL,
+        )
+    }
+    DataPage(
+        settings = settings,
+        network = network,
+        androidDataSaver = androidDataSaver,
+        options = options,
+        onChange = viewModel::updateNetworking,
+        onMissingAlbumSongs = viewModel::setFindMissingAlbumSongs,
+    )
+}
 
+@Composable
+internal fun DataPage(
+    settings: AppSettings,
+    network: NetworkState,
+    androidDataSaver: Boolean,
+    options: DataOptions,
+    onChange: (NetworkingSettings.() -> NetworkingSettings) -> Unit,
+    onMissingAlbumSongs: (Boolean) -> Unit,
+) {
     val networking = settings.networking
+    SettingsPlainItem {
+        DataHero(
+            status = dataStatus(networking, network, options),
+            offline = networking.offlineMode,
+            onOfflineChange = { on -> onChange { copy(offlineMode = on) } },
+        )
+    }
 
-    SettingsPlainItem { OfflineCard(networking.offlineMode, viewModel::setOfflineMode) }
     SwitchRow(
         title = DATA_SAVER_TITLE,
-        subtitle = when {
-            !networking.dataSaver -> stringResource(R.string.settings_uses_far_less_mobile_data)
-            networking.savingData && !networking.isOffline -> stringResource(R.string.settings_saving_data_now)
-            else -> stringResource(R.string.settings_starts_by_itself_when_you_leave_wi)
-        },
+        subtitle = stringResource(R.string.data_saver_what),
         checked = networking.dataSaver,
-        onCheckedChange = viewModel::setDataSaver,
+        onCheckedChange = { on -> onChange { copy(dataSaver = on) } },
+        icon = Icons.Rounded.DataSaverOn,
     )
-    AnimatedVisibility(
-        visible = networking.dataSaver,
-        enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
-        exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.spatial()),
-        modifier = Modifier.settingsRole(SettingsItemRole.ATTACHED),
-    ) {
-        SettingsExplainer(
-            dataSaverSummary(
-                streams = hasStreaming,
-                youTube = providers.has(ProviderIds.YOUTUBE),
-                soulseek = settings.soulseekStreamingEnabled,
-            ),
-        )
-    }
+    SettingsRevealedRows(networking.dataSaver) { SaverChoices(networking, options, onChange) }
+    if (androidDataSaver) AndroidDataSaverRow()
 
-    if (hasStreaming || hasComments) SettingsSubheader(stringResource(R.string.settings_what_inami_loads_by_itself))
-    if (hasStreaming) {
+    if (options.streams || options.comments) LoadsByItself(settings, options, onChange, onMissingAlbumSongs)
+}
+
+@Composable
+private fun SaverChoices(
+    networking: NetworkingSettings,
+    options: DataOptions,
+    onChange: (NetworkingSettings.() -> NetworkingSettings) -> Unit,
+) {
+    SettingsChoiceCard(
+        title = stringResource(R.string.data_saver_when),
+        subtitle = stringResource(if (networking.saver.always) R.string.data_saver_always_help else R.string.data_saver_mobile_help),
+        options = listOf(false, true),
+        selected = networking.saver.always,
+        onSelect = { always -> onChange { copy(saver = saver.copy(always = always)) } },
+        label = { always -> if (always) "Always" else "On mobile data" },
+    )
+    SettingsSubheader(stringResource(R.string.data_saver_holds_back))
+    options.topics.forEach { topic ->
         SwitchRow(
-            title = stringResource(R.string.settings_preload_upcoming_online_songs),
-            subtitle = if (networking.savingData) PAUSED_BY_SAVER else stringResource(R.string.settings_the_next_song_starts_without_a_wait),
-            checked = networking.onlineSongPreloadingEnabled,
-            onCheckedChange = viewModel::setOnlineSongPreloadingEnabled,
-        )
-        SwitchRow(
-            title = stringResource(R.string.settings_show_missing_album_songs),
-            subtitle = stringResource(R.string.settings_checks_albums_for_songs_you_dont_have),
-            checked = settings.findMissingAlbumSongs,
-            onCheckedChange = viewModel::setFindMissingAlbumSongs,
-        )
-    }
-    if (hasComments) {
-        SwitchRow(
-            title = stringResource(R.string.settings_automatic_comment_fetching),
-            subtitle = if (networking.savingData) PAUSED_BY_SAVER else stringResource(R.string.settings_comments_are_there_as_soon_as_an),
-            checked = networking.automaticCommentFetchEnabled,
-            onCheckedChange = viewModel::setAutomaticCommentFetchEnabled,
-        )
-        SwitchRow(
-            title = stringResource(R.string.settings_comment_profile_pictures),
-            subtitle = when {
-                networking.savingData -> PAUSED_BY_SAVER
-                networking.commentProfilePicturesEnabled -> stringResource(R.string.settings_pictures_next_to_comments)
-                else -> stringResource(R.string.settings_initials_instead_of_pictures)
-            },
-            checked = networking.commentProfilePicturesEnabled,
-            onCheckedChange = viewModel::setCommentProfilePicturesEnabled,
+            title = topic.title(),
+            subtitle = topic.effect(options),
+            checked = networking.saver.holds(topic),
+            onCheckedChange = { held -> onChange { copy(saver = saver.with(topic, held)) } },
+            icon = topic.icon,
         )
     }
 }
 
-/** What the saver really does with the sources that are installed, one sentence each. */
-internal fun dataSaverSummary(streams: Boolean, youTube: Boolean, soulseek: Boolean): String = listOfNotNull(
-    "On mobile data, covers you haven't seen yet wait for Wi-Fi.",
-    "Songs you already streamed play from your phone, and nothing loads ahead.".takeIf { streams },
-    "YouTube songs come in a smaller size.".takeIf { youTube },
-    "Nothing streams from Soulseek.".takeIf { soulseek },
-).joinToString(" ")
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** What Android itself holds back, which no switch in Inami can change. */
 @Composable
-private fun OfflineCard(offline: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val haptic = LocalHapticController.current
-    val container by animateColorAsState(
-        if (offline) colors.primaryContainer else colors.surfaceContainer,
-        InamiMotion.current.effects(),
-        label = "offlineContainer",
+private fun AndroidDataSaverRow() {
+    val context = LocalContext.current
+    SettingsActionRow(
+        title = stringResource(R.string.data_android_saver),
+        subtitle = stringResource(R.string.data_android_saver_help),
+        actionLabel = stringResource(R.string.data_android_saver_allow),
+        onClick = { context.openBackgroundDataSettings() },
+        icon = Icons.Rounded.DataSaverOn,
     )
-    val content by animateColorAsState(
-        if (offline) colors.onPrimaryContainer else colors.onSurface,
-        InamiMotion.current.effects(),
-        label = "offlineContent",
-    )
-    val shape = MaterialTheme.shapes.extraLarge
-    Surface(
-        shape = shape,
-        color = container,
-        contentColor = content,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(searchTargetModifier(OFFLINE_TITLE, shape, onCard = true))
-            .clip(shape)
-            .toggleable(value = offline, role = Role.Switch) {
-                haptic.toggleSwitch()
-                onChange(it)
-            },
-    ) {
-        Row(
-            Modifier.padding(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(if (offline) Icons.Rounded.CloudOff else Icons.Rounded.Cloud, contentDescription = null, modifier = Modifier.size(40.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(OFFLINE_TITLE, style = MaterialTheme.typography.headlineSmallEmphasized)
-                Text(
-                    if (offline) {
-                        stringResource(R.string.settings_inami_uses_no_internet_at_all_your)
-                    } else {
-                        stringResource(R.string.settings_turn_on_to_use_no_internet_at)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            InamiSwitch(checked = offline, onCheckedChange = null)
-        }
+}
+
+@Composable
+private fun LoadsByItself(
+    settings: AppSettings,
+    options: DataOptions,
+    onChange: (NetworkingSettings.() -> NetworkingSettings) -> Unit,
+    onMissingAlbumSongs: (Boolean) -> Unit,
+) {
+    val networking = settings.networking
+    val waits = stringResource(R.string.data_waits_for_saver)
+
+    @Composable
+    fun explained(topic: SaverTopic, on: Boolean, text: Int) =
+        if (on && networking.holdsBack(topic)) waits else stringResource(text)
+
+    SettingsSubheader(stringResource(R.string.settings_what_inami_loads_by_itself))
+    if (options.streams) {
+        SwitchRow(
+            title = stringResource(R.string.settings_preload_upcoming_online_songs),
+            subtitle = explained(
+                SaverTopic.PRELOADING,
+                networking.onlineSongPreloadingEnabled,
+                R.string.settings_the_next_song_starts_without_a_wait,
+            ),
+            checked = networking.onlineSongPreloadingEnabled,
+            onCheckedChange = { on -> onChange { copy(onlineSongPreloadingEnabled = on) } },
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_show_missing_album_songs),
+            subtitle = explained(
+                SaverTopic.LOOKUPS,
+                settings.findMissingAlbumSongs,
+                R.string.settings_checks_albums_for_songs_you_dont_have,
+            ),
+            checked = settings.findMissingAlbumSongs,
+            onCheckedChange = onMissingAlbumSongs,
+        )
     }
+    if (options.comments) {
+        SwitchRow(
+            title = stringResource(R.string.settings_automatic_comment_fetching),
+            subtitle = explained(
+                SaverTopic.COMMENTS,
+                networking.automaticCommentFetchEnabled,
+                R.string.settings_comments_are_there_as_soon_as_an,
+            ),
+            checked = networking.automaticCommentFetchEnabled,
+            onCheckedChange = { on -> onChange { copy(automaticCommentFetchEnabled = on) } },
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_comment_profile_pictures),
+            subtitle = explained(
+                SaverTopic.COMMENTS,
+                networking.commentProfilePicturesEnabled,
+                if (networking.commentProfilePicturesEnabled) {
+                    R.string.settings_pictures_next_to_comments
+                } else {
+                    R.string.settings_initials_instead_of_pictures
+                },
+            ),
+            checked = networking.commentProfilePicturesEnabled,
+            onCheckedChange = { on -> onChange { copy(commentProfilePicturesEnabled = on) } },
+        )
+    }
+}
+
+@Composable
+private fun SaverTopic.title(): String = stringResource(
+    when (this) {
+        SaverTopic.COVERS -> R.string.data_covers
+        SaverTopic.STREAMS -> R.string.data_streams
+        SaverTopic.PRELOADING -> R.string.data_preloading
+        SaverTopic.COMMENTS -> R.string.data_comments
+        SaverTopic.LOOKUPS -> R.string.data_lookups
+        SaverTopic.SYNC -> R.string.data_sync
+        SaverTopic.UPDATES -> R.string.data_updates
+    },
+)
+
+@Composable
+private fun SaverTopic.effect(options: DataOptions): String = when (this) {
+    SaverTopic.COVERS -> stringResource(R.string.data_covers_effect)
+    SaverTopic.STREAMS -> listOfNotNull(
+        stringResource(R.string.data_streams_effect),
+        if (options.youTube) stringResource(R.string.data_streams_youtube) else null,
+        if (options.soulseek) stringResource(R.string.data_streams_soulseek) else null,
+    ).joinToString(" ")
+    SaverTopic.PRELOADING -> stringResource(R.string.data_preloading_effect)
+    SaverTopic.COMMENTS -> stringResource(R.string.data_comments_effect)
+    SaverTopic.LOOKUPS -> stringResource(R.string.data_lookups_effect)
+    SaverTopic.SYNC -> stringResource(R.string.data_sync_effect)
+    SaverTopic.UPDATES -> stringResource(R.string.data_updates_effect)
+}
+
+private val SaverTopic.icon: ImageVector
+    get() = when (this) {
+        SaverTopic.COVERS -> Icons.Rounded.Image
+        SaverTopic.STREAMS -> Icons.Rounded.Speed
+        SaverTopic.PRELOADING -> Icons.Rounded.FastForward
+        SaverTopic.COMMENTS -> Icons.AutoMirrored.Rounded.Comment
+        SaverTopic.LOOKUPS -> Icons.Rounded.LibraryMusic
+        SaverTopic.SYNC -> Icons.Rounded.Sync
+        SaverTopic.UPDATES -> Icons.Rounded.Update
+    }
+
+/** Some phones leave the page for one app out; the app's own page leads there as well. */
+private fun Context.openBackgroundDataSettings() {
+    val app = "package:$packageName".toUri()
+    runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, app)) }
+        .recoverCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)) }
 }

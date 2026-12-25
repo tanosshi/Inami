@@ -21,22 +21,28 @@ data class NetworkingSettings(
     val translationsEnabled: Boolean = true,
     val singleTranslationEngine: Boolean = false,
     val onlineSongPreloadingEnabled: Boolean = true,
-    /** Spends as little as possible on networks that cost money: see [savingData]. */
+    /** Holds back what [saver] lists while [savingData]. */
     val dataSaver: Boolean = false,
+    val saver: DataSaverChoices = DataSaverChoices(),
     /** Live device connectivity, never stored. */
     @Transient val connected: Boolean = true,
     @Transient val metered: Boolean = false,
 ) {
     val isOffline: Boolean get() = offlineMode || !connected
 
-    /** Data saver is on and this network counts data. */
-    val savingData: Boolean get() = dataSaver && metered
-    val preloadsOnlineSongs: Boolean get() = onlineSongPreloadingEnabled && !savingData
-    val fetchesCommentsAhead: Boolean get() = automaticCommentFetchEnabled && !savingData && !isOffline
-    val showsCommentPictures: Boolean get() = commentProfilePicturesEnabled && !savingData && !isOffline
+    /** Data saver is on, and it is meant for the network the phone uses now. */
+    val savingData: Boolean get() = dataSaver && (metered || saver.always)
+
+    fun holdsBack(topic: SaverTopic): Boolean = savingData && saver.holds(topic)
+
+    val preloadsOnlineSongs: Boolean get() = onlineSongPreloadingEnabled && !holdsBack(SaverTopic.PRELOADING)
+    val fetchesCommentsAhead: Boolean get() = automaticCommentFetchEnabled && !holdsBack(SaverTopic.COMMENTS) && !isOffline
+    val showsCommentPictures: Boolean get() = commentProfilePicturesEnabled && !holdsBack(SaverTopic.COMMENTS) && !isOffline
 
     /** Covers come from the phone only; one that isn't there yet waits. */
-    val coversWait: Boolean get() = savingData || isOffline
+    val coversWait: Boolean get() = holdsBack(SaverTopic.COVERS) || isOffline
+    val looksUpByItself: Boolean get() = !holdsBack(SaverTopic.LOOKUPS) && !isOffline
+    val syncsByItself: Boolean get() = !holdsBack(SaverTopic.SYNC) && !isOffline
 }
 
 /**
@@ -269,13 +275,20 @@ data class AppSettings(
 
     /** Peers send whole, often lossless files, so none are streamed while data is saved. */
     val streamsFromPeers: Boolean
-        get() = soulseekStreamingActive && !networking.savingData
+        get() = soulseekStreamingActive && !networking.holdsBack(SaverTopic.STREAMS)
 
     val soulseekEnabled: Boolean
         get() = soulseekSearchEnabled || soulseekStreamingEnabled
 
     val deezerArtistSearchActive: Boolean
         get() = deezerArtistSearchEnabled && hasPlayableOnlineSource
+
+    /** Whether names and covers are looked up without being asked in this [context]. */
+    fun looksUp(context: EnrichmentContext): Boolean =
+        enricherBehavior.allows(context) && !networking.holdsBack(SaverTopic.LOOKUPS)
+
+    /** Song info for new songs, unless Data saver makes it wait. */
+    val enrichesNewSongs: Boolean get() = autoEnrichEnabled && !networking.holdsBack(SaverTopic.LOOKUPS)
 
     /** Last.fm may be asked about music without an account. Without this it only hears from people who signed in. */
     val lastFmSourceInstalled: Boolean

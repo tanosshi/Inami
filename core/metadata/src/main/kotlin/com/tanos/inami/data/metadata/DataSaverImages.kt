@@ -8,11 +8,11 @@ import coil3.request.ImageRequest
 import coil3.request.ImageResult
 import com.tanos.inami.network.http.NetworkAccessPolicy
 
-/** While data is saved, pictures come from the phone only: one that was loaded before shows, a new one waits. */
+/** While Data saver holds back covers, pictures come from the phone only: one that was loaded before shows, a new one waits. */
 class DataSaverImageInterceptor(private val policy: NetworkAccessPolicy) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
-        if (!policy.isSavingData || request.getExtra(neededNow)) return chain.proceed()
+        if (!policy.coversWait || request.getExtra(neededNow)) return chain.proceed()
         return chain.withRequest(request.newBuilder().networkCachePolicy(CachePolicy.DISABLED).build()).proceed()
     }
 }

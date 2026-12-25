@@ -26,7 +26,7 @@ class FeatureTextsTest {
 
     @Test
     fun `a conflict leads to the page that causes it`() {
-        listOf(FeatureId.BIT_PERFECT, FeatureId.OFFLINE_MODE).forEach { cause ->
+        listOf(FeatureId.BIT_PERFECT, FeatureId.OFFLINE_MODE, FeatureId.DATA_SAVER).forEach { cause ->
             assertNotNull(FeatureStatus.Paused(cause).line(FeatureId.EQUALIZER)?.destination)
         }
     }

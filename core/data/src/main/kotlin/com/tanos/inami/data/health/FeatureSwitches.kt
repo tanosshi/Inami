@@ -46,6 +46,7 @@ class FeatureSwitches @Inject constructor(
             FeatureId.SKIP_SILENCE,
             FeatureId.BIT_PERFECT,
             FeatureId.OFFLINE_MODE,
+            FeatureId.DATA_SAVER,
             -> Unit
         }
     }

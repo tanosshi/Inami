@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.data.impl
 
+import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.network.StreamPick
 import com.tanos.inami.provider.youtube.data.internal.SpotifySongs
 import com.tanos.inami.model.spotifyUri
@@ -678,7 +679,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     UserFacingException("Turn on $provider in Settings › Accounts & sources to stream."),
                 )
             }
-            val light = settings.networking.savingData
+            val light = settings.networking.holdsBack(SaverTopic.STREAMS)
             // The song may have started before the phone left Wi-Fi, so both of its addresses count as refused.
             val refused = if (forceRefresh) {
                 listOf(light, !light).mapNotNull { urlCache.invalidateWithAge(track.urlKey(it)) }.maxByOrNull { it.storedAtMillis }

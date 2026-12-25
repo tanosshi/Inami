@@ -652,7 +652,7 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.DATA_SAVER,
         SettingsCategory.NETWORKING,
         DATA_SAVER_TITLE,
-        "Uses far less mobile data: covers wait for Wi-Fi and nothing loads ahead.",
+        "Holds back what Inami loads by itself, on mobile data or always.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.LASTFM_TRACKING,

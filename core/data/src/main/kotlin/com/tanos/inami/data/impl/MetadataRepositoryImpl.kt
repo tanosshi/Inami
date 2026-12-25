@@ -197,7 +197,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             settingsRepository.observeSettings().map { it.sourceIds() }.distinctUntilChanged().collect(::onSourcesChanged)
         }
         appScope.launch(ioDispatcher) {
-            settingsRepository.observeSettings().map { it.autoEnrichEnabled }.distinctUntilChanged().drop(1)
+            settingsRepository.observeSettings().map { it.enrichesNewSongs }.distinctUntilChanged().drop(1)
                 .collectLatest(::onAutomaticChanged)
         }
     }
@@ -766,7 +766,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     override suspend fun enrichNewSongs() = withContext(ioDispatcher) {
         val settings = settingsRepository.observeSettings().first()
-        if (!settings.autoEnrichEnabled || settings.sourceKinds().isEmpty()) return@withContext
+        if (!settings.enrichesNewSongs || settings.sourceKinds().isEmpty()) return@withContext
         // A run the person paused must not come back because a scan finished.
         if (_enrichmentRun.value?.state == EnrichmentRunState.PAUSED || !songInfoDao.hasNewSongs()) return@withContext
         BatchMetadataWorker.enqueueAutomatic(context, EnrichmentRequest(EnrichmentMode.AUTOMATIC, askedAtMillis = System.currentTimeMillis()))

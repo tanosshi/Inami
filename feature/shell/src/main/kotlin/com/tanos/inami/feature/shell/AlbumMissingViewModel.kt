@@ -63,11 +63,11 @@ class AlbumMissingViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             settingsRepository.observeSettings()
-                .map { it.networking.isOffline }
+                .map { !it.networking.looksUpByItself }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { offline ->
-                    if (offline) {
+                .collect { waits ->
+                    if (waits) {
                         loadJob?.cancel()
                         loadedKey = null
                         _state.value = AlbumMissingUiState()
@@ -86,7 +86,7 @@ class AlbumMissingViewModel @Inject constructor(
         currentAlbum = album
         loadJob = viewModelScope.launch {
             val settings = settingsRepository.observeSettings().first()
-            if (!streamingRepository.isAvailable || !settings.findMissingAlbumSongs || settings.networking.isOffline) {
+            if (!streamingRepository.isAvailable || !settings.findMissingAlbumSongs || !settings.networking.looksUpByItself) {
                 loadedKey = null
                 _state.value = AlbumMissingUiState()
                 return@launch

@@ -19,6 +19,8 @@ fun FeatureStatus.line(id: FeatureId): FeatureLineText? = when (this) {
     is FeatureStatus.Paused -> when (by) {
         FeatureId.BIT_PERFECT ->
             FeatureLineText("Paused by bit-perfect output", "Audio output", FeatureDestination.AUDIO_OUTPUT)
+        FeatureId.DATA_SAVER ->
+            FeatureLineText("Paused by Data saver", "Data saver", FeatureDestination.DATA_AND_OFFLINE)
         else -> FeatureLineText("Paused by offline mode", "Offline mode", FeatureDestination.DATA_AND_OFFLINE)
     }
     FeatureStatus.Off, FeatureStatus.Working -> null
@@ -93,6 +95,7 @@ val FeatureId.displayName: String
         FeatureId.SKIP_SILENCE -> "skipping silence"
         FeatureId.BIT_PERFECT -> "bit-perfect output"
         FeatureId.OFFLINE_MODE -> "offline mode"
+        FeatureId.DATA_SAVER -> "data saver"
         FeatureId.SOULSEEK -> "Soulseek"
         FeatureId.SOULSEEK_SHARING -> "Soulseek sharing"
         FeatureId.SOULSEEK_DOWNLOADS -> "Soulseek downloads"

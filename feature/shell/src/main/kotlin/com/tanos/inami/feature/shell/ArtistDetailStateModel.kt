@@ -10,6 +10,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
@@ -28,7 +29,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 
 data class ArtistOnlineUiState(
@@ -333,8 +333,7 @@ open class ArtistDetailStateModel(
      * free for the songs on screen and for other screens.
      */
     private suspend fun startEnrichments(page: List<RemoteTrack>): Map<String, Deferred<RemoteTrack?>> {
-        val enrich = settingsRepository.observeSettings().first().enricherBehavior
-            .allows(com.tanos.inami.model.EnrichmentContext.ARTIST_PAGES)
+        val enrich = settingsRepository.observeSettings().first().looksUp(EnrichmentContext.ARTIST_PAGES)
         if (!enrich) {
             cancelEnrichments()
             return emptyMap()

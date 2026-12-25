@@ -525,7 +525,7 @@ class PlaylistResolveController @Inject constructor(
     fun fillMissingCovers(playlistId: Long) {
         appScope.launch {
             val current = settings.observeSettings().first()
-            if (current.networking.isOffline || !current.improveStreamedAlbumCovers) return@launch
+            if (!current.networking.looksUpByItself || !current.improveStreamedAlbumCovers) return@launch
             val rows = playlists.observeResolvedOnlineTracks(playlistId).first() +
                 playlists.observeCrossSyncOnlineTracks(playlistId).first()
             rows.filter { it.thumbnailUrl.isNullOrBlank() && coverLookups.add(it.sourceId) }.forEach { row ->

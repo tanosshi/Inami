@@ -15,6 +15,7 @@ import com.tanos.inami.data.scan.LibraryIndexer
 import com.tanos.inami.data.scan.RawScanItem
 import com.tanos.inami.data.work.LastFmLibraryImportWorker
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.model.onlineTrackKey
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.LastFmImportMode
@@ -24,7 +25,6 @@ import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
-import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
@@ -114,10 +114,11 @@ class LastFmLibraryImporter @Inject internal constructor(
             songCount = prefs.getInt(KEY_SONG_COUNT, 0),
         )
         scope.launch(ioDispatcher) {
-            activeConfig()
+            val waits = settingsRepository.observeSettings().map { it.networking.holdsBack(SaverTopic.SYNC) }
+            combine(activeConfig(), waits, ::Pair)
                 .distinctUntilChanged()
                 .debounce(SETTLE_MS)
-                .collect { config ->
+                .collect { (config, waits) ->
                     when {
                         config == null -> Unit
                         !config.enabled -> {
@@ -128,7 +129,7 @@ class LastFmLibraryImporter @Inject internal constructor(
                         configKey(config) == runningKey -> Unit
                         configKey(config) != prefs.getString(KEY_CONFIG, null) ->
                             LastFmLibraryImportWorker.enqueue(context, force = false, replace = true)
-                        isDue() -> LastFmLibraryImportWorker.enqueue(context, force = false, replace = false)
+                        isDue() && !waits -> LastFmLibraryImportWorker.enqueue(context, force = false, replace = false)
                     }
                 }
         }

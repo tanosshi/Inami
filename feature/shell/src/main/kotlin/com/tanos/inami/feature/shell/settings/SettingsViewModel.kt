@@ -491,18 +491,8 @@ class SettingsViewModel @Inject constructor(
         if (!enabled) recommendationRepository.clearSongRadio()
     }
 
-    fun setOfflineMode(enabled: Boolean) = updateNetworking { copy(offlineMode = enabled) }
-
-    fun setDataSaver(enabled: Boolean) = updateNetworking { copy(dataSaver = enabled) }
-
     fun setLastFmTrackingEnabled(enabled: Boolean) =
         updateNetworking { copy(lastFmTrackingEnabled = enabled) }
-
-    fun setAutomaticCommentFetchEnabled(enabled: Boolean) =
-        updateNetworking { copy(automaticCommentFetchEnabled = enabled) }
-
-    fun setCommentProfilePicturesEnabled(enabled: Boolean) =
-        updateNetworking { copy(commentProfilePicturesEnabled = enabled) }
 
     fun setTranslationsEnabled(enabled: Boolean) =
         updateNetworking { copy(translationsEnabled = enabled) }
@@ -510,10 +500,7 @@ class SettingsViewModel @Inject constructor(
     fun setSingleTranslationEngine(enabled: Boolean) =
         updateNetworking { copy(singleTranslationEngine = enabled) }
 
-    fun setOnlineSongPreloadingEnabled(enabled: Boolean) =
-        updateNetworking { copy(onlineSongPreloadingEnabled = enabled) }
-
-    private fun updateNetworking(transform: NetworkingSettings.() -> NetworkingSettings) =
+    internal fun updateNetworking(transform: NetworkingSettings.() -> NetworkingSettings) =
         launchUpdate { settingsRepository.updateNetworking { it.transform() } }
 
     fun updateStreamingFallbacks(transform: (StreamingFallbackSettings) -> StreamingFallbackSettings) =

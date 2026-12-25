@@ -27,6 +27,7 @@ enum class FeatureId {
     SKIP_SILENCE,
     BIT_PERFECT,
     OFFLINE_MODE,
+    DATA_SAVER,
     SOULSEEK,
     SOULSEEK_SHARING,
     SOULSEEK_DOWNLOADS,
@@ -143,6 +144,7 @@ object FeatureRules {
         FeatureId.SKIP_SILENCE,
         FeatureId.BIT_PERFECT,
         FeatureId.OFFLINE_MODE,
+        FeatureId.DATA_SAVER,
         FeatureId.SOULSEEK_SHARING,
         -> emptyList()
     }
@@ -184,6 +186,7 @@ object FeatureRules {
             FeatureId.SKIP_SILENCE -> settings.skipSilence
             FeatureId.BIT_PERFECT -> facts.bitPerfectActive
             FeatureId.OFFLINE_MODE -> settings.networking.offlineMode
+            FeatureId.DATA_SAVER -> settings.networking.dataSaver
             FeatureId.SOULSEEK, FeatureId.SOULSEEK_DOWNLOADS -> settings.soulseekEnabled
             FeatureId.SOULSEEK_SHARING -> facts.soulseekSharing
         }
@@ -196,6 +199,7 @@ object FeatureRules {
 
     private fun pausedBy(id: FeatureId, facts: FeatureFacts): FeatureId? = when {
         id in NEEDS_INTERNET && facts.settings.networking.offlineMode -> FeatureId.OFFLINE_MODE
+        id in LOOKS_UP_BY_ITSELF && facts.settings.networking.holdsBack(SaverTopic.LOOKUPS) -> FeatureId.DATA_SAVER
         id in CHANGES_THE_SOUND && facts.bitPerfectActive -> FeatureId.BIT_PERFECT
         else -> null
     }
@@ -234,6 +238,8 @@ object FeatureRules {
             FeatureId.AUTO_TRANSLATE,
             FeatureId.AUTO_TRANSLATE_COMMENTS,
         )
+
+    private val LOOKS_UP_BY_ITSELF = setOf(FeatureId.AUTO_SONG_INFO, FeatureId.AUTO_TRANSLATE, FeatureId.SAVE_TRANSLATIONS)
 
     private val CHANGES_THE_SOUND = setOf(FeatureId.EQUALIZER, FeatureId.VOLUME_LEVELLING, FeatureId.SKIP_SILENCE)
 

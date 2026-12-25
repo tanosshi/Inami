@@ -22,6 +22,7 @@ import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
@@ -89,7 +90,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
         }
         .combine(combine(connectivityMonitor.isConnected, connectivityMonitor.isUnmetered, ::Pair)) { current, (connected, unmetered) ->
             val networking = current.networking.copy(connected = connected, metered = !unmetered)
-            networkAccessPolicy.isSavingData = networking.savingData
+            networkAccessPolicy.coversWait = networking.holdsBack(SaverTopic.COVERS)
             if (networking == current.networking) current else current.copy(networking = networking)
         }
         .distinctUntilChanged()

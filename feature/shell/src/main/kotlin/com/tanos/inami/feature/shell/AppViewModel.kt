@@ -1,6 +1,9 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.model.SaverTopic
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.Flow
 import com.tanos.inami.data.PlaylistOfflineController
@@ -73,7 +76,8 @@ class AppViewModel @Inject constructor(
                     }
                 }
                 launch {
-                    val current = settings.value ?: return@launch
+                    // Data saver can hold these back; they then run as soon as it lets them.
+                    val current = settings.filterNotNull().first { !it.networking.holdsBack(SaverTopic.SYNC) }
                     launch {
                         if (
                             current.crossSyncEnabled &&

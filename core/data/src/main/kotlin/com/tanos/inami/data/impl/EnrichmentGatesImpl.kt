@@ -27,7 +27,7 @@ class EnrichmentSettingsImpl @Inject constructor(
     private val settingsRepository: com.tanos.inami.data.SettingsRepository,
 ) : EnrichmentSettings {
     override fun observeAutoEnrichEnabled(): Flow<Boolean> =
-        settingsRepository.observeSettings().map { it.autoEnrichEnabled }
+        settingsRepository.observeSettings().map { it.enrichesNewSongs }
 
     override fun observeAutoEnrichOnlineOnly(): Flow<Boolean> =
         settingsRepository.observeSettings().map { it.autoEnrichOnlineOnly }

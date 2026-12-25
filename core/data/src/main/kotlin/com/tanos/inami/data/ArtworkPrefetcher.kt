@@ -19,7 +19,7 @@ class ArtworkPrefetcher @Inject constructor(
 
     fun prefetch(url: String?) {
         val artwork = url?.takeIf { it.startsWith("http") } ?: return
-        if (networkAccessPolicy.isSavingData || !requested.add(artwork)) return
+        if (networkAccessPolicy.coversWait || !requested.add(artwork)) return
         if (requested.size > REMEMBERED) synchronized(requested) { requested.remove(requested.first()) }
         SingletonImageLoader.get(context).enqueue(
             ImageRequest.Builder(context).data(artwork).size(LIST_ARTWORK_PREFETCH_PX).build(),

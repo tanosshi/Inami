@@ -286,7 +286,7 @@ class HomeViewModel @Inject constructor(
     private val polisher = HomeOnlinePolisher(streamingRepository, viewModelScope)
 
     private val polishGate: StateFlow<Boolean> = settings
-        .map { it.hasPlayableOnlineSource && !it.networking.isOffline && it.enricherBehavior.allows(EnrichmentContext.STREAMING) }
+        .map { it.hasPlayableOnlineSource && !it.networking.isOffline && it.looksUp(EnrichmentContext.STREAMING) }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -436,7 +436,7 @@ class HomeViewModel @Inject constructor(
     private val newReleaseFetch: StateFlow<NewReleaseFetch> = combine(
         settings.map {
             NewReleaseGate(
-                shown = it.homeLayout.isVisible(HomeSection.NEW_RELEASES) && !it.networking.isOffline,
+                shown = it.homeLayout.isVisible(HomeSection.NEW_RELEASES) && it.networking.looksUpByItself,
                 sourceInstalled = it.installedSources.options.any(NEW_RELEASE_SOURCES::contains),
             )
         }.distinctUntilChanged(),

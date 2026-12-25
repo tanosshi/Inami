@@ -516,7 +516,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
      * hit for the current target language, so this never repeats provider requests.
      */
     private fun maybeAutoSaveTranslation(songId: Long, title: String, artist: String, settings: AppSettings) {
-        if (!settings.autoSaveTranslations) return
+        if (!settings.autoSaveTranslations || !settings.networking.looksUpByItself) return
         val providers = settings.activeTranslationProviders()
         if (providers.isEmpty()) return
         autoSaveScope.launch {

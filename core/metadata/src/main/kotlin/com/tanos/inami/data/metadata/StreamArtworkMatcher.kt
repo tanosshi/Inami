@@ -17,7 +17,7 @@ import okhttp3.OkHttpClient
 class StreamArtworkMatcher(private val client: OkHttpClient = HttpClientProvider.instrument(OkHttpClient.Builder()).build()) {
     companion object {
         fun enabled(settings: AppSettings) = settings.improveStreamedAlbumCovers &&
-            !settings.networking.isOffline && (settings.metadataEnricherOptions.isEmpty() ||
+            settings.networking.looksUpByItself && (settings.metadataEnricherOptions.isEmpty() ||
             MetadataEnricherOption.COVERS_ITUNES in settings.metadataEnricherOptions)
     }
     private val mutex = Mutex()

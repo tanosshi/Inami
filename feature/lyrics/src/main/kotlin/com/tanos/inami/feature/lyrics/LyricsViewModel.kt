@@ -13,6 +13,7 @@ import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.model.activeTranslationProviders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -179,8 +180,8 @@ class LyricsViewModel @Inject constructor(
 
         viewModelScope.launch {
             combine(uiState, settingsRepository.observeSettings()) { state, settings ->
-                state to settings.autoTranslateLyrics
-            }.collectLatest { (state, autoTranslate) ->
+                Triple(state, settings.autoTranslateLyrics, settings.networking.holdsBack(SaverTopic.LOOKUPS))
+            }.collectLatest { (state, autoTranslate, waits) ->
                 val songId = state.songId ?: return@collectLatest
                 if (!autoTranslate) return@collectLatest
                 if (state.translated != null) {
@@ -191,6 +192,7 @@ class LyricsViewModel @Inject constructor(
                     return@collectLatest
                 }
                 if (
+                    !waits &&
                     state.canAutoTranslate &&
                     state.translated == null &&
                     !state.isTranslating &&

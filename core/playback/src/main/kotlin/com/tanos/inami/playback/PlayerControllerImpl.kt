@@ -1,5 +1,7 @@
 package com.tanos.inami.playback
 
+import com.tanos.inami.model.EnrichmentContext
+import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.LocalBackend
 import android.content.ComponentName
@@ -163,7 +165,7 @@ class PlayerControllerImpl @Inject constructor(
     @Volatile private var onlineSongPreloadingEnabled: Boolean = true
     @Volatile private var earlyStreamPreload: Boolean = false
     @Volatile private var offlineMode: Boolean = false
-    @Volatile private var savingData: Boolean = false
+    @Volatile private var prefersStreamedCopy: Boolean = false
     @Volatile private var soulseekStreaming: Boolean = false
     @Volatile private var skipUnplayableStreams: Boolean = true
     private var skippedToMediaId: String? = null
@@ -225,11 +227,11 @@ class PlayerControllerImpl @Inject constructor(
                     controller?.let(::improveStreamArtwork)
                 }
                 minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled
-                autoEnrichMetadataEnabled = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.STREAMING)
+                autoEnrichMetadataEnabled = settings.looksUp(EnrichmentContext.STREAMING)
                 smartShuffleEnabled = settings.smartShuffleEnabled
                 onlineSongPreloadingEnabled = settings.networking.preloadsOnlineSongs
                 offlineMode = settings.networking.isOffline
-                savingData = settings.networking.savingData
+                prefersStreamedCopy = settings.networking.holdsBack(SaverTopic.STREAMS)
                 soulseekStreaming = settings.streamsFromPeers
                 skipUnplayableStreams = settings.streamingFallbacks.skipUnplayable
                 autoplaySimilarSongs = settings.autoplaySimilarSongs
@@ -1337,7 +1339,7 @@ class PlayerControllerImpl @Inject constructor(
             streamResolveMediaId = item.mediaId
             streamResolveJob = scope.launch {
                 try {
-                    if (savingData && !forceRefresh && playCachedCopy(index, item, sourceUrl, positionMs, playAfter, notice = false)) {
+                    if (prefersStreamedCopy && !forceRefresh && playCachedCopy(index, item, sourceUrl, positionMs, playAfter, notice = false)) {
                         return@launch
                     }
                     val rawTrack = RemoteTrack(

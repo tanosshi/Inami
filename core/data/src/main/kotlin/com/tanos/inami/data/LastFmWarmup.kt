@@ -52,7 +52,7 @@ class LastFmWarmup @Inject constructor(
             combine(
                 repository.observeProfile().map { it.isLoggedIn to it.username }.distinctUntilChanged(),
                 settingsRepository.observeSettings()
-                    .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
+                    .map { it.networking.lastFmTrackingEnabled && it.networking.syncsByItself }
                     .distinctUntilChanged(),
             ) { (loggedIn, username), enabled -> username.takeIf { loggedIn && enabled && it.isNotBlank() } }
                 .distinctUntilChanged()

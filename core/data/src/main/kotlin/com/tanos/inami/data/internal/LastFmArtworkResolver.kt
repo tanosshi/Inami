@@ -11,6 +11,7 @@ import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.LastFmAlbumPlayCount
 import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmHomeFeed
@@ -133,7 +134,7 @@ internal class LastFmArtworkResolver @Inject constructor(
         if (settings.networking.isOffline) return null
         val options = settings.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
         val providers = settings.customMetadataProviders.filter { it.enabled && it.category == CustomProviderCategory.COVERS }
-        val useEnricher = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.LAST_FM)
+        val useEnricher = settings.looksUp(EnrichmentContext.LAST_FM)
         val signature = signatureOf(options, providers) + if (useEnricher) "" else "-lastfm-only"
         if (store[target.key]?.let { isFreshMiss(it, signature) } == true) return null
 
