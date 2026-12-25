@@ -144,10 +144,12 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun repairLauncherEntry() {
         val current = settings.first()
-        if (LauncherIcon.entries.any { it.id == current.launcherIconId }) return
+        val icon = LauncherIcon.fromId(current.launcherIconId)
         val name = LauncherName.fromId(current.launcherNameId)
-        store.edit { it.setLauncherIdentity(LauncherIcon.DEFAULT.id, name.id) }
-        launcherAliasSwitcher.apply(LauncherIcon.DEFAULT, name)
+        if (icon.id == current.launcherIconId && name.id == current.launcherNameId) return
+        // The entry first: a run that is cut short between the two is repeated at the next start.
+        launcherAliasSwitcher.apply(icon, name)
+        store.edit { it.setLauncherIdentity(icon.id, name.id) }
     }
     override suspend fun setUiPreset(preset: UiPreset) = store.edit { it.setUiPreset(preset) }
     override suspend fun setAppFont(font: AppFont) = store.edit { it.setAppFont(font) }

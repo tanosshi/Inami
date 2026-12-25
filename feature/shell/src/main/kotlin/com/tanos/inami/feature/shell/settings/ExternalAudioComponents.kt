@@ -177,6 +177,7 @@ internal fun <T> ChoiceRow(
             label = label,
             modifier = Modifier.fillMaxWidth(),
             disabledReason = disabledReason,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
         DisabledReasons(options, label, disabledReason)
     }

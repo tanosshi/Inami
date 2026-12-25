@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +36,7 @@ internal fun <T> SettingsChoiceCard(
             icon = optionIcon,
             disabledReason = disabledReason,
             maxPerLine = maxPerLine,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.fillMaxWidth(),
         )
     }

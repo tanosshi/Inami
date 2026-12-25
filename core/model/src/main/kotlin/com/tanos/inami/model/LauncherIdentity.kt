@@ -20,7 +20,6 @@ enum class LauncherName(val id: String, val label: String, internal val aliasSuf
     INAMI("inami", "Inami", ""),
     MUSIC("music", "Music", "Music"),
     MUSIC_PLAYER("music_player", "Music Player", "MusicPlayer"),
-    INAMI_MUSIC("inami_music", "Inami Music", "InamiMusic"),
     ;
 
     companion object {

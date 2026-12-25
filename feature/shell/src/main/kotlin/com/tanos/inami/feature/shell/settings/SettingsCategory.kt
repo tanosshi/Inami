@@ -77,7 +77,7 @@ enum class SettingsCategory(
     ),
     NOTIFICATIONS(
         title = "Notifications",
-        description = "What you hear about, player buttons and icon",
+        description = "What you hear about, player buttons and running tasks",
     ),
     NETWORKING(
         title = "Data & offline",

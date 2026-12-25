@@ -14,9 +14,7 @@ import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.AccentPaletteGrid
 import com.tanos.inami.feature.shell.settings.LookAndFeelSettingsContent
 import com.tanos.inami.feature.shell.settings.PluginThemesViewModel
-import com.tanos.inami.feature.shell.settings.RunningTasksSettings
 import com.tanos.inami.feature.shell.settings.SettingsChoiceCard
-import com.tanos.inami.feature.shell.settings.SettingsPlainItem
 import com.tanos.inami.feature.shell.settings.SettingsRevealedRows
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SettingsViewModel
@@ -41,8 +39,6 @@ internal fun LookSettings(
 ) {
     val pluginThemes by plugins.themes.collectAsStateWithLifecycle()
     val source = settings.colorSource(isDynamicColorSupported)
-
-    SettingsPlainItem { LookPreviewStrip() }
 
     SettingsSubheader(stringResource(R.string.settings_colours))
     ThemeModeSelector(selected = settings.themeMode, onSelect = viewModel::setThemeMode)
@@ -100,7 +96,6 @@ internal fun LookSettings(
     )
 
     LookAndFeelSettingsContent(settings, viewModel)
-    RunningTasksSettings(settings, viewModel)
 }
 
 internal val ColorSource.label: String

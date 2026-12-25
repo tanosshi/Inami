@@ -102,7 +102,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.HOME, "Tab indicator", "How the open tab is marked", "selected tab pill highlight"),
     row(SettingsCategory.PLAYER, "Skip button", "On the mini player, next to the play button", "mini player next button"),
     row(SettingsCategory.PLAYER, "Play circle", "Round circle behind the mini player's play button", "mini player play button"),
-    row(SettingsCategory.PERSONALIZATION, "Show running tasks", "How downloads, scans and imports show", "activity indicator background tasks progress pill button strip mute"),
+    row(SettingsCategory.NOTIFICATIONS, "Show running tasks", "How downloads, scans and imports show", "activity indicator background tasks progress pill button strip mute"),
     row(SettingsCategory.HOME, "Artists tab", "Show artists as a list, cards or a grid", "artist layout grid list view"),
     row(SettingsCategory.HOME, "New releases", "New music from artists you play", "new albums singles releases followed artists"),
     row(SettingsCategory.PLAYER, "Progress bar style", "The shape of the seek bar", "wavy seek bar slider squiggly"),

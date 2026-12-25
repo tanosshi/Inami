@@ -1408,10 +1408,6 @@
     <string name="settings_listening_time_top_songs_streaks_and">Listening time, top songs, streaks and habits</string>
     <string name="settings_predict_song_bpm">Predict song BPM</string>
     <string name="settings_estimate_the_tempo_of_your_songs">Estimate the tempo of your songs</string>
-    <string name="settings_your_music_your_look">Your music, your look</string>
-    <string name="settings_play">Play</string>
-    <string name="settings_mix">Mix</string>
-    <string name="settings_a_song_you_like">A song you like</string>
     <string name="settings_kept_for_when_inami_is_dark">Kept for when Inami is dark</string>
     <string name="settings_true_black_whenever_inami_is_dark">True black whenever Inami is dark</string>
     <string name="settings_inami_takes_the_colours_of_the_song">Inami takes the colours of the song that plays</string>
@@ -1796,4 +1792,5 @@
     <string name="settings_stops_in_min">Stops in %1$d min</string>
     <string name="settings_when_you_seem_asleep">When you seem to be asleep</string>
     <string name="settings_your_own_mix">Your own mix</string>
+    <string name="settings_inside_inami">Inside Inami</string>
 </resources>

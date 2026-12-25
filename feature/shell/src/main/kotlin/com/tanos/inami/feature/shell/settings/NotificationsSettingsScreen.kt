@@ -94,8 +94,7 @@ fun NotificationsSettingsRoute(
                 SettingsGroupedColumn {
                     NotificationsSettingsContent(
                         settings = settings,
-                        onIconChange = settingsViewModel::setNotificationSmallIcon,
-                        onActionsChange = settingsViewModel::setNotificationPlayerActions,
+                        viewModel = settingsViewModel,
                     )
                 }
             }
@@ -111,16 +110,14 @@ internal fun NotificationsCategoryContent(
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     NotificationsSettingsContent(
         settings = settings,
-        onIconChange = settingsViewModel::setNotificationSmallIcon,
-        onActionsChange = settingsViewModel::setNotificationPlayerActions,
+        viewModel = settingsViewModel,
     )
 }
 
 @Composable
 private fun NotificationsSettingsContent(
     settings: AppSettings,
-    onIconChange: (NotificationSmallIcon) -> Unit,
-    onActionsChange: (List<NotificationPlayerAction>) -> Unit,
+    viewModel: SettingsViewModel,
 ) {
     SettingsFeatureLine(FeatureId.NOTIFICATIONS)
     NotificationKindRows()
@@ -128,10 +125,12 @@ private fun NotificationsSettingsContent(
     SettingsNote(stringResource(R.string.settings_of_shown_around_play_and_pause, settings.notificationPlayerActions.size, MAX_ACTIONS))
     NotificationButtonsEditor(
         actions = settings.notificationPlayerActions,
-        onActionsChange = onActionsChange,
+        onActionsChange = viewModel::setNotificationPlayerActions,
     )
     SettingsSubheader(stringResource(R.string.settings_notification_icon))
-    NotificationIconPicker(selected = settings.notificationSmallIcon, onSelect = onIconChange)
+    NotificationIconPicker(selected = settings.notificationSmallIcon, onSelect = viewModel::setNotificationSmallIcon)
+    SettingsSubheader(stringResource(R.string.settings_inside_inami))
+    RunningTasksSettings(settings, viewModel)
 }
 
 @Composable
