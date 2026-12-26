@@ -165,13 +165,7 @@ internal class DownloadWorker @AssistedInject constructor(
             streamingRepository.get().playableTrack(song).getOrThrow()?.sourceUrl
                 ?: return@withContext fail("This song isn't on YouTube Music, so it can't be downloaded.")
         }
-        val downloaded = engine.download(
-            sourceUrl = sourceUrl,
-            outputDir = cacheDir.absolutePath,
-            processId = processId,
-            audioFormat = format.ytArg,
-            embedThumbnail = embedThumb,
-        ) { progress, eta, line ->
+        val onTransfer: (Float, Long, String) -> Unit = { progress, eta, line ->
             val transfer = parseYtDlpTransfer(line, progress)
             val phase = if (progress <= 0f && transfer.bytesReceived == 0L) {
                 DownloadPhase.CONNECTING
@@ -180,6 +174,33 @@ internal class DownloadWorker @AssistedInject constructor(
             }
             setProgressAsync(downloadProgressData(phase, progress, eta, line, transfer))
             setForegroundAsync(foregroundInfo(progress, title))
+        }
+        val firstTry = engine.download(
+            sourceUrl = sourceUrl,
+            outputDir = cacheDir.absolutePath,
+            processId = processId,
+            audioFormat = format.ytArg,
+            embedThumbnail = embedThumb,
+            onProgress = onTransfer,
+        )
+        val downloaded = if (firstTry is YtDlpResult.Err && downloadId !in cancellations && canUseOwnSource(sourceUrl, firstTry.message)) {
+            Log.i(TAG, "YouTube turned yt-dlp away for $processId; asking the sources that play the song")
+            reportProgress(DownloadPhase.SWITCHING_SOURCE, 0f, 0L, "Trying another source")
+            val track = RemoteTrack(
+                sourceId = sourceUrl,
+                sourceUrl = sourceUrl,
+                title = title,
+                artist = artist,
+                durationMs = inputData.getLong(KEY_DURATION, 0L),
+                backend = StreamSource.NEWPIPE,
+            )
+            val file = downloadFromOwnSource(track, streamingRepository.get(), stopped = { downloadId in cancellations }) { stream ->
+                engine.downloadAddress(stream, track, cacheDir.absolutePath, processId, format.ytArg, embedThumb, onTransfer)
+            }
+            telemetry.record("download", if (file == null) "ownSource:failed" else "ownSource:ok")
+            file?.let { YtDlpResult.Ok(it) } ?: firstTry
+        } else {
+            firstTry
         }
 
         when (downloaded) {

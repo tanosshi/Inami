@@ -25,8 +25,29 @@ interface YtDlpEngine {
         onProgress: (progress: Float, etaSeconds: Long, line: String) -> Unit,
     ): YtDlpResult<String>
 
+    /** [download] without yt-dlp's own lookup: it only transfers and converts an [address] that is already known. */
+    suspend fun downloadAddress(
+        address: YtDlpAddress,
+        outputDir: String,
+        processId: String,
+        audioFormat: String,
+        embedThumbnail: Boolean,
+        onProgress: (progress: Float, etaSeconds: Long, line: String) -> Unit,
+    ): YtDlpResult<String> = YtDlpResult.Err("Known addresses are not supported by this engine")
+
     fun cancel(processId: String)
 }
+
+data class YtDlpAddress(
+    val videoId: String,
+    val url: String,
+    val mimeType: String?,
+    /** The headers [url] was made for; YouTube refuses it with others. */
+    val httpHeaders: Map<String, String>,
+    val title: String,
+    val artist: String,
+    val thumbnailUrl: String?,
+)
 
 data class YtDlpInfo(
     val url: String?,

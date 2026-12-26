@@ -7,6 +7,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.network.LIGHT_STREAM_KBPS
+import com.tanos.inami.network.YtDlpAddress
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpInfo
 import com.tanos.inami.network.YtDlpPlaylistEntry
@@ -164,55 +165,86 @@ class RealYtDlpEngine @Inject constructor(
                 // Signed in first so a linked YouTube Music account keeps its formats; signed out if that session is the
                 // one YouTube bot-checks.
                 withYouTubeAuthFallback(sourceUrl, requestOptions, preferCookies = true) { useCookies, poToken ->
-                    try {
-                        val processDir = File(outputDir, processId).apply { mkdirs() }
-                        val request = YoutubeDLRequest(sourceUrl).apply {
-                            addOption("-x")
-                            addOption("--audio-format", audioFormat) // mp3 | flac
-                            addOption("--audio-quality", "0")         // best VBR for mp3
-                            addOption("--embed-metadata")
-                            if (embedThumbnail) addOption("--embed-thumbnail")
-                            addOption("--continue")                   // resume support
-                            addOption("--no-overwrites")
-                            addOption("--no-playlist")
-                            addOption("--print", "after_move:filepath")
-                            addOption("-o", "${processDir.absolutePath}/%(title)s.%(ext)s")
-                            applyRequestOptions(sourceUrl, requestOptions, useCookies, poToken)
-                        }
-                        val response = YoutubeDL.getInstance().execute(request, processId) { progress, etaSec, line ->
-                            val normalizedProgress = if (progress > 1f) progress / 100f else progress
-                            onProgress(normalizedProgress.coerceIn(0f, 1f), etaSec, line)
-                        }
-                        val reportedFile = response.out
-                            .lineSequence()
-                            .map(String::trim)
-                            .filter(String::isNotBlank)
-                            .map(::File)
-                            .lastOrNull { file ->
-                                file.isFile && file.extension.equals(audioFormat, ignoreCase = true)
-                            }
-                        val outputFile = reportedFile
-                            ?: processDir.walkTopDown()
-                                .filter { file ->
-                                    file.isFile && file.extension.equals(audioFormat, ignoreCase = true)
-                                }
-                                .maxByOrNull(File::lastModified)
-                            ?: error(
-                                "yt-dlp completed but produced no .$audioFormat file in ${processDir.absolutePath}",
-                            )
-                        YtDlpResult.Ok(outputFile.absolutePath)
-                    } catch (cancel: YoutubeDL.CanceledException) {
-                        YtDlpResult.Err("Download cancelled", cancel)
-                    } catch (cancel: CancellationException) {
-                        cancel(processId)
-                        throw cancel
-                    } catch (t: Throwable) {
-                        Log.w(TAG, "yt-dlp download failed (${t.javaClass.simpleName})")
-                        YtDlpResult.Err(t.message ?: "yt-dlp download failed", t)
+                    convert(File(outputDir, processId), processId, audioFormat, embedThumbnail, YoutubeDLRequest(sourceUrl), onProgress) {
+                        applyRequestOptions(sourceUrl, requestOptions, useCookies, poToken)
                     }
                 }
             }
         }
+    }
+
+    override suspend fun downloadAddress(
+        address: YtDlpAddress,
+        outputDir: String,
+        processId: String,
+        audioFormat: String,
+        embedThumbnail: Boolean,
+        onProgress: (progress: Float, etaSeconds: Long, line: String) -> Unit,
+    ): YtDlpResult<String> = withContext(ioDispatcher) {
+        offlineError()?.let { return@withContext it }
+        logYtDlpOperation("downloadAddress", address.url) {
+            ensureInit() ?: run {
+                // Its own folder: another source's half file must not be continued with this one's bytes.
+                val folder = File(File(outputDir, processId), "source-${address.url.hashCode()}").apply { mkdirs() }
+                val info = File(folder, "info.json").apply { writeText(address.toInfoJson()) }
+                convert(folder, processId, audioFormat, embedThumbnail, YoutubeDLRequest(emptyList()), onProgress) {
+                    addOption("--load-info-json", info.absolutePath)
+                    addOption("--cache-dir", File(context.cacheDir, "yt-dlp/cache").absolutePath)
+                    // The address only answers the connection it was made on. The user's own flags are left out: they
+                    // are written for YouTube pages, and a format choice among them would match nothing here.
+                    if (YouTubeDns.hasIpv4Path()) addOption("--force-ipv4")
+                }
+            }
+        }
+    }
+
+    private suspend fun convert(
+        folder: File,
+        processId: String,
+        audioFormat: String,
+        embedThumbnail: Boolean,
+        request: YoutubeDLRequest,
+        onProgress: (progress: Float, etaSeconds: Long, line: String) -> Unit,
+        configure: YoutubeDLRequest.() -> Unit,
+    ): YtDlpResult<String> = try {
+        folder.mkdirs()
+        request.apply {
+            addOption("-x")
+            addOption("--audio-format", audioFormat) // mp3 | flac
+            addOption("--audio-quality", "0")         // best VBR for mp3
+            addOption("--embed-metadata")
+            if (embedThumbnail) addOption("--embed-thumbnail")
+            addOption("--continue")                   // resume support
+            addOption("--no-overwrites")
+            addOption("--no-playlist")
+            addOption("--print", "after_move:filepath")
+            addOption("-o", "${folder.absolutePath}/%(title)s.%(ext)s")
+            configure()
+        }
+        val response = YoutubeDL.getInstance().execute(request, processId) { progress, etaSec, line ->
+            val normalizedProgress = if (progress > 1f) progress / 100f else progress
+            onProgress(normalizedProgress.coerceIn(0f, 1f), etaSec, line)
+        }
+        val reportedFile = response.out
+            .lineSequence()
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .map(::File)
+            .lastOrNull { file -> file.isFile && file.extension.equals(audioFormat, ignoreCase = true) }
+        val outputFile = reportedFile
+            ?: folder.walkTopDown()
+                .filter { file -> file.isFile && file.extension.equals(audioFormat, ignoreCase = true) }
+                .maxByOrNull(File::lastModified)
+            ?: error("yt-dlp completed but produced no .$audioFormat file in ${folder.absolutePath}")
+        YtDlpResult.Ok(outputFile.absolutePath)
+    } catch (cancel: YoutubeDL.CanceledException) {
+        YtDlpResult.Err("Download cancelled", cancel)
+    } catch (cancel: CancellationException) {
+        cancel(processId)
+        throw cancel
+    } catch (t: Throwable) {
+        Log.w(TAG, "yt-dlp download failed (${t.javaClass.simpleName})")
+        YtDlpResult.Err(t.message ?: "yt-dlp download failed", t)
     }
 
     private suspend fun <T> logYtDlpOperation(

@@ -237,6 +237,7 @@ private val BadgeSize = 40.dp
 internal fun DownloadPhase.label(): String = when (this) {
     DownloadPhase.PREPARING -> "Preparing"
     DownloadPhase.RESOLVING -> "Finding the song"
+    DownloadPhase.SWITCHING_SOURCE -> "Trying another source"
     DownloadPhase.CONNECTING -> "Connecting"
     DownloadPhase.DOWNLOADING -> "Downloading"
     DownloadPhase.PROCESSING -> "Processing"

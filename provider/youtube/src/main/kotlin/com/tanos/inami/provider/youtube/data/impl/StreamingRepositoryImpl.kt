@@ -672,6 +672,23 @@ internal class StreamingRepositoryImpl @Inject constructor(
     override suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult> =
         withPlayable(track) { resolveStream(it, ResolveMode.PLAY) }
 
+    override suspend fun resolveForDownload(track: RemoteTrack, refused: StreamResult?): InamiResult<StreamResult> =
+        withContext(ioDispatcher) {
+            if (!track.backend.isYouTube() || track.youTubeVideoId() == null) {
+                return@withContext InamiResult.Error(IOException("Not a YouTube song"))
+            }
+            refused?.let {
+                refuseLaneThatServed(track, it, System.currentTimeMillis())
+                urlCache.invalidate(track.urlKey(light = false))
+            }
+            val lanes = quickLanesFor(track, settingsRepository.observeSettings().first().streamingFallbacks.effective())
+            if (refused != null && lanes.all { isRefused(track.sourceUrl, it) }) {
+                return@withContext InamiResult.Error(IOException("YouTube refused every source"))
+            }
+            withTimeoutOrNull(RESOLVE_CEILING_MS) { runCatchingResolve { quickResolve(track, lanes, StreamPick(light = false)) } }
+                ?: InamiResult.Error(IOException("Stream resolve stopped after ${RESOLVE_CEILING_MS / 1_000} s"))
+        }
+
     override suspend fun playableTrack(track: RemoteTrack): Result<RemoteTrack?> =
         if (track.spotifyUri == null) Result.success(track) else spotifySongs.recordingOf(track)
 

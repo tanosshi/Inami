@@ -68,6 +68,13 @@ interface StreamingRepository {
 
     suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult>
 
+    /**
+     * The best audio of exactly this YouTube upload, never a small format or a stand-in from elsewhere. [refused] is
+     * an earlier answer YouTube turned away, so its source is left out.
+     */
+    suspend fun resolveForDownload(track: RemoteTrack, refused: StreamResult? = null): InamiResult<StreamResult> =
+        InamiResult.Error(UnsupportedOperationException("No streams to download here"))
+
     suspend fun resolveToSpec(
         track: RemoteTrack,
         forceRefresh: Boolean = false,

@@ -150,6 +150,7 @@ data class DownloadRequest(
 enum class DownloadPhase {
     PREPARING,
     RESOLVING,
+    SWITCHING_SOURCE,
     CONNECTING,
     DOWNLOADING,
     PROCESSING,
