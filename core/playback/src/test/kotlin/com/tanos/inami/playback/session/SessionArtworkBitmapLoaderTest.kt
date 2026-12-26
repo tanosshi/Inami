@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -73,6 +74,15 @@ class SessionArtworkBitmapLoaderTest {
         val wrapped = SessionArtworkUri.wrap(uri)
         assertEquals(uri, SessionArtworkUri.unwrap(wrapped))
         assertSame(first, loader.loadBitmap(wrapped))
+    }
+
+    @Test
+    fun aCoverFromTheAppsImageCacheIsLeftUsable() {
+        val shownInTheApp = Bitmap.createBitmap(1200, 1200, Bitmap.Config.ARGB_8888)
+        SessionArtworkSchemes.register("test-cover") { shownInTheApp }
+        val scaled = loader.loadBitmap(Uri.parse("test-cover://1")).get(5, TimeUnit.SECONDS)
+        assertEquals(512, scaled.width)
+        assertFalse(shownInTheApp.isRecycled)
     }
 
     @Test

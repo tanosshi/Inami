@@ -82,7 +82,7 @@ internal class SessionArtworkBitmapLoader(context: Context) : BitmapLoader {
         } else {
             decoder.loadBitmap(source)
         }
-        return fit(loaded).also { byUri[source] = it }
+        return fit(loaded, ownsSource = external == null).also { byUri[source] = it }
     }
 
     /** Starts loading [metadata]'s cover by address; embedded covers only exist once the song is prepared. */
@@ -95,10 +95,11 @@ internal class SessionArtworkBitmapLoader(context: Context) : BitmapLoader {
         executor.shutdown()
     }
 
-    private fun fit(source: ListenableFuture<Bitmap>): ListenableFuture<Bitmap> =
-        Futures.transform(source, ::scaleAndShare, executor)
+    /** [ownsSource] is false for a bitmap from outside: the app's image cache still holds and draws that one. */
+    private fun fit(source: ListenableFuture<Bitmap>, ownsSource: Boolean = true): ListenableFuture<Bitmap> =
+        Futures.transform(source, { scaleAndShare(it, ownsSource) }, executor)
 
-    private fun scaleAndShare(bitmap: Bitmap): Bitmap {
+    private fun scaleAndShare(bitmap: Bitmap, ownsSource: Boolean): Bitmap {
         val largest = max(bitmap.width, bitmap.height)
         if (largest <= MAX_DIMENSION_PX) return BitmapUtil.makeShared(bitmap)
         val scale = MAX_DIMENSION_PX.toFloat() / largest
@@ -108,7 +109,7 @@ internal class SessionArtworkBitmapLoader(context: Context) : BitmapLoader {
             (bitmap.height * scale).roundToInt().coerceAtLeast(1),
             true,
         )
-        if (scaled !== bitmap) bitmap.recycle()
+        if (ownsSource && scaled !== bitmap) bitmap.recycle()
         return BitmapUtil.makeShared(scaled)
     }
 
