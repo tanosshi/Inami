@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
@@ -566,9 +567,11 @@ fun InamiNavDisplay(
             }
             entry<PlayerLook> {
                 var advanced by rememberSaveable { mutableStateOf(false) }
+                BackHandler(enabled = advanced) { advanced = false }
                 PlayerLookRoute(
                     advanced = advanced,
                     onAdvancedChange = { advanced = it },
+                    onBack = { onNavigateBack() },
                     onClose = { onNavigateBack() },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                 )

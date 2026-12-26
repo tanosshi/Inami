@@ -157,7 +157,11 @@ fun PlayerLookPreviewHost(
     }
     // Neighbours make the looks that show the queue honest about how full they get.
     val queue = remember(track) {
-        PreviewQueue.mapIndexed { index, (name, by) -> track.copy(id = -2L - index, title = name, artist = by) }.let { others ->
+        val around = song.neighbours.takeIf { it.size > 1 }
+            ?: PreviewQueue.map { (title, artist) -> PreviewNeighbour(title, artist, song.artworkUri) }
+        around.mapIndexed { index, it ->
+            track.copy(id = -2L - index, title = it.title, artist = it.artist, artworkUri = it.artworkUri)
+        }.let { others ->
             listOf(others.first(), track) + others.drop(1)
         }
     }

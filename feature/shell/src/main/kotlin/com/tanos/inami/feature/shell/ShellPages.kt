@@ -55,6 +55,7 @@ internal class ShellPages {
     var showPlayerLook by subpage()
     var showPlayerLookModes by flag()
     var playerLookAdvanced by flag()
+    var playerLookOpenedAdvanced by flag()
     var showLyricsAppearance by subpage()
     var showNotificationStyle by subpage()
     var showLogs by subpage()

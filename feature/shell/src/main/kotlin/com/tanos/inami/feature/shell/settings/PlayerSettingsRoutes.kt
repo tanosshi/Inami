@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ fun ProgressBarStyleRoute(
 fun PlayerLookRoute(
     advanced: Boolean,
     onAdvancedChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -78,7 +80,10 @@ fun PlayerLookRoute(
 
     var simplePage by rememberSaveable { mutableStateOf(0) }
 
+    // Each editor keeps its open section and sheet height while the other one is shown.
+    val editors = rememberSaveableStateHolder()
     Box(modifier) {
+    editors.SaveableStateProvider(if (advanced) "advanced" else "simple") {
     when (advanced) {
         false -> {
             PlayerLookSimpleScreen(
@@ -99,7 +104,7 @@ fun PlayerLookRoute(
                 onApplyCustom = { look -> settingsViewModel.applyPlayerLookSnapshot(look) },
                 onSaveCurrent = settingsViewModel::saveCurrentPlayerLook,
                 onOpenAdvanced = { onAdvancedChange(true) },
-                onBack = onClose,
+                onBack = onBack,
                 onDone = onClose,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = contentPadding,
@@ -138,6 +143,7 @@ fun PlayerLookRoute(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
         )
+    }
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(contentPadding).padding(bottom = 88.dp))
     }

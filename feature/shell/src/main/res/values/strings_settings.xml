@@ -1930,4 +1930,17 @@
     <string name="settings_look_and_its_place">%1$s, look %2$d of %3$d</string>
     <string name="settings_look_count">%1$d looks</string>
     <string name="settings_look_and_what_it_is">%1$s. %2$s</string>
+    <string name="settings_rotate_cover">Rotate the cover</string>
+    <string name="settings_rotate_cover_hint">Turns like a record while music plays</string>
+    <string name="settings_rotate_cover_needs_motion">Stands still for now, because animations are off or reduced</string>
+    <string name="settings_rotate_cover_needs_card">An edge-to-edge cover is part of the page and can\'t turn</string>
+    <string name="settings_rotation_speed">Turns</string>
+    <string name="settings_rotation_when_paused">When paused</string>
+    <string name="settings_rotation_direction">Direction</string>
+    <string name="settings_rotation_part">What turns</string>
+    <string name="settings_rotation_part_cover_hint">The picture goes round</string>
+    <string name="settings_rotation_part_shape_hint">The outline goes round and the picture stays upright</string>
+    <string name="settings_rotation_part_round">A round shape looks the same from every side, so only the cover can turn</string>
+    <string name="settings_rotation_part_tall">This look\'s cover is too tall for a turning shape, so only the cover can turn</string>
+    <string name="settings_rotation_part_other_shape">Use another shape</string>
 </resources>

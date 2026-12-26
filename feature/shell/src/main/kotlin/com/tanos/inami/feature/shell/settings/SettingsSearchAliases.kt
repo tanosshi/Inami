@@ -274,6 +274,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
     SettingsSearchId.PLAYER_LOOK to listOf(
         "now playing controls buttons lyrics layout progress artwork",
         "player style preset theme",
+        "rotate spinning cover vinyl record",
         "make the player look like another music app",
         "change player buttons",
         "customize music player",

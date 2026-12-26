@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Repeat
@@ -221,6 +222,14 @@ private fun extraRows(look: PlayerLookSnapshot, ambienceInPlayer: Boolean): List
                 ExtraRow("Lyric line", "The singing line under the title", Icons.Rounded.Lyrics,
                     look.playerShowOneLineLyric, inPlayer) {
                     it.copy(playerShowOneLineLyric = !it.playerShowOneLineLyric)
+                },
+            )
+        }
+        if (!lyricsFirst && look.coverCanTurn) {
+            add(
+                ExtraRow("Rotate the cover", "Turns like a record while playing", Icons.Rounded.Album,
+                    look.playerStyle.coverSpin.enabled, inPlayer) {
+                    it.withCoverSpin { spin -> spin.copy(enabled = !spin.enabled) }
                 },
             )
         }

@@ -43,7 +43,8 @@ import kotlin.math.min
 
 private val FrameCornerMax = 32.dp
 private const val FRAME_CORNER_SHARE = 0.1f
-private const val ZoomFill = 1f
+/** A zoomed part leaves some of the page around it in sight, but never gets smaller than the whole width needs. */
+private const val ZoomFill = 0.8f
 private val ZoomCorner = 20.dp
 
 @Composable
@@ -79,9 +80,9 @@ internal fun PreviewFrame(
             val contentW = part.width / safeFit
             val contentH = part.height / safeFit
             val scale = min(
-                with(density) { maxWidth.toPx() } / contentW,
-                with(density) { maxHeight.toPx() } / contentH,
-            ) * ZoomFill
+                with(density) { maxWidth.toPx() } / min(contentW / ZoomFill, frameWpx),
+                with(density) { maxHeight.toPx() } * ZoomFill / contentH,
+            )
             if (safeFit > 0f && scale.isFinite() && scale > 0f) scale else fit
         } else {
             0f

@@ -11,6 +11,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -23,6 +24,8 @@ data class PreviewSong(
     val durationMs: Long,
     val lyrics: PreviewLines,
     val palette: ArtworkPalette? = null,
+    /** For looks that show the queue; empty for a library with next to nothing in it. */
+    val neighbours: List<PreviewNeighbour> = emptyList(),
 ) {
     companion object {
         /** For a library without timed lyrics. */
@@ -35,6 +38,9 @@ data class PreviewSong(
         )
     }
 }
+
+@Immutable
+data class PreviewNeighbour(val title: String, val artist: String, val artworkUri: String?)
 
 @Immutable
 data class PreviewLines(val before: String, val current: String, val after: String)
@@ -80,13 +86,21 @@ class PlayerPreviewSongs @Inject constructor(
             durationMs = song?.durationMs?.takeIf { it > 0L } ?: PreviewSong.Fallback.durationMs,
             lyrics = lines,
             palette = paletteOf(cover),
+            neighbours = neighbours(sample.songId),
         )
     }
 
     private suspend fun fallback(): PreviewSong {
         val cover = fallbackCover ?: orNull { music.sampleArtworkUri() }?.also { fallbackCover = it }
-        return PreviewSong.Fallback.copy(artworkUri = cover, palette = paletteOf(cover))
+        return PreviewSong.Fallback.copy(artworkUri = cover, palette = paletteOf(cover), neighbours = neighbours(null))
     }
+
+    private suspend fun neighbours(except: Long?): List<PreviewNeighbour> = orNull {
+        music.observeRecentlyAddedSongs(NEIGHBOURS * 2).first()
+            .filter { it.id != except }
+            .take(NEIGHBOURS)
+            .map { PreviewNeighbour(it.title, it.artist, it.artworkUri) }
+    }.orEmpty()
 
     private suspend fun paletteOf(cover: String?): ArtworkPalette? = cover?.let { orNull { artworkColors.paletteFor(it) } }
 
@@ -101,6 +115,7 @@ class PlayerPreviewSongs @Inject constructor(
     private companion object {
         const val MIN_LINES = 8
         const val COVER_TRIES = 4
+        const val NEIGHBOURS = 6
     }
 }
 

@@ -55,6 +55,8 @@ fun ArtworkImage(
     fallbackIcon: (@Composable () -> Unit)? = null,
     fallbackModel: Any? = null,
     retainPreviousCover: Boolean = false,
+    /** Applied to the picture inside its clipped frame, never to the placeholder. */
+    pictureModifier: Modifier = Modifier,
 ) {
     val coversWait = LocalCoversWait.current
     // Set once a cover couldn't be fetched because covers wait; it is asked for again when they stop waiting.
@@ -106,7 +108,7 @@ fun ArtworkImage(
                         modifier = Modifier.fillMaxSize().graphicsLayer {
                             this.shape = artworkShape
                             clip = true
-                        },
+                        }.then(pictureModifier),
                     )
                 }
             }
@@ -134,7 +136,7 @@ fun ArtworkImage(
                     modifier = Modifier.fillMaxSize().then(layoutSize).graphicsLayer {
                         this.shape = artworkShape
                         clip = true
-                    },
+                    }.then(pictureModifier),
                 )
             }
         }

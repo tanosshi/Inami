@@ -42,7 +42,7 @@ import com.tanos.inami.model.QualityBadgePosition
 internal fun HeadlinePicture(modifier: Modifier) {
     val look = LocalLook.current
     val style = look.style
-    val shape = rememberLookShape(style, look.playing, look.song.id)
+    val shape = rememberLookShape(style, look.playing, look.song.id, cover = look.model.coverTurn)
     val title = look.song.title.ifBlank { "Unknown song" }
     val coverAt = remember(title, style.mirrored) {
         val afterFirstWord = title.indexOf(' ') + 1
@@ -76,7 +76,7 @@ internal fun HeadlinePicture(modifier: Modifier) {
             overflow = TextOverflow.Ellipsis,
             inlineContent = mapOf(
                 CoverId to InlineTextContent(coverPlaceholder(size)) {
-                    LookCover(Modifier.fillMaxSize().padding(2.dp)) {
+                    LookCover(Modifier.fillMaxSize().padding(2.dp), reach = shape.reach) {
                         this.shape = shape.current
                         clip = true
                         rotationZ = CoverTilt * look.playing.value

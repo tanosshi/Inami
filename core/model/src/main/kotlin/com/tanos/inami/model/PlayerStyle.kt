@@ -7,6 +7,8 @@ data class PlayerStyle(
     val backdrop: PlayerBackdrop = PlayerBackdrop.THEME,
     val coverStyle: PlayerCoverStyle = PlayerCoverStyle.CARD,
     val coverShape: PlayerCoverShape = PlayerCoverShape.ROUNDED,
+    /** Not for an edge-to-edge cover, which is part of the page. */
+    val coverSpin: CoverSpin = CoverSpin(),
     val coverFadePercent: Int = DEFAULT_COVER_FADE_PERCENT,
     val blurPercent: Int = DEFAULT_BLUR_PERCENT,
     val dimPercent: Int = DEFAULT_DIM_PERCENT,

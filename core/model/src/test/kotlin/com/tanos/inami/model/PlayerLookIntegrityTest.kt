@@ -41,6 +41,37 @@ class PlayerLookIntegrityTest {
     }
 
     @Test
+    fun `the turning cover is tracked, kept in range and reset with the cover`() {
+        listOf(
+            CoverSpin(enabled = true),
+            CoverSpin(part = CoverSpinPart.SHAPE),
+            CoverSpin(turnsPerMinute = 20),
+            CoverSpin(onPause = CoverSpinOnPause.KEEP_TURNING),
+            CoverSpin(direction = CoverSpinDirection.COUNTERCLOCKWISE),
+        ).forEach { spin ->
+            val changed = defaults.copy(playerStyle = defaults.playerStyle.copy(coverSpin = spin))
+            assertNotNull("$spin", changed.changeFrom(defaults))
+            assertTrue(!changed.sectionIsDefault(PlayerLookArea.COVER))
+            assertEquals(defaults, changed.resetArea(PlayerLookArea.COVER))
+        }
+        val wild = defaults.copy(playerStyle = defaults.playerStyle.copy(coverSpin = CoverSpin(turnsPerMinute = 900)))
+        assertEquals(COVER_TURNS_PER_MINUTE_RANGE.last, wild.normalized().playerStyle.coverSpin.turnsPerMinute)
+    }
+
+    @Test
+    fun `a shape turns only where that shows and fits`() {
+        val shape = PlayerStyle(coverSpin = CoverSpin(enabled = true, part = CoverSpinPart.SHAPE))
+        fun with(layout: ExpressiveLayout, look: ExpressiveShape = ExpressiveShape.AUTO) =
+            shape.copy(expressive = ExpressiveStyle(layout = layout, shape = look))
+        assertEquals(CoverSpinPart.SHAPE, shape.copy(coverShape = PlayerCoverShape.ROUNDED).turningPart)
+        assertEquals(CoverSpinPart.COVER, shape.copy(coverShape = PlayerCoverShape.CIRCLE).turningPart)
+        assertEquals(CoverSpinPart.SHAPE, with(ExpressiveLayout.COOKIE).turningPart)
+        assertEquals(CoverShapeLimit.ROUND, with(ExpressiveLayout.RING).coverShapeLimit)
+        assertEquals(CoverSpinPart.SHAPE, with(ExpressiveLayout.RING, ExpressiveShape.CLOVER).turningPart)
+        assertEquals(CoverShapeLimit.TALL, with(ExpressiveLayout.ARCH).coverShapeLimit)
+    }
+
+    @Test
     fun `resetting actions puts every action back in its factory place`() {
         val moved = defaults.copy(
             playerLikePosition = PlayerActionPosition.TRACK_INFO_START,

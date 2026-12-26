@@ -20,11 +20,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.lerp
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.rectangle
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.feature.player.CoverTurn
 import com.tanos.inami.model.ExpressiveLayout
 import com.tanos.inami.model.ExpressiveShape
 import com.tanos.inami.model.ExpressiveStyle
@@ -79,12 +81,22 @@ internal class LookShape(
     private val morph: Morph,
     private val playing: State<Float>,
     private val turn: Animatable<Float, *>,
+    private val notchDegrees: Float,
+    private val cover: CoverTurn?,
+    private val playingReach: Float,
+    private val pausedReach: Float,
 ) {
-    val current: Shape get() = MorphedShape(morph, 1f - playing.value, turn.value)
+    /** With a turning picture the outline goes round too, as far as it isn't the paused square yet. */
+    val current: Shape get() {
+        val along = if (cover != null && !cover.outline && notchDegrees > 0f) cover.angle % notchDegrees * playing.value.coerceIn(0f, 1f) else 0f
+        return MorphedShape(morph, 1f - playing.value, turn.value + along)
+    }
+
+    val reach: () -> Float = { lerp(pausedReach, playingReach, playing.value.coerceIn(0f, 1f)) }
 }
 
 @Composable
-internal fun rememberLookShape(style: ExpressiveStyle, playing: State<Float>, songId: Long, pausedCorner: Float = PausedSquareCorner): LookShape {
+internal fun rememberLookShape(style: ExpressiveStyle, playing: State<Float>, songId: Long, pausedCorner: Float = PausedSquareCorner, cover: CoverTurn? = null): LookShape {
     val turning = remember(style.layout, style.shape) { style.resolvedShape.turning() }
     val turn = remember(turning) { Animatable(0f) }
     val lastSong = remember { mutableStateOf(songId) }
@@ -96,10 +108,14 @@ internal fun rememberLookShape(style: ExpressiveStyle, playing: State<Float>, so
         turn.snapTo(turn.value - turning.notchDegrees)
         turn.animateTo(0f, motion.slowSpatial())
     }
-    return remember(turning, turn, playing, pausedCorner) {
-        LookShape(Morph(turning.polygon, roundedSquare(pausedCorner)), playing, turn)
+    return remember(turning, turn, playing, pausedCorner, cover) {
+        val square = roundedSquare(pausedCorner)
+        LookShape(Morph(turning.polygon, square), playing, turn, turning.notchDegrees, cover, turning.polygon.reach(), square.reach())
     }
 }
+
+/** The widest this outline gets while it turns, against its own size. */
+private fun RoundedPolygon.reach(): Float = calculateMaxBounds().let { it[2] - it[0] }
 
 /** 1 while playing, 0 while paused. Stays at 1 for listeners who switched the morphing off. */
 @Composable

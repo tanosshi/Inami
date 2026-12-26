@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
+import com.tanos.inami.model.turningPart
 import kotlin.math.abs
 import com.tanos.inami.feature.player.expressive.ExpressivePlayer
 import com.tanos.inami.feature.player.expressive.LookSlots
@@ -288,6 +289,16 @@ fun NowPlayingScreen(
         com.tanos.inami.model.PlayerCoverShape.SQUARE -> RectangleShape
         com.tanos.inami.model.PlayerCoverShape.CIRCLE -> CircleShape
     }
+    val coverTurn = rememberCoverTurn(
+        spin = style.coverSpin,
+        part = style.turningPart,
+        isPlaying = state.isPlaying,
+        hidden = showLyrics,
+        songId = state.currentSong?.id,
+        motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current),
+    )
+    val heroClip = if (coverTurn?.outline == true) RectangleShape else heroArtworkShape
+    val coverReach = if (style.coverShape == com.tanos.inami.model.PlayerCoverShape.CIRCLE) RoundCoverReach else null
     val styledActionButton: @Composable (PlayerCustomAction, ActionButtonVariant, Modifier) -> Unit = { action, variant, buttonModifier ->
         val region = when (action) {
             PlayerCustomAction.COMMENTS -> PlayerPreviewTarget.COMMENT
@@ -572,6 +583,7 @@ fun NowPlayingScreen(
             playShapeCorner = (if (playButtonAnimateRadius && state.isPlaying) playButtonPlayingRadiusDp else playButtonCornerRadiusDp).dp,
             playShapeWide = playButtonWide,
             note = state.topBarNote(),
+            coverTurn = coverTurn,
         )
     }
     val skinCallbacks = SkinCallbacks(
@@ -789,8 +801,10 @@ fun NowPlayingScreen(
                                         .graphicsLayer {
                                             scaleX = artworkPlaybackScale
                                             scaleY = artworkPlaybackScale
-                                        },
-                                    shape = heroArtworkShape,
+                                        }
+                                        .clipToTurning(coverTurn.takeUnless { isPreview || artworkPreview }, heroArtworkShape),
+                                    shape = if (isPreview || artworkPreview) heroArtworkShape else heroClip,
+                                    pictureModifier = coverTurn.takeUnless { isPreview || artworkPreview }.picture(coverReach),
                                     crossfade = false,
                                     retainPreviousCover = true,
                                     requestSizePx = HERO_ARTWORK_REQUEST_PX,
@@ -1090,8 +1104,10 @@ fun NowPlayingScreen(
                                         scaleX = artworkPlaybackScale
                                         scaleY = artworkPlaybackScale
                                     }
+                                    .clipToTurning(coverTurn.takeUnless { isPreview || artworkPreview }, heroArtworkShape)
                                     .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
-                                shape = heroArtworkShape,
+                                shape = if (isPreview || artworkPreview) heroArtworkShape else heroClip,
+                                pictureModifier = coverTurn.takeUnless { isPreview || artworkPreview }.picture(coverReach),
                                 crossfade = false,
                                 retainPreviousCover = true,
                                 requestSizePx = HERO_ARTWORK_REQUEST_PX,

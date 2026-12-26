@@ -342,7 +342,7 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
         ) { on(it.discordOn) }
     }
     with(ExploreGroup.LOOK) {
-        feature(this, "Player look", "Seven looks to choose from, each yours to change", Icons.Rounded.Style, FeaturePlace.Page(PlayerLook))
+        feature(this, "Player look", "Many looks to choose from, each yours to change", Icons.Rounded.Style, FeaturePlace.Page(PlayerLook))
         feature(
             this, "Home screen widgets", "Design your own in Widget Studio", Icons.Rounded.Widgets,
             setting(SettingsCategory.WIDGETS, SettingsSearchId.HOME_SCREEN_WIDGETS),

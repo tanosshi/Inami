@@ -229,14 +229,23 @@ internal fun ShellOverlayPages(
     }
 
     AnimatedScreen(visible = pages.showPlayerLook) {
+        // The other editor was opened from this one, so back leads there first.
+        val back = {
+            if (pages.playerLookAdvanced != pages.playerLookOpenedAdvanced) {
+                pages.playerLookAdvanced = pages.playerLookOpenedAdvanced
+            } else {
+                pages.showPlayerLook = false
+            }
+        }
         FullScreenOverlay(
             title = "Player look",
-            onBack = { pages.showPlayerLook = false },
+            onBack = back,
             showTopBar = pages.playerLookAdvanced,
         ) { padding ->
             PlayerLookRoute(
                 advanced = pages.playerLookAdvanced,
                 onAdvancedChange = { pages.playerLookAdvanced = it },
+                onBack = back,
                 onClose = { pages.showPlayerLook = false },
                 contentPadding = padding,
                 onOpenProgressStyles = {
@@ -252,6 +261,7 @@ internal fun ShellOverlayPages(
         PlayerLookModeSheet(
             onChoose = { advanced ->
                 pages.playerLookAdvanced = advanced
+                pages.playerLookOpenedAdvanced = advanced
                 pages.showPlayerLook = true
             },
             onDismiss = { pages.showPlayerLookModes = false },

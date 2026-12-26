@@ -64,10 +64,10 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun CookiePicture(modifier: Modifier) {
     val look = LocalLook.current
-    val shape = rememberLookShape(look.style, look.playing, look.song.id)
+    val shape = rememberLookShape(look.style, look.playing, look.song.id, cover = look.model.coverTurn)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight) * (look.style.pictureSizePercent / 100f)
-        LookCover(Modifier.size(side)) {
+        LookCover(Modifier.size(side), reach = shape.reach) {
             this.shape = shape.current
             clip = true
             val scale = lerp(PausedCookieScale, 1f, look.playing.value)

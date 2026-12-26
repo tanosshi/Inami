@@ -77,6 +77,7 @@ fun PlayerLookSnapshot.normalized(): PlayerLookSnapshot {
         playerOneLineLyricsFontScalePercent = playerOneLineLyricsFontScalePercent.coerceIn(ONE_LINE_LYRIC_SCALE_RANGE),
         playerActionOrder = order,
         playerStyle = s.copy(
+            coverSpin = s.coverSpin.copy(turnsPerMinute = s.coverSpin.turnsPerMinute.coerceIn(COVER_TURNS_PER_MINUTE_RANGE)),
             coverFadePercent = s.coverFadePercent.coerceIn(COVER_FADE_RANGE),
             blurPercent = ((s.blurPercent.coerceIn(0, 100) + 5) / 10) * 10,
             dimPercent = s.dimPercent.coerceIn(0, MAX_DIM_PERCENT),

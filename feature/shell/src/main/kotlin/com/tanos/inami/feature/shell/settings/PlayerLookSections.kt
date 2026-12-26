@@ -101,6 +101,7 @@ private fun CoverSection(editor: LookEditor) {
             )
         }
     }
+    CoverSpinGroup(editor)
     LookGroup {
         LookChoice(
             title = stringResource(R.string.settings_background),

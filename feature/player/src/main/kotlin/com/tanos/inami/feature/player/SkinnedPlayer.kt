@@ -91,6 +91,7 @@ internal class SkinModel(
     val playShapeCorner: Dp,
     val playShapeWide: Boolean,
     val note: String?,
+    val coverTurn: CoverTurn?,
 ) {
     fun at(position: PlayerActionPosition): List<PlayerCustomAction> =
         actions.filter { it.second == position }.map { it.first }
@@ -259,7 +260,10 @@ internal fun CoverRegion(
                     ArtworkImage(
                         model = model.song.artworkUri,
                         contentDescription = "Album art for ${model.song.title}",
-                        shape = shape,
+                        shape = if (model.coverTurn?.outline == true) androidx.compose.ui.graphics.RectangleShape else shape,
+                        pictureModifier = model.coverTurn.picture(
+                            if (model.style.coverShape == com.tanos.inami.model.PlayerCoverShape.CIRCLE) RoundCoverReach else null,
+                        ),
                         crossfade = false,
                         retainPreviousCover = true,
                         requestSizePx = with(density) { side.roundToPx() },
@@ -272,7 +276,7 @@ internal fun CoverRegion(
                                 translationX = dragX.value
                                 rotationZ = dragX.value / 80f
                                 shadowElevation = (if (model.state.isPlaying) 28.dp else 12.dp).toPx()
-                                this.shape = shape
+                                this.shape = model.coverTurn.turnedFrame(shape)
                                 clip = true
                             },
                     )

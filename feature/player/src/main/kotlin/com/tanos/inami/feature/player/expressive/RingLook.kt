@@ -53,7 +53,7 @@ internal fun RingPicture(modifier: Modifier) {
     val focused = LocalWindowInfo.current.isWindowFocused
     val clock = rememberEasedClock(running = look.state.isPlaying && focused, wrapSeconds = RingWavePeriod)
     val path = remember { Path() }
-    val shape = rememberLookShape(look.style, look.playing, look.song.id, pausedCorner = 0.32f)
+    val shape = rememberLookShape(look.style, look.playing, look.song.id, pausedCorner = 0.32f, cover = look.model.coverTurn)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight, RingLargest) * (look.style.pictureSizePercent / 100f)
         Box(
@@ -70,7 +70,7 @@ internal fun RingPicture(modifier: Modifier) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            LookCover(Modifier.size((side - (RingStroke + RingSwing * 2 + RingAir) * 2).coerceAtLeast(0.dp))) {
+            LookCover(Modifier.size((side - (RingStroke + RingSwing * 2 + RingAir) * 2).coerceAtLeast(0.dp)), reach = shape.reach) {
                 this.shape = shape.current
                 clip = true
                 // The corners of the paused square have to stay inside the ring.

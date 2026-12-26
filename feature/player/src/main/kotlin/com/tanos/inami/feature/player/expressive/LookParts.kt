@@ -34,8 +34,10 @@ import com.tanos.inami.feature.player.PlayerActionButton
 import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.feature.player.SeekBar
 import com.tanos.inami.feature.player.blocksPlayerDrag
+import com.tanos.inami.feature.player.picture
 import com.tanos.inami.feature.player.reportPlayerRegion
 import com.tanos.inami.feature.player.style.placedAt
+import com.tanos.inami.feature.player.turnedFrame
 import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.model.OutputDevicePosition
 import com.tanos.inami.model.PlayerActionPosition
@@ -47,10 +49,14 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 
-/** The song's cover. The one big cover of a layout is [shared], so the mini player's cover flies into it. */
+/**
+ * The song's cover. The one big cover of a layout is [shared], so the mini player's cover flies into it. [reach] is
+ * for outlines that leave the corners of the cover free, see [picture].
+ */
 @Composable
-internal fun LookCover(modifier: Modifier, shared: Boolean = true, requestPx: Int = HERO_ARTWORK_REQUEST_PX, layer: GraphicsLayerScope.() -> Unit) {
-    val song = LocalLook.current.song
+internal fun LookCover(modifier: Modifier, shared: Boolean = true, requestPx: Int = HERO_ARTWORK_REQUEST_PX, reach: (() -> Float)? = null, layer: GraphicsLayerScope.() -> Unit) {
+    val look = LocalLook.current
+    val song = look.song
     ArtworkImage(
         model = song.artworkUri,
         contentDescription = "Album art for ${song.title}",
@@ -58,10 +64,14 @@ internal fun LookCover(modifier: Modifier, shared: Boolean = true, requestPx: In
         crossfade = false,
         retainPreviousCover = true,
         requestSizePx = requestPx,
+        pictureModifier = look.model.coverTurn.picture(reach),
         modifier = modifier
             .reportPlayerRegion(PlayerPreviewTarget.COVER)
             .then(if (shared) Modifier.expandedPlayerArtwork() else Modifier)
-            .graphicsLayer(layer),
+            .graphicsLayer {
+                layer()
+                shape = look.model.coverTurn.turnedFrame(shape, reach?.invoke())
+            },
     )
 }
 
