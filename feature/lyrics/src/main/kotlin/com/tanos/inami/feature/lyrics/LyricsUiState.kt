@@ -73,8 +73,10 @@ data class LyricsUiState(
         buildAnnotatedString {
             attribution?.let { appendAttribution(it) }
             if (attribution != null && translator != null) append(" · ")
-            translator?.let { append("Translation by $it") }
-            if (letters != null) {
+            // One name for both reads better than the same name twice.
+            val both = translator != null && translator == romanized?.provider && romanized.missingBecause == null
+            translator?.let { append(if (both) "Full translation by $it" else "Translation by $it") }
+            if (letters != null && !both) {
                 if (length > 0) append(" · ")
                 append(letters)
             }

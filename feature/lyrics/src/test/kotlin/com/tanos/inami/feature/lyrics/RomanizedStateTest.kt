@@ -55,4 +55,18 @@ class RomanizedStateTest {
         val missing = above.copy(romanized = letters.copy(provider = null, missingBecause = ReadingsAccess.GOOGLE_OFF))
         assertEquals("Latin letters need Google Translate, which is off", missing.credit.toString())
     }
+
+    @Test
+    fun oneProviderForBothIsNamedOnce() {
+        val both = above.copy(
+            translated = translation,
+            showTranslated = true,
+            translatedLyricsPlace = TranslatedLyricsPlace.ABOVE,
+            translationProvider = "Google Translate",
+        )
+        assertEquals("Full translation by Google Translate", both.credit.toString())
+        assertEquals("Translation by Mozhi · Latin letters by Google Translate", both.copy(translationProvider = "Mozhi").credit.toString())
+        val partly = both.copy(romanized = letters.copy(missingBecause = ReadingsAccess.OPEN))
+        assertEquals("Translation by Google Translate · Some Latin letters couldn't be loaded", partly.credit.toString())
+    }
 }
