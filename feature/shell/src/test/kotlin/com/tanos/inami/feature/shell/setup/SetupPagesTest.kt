@@ -7,7 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SetupPagesTest {
-    private val basics = listOf(SetupPage.WELCOME, SetupPage.GOALS, SetupPage.LIBRARY, SetupPage.PERSONALIZE, SetupPage.ROUNDUP)
+    private val basics = listOf(
+        SetupPage.WELCOME, SetupPage.GOALS, SetupPage.LIBRARY, SetupPage.PERSONALIZE, SetupPage.LAYOUT, SetupPage.ROUNDUP,
+    )
 
     private fun pages(vararg goals: UserGoal, online: Boolean = true) =
         setupPages(goals.toSet(), hasSearch = online, hasSoulseek = online)
@@ -16,6 +18,11 @@ class SetupPagesTest {
     fun `playing your own music needs only the basics`() {
         assertEquals(basics, pages())
         assertEquals(basics, pages(UserGoal.MY_MUSIC))
+    }
+
+    @Test
+    fun `the layout is asked about whatever was picked`() {
+        UserGoal.entries.forEach { goal -> assertTrue(goal.name, SetupPage.LAYOUT in pages(goal, online = false)) }
     }
 
     @Test
@@ -42,7 +49,7 @@ class SetupPagesTest {
 
     @Test
     fun `sounds to relax with are on Home and need no page here`() {
-        assertEquals(basics + SetupPage.LAYOUT, pages(UserGoal.RELAX).sortedBy { it == SetupPage.LAYOUT })
+        assertEquals(basics, pages(UserGoal.RELAX))
     }
 
     @Test

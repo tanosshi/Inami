@@ -67,7 +67,7 @@ internal enum class SetupPage(val shortTitle: String, val icon: ImageVector) {
         }
 }
 
-/** The pages for what someone wants Inami for. "Play my music" alone is over after the library and the look. */
+/** The pages for what someone wants Inami for. "Play my music" alone is over after the library, the look and the layout. */
 internal fun setupPages(
     goals: Set<UserGoal>,
     hasSearch: Boolean,
@@ -77,7 +77,9 @@ internal fun setupPages(
     fun wants(vararg goal: UserGoal) = goal.any(goals::contains)
     return SetupPage.entries.filter { page ->
         when (page) {
-            SetupPage.WELCOME, SetupPage.GOALS, SetupPage.LIBRARY, SetupPage.PERSONALIZE, SetupPage.ROUNDUP -> true
+            SetupPage.WELCOME, SetupPage.GOALS, SetupPage.LIBRARY, SetupPage.PERSONALIZE,
+            SetupPage.LAYOUT, SetupPage.ROUNDUP,
+            -> true
             SetupPage.IMPORT -> wants(UserGoal.MOVE_IN)
             // Playlists from another app mostly hold songs that aren't on the phone, and those play from a source.
             SetupPage.SOURCES -> hasSearch && wants(UserGoal.FIND_ONLINE, UserGoal.MOVE_IN)
@@ -85,7 +87,6 @@ internal fun setupPages(
             SetupPage.LYRICS -> wants(UserGoal.SING_ALONG)
             SetupPage.ENRICHER -> wants(UserGoal.FIND_ONLINE, UserGoal.MOVE_IN, UserGoal.SING_ALONG)
             SetupPage.LAST_FM -> lastFmWorks && wants(UserGoal.STATS)
-            SetupPage.LAYOUT -> (goals - UserGoal.MY_MUSIC).isNotEmpty()
         }
     }
 }
