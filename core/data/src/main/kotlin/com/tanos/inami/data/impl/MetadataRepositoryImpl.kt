@@ -51,6 +51,7 @@ import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.data.metadata.leavesOutActs
 import com.tanos.inami.data.metadata.MetadataNetworkException
 import com.tanos.inami.data.metadata.MetadataOverloadedException
 import com.tanos.inami.data.metadata.PendingEnrichment
@@ -454,12 +455,18 @@ internal class MetadataRepositoryImpl @Inject constructor(
         val localCover = fetchedImages.keep(kept.artworkUrl)
         val localArtistImage = fetchedImages.keep(kept.artistImageUrl)
         var result = kept
+        // What a person picked stays as picked; a run on its own never takes an artist off a song.
+        val ownArtist = if (kept === found) songDao.getById(songId)?.artist else null
+        val foundArtist = kept.artist
+        if (ownArtist != null && foundArtist != null && leavesOutActs(ownArtist, foundArtist)) {
+            result = kept.copy(artist = ownArtist)
+        }
         // Stopping between these writes would leave a song that counts as looked up without its data.
         val lyricsChanged = withContext(NonCancellable) {
             // Read here and not before the lookup, which takes long enough for the person to edit the song meanwhile.
             val existing = dao.get(songId)
             val ownLyrics = existing?.ownLyricsOver(kept.lyrics)
-            if (ownLyrics != null) result = kept.copy(lyrics = ownLyrics)
+            if (ownLyrics != null) result = result.copy(lyrics = ownLyrics)
             val merged = com.tanos.inami.data.metadata.mergeEnrichedMetadata(songId, existing, result)
                 .let { if (ownLyrics != null) it.copy(lyricsOrigin = "LOCAL") else it }
                 // Nobody answered, so for the next automatic run this is still a new song.

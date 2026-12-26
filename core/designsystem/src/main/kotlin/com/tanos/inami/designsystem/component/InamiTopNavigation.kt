@@ -59,9 +59,11 @@ fun InamiSwipeLinkedTabRow(
         contentAlignment = Alignment.CenterStart,
     ) {
         val unconstrainedTabWidth = maxWidth / labels.size.coerceAtMost(PreferredVisibleTopNavigationTabs)
+        // The row scrolls, so with large text the tabs grow instead of cutting their names.
+        val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val tabWidth = unconstrainedTabWidth.coerceIn(
-            MinimumTopNavigationTabWidth,
-            MaximumTopNavigationTabWidth,
+            MinimumTopNavigationTabWidth * textScale,
+            MaximumTopNavigationTabWidth * textScale,
         )
         val tabsWidth = tabWidth * labels.size
         val contentWidth = tabsWidth.coerceAtLeast(maxWidth)

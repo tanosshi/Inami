@@ -9,6 +9,13 @@ fun creditsShareAct(wanted: String, candidate: String): Boolean {
     return actsOf(wanted).any { act -> candidateActs.any { other -> sameAct(act, other) } }
 }
 
+/** Catalogs often credit only the lead: [found] names some of the acts in [own], nobody new, and leaves the rest out. */
+fun leavesOutActs(own: String, found: String): Boolean {
+    val ownActs = actsOf(own)
+    val foundActs = actsOf(found)
+    return foundActs.isNotEmpty() && foundActs.size < ownActs.size && ownActs.containsAll(foundActs)
+}
+
 fun titlesAgree(wanted: String, candidate: String): Boolean {
     val wantedWords = titleWords(wanted)
     val candidateWords = titleWords(candidate)

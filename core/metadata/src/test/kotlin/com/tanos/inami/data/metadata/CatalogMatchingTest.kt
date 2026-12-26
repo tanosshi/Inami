@@ -44,4 +44,14 @@ class CatalogMatchingTest {
     fun `an invisible uploader name matches no act`() {
         assertFalse(creditsShareAct("ㅤ", "ㅤ"))
     }
+
+    @Test
+    fun `a credit that only drops artists is told apart from a different one`() {
+        assertTrue(leavesOutActs("Rx Papi, Gud", "Rx Papi"))
+        assertTrue(leavesOutActs("Weezer feat. Ado & Perfume", "Weezer & Ado"))
+        assertFalse(leavesOutActs("Rx Papi", "Rx Papi, Gud"))
+        assertFalse(leavesOutActs("Rx Papi, Gud", "Someone Else"))
+        assertFalse(leavesOutActs("Cafuné", "CAFUNÉ"))
+        assertFalse(leavesOutActs("Rx Papi, Gud", ""))
+    }
 }

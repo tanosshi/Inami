@@ -64,6 +64,8 @@ import com.tanos.inami.feature.library.home.segmentShape
 import com.tanos.inami.model.InsightRange
 import com.tanos.inami.model.ListeningInsight
 import java.time.DayOfWeek
+import java.time.temporal.WeekFields
+import java.util.Locale
 import java.time.format.TextStyle
 
 private val LeadTileShape: Shape
@@ -140,7 +142,7 @@ private fun CompletionTile(insight: ListeningInsight, modifier: Modifier = Modif
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Finished", style = MaterialTheme.typography.labelLargeEmphasized)
                 Text(
-                    text = if (rate == null) "Nothing started yet" else "of ${InsightFormat.count(totals.starts)} songs you started",
+                    text = if (rate == null) "Nothing started yet" else if (totals.starts == 1) "of the 1 song you started" else "of ${InsightFormat.count(totals.starts)} songs you started",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -234,10 +236,15 @@ internal fun InsightRhythm(insight: ListeningInsight, modifier: Modifier = Modif
                 description = peakHour?.let { "Busiest hour ${InsightFormat.hour(it)}" } ?: "No hourly data",
                 height = 64,
             )
+            // Starts on the same day as the week above, which follows the phone's language.
+            val week = remember {
+                val first = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+                List(DayOfWeek.entries.size) { first.plus(it.toLong()) }
+            }
             StripChart(
-                values = insight.weekdayMs,
-                peak = peakDay?.let { it.value - 1 },
-                labels = DayOfWeek.entries.map { InsightFormat.weekday(it, TextStyle.NARROW) },
+                values = week.map { insight.weekdayMs[it.ordinal] },
+                peak = peakDay?.let(week::indexOf),
+                labels = week.map { InsightFormat.weekday(it, TextStyle.NARROW) },
                 description = peakDay?.let { "Busiest weekday ${InsightFormat.weekday(it)}" } ?: "No weekday data",
                 height = 40,
             )
