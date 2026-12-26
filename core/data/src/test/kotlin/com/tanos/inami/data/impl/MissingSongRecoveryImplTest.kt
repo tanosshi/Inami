@@ -138,6 +138,24 @@ class MissingSongRecoveryImplTest {
         assertTrue(fixture.recovery.states.value.isEmpty())
     }
 
+    @Test
+    fun `a song of a removed server is replaced in its place`() = runTest {
+        val fixture = fixture(this, AppSettings())
+        val gone = RemoteTrack(
+            sourceId = "inami-server://a/song/1", sourceUrl = "inami-server://a/song/1", title = "Breathe.", artist = "TOKYOPILL",
+            durationMs = 181_000, backend = StreamSource.SERVER,
+        )
+        val online = gone.copy(sourceId = "x", sourceUrl = "https://music.youtube.com/watch?v=x", backend = StreamSource.NEWPIPE)
+        coEvery { fixture.youtube.searchTrack(any()) } returns Result.success(online)
+
+        fixture.recovery.replaceOnlineEntry(playlistId = 3, key = 9, track = gone)
+        assertEquals(MissingSongRecoveryState.Searching, fixture.recovery.states.value[9])
+        runCurrent()
+
+        coVerify { fixture.playlists.replaceOnlineTrack(3, gone.sourceId, online) }
+        assertTrue(fixture.recovery.states.value.isEmpty())
+    }
+
     private fun matched(songId: Long?) = PlaylistImportLog(
         sourceName = "Downloaded track",
         importedAtSec = 0,

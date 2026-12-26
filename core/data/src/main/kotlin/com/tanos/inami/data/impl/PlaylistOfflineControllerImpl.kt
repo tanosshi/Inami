@@ -4,14 +4,6 @@ import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.canOnlyFollow
 import com.tanos.inami.common.UserFacingException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.SharingStarted
-import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.core.DataStore
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -55,7 +47,6 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
     private val crossSyncRepository: CrossSyncRepository,
     private val downloader: CrossSyncTrackDownloader,
     private val linkedPlaylists: LinkedPlaylistStore,
-    private val dataStore: DataStore<Preferences>,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlaylistOfflineController {
@@ -68,20 +59,6 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
 
     private val _preparing = MutableStateFlow<Set<Long>>(emptySet())
     override val preparing: StateFlow<Set<Long>> = _preparing.asStateFlow()
-
-    override val hiddenBars: StateFlow<Set<String>?> = dataStore.data
-        .map { it[HIDDEN_BARS].orEmpty() }
-        .distinctUntilChanged()
-        .stateIn(appScope, SharingStarted.Eagerly, null)
-
-    override fun hideBar(key: String) {
-        appScope.launch(ioDispatcher) {
-            reporting("Couldn't remove the download bar.") {
-                dataStore.edit { it[HIDDEN_BARS] = it[HIDDEN_BARS].orEmpty() + key }
-                say("Removed. This playlist's downloads are in its menu.")
-            }
-        }
-    }
 
     /** The latest "keep offline" choice of a playlist; a newer one stops the older. */
     private val choices = ConcurrentHashMap<Long, Job>()
@@ -232,8 +209,12 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
         val message = preparing(playlistId) {
             val found = linkedPlaylists.backOwnedSongs(playlistId, linkedPlaylists.libraryMatcher(), only)
             val missing = linkedPlaylists.missingFiles(playlistId).filter { only == null || it.track.sourceId in only }
-            val queued = downloader.enqueue(playlistId, missing)
-            startedMessage(queued = queued, onPhone = found, waiting = missing.size - queued, blocked = null)
+            val reachable = linkedPlaylists.withoutRemovedServers(missing)
+            if (reachable.isEmpty() && missing.isNotEmpty() && found == 0) {
+                return@preparing "The songs that aren't on this phone are from a server you removed."
+            }
+            val queued = downloader.enqueue(playlistId, reachable)
+            startedMessage(queued = queued, onPhone = found, waiting = reachable.size - queued, blocked = null)
         }
         say(message)
     }
@@ -306,8 +287,4 @@ internal class PlaylistOfflineControllerImpl @Inject constructor(
     }
 
     private fun songs(count: Int): String = if (count == 1) "1 song" else "$count songs"
-
-    private companion object {
-        val HIDDEN_BARS = stringSetPreferencesKey("hidden_playlist_download_bars")
-    }
 }

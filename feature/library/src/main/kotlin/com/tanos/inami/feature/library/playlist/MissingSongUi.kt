@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -20,6 +21,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,8 +66,12 @@ internal fun PlaylistRefreshBox(
     }
 }
 
-internal fun missingSongStatusText(recovery: MissingSongRecoveryState?): String = when (recovery) {
-    null -> "Not in your library · hold for options"
+internal fun missingSongStatusText(
+    recovery: MissingSongRecoveryState?,
+    onRemovedServer: Boolean = false,
+    inMenu: Boolean = false,
+): String = when (recovery) {
+    null -> (if (onRemovedServer) "Server removed" else "Not in your library") + if (inMenu) "" else " · hold for options"
     MissingSongRecoveryState.Searching -> "Looking for a copy…"
     is MissingSongRecoveryState.Downloading -> recovery.progress
         ?.let { "Downloading · ${(it * 100).roundToInt()}%" }
@@ -74,14 +80,30 @@ internal fun missingSongStatusText(recovery: MissingSongRecoveryState?): String 
     is MissingSongRecoveryState.Failed -> recovery.reason
 }
 
+/** How strongly the texts and cover of a song that can't play are drawn. */
+@Composable
+internal fun animateMissingSongAlpha(unavailable: Boolean, recovery: MissingSongRecoveryState?): State<Float> = animateFloatAsState(
+    targetValue = when {
+        !unavailable -> 1f
+        recovery.isRecovering -> 0.6f
+        else -> 0.38f
+    },
+    animationSpec = InamiMotion.current.effects(),
+    label = "playlist song availability",
+)
+
 internal val MissingSongRecoveryState?.isRecovering: Boolean
     get() = this != null && this !is MissingSongRecoveryState.Failed
 
 @Composable
-internal fun MissingSongStatusLine(recovery: MissingSongRecoveryState?, modifier: Modifier = Modifier) {
+internal fun MissingSongStatusLine(
+    recovery: MissingSongRecoveryState?,
+    modifier: Modifier = Modifier,
+    onRemovedServer: Boolean = false,
+) {
     val motion = InamiMotion.current
     AnimatedContent(
-        targetState = missingSongStatusText(recovery),
+        targetState = missingSongStatusText(recovery, onRemovedServer),
         transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
         label = "missingSongStatus",
         modifier = modifier,

@@ -146,44 +146,35 @@ data class PlaylistOfflineUi(
     val total: Int,
     val saved: Int,
     val active: Int,
-    val failed: Int,
     /** The playlist follows an online one, so songs added there later can download too. */
     val canKeepOffline: Boolean,
     val keepsOffline: Boolean,
     val preparing: Boolean = false,
-    val waitingToUpload: Int = 0,
-    /** Songs that need the user: not found online, not accepted, or removed online. */
-    val needsAnswer: Int = 0,
-    val canOpenSync: Boolean = false,
 ) {
     val complete: Boolean get() = saved == total
-
-    /** A one-time download with every song here; a playlist that is kept offline goes on taking in new songs. */
-    val isFinishedDownload: Boolean get() = !canKeepOffline && !preparing && total > 0 && complete
 }
 
 internal fun playlistOfflineUi(
     rows: List<PlaylistDisplayRow>,
     savedRows: Int,
     link: CrossSyncPlaylistLink?,
-    changes: List<PlaylistChange> = emptyList(),
     preparing: Boolean = false,
+    /** Online songs that can't be downloaded any more. */
+    unavailable: Set<String> = emptySet(),
 ): PlaylistOfflineUi? {
-    val open = rows.count { (it is PlaylistDisplayRow.Online && it.localSong == null) || it is PlaylistDisplayRow.Pending }
+    val open = rows.count {
+        (it is PlaylistDisplayRow.Online && it.localSong == null && it.track.sourceId !in unavailable) ||
+            it is PlaylistDisplayRow.Pending
+    }
     val total = open + savedRows
     if (total == 0 && link == null) return null
-    val pending = rows.filterIsInstance<PlaylistDisplayRow.Pending>()
     return PlaylistOfflineUi(
         total = total,
         saved = savedRows,
-        active = pending.count { !it.item.isStopped },
-        failed = pending.count { it.item.isStopped },
+        active = rows.count { it is PlaylistDisplayRow.Pending && !it.item.isStopped },
         canKeepOffline = link != null,
         keepsOffline = link?.keepsOffline == true,
         preparing = preparing,
-        waitingToUpload = changes.count { it.kind == PlaylistChangeKind.UPLOADING || it.kind == PlaylistChangeKind.REMOVING },
-        needsAnswer = changes.count { it.needsAnswer },
-        canOpenSync = link != null && !link.autoLinked,
     )
 }
 
@@ -222,11 +213,3 @@ internal fun List<PlaylistDisplayRow>.coverArtwork(): List<String> = asSequence(
     .distinct()
     .take(PlaylistCollage.TILES)
     .toList()
-
-internal fun PlaylistOfflineUi.statusText(): String = when {
-    preparing -> "Looking up songs"
-    total == 0 -> "No songs yet"
-    complete -> if (total == 1) "The song is on this phone" else "All $total songs are on this phone"
-    active > 0 -> "$saved of $total on this phone, $active downloading"
-    else -> "$saved of $total on this phone"
-}

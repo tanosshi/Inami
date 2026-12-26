@@ -66,6 +66,9 @@ interface PlaylistRepository {
 
     suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>)
 
+    /** Puts [replacement] in the place of an online row whose source is gone. */
+    suspend fun replaceOnlineTrack(playlistId: Long, remoteTrackId: String, replacement: RemoteTrack) = Unit
+
     suspend fun clearResolvedOnlineTracks(playlistId: Long)
 
     suspend fun spotifyPlaylistLink(spotifyPlaylistId: String): SpotifyPlaylistLink?

@@ -79,22 +79,15 @@ class PlaylistRowsTest {
     }
 
     @Test
-    fun `offline summary counts saved, running and failed songs`() {
+    fun `offline summary counts saved and running songs, not those of a removed server`() {
         val pending = mapOf("b" to pending("b", PendingCrossSyncState.ACTIVE), "c" to pending("c", PendingCrossSyncState.FAILED))
         val plan = plan(listOf(1), rows = listOf(online("a", 1), online("b"), online("c"), online("d")), pending = pending)
         val ui = checkNotNull(playlistOfflineUi(plan.rows, savedRows = 1, link = null))
-        assertEquals(listOf(4, 1, 1, 1), listOf(ui.total, ui.saved, ui.active, ui.failed))
-        assertEquals("1 of 4 on this phone, 1 downloading", ui.statusText())
+        assertEquals(listOf(4, 1, 1), listOf(ui.total, ui.saved, ui.active))
+        assertEquals(3, playlistOfflineUi(plan.rows, savedRows = 1, link = null, unavailable = setOf("d"))?.total)
+        val gone = plan(emptyList(), rows = listOf(online("d"))).rows
+        assertEquals(null, playlistOfflineUi(gone, savedRows = 0, link = null, unavailable = setOf("d")))
         assertEquals(null, playlistOfflineUi(plan(listOf(1), rows = emptyList()).rows, savedRows = 0, link = null))
-    }
-
-    @Test
-    fun `only a complete one-time download is finished`() {
-        val once = PlaylistOfflineUi(total = 2, saved = 2, active = 0, failed = 0, canKeepOffline = false, keepsOffline = false)
-        assertEquals(true, once.isFinishedDownload)
-        assertEquals(false, once.copy(saved = 1).isFinishedDownload)
-        assertEquals(false, once.copy(preparing = true).isFinishedDownload)
-        assertEquals(false, once.copy(canKeepOffline = true, keepsOffline = true).isFinishedDownload)
     }
 
     @Test
@@ -113,8 +106,8 @@ class PlaylistRowsTest {
     }
 
     @Test
-    fun `the menu offers what the download bar would`() {
-        val once = PlaylistOfflineUi(total = 2, saved = 1, active = 0, failed = 0, canKeepOffline = false, keepsOffline = false)
+    fun `the menu offers the download that fits`() {
+        val once = PlaylistOfflineUi(total = 2, saved = 1, active = 0, canKeepOffline = false, keepsOffline = false)
         assertEquals(PlaylistDownloadChoice.DOWNLOAD, once.menuChoice)
         assertEquals(PlaylistDownloadChoice.STOP, once.copy(active = 1).menuChoice)
         assertEquals(null, once.copy(saved = 2).menuChoice)

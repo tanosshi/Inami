@@ -62,9 +62,17 @@ internal class MissingSongRecoveryImpl @Inject constructor(
     override val states: StateFlow<Map<Long, MissingSongRecoveryState>> = _states.asStateFlow()
     private val jobs = ConcurrentHashMap<Long, Job>()
 
-    override fun recover(song: Song) = launchRecovery(song) { runRecovery(song) }
+    override fun recover(song: Song) = launchRecovery(song.id) { runRecovery(song) }
 
-    override fun addAsOnlineEntry(playlistId: Long, song: Song) = launchRecovery(song) {
+    override fun replaceOnlineEntry(playlistId: Long, key: Long, track: RemoteTrack) = launchRecovery(key) {
+        if (settingsRepository.observeSettings().first().networking.isOffline) return@launchRecovery OFFLINE_FAILURE
+        val found = findOnlineTrack(track.title, track.artist.orEmpty(), track.durationMs)
+            ?: return@launchRecovery "No online match found for this song."
+        playlistRepository.replaceOnlineTrack(playlistId, track.sourceId, found)
+        null
+    }
+
+    override fun addAsOnlineEntry(playlistId: Long, song: Song) = launchRecovery(song.id) {
         if (settingsRepository.observeSettings().first().networking.isOffline) return@launchRecovery OFFLINE_FAILURE
         val track = findOnlineTrack(song) ?: return@launchRecovery "No online match found for this song."
         playlistRepository.addResolvedOnlineTracks(playlistId, listOf(track))
@@ -72,27 +80,27 @@ internal class MissingSongRecoveryImpl @Inject constructor(
         null
     }
 
-    private fun launchRecovery(song: Song, block: suspend () -> String?) {
-        if (jobs[song.id]?.isActive == true) return
-        setState(song.id, MissingSongRecoveryState.Searching)
+    private fun launchRecovery(key: Long, block: suspend () -> String?) {
+        if (jobs[key]?.isActive == true) return
+        setState(key, MissingSongRecoveryState.Searching)
         val job = appScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val failure = block()
                 if (failure == null) {
-                    _states.update { it - song.id }
+                    _states.update { it - key }
                 } else {
-                    setState(song.id, MissingSongRecoveryState.Failed(failure))
+                    setState(key, MissingSongRecoveryState.Failed(failure))
                 }
             } catch (error: CancellationException) {
-                _states.update { it - song.id }
+                _states.update { it - key }
                 throw error
             } catch (error: Throwable) {
-                setState(song.id, MissingSongRecoveryState.Failed(error.toUserMessage("Could not bring this song back.")))
+                setState(key, MissingSongRecoveryState.Failed(error.toUserMessage("Could not bring this song back.")))
             } finally {
-                jobs.remove(song.id)
+                jobs.remove(key)
             }
         }
-        jobs[song.id] = job
+        jobs[key] = job
         job.start()
     }
 
@@ -171,13 +179,15 @@ internal class MissingSongRecoveryImpl @Inject constructor(
         return true
     }
 
-    private suspend fun findOnlineTrack(song: Song): RemoteTrack? {
-        val query = listOf(song.artist, song.title).filter(String::isNotBlank).joinToString(" ")
+    private suspend fun findOnlineTrack(song: Song): RemoteTrack? = findOnlineTrack(song.title, song.artist, song.durationMs)
+
+    private suspend fun findOnlineTrack(title: String, artist: String, durationMs: Long): RemoteTrack? {
+        val query = listOf(artist, title).filter(String::isNotBlank).joinToString(" ")
         if (query.isBlank()) return null
         youtubeMusicRepository.searchTrack(query).getOrNull()
             ?.takeIf { candidate ->
                 TrackMatching.score(
-                    song.title, song.artist, song.durationMs,
+                    title, artist, durationMs,
                     candidate.title, candidate.artist, candidate.durationMs,
                 ) != null
             }
@@ -186,9 +196,9 @@ internal class MissingSongRecoveryImpl @Inject constructor(
             streamingRepository.search(query, SEARCH_LIMIT).firstOrNull { it !is InamiResult.Loading }
         } as? InamiResult.Success ?: return null
         return TrackMatching.best(
-            targetTitle = song.title,
-            targetArtist = song.artist,
-            targetDurationMs = song.durationMs,
+            targetTitle = title,
+            targetArtist = artist,
+            targetDurationMs = durationMs,
             candidates = results.data.filter { it.sourceUrl.isNotBlank() },
             title = RemoteTrack::title,
             artist = RemoteTrack::artist,

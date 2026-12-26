@@ -75,6 +75,7 @@ import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.service
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -111,7 +112,7 @@ internal fun PlaylistBuilderContent(
     onPlayAllOverride: (() -> Unit)? = null,
     onShuffleAllOverride: (() -> Unit)? = null,
     onShufflePlaylistTracks: ((tracks: List<Song>) -> Unit)? = null,
-    offlineActions: PlaylistOfflineActions? = null,
+    onKeepOffline: ((Boolean) -> Unit)? = null,
     notices: Flow<String> = emptyFlow(),
     streamingEnabled: Boolean = true,
     onlinePlaylistCanDelete: Boolean = false,
@@ -122,6 +123,7 @@ internal fun PlaylistBuilderContent(
     onResolveNotFound: (() -> Unit)? = null,
     onRecoverMissingSong: ((Song) -> Unit)? = null,
     onAddMissingAsOnline: ((Song) -> Unit)? = null,
+    onReAddOnline: ((RemoteTrack) -> Unit)? = null,
     onDismissRecovery: (Long) -> Unit = {},
     recommendations: PlaylistRecommendationsUi = PlaylistRecommendationsUi(),
     onLoadRecommendations: () -> Unit = {},
@@ -340,7 +342,7 @@ internal fun PlaylistBuilderContent(
                 onlineTracks = detail.onlineTracks,
                 pendingTracks = detail.pendingTracks,
                 offline = detail.offline,
-                offlineActions = offlineActions,
+                onKeepOffline = onKeepOffline,
                 choice = choice,
                 source = onlineService.takeIf { isOnlineOnly || detail.crossSyncLink?.let { it.synced && it.fromYouTubeMusic } == true },
                 movesRows = detail.movesRows,
@@ -365,6 +367,7 @@ internal fun PlaylistBuilderContent(
                     }
                 },
                 unavailableSongIds = detail.unavailableSongIds,
+                unavailableTrackIds = detail.unavailableTrackIds,
                 recoveries = detail.recoveries,
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
@@ -400,7 +403,9 @@ internal fun PlaylistBuilderContent(
                         onSongClick(songId)
                     }
                 },
-                onOnlineTrackClick = onOnlineTrackClick,
+                onOnlineTrackClick = { track ->
+                    if (track.sourceId in detail.unavailableTrackIds) onlineOptions = track else onOnlineTrackClick(track)
+                },
                 onSongOptions = { song ->
                     if (song.id in detail.unavailableSongIds) missingSongOptions = song else songOptions = song
                 },
@@ -451,7 +456,7 @@ internal fun PlaylistBuilderContent(
                             clearSelection()
                         },
                     )
-                    val downloadable = selectedOnlineTracks.filterNot { it.sourceId in savedTrackIds }
+                    val downloadable = selectedOnlineTracks.filterNot { it.sourceId in savedTrackIds || it.sourceId in detail.unavailableTrackIds }
                     if (songActions.onDownload != null && downloadable.isNotEmpty()) {
                         add(
                             SelectionAction("Download", Icons.Filled.Download) {
@@ -513,10 +518,11 @@ internal fun PlaylistBuilderContent(
 
     missingSongOptions?.let { song ->
         val recovery = detail.recoveries[song.id]
+        val onRemovedServer = song.streamSourceBackend == StreamSource.SERVER
         SongOptionsSheet(
             title = song.title,
             subtitle = song.artist.takeIf { it.isNotBlank() },
-            tertiary = missingSongStatusText(recovery),
+            tertiary = missingSongStatusText(recovery, onRemovedServer, inMenu = true),
             artworkModel = song.artworkUri,
             options = buildList {
                 if (onRecoverMissingSong != null && backendPolicy.localFiles && !recovery.isRecovering) {
@@ -528,7 +534,8 @@ internal fun PlaylistBuilderContent(
                     add(SheetOption(label, Icons.Filled.Download) { onRecoverMissingSong(song) })
                 }
                 if (onAddMissingAsOnline != null && !recovery.isRecovering) {
-                    add(SheetOption("Add as online entry", Icons.Filled.Cloud) { onAddMissingAsOnline(song) })
+                    val label = if (onRemovedServer) "Re-add as online entry" else "Add as online entry"
+                    add(SheetOption(label, Icons.Filled.Cloud) { onAddMissingAsOnline(song) })
                 }
                 if (song.artist.isNotBlank()) {
                     add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song.artist) })
@@ -589,7 +596,34 @@ internal fun PlaylistBuilderContent(
         )
     }
 
-    onlineOptions?.let { track ->
+    onlineOptions?.takeIf { it.sourceId in detail.unavailableTrackIds }?.let { track ->
+        val recoveryKey = onlineTrackPlaybackSongId(track)
+        val recovery = detail.recoveries[recoveryKey]
+        SongOptionsSheet(
+            title = track.title,
+            subtitle = track.artist,
+            tertiary = missingSongStatusText(recovery, onRemovedServer = true, inMenu = true),
+            artworkModel = track.thumbnailUrl,
+            options = buildList {
+                if (onReAddOnline != null && !recovery.isRecovering) {
+                    add(SheetOption("Re-add as online entry", Icons.Filled.Cloud) { onReAddOnline(track) })
+                }
+                track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
+                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(artist) })
+                }
+                add(SheetOption("Select", Icons.Filled.CheckCircle) { selectedOnlineTrackIds = selectedOnlineTrackIds + track.sourceId })
+                if (canRemoveSongs) {
+                    add(SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
+                        onDismissRecovery(recoveryKey)
+                        onRemoveSelection(emptySet(), setOf(track.sourceId))
+                    })
+                }
+            },
+            onDismiss = { onlineOptions = null },
+        )
+    }
+
+    onlineOptions?.takeIf { it.sourceId !in detail.unavailableTrackIds }?.let { track ->
         SongOptionsSheet(
             title = track.title,
             subtitle = track.artist ?: track.service.label,

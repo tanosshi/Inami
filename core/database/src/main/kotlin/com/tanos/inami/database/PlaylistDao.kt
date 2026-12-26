@@ -553,6 +553,31 @@ interface PlaylistDao {
         upsertOutgoing(fresh.filter { it.remoteTrackId in uploadable }.map { it.toOutgoingAdd(playlistId, nowSec) })
     }
 
+    /** Puts [item] where the playlist's own online row [remoteTrackId] stands. */
+    @Transaction
+    suspend fun replaceOwnOnlineItem(
+        playlistId: Long,
+        remoteTrackId: String,
+        item: CrossSyncRemoteItemEntity,
+        uploadable: Boolean,
+        nowSec: Long,
+    ) {
+        val items = onlineItems(playlistId)
+        val old = items.firstOrNull { it.provider == "RESOLVED" && it.remoteTrackId == remoteTrackId } ?: return
+        deleteOnlineItems(listOf(old))
+        if (items.any { it.remoteTrackId == item.remoteTrackId }) return
+        val placed = item.copy(
+            provider = old.provider,
+            remotePlaylistId = old.remotePlaylistId,
+            position = old.position,
+            addedAtSec = old.addedAtSec,
+            localSongId = old.localSongId,
+        )
+        upsertResolvedItems(listOf(placed))
+        val link = youtubeMusicLink(playlistId) ?: return
+        if (uploadable && !link.followOnly) upsertOutgoing(listOf(placed.toOutgoingAdd(playlistId, nowSec)))
+    }
+
     /** Takes a song out, together with its online row, which must not bring the song back. */
     @Transaction
     suspend fun removeSongAndItsOnlineItem(playlistId: Long, songId: Long, nowSec: Long) {

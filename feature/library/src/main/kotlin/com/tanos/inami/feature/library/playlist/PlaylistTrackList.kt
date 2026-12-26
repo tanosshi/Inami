@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -71,6 +70,7 @@ import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.SpotifyPlaylistLink
 import com.tanos.inami.model.service
 import kotlin.math.roundToInt
@@ -96,7 +96,7 @@ internal fun PlaylistTrackList(
     onlineTracks: List<RemoteTrack>,
     pendingTracks: List<PendingPlaylistTrackItem> = emptyList(),
     offline: PlaylistOfflineUi? = null,
-    offlineActions: PlaylistOfflineActions? = null,
+    onKeepOffline: ((Boolean) -> Unit)? = null,
     onlineError: String? = null,
     pendingPlayable: Boolean = false,
     recommendations: PlaylistRecommendationsUi = PlaylistRecommendationsUi(),
@@ -146,6 +146,7 @@ internal fun PlaylistTrackList(
     onToggleSongSelection: (Long) -> Unit,
     onToggleOnlineTrackSelection: (String) -> Unit,
     unavailableSongIds: Set<Long> = emptySet(),
+    unavailableTrackIds: Set<String> = emptySet(),
     recoveries: Map<Long, MissingSongRecoveryState> = emptyMap(),
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
@@ -205,7 +206,7 @@ internal fun PlaylistTrackList(
                 selectionActive = selectionActive,
                 fastScrollDragging = isFastScrollbarDragging,
                 offline = offline,
-                offlineActions = offlineActions,
+                onKeepOffline = onKeepOffline,
                 choice = choice,
                 source = source,
                 onPlay = onPlay,
@@ -326,6 +327,8 @@ internal fun PlaylistTrackList(
                     index = index,
                     track = row.track,
                     downloaded = row.localSong != null,
+                    unavailable = row.localSong == null && row.track.sourceId in unavailableTrackIds,
+                    recovery = recoveries[onlineTrackPlaybackSongId(row.track)],
                     showCover = showCovers,
                     isCurrent = playingSongId == (row.localSong?.id ?: onlineTrackPlaybackSongId(row.track)),
                     selected = selected,
@@ -376,15 +379,8 @@ internal fun PlaylistTrackRow(
         run = if (selected && selectionRun == SelectionRun.NONE) SelectionRun.SINGLE else selectionRun,
         restingCorner = PlaylistRowCorner,
     )
-    val contentAlpha by animateFloatAsState(
-        targetValue = when {
-            !unavailable -> 1f
-            recovery.isRecovering -> 0.6f
-            else -> 0.38f
-        },
-        animationSpec = InamiMotion.current.effects(),
-        label = "playlist song availability",
-    )
+    val contentAlpha by animateMissingSongAlpha(unavailable, recovery)
+    val onRemovedServer = song.streamSourceBackend == StreamSource.SERVER
     val highlightColor by animateColorAsState(
         targetValue = when {
             selected -> MaterialTheme.colorScheme.secondaryContainer
@@ -411,7 +407,7 @@ internal fun PlaylistTrackRow(
             .semantics {
                 this.selected = selected
                 when {
-                    unavailable -> stateDescription = missingSongStatusText(recovery)
+                    unavailable -> stateDescription = missingSongStatusText(recovery, onRemovedServer)
                     isCurrent -> stateDescription = "Currently playing"
                 }
             }
@@ -454,7 +450,7 @@ internal fun PlaylistTrackRow(
                 modifier = Modifier.graphicsLayer { alpha = contentAlpha },
             )
             AnimatedVisibility(visible = unavailable) {
-                MissingSongStatusLine(recovery)
+                MissingSongStatusLine(recovery, onRemovedServer = onRemovedServer)
             }
         }
         AnimatedVisibility(visible = unavailable) {
@@ -530,9 +526,12 @@ private fun OnlineTrackRow(
     onClick: () -> Unit,
     onOptions: () -> Unit,
     modifier: Modifier = Modifier,
+    unavailable: Boolean = false,
+    recovery: MissingSongRecoveryState? = null,
     selectionRun: SelectionRun = SelectionRun.NONE,
     reorderModifier: Modifier = Modifier,
 ) {
+    val contentAlpha by animateMissingSongAlpha(unavailable, recovery)
     val corners = animateSelectionRunCorners(
         run = if (selected && selectionRun == SelectionRun.NONE) SelectionRun.SINGLE else selectionRun,
         restingCorner = PlaylistRowCorner,
@@ -563,6 +562,7 @@ private fun OnlineTrackRow(
             .semantics {
                 this.selected = selected
                 when {
+                    unavailable -> stateDescription = missingSongStatusText(recovery, onRemovedServer = true)
                     isCurrent -> stateDescription = "Currently playing"
                     downloaded -> stateDescription = "On this phone"
                 }
@@ -580,6 +580,7 @@ private fun OnlineTrackRow(
             artwork = track.thumbnailUrl,
             showCover = showCover,
             isCurrent = isCurrent,
+            modifier = Modifier.graphicsLayer { alpha = contentAlpha },
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -589,6 +590,7 @@ private fun OnlineTrackRow(
                 fontWeight = playlistTrackFontWeight(isCurrent),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
             )
             val plays = LocalAutoPlaylistPlays.current[com.tanos.inami.data.AutoPlaylistStatus.onlinePlayCountKey(track.sourceId)]
             Text(
@@ -601,7 +603,14 @@ private fun OnlineTrackRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
             )
+            AnimatedVisibility(visible = unavailable) {
+                MissingSongStatusLine(recovery, onRemovedServer = true)
+            }
+        }
+        AnimatedVisibility(visible = unavailable) {
+            MissingSongIndicator(recovery)
         }
         AnimatedVisibility(visible = downloaded) {
             Icon(

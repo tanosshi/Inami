@@ -238,9 +238,10 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
         val listed = playlistDao.onlineItems(playlistId).distinctBy { it.remoteTrackId }.size
         var queued = 0
         var paused = 0
-        val blocked = if (link.keepsOffline && missing.isNotEmpty()) run.downloadsBlockedReason() else null
-        if (link.keepsOffline && missing.isNotEmpty()) {
-            if (blocked != null) paused = missing.size else queued = trackDownloader.enqueue(playlistId, missing)
+        val wanted = if (link.keepsOffline) linkedPlaylists.withoutRemovedServers(missing) else emptyList()
+        val blocked = if (wanted.isNotEmpty()) run.downloadsBlockedReason() else null
+        if (wanted.isNotEmpty()) {
+            if (blocked != null) paused = wanted.size else queued = trackDownloader.enqueue(playlistId, wanted)
         }
         val changes = playlistDao.outgoing(playlistId).groupingBy { it.kind }.eachCount()
         CrossSyncLog.step(

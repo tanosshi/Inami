@@ -2,6 +2,7 @@ package com.tanos.inami.feature.library.playlist
 
 import com.tanos.inami.feature.library.browse.namedLike
 import com.tanos.inami.model.EnrichmentContext
+import com.tanos.inami.model.MusicServer
 import com.tanos.inami.model.service
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.data.OnlineAccounts
@@ -18,6 +19,7 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MissingSongRecovery
+import com.tanos.inami.data.MusicServerRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistResolveController
 import com.tanos.inami.data.RecommendationRepository
@@ -53,7 +55,6 @@ import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PendingPlaylistTrack
 import kotlinx.coroutines.flow.first
 import com.tanos.inami.data.CrossSyncRepository
-import com.tanos.inami.data.PlaylistChange
 import com.tanos.inami.data.PlaylistOfflineController
 import com.tanos.inami.data.PlaylistOnlineRow
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -108,6 +109,7 @@ class PlaylistViewModel @Inject constructor(
     private val resolveController: PlaylistResolveController,
     private val libraryRepository: LibraryRepository,
     private val missingSongRecovery: MissingSongRecovery,
+    private val musicServers: MusicServerRepository,
     private val autoPlaylistRepository: com.tanos.inami.data.AutoPlaylistRepository,
     soundPlaylistRepository: com.tanos.inami.data.SoundPlaylistRepository,
     private val recommendationRepository: RecommendationRepository,
@@ -385,6 +387,11 @@ class PlaylistViewModel @Inject constructor(
         missingSongRecovery.addAsOnlineEntry(playlistId, song)
     }
 
+    fun reAddAsOnlineEntry(track: RemoteTrack) {
+        val playlistId = _detail.value.playlistId ?: return
+        missingSongRecovery.replaceOnlineEntry(playlistId, onlineTrackPlaybackSongId(track), track)
+    }
+
     fun dismissMissingSongRecovery(songId: Long) = missingSongRecovery.dismiss(songId)
 
     val resolveLogs: StateFlow<List<ResolveLogEntry>> get() = resolveController.logs
@@ -575,12 +582,6 @@ class PlaylistViewModel @Inject constructor(
     fun keepOnlinePlaylistOffline(playlist: YouTubeMusicPlaylist) = offlineController.keepOffline(playlist)
 
     fun setKeepOffline(playlistId: Long, enabled: Boolean) = offlineController.setKeepOffline(playlistId, enabled)
-
-    val hiddenDownloadBars = offlineController.hiddenBars
-
-    fun hideDownloadBar(key: String) = offlineController.hideBar(key)
-
-    fun retryFailedDownloads(playlistId: Long) = offlineController.retryFailed(playlistId)
 
     fun downloadTracks(playlistId: Long, tracks: List<RemoteTrack>) =
         offlineController.download(playlistId, tracks.mapTo(HashSet()) { it.sourceId })
@@ -827,7 +828,11 @@ class PlaylistViewModel @Inject constructor(
         mapNotNull { row ->
             when (row) {
                 is PlaylistDisplayRow.Local -> if (row.song.id in unavailable) null else null to row.song.toSpec()
-                is PlaylistDisplayRow.Online -> row.track.sourceId to (row.localSong?.toSpec() ?: row.track.toPendingStreamSpec())
+                is PlaylistDisplayRow.Online -> when {
+                    row.localSong != null -> row.track.sourceId to row.localSong.toSpec()
+                    row.track.isOnRemovedServer(musicServers.servers.value) -> null
+                    else -> row.track.sourceId to row.track.toPendingStreamSpec()
+                }
                 is PlaylistDisplayRow.Pending ->
                     if (settings.value.streamingEnabled) row.trackId to row.item.pending.remoteTrack.toPendingStreamSpec() else null
             }
@@ -840,7 +845,10 @@ class PlaylistViewModel @Inject constructor(
 
     private fun playRows(rows: List<PlaylistDisplayRow>, unavailable: Set<Long>, songId: Long?, shuffled: Boolean) {
         val queue = rows.toQueue(unavailable)
-        if (queue.isEmpty()) return
+        if (queue.isEmpty()) {
+            if (rows.isNotEmpty()) _notices.tryEmit(NOTHING_PLAYABLE)
+            return
+        }
         val start = when {
             shuffled -> queue.indices.random()
             songId != null -> queue.indexOfFirst { (trackId, spec) -> trackId == null && spec.id == songId.toString() }.coerceAtLeast(0)
@@ -988,7 +996,10 @@ class PlaylistViewModel @Inject constructor(
             onlineTracks.sortedBy { places[it.sourceId] ?: Int.MAX_VALUE }
                 .map { track -> saved[track.sourceId]?.toSpec() ?: track.toPendingStreamSpec() }
         }
-        if (queue.isEmpty()) return
+        if (queue.isEmpty()) {
+            _notices.tryEmit(NOTHING_PLAYABLE)
+            return
+        }
         playerController.setShuffleEnabled(false)
         playQueue(queue, 0)
     }
@@ -1145,17 +1156,19 @@ class PlaylistViewModel @Inject constructor(
                 playlistRepository.observeUnavailableSongIds(playlistId),
                 ::StoredPlaylist,
             )
-            val changes = playlistRepository.observePlaylistChanges()
-                .map { all -> all.filter { it.playlistId == playlistId } }
-                .distinctUntilChanged()
             combine(
                 stored,
                 observePendingItems(playlistId),
-                combine(changes, offlineController.preparing) { list, preparing -> list to (playlistId in preparing) },
+                offlineController.preparing.map { playlistId in it }.distinctUntilChanged(),
                 completedInitialSyncs,
-                settings.map { it.streamingEnabled to it.minimalQuickFilterEnabled }.distinctUntilChanged(),
-            ) { playlist, pending, (outgoing, preparing), completedSyncs, (streaming, minimal) ->
-                playlist.toDetailUpdate(pending, outgoing, preparing, streaming, minimal, playlistId in completedSyncs)
+                combine(
+                    settings.map { it.streamingEnabled to it.minimalQuickFilterEnabled }.distinctUntilChanged(),
+                    musicServers.servers,
+                    ::Pair,
+                ),
+            ) { playlist, pending, preparing, completedSyncs, (shown, servers) ->
+                val (streaming, minimal) = shown
+                playlist.toDetailUpdate(pending, preparing, streaming, minimal, playlistId in completedSyncs, servers)
             }
                 .conflate()
                 .flowOn(defaultDispatcher)
@@ -1204,13 +1217,15 @@ class PlaylistViewModel @Inject constructor(
 
     private fun StoredPlaylist.toDetailUpdate(
         pending: Map<String, PendingPlaylistTrackItem>,
-        changes: List<PlaylistChange>,
         preparing: Boolean,
         streaming: Boolean,
         minimalFilter: Boolean,
         initialSyncDone: Boolean,
+        servers: List<MusicServer>?,
     ): PlaylistDetailState {
-        val plan = planPlaylistRows(members, unavailable, onlineRows, pending, streaming)
+        // Trying a failed download again can't work without its server; the plain row offers what can.
+        val open = pending.filterNot { (_, item) -> item.isStopped && item.pending.remoteTrack.isOnRemovedServer(servers) }
+        val plan = planPlaylistRows(members, unavailable, onlineRows, open, streaming)
         val rows = if (!minimalFilter) {
             plan.rows
         } else {
@@ -1220,16 +1235,19 @@ class PlaylistViewModel @Inject constructor(
         }
         val shown = plan.songs.mapTo(HashSet()) { it.id }
         val saved = onlineRows.count { it.localSongId in shown && it.localSongId !in unavailable }
+        val onlineTracks = rows.mapNotNull { (it as? PlaylistDisplayRow.Online)?.track }
+        val unavailableTracks = onlineTracks.filter { it.isOnRemovedServer(servers) }.mapTo(HashSet()) { it.sourceId }
         return PlaylistDetailState(
             playlist = playlist,
             crossSyncLink = link,
             tracks = plan.songs,
             memberIds = members.map { it.id },
             rows = rows,
-            onlineTracks = rows.mapNotNull { (it as? PlaylistDisplayRow.Online)?.track },
+            onlineTracks = onlineTracks,
             pendingTracks = rows.mapNotNull { (it as? PlaylistDisplayRow.Pending)?.item },
-            offline = playlistOfflineUi(rows, saved, link, changes, preparing).takeIf { streaming || pending.isNotEmpty() },
+            offline = playlistOfflineUi(rows, saved, link, preparing, unavailableTracks).takeIf { streaming || pending.isNotEmpty() },
             unavailableSongIds = unavailable,
+            unavailableTrackIds = unavailableTracks,
             loaded = link == null || link.lastSyncedAtSec != null || initialSyncDone,
         )
     }
@@ -1244,6 +1262,7 @@ class PlaylistViewModel @Inject constructor(
         pendingTracks = pendingTracks,
         offline = offline,
         unavailableSongIds = unavailableSongIds,
+        unavailableTrackIds = unavailableTrackIds,
         loaded = loaded,
         error = null,
     )
@@ -1498,6 +1517,7 @@ class PlaylistViewModel @Inject constructor(
     }
 
     private companion object {
+        const val NOTHING_PLAYABLE = "None of these songs can play right now."
         const val MAX_STREAM_PREFETCH_COUNT = 24
     }
 }

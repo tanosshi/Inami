@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.PlaylistOfflineController
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.canOnlyFollow
 import com.tanos.inami.feature.library.browse.ArtistPickerHost
@@ -66,8 +65,6 @@ fun OnlinePlaylistScreen(
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     val copy by viewModel.onlineCopy.collectAsStateWithLifecycle()
     val downloadsAvailable = LocalProviders.current.supports(ProviderCapability.DOWNLOAD)
-    val hiddenBars by viewModel.hiddenDownloadBars.collectAsStateWithLifecycle()
-    val barKey = PlaylistOfflineController.barKey(playlistId = -1L, remotePlaylistId = playlistId)
     val onlineCopies by viewModel.onlineCopies.collectAsStateWithLifecycle()
     val choice by viewModel.onlineChoice.collectAsStateWithLifecycle()
     val connection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
@@ -147,16 +144,14 @@ fun OnlinePlaylistScreen(
         onOpenCrossSync = copy.link
             ?.takeUnless { it.autoLinked }
             ?.let { link -> { onOpenCrossSync(link.localPlaylistId) } },
-        offlineActions = PlaylistOfflineActions(
-            onKeepOffline = { on ->
+        onKeepOffline = if (downloadsAvailable) {
+            { on ->
                 if (on) ytm.playlist?.let(viewModel::keepOnlinePlaylistOffline)
                 else copy.playlistId?.let { viewModel.setKeepOffline(it, enabled = false) }
-            },
-            onRetryFailed = { copy.playlistId?.let(viewModel::retryFailedDownloads) },
-            onOpenSync = { copy.playlistId?.let(onOpenCrossSync) },
-            barHidden = hiddenBars?.contains(barKey) != false,
-            onHideBar = { viewModel.hideDownloadBar(barKey) },
-        ).takeIf { downloadsAvailable },
+            }
+        } else {
+            null
+        },
         notices = viewModel.notices,
         onRetryPendingTrack = viewModel::retryPendingCrossSyncTrack,
         onRemovePendingTrack = viewModel::removePendingCrossSyncTrack,

@@ -273,22 +273,35 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             playlistId = playlistId,
             uploadable = tracks.filter { service != null && it.canGoTo(service) }.mapTo(HashSet()) { it.sourceId },
             nowSec = nowSec,
-            items = tracks.distinctBy { it.sourceId }.map { track ->
-                CrossSyncRemoteItemEntity(
-                    provider = RESOLVED_PROVIDER,
-                    remotePlaylistId = resolvedKey(playlistId),
-                    remoteTrackId = track.sourceId,
-                    position = 0,
-                    addedAtSec = nowSec,
-                    sourceUrl = track.sourceUrl,
-                    title = track.title,
-                    artist = track.artist?.uploaderArtistOrNull(),
-                    durationMs = track.durationMs,
-                    thumbnailUrl = track.thumbnailUrl,
-                )
-            },
+            items = tracks.distinctBy { it.sourceId }.map { it.toResolvedItem(playlistId, nowSec) },
         )
     }
+
+    override suspend fun replaceOnlineTrack(playlistId: Long, remoteTrackId: String, replacement: RemoteTrack): Unit =
+        withContext(ioDispatcher) {
+            val nowSec = Instant.now().epochSecond
+            val service = playlistDao.youtubeMusicLink(playlistId)?.service
+            playlistDao.replaceOwnOnlineItem(
+                playlistId = playlistId,
+                remoteTrackId = remoteTrackId,
+                item = replacement.toResolvedItem(playlistId, nowSec),
+                uploadable = service != null && replacement.canGoTo(service),
+                nowSec = nowSec,
+            )
+        }
+
+    private fun RemoteTrack.toResolvedItem(playlistId: Long, nowSec: Long) = CrossSyncRemoteItemEntity(
+        provider = RESOLVED_PROVIDER,
+        remotePlaylistId = resolvedKey(playlistId),
+        remoteTrackId = sourceId,
+        position = 0,
+        addedAtSec = nowSec,
+        sourceUrl = sourceUrl,
+        title = title,
+        artist = artist?.uploaderArtistOrNull(),
+        durationMs = durationMs,
+        thumbnailUrl = thumbnailUrl,
+    )
 
     override suspend fun clearResolvedOnlineTracks(playlistId: Long): Unit = withContext(ioDispatcher) {
         playlistDao.deleteResolvedItems(resolvedKey(playlistId))

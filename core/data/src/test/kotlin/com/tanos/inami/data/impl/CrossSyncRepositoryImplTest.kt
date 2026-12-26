@@ -4,10 +4,7 @@ import com.tanos.inami.data.SpotifyRepository
 import com.tanos.inami.data.PlaylistAccount
 import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.data.PlaylistRowId
-import org.junit.Assert.assertFalse
-import com.tanos.inami.data.PlaylistOfflineController
-import java.io.File
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.tanos.inami.data.servers.MusicServerStore
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import androidx.room.Room
@@ -62,7 +59,8 @@ class CrossSyncRepositoryImplTest {
     private val accounts = OnlineAccounts(online, spotify)
     private val downloader = FakeDownloader()
     private val settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns settings }
-    private val store = LinkedPlaylistStore(db.playlistDao(), db.songDao(), Dispatchers.Default)
+    private val musicServers = mockk<MusicServerStore> { every { connections } returns MutableStateFlow(emptyList()) }
+    private val store = LinkedPlaylistStore(db.playlistDao(), db.songDao(), musicServers, Dispatchers.Default)
     private val playlists = PlaylistRepositoryImpl(
         context = RuntimeEnvironment.getApplication(),
         playlistDao = db.playlistDao(),
@@ -92,18 +90,9 @@ class CrossSyncRepositoryImplTest {
         crossSyncRepository = sync,
         downloader = downloader,
         linkedPlaylists = store,
-        dataStore = PreferenceDataStoreFactory.create(scope = scope) { File.createTempFile("bars", ".preferences_pb").apply { delete() } },
         appScope = scope,
         ioDispatcher = Dispatchers.IO,
     )
-
-    @Test
-    fun `a download bar that was swiped away stays away for that playlist`() = runBlocking {
-        offline.hideBar(PlaylistOfflineController.barKey(4, "VLPL1"))
-        val hidden = withTimeout(5_000) { offline.hiddenBars.first { !it.isNullOrEmpty() } }
-        assertEquals(setOf(PlaylistOfflineController.barKey(-1, "PL1")), hidden)
-        assertFalse(PlaylistOfflineController.barKey(4, null) in hidden!!)
-    }
 
     @After
     fun tearDown() {
@@ -127,6 +116,20 @@ class CrossSyncRepositoryImplTest {
         assertEquals(1, report.tracksPushed)
         assertEquals(mapOf("shared00001" to shared, "online00001" to null, "found000001" to mine), backing(playlist))
         assertTrue(changes(playlist).isEmpty())
+    }
+
+    @Test
+    fun `songs of a removed server are not downloaded`() = run {
+        val address = "inami-server://gone/song/1"
+        val gone = track("online00001", "Gone").copy(sourceId = address, sourceUrl = address, backend = StreamSource.SERVER)
+        val requests = listOf(CrossSyncDownloadRequest(gone, 0), CrossSyncDownloadRequest(track("online00002", "Here"), 1))
+        assertEquals(listOf("online00002"), store.withoutRemovedServers(requests).map { it.track.sourceId })
+
+        val playlist = playlists.createPlaylist("Mix")
+        playlists.addResolvedOnlineTracks(playlist, listOf(gone))
+        val message = scope.async(start = CoroutineStart.UNDISPATCHED) { offline.messages.first() }
+        offline.setKeepOffline(playlist, enabled = true)
+        assertEquals("The songs that aren't on this phone are from a server you removed.", withTimeout(5_000) { message.await() })
     }
 
     @Test

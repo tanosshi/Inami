@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.PlaylistOfflineController
 import com.tanos.inami.feature.library.browse.ArtistPickerHost
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.library.model.UiState
@@ -60,9 +59,10 @@ fun PlaylistBuilderScreen(
         .collectAsStateWithLifecycle(emptyMap())
     val screenStyle = appSettings.libraryDisplay.playlistScreenStyle
     val downloadsAvailable = LocalProviders.current.supports(ProviderCapability.DOWNLOAD)
-    val hiddenBars by viewModel.hiddenDownloadBars.collectAsStateWithLifecycle()
-    val barKey = PlaylistOfflineController.barKey(playlistId, detail.crossSyncLink?.remotePlaylistId)
     val mixed = remember(detail.rows) { detail.rows.any { it !is PlaylistDisplayRow.Local } }
+    val nonePlayable = remember(detail.tracks, detail.unavailableSongIds) {
+        detail.tracks.isNotEmpty() && detail.tracks.all { it.id in detail.unavailableSongIds }
+    }
     val playlistKey = playlistId.toString()
     val rowOrder by viewModel.rowOrder.collectAsStateWithLifecycle()
     val orderKnown = rowOrder.playlistKey == playlistKey
@@ -111,6 +111,7 @@ fun PlaylistBuilderScreen(
         onRecoverMissingSong = viewModel::recoverMissingSong.takeIf { LocalProviders.current.supports(ProviderCapability.DOWNLOAD) },
         // Online rows only render while streaming is on, so the swap would hide the song otherwise.
         onAddMissingAsOnline = viewModel::addMissingSongAsOnlineEntry.takeIf { appSettings.streamingEnabled },
+        onReAddOnline = viewModel::reAddAsOnlineEntry.takeIf { LocalProviders.current.supports(ProviderCapability.SEARCH) },
         onDismissRecovery = viewModel::dismissMissingSongRecovery,
         isRefreshing = detail.refreshing,
         onRefresh = { viewModel.refreshDetail(playlistId) },
@@ -123,17 +124,15 @@ fun PlaylistBuilderScreen(
         } else {
             null
         },
-        offlineActions = PlaylistOfflineActions(
-            onKeepOffline = { viewModel.setKeepOffline(playlistId, it) },
-            onRetryFailed = { viewModel.retryFailedDownloads(playlistId) },
-            onOpenSync = { onOpenCrossSync(playlistId) },
-            barHidden = hiddenBars?.contains(barKey) != false,
-            onHideBar = { viewModel.hideDownloadBar(barKey) },
-        ).takeIf { downloadsAvailable },
+        onKeepOffline = if (downloadsAvailable) {
+            { viewModel.setKeepOffline(playlistId, it) }
+        } else {
+            null
+        },
         notices = viewModel.notices,
         streamingEnabled = appSettings.streamingEnabled,
-        onPlayAllOverride = { viewModel.playMixed() }.takeIf { mixed },
-        onShuffleAllOverride = { viewModel.playMixed(shuffled = true) }.takeIf { mixed },
+        onPlayAllOverride = { viewModel.playMixed() }.takeIf { mixed || nonePlayable },
+        onShuffleAllOverride = { viewModel.playMixed(shuffled = true) }.takeIf { mixed || nonePlayable },
         onDeletePlaylist = {
             viewModel.deletePlaylist(playlistId, onNavigateUp)
         },

@@ -144,12 +144,6 @@ interface PlaylistOfflineController {
     /** Playlists whose songs are being looked up before their downloads start. */
     val preparing: StateFlow<Set<Long>>
 
-    /** Playlists whose download bar the user swiped away, by [barKey]. Null until it is known. */
-    val hiddenBars: StateFlow<Set<String>?>
-
-    /** Removes the download bar of one playlist for good; its menu still has the downloads. */
-    fun hideBar(key: String)
-
     /**
      * Downloads every song of the playlist that is not on this phone. A linked playlist also downloads songs added
      * later; switching that off stops its downloads and keeps the finished ones.
@@ -170,10 +164,4 @@ interface PlaylistOfflineController {
 
     /** Turns an online playlist into one of this phone that no longer follows it. Returns its id. */
     suspend fun makeLocalCopy(playlist: YouTubeMusicPlaylist): Result<Long>
-
-    companion object {
-        /** A playlist that follows an online one has the same key in both places it is shown. */
-        fun barKey(playlistId: Long, remotePlaylistId: String?): String =
-            remotePlaylistId?.let { "online:" + it.removePrefix("VL") } ?: "local:$playlistId"
-    }
 }

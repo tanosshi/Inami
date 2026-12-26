@@ -35,6 +35,8 @@ data class PlaylistDetailState(
     val onlineError: String? = null,
     val error: String? = null,
     val unavailableSongIds: Set<Long> = emptySet(),
+    /** Online rows whose server was removed. */
+    val unavailableTrackIds: Set<String> = emptySet(),
     val recoveries: Map<Long, MissingSongRecoveryState> = emptyMap(),
     val refreshing: Boolean = false,
 ) {

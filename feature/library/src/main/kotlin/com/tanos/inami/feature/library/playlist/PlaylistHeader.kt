@@ -49,7 +49,7 @@ internal fun PlaylistHeader(
     onShare: () -> Unit,
     onOpenCrossSync: (() -> Unit)? = null,
     offline: PlaylistOfflineUi? = null,
-    offlineActions: PlaylistOfflineActions? = null,
+    onKeepOffline: ((Boolean) -> Unit)? = null,
     onlinePlaylistCanDelete: Boolean = false,
     isOnlineOnly: Boolean = false,
     onlinePlaylistInLibrary: Boolean? = null,
@@ -97,14 +97,6 @@ internal fun PlaylistHeader(
     Column {
         StyledPlaylistHeader(ui, actions)
         choice?.invoke(!selectionActive)
-        if (offline != null && offlineActions != null) {
-            PlaylistOfflineBar(
-                ui = offline,
-                actions = offlineActions,
-                enabled = !selectionActive,
-                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-            )
-        }
         if (order != null && totalTracks > 1) {
             PlaylistSortRow(
                 sort = order.sort,
@@ -118,8 +110,8 @@ internal fun PlaylistHeader(
         }
     }
     if (showActionsSheet) {
-        val download = offline?.menuChoice?.takeIf { offlineActions != null && offline.total > 0 }
-        val onDownloadChoice: (PlaylistDownloadChoice) -> Unit = { offlineActions?.onKeepOffline?.invoke(it.startsDownloads) }
+        val download = offline?.menuChoice?.takeIf { onKeepOffline != null && offline.total > 0 }
+        val onDownloadChoice: (PlaylistDownloadChoice) -> Unit = { onKeepOffline?.invoke(it.startsDownloads) }
         if (isOnlineOnly) {
             OnlinePlaylistActionsSheet(
                 title = playlist.name,

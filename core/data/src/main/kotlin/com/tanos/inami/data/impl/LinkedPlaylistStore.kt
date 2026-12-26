@@ -1,5 +1,7 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.MusicServerUris
+import com.tanos.inami.data.servers.MusicServerStore
 import com.tanos.inami.model.spotifyUri
 import com.tanos.inami.model.SpotifyIds
 import com.tanos.inami.model.OnlineService
@@ -26,6 +28,7 @@ import kotlinx.coroutines.withContext
 internal class LinkedPlaylistStore @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val songDao: SongDao,
+    private val musicServers: MusicServerStore,
     @param:Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) {
     private class SentChange(val added: Boolean, val atMs: Long)
@@ -120,6 +123,12 @@ internal class LinkedPlaylistStore @Inject constructor(
         return items.mapIndexedNotNull { index, item ->
             if (item.localSongId in present) null else CrossSyncDownloadRequest(item.toRemoteTrack(), index)
         }
+    }
+
+    /** Leaves out songs whose server was removed, since nothing is left to download them from. */
+    fun withoutRemovedServers(requests: List<CrossSyncDownloadRequest>): List<CrossSyncDownloadRequest> {
+        val signedIn = musicServers.connections.value?.map { it.id }
+        return requests.filterNot { MusicServerUris.isOnRemovedServer(it.track.sourceUrl, signedIn) }
     }
 
     suspend fun downloadedSongs(): DownloadedSongs {
