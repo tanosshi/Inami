@@ -18,12 +18,14 @@ import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.TranslationProvider
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -141,6 +143,26 @@ class LyricsSyncedUpgradeTest {
 
         coVerify(exactly = 2) { fetcher.lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) }
         assertNull(stored.lastOrNull()?.lyricsMissAtEpochMs)
+    }
+
+    @Test
+    fun `translated lines are timed word by word like the original`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cached = MetadataCacheEntity(
+            songId = 1,
+            lyrics = synced,
+            translatedLyrics = "[00:01.00]Erste Zeile hier\n[00:04.00]Zweite Zeile",
+            translatedLang = "de",
+            translationProvider = TranslationProvider.GOOGLE_GTX.name,
+        )
+        val dao = mockk<MetadataCacheDao>(relaxed = true) { every { observe(1) } returns flowOf(cached) }
+
+        val lyrics = repository(EnricherBehavior(), onlineFetcher(), dispatcher, dao).observeTranslation(1).first()?.lyrics
+
+        val line = (lyrics as Lyrics.Synced).lines.first()
+        assertEquals("Erste Zeile hier", line.words.joinToString("") { it.text })
+        assertEquals(3, line.words.size)
+        assertTrue(line.words.last().endMs <= 4_000)
     }
 
     @Test

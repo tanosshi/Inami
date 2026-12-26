@@ -121,13 +121,19 @@ internal class LyricsRepositoryImpl @Inject constructor(
         }
 
     override fun observeTranslation(songId: Long): Flow<TranslatedLyrics?> =
-        dao.observe(songId).map { entity ->
-            val text = entity?.translatedLyrics?.takeIf { it.isNotBlank() } ?: return@map null
+        combine(
+            dao.observe(songId),
+            settingsRepository.observeSettings()
+                .map { it.wordSyncedLyrics && it.predictiveWordLyrics }
+                .distinctUntilChanged(),
+        ) { entity, estimateWords ->
+            val text = entity?.translatedLyrics?.takeIf { it.isNotBlank() } ?: return@combine null
             val provider = entity.translationProvider
                 ?.let { name -> runCatching { TranslationProvider.valueOf(name) }.getOrNull() }
-                ?: return@map null
+                ?: return@combine null
             TranslatedLyrics(
-                lyrics = LrcParser.parse(text, process = false),
+                // A translation only has line times, so its words can only be estimated.
+                lyrics = LrcParser.parse(text, process = false, wordTiming = estimateWords, predictWords = estimateWords),
                 language = entity.translatedLang.orEmpty(),
                 provider = provider,
             )
