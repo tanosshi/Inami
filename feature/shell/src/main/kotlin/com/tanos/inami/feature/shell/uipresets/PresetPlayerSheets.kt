@@ -82,6 +82,7 @@ import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.player.PlayerUiState
 import com.tanos.inami.feature.player.ambience.AmbienceSheet
+import com.tanos.inami.feature.player.SpeedPitchSheet
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.player.ProvidePlayerSeekData
 import com.tanos.inami.feature.player.QueueSheet
@@ -359,6 +360,8 @@ fun DiscodPlayerSheetContent(
                 Spacer(Modifier.width(6.dp))
                 var menuOpen by remember { mutableStateOf(false) }
                 var ambienceOpen by remember { mutableStateOf(false) }
+                var speedOpen by remember { mutableStateOf(false) }
+                if (speedOpen) SpeedPitchSheet(onDismiss = { speedOpen = false })
                 if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
                 Box {
                     IconButton(
@@ -384,6 +387,10 @@ fun DiscodPlayerSheetContent(
                                 onClick = { haptic.quickClick(); menuOpen = false; onOpenQueue() },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text("Speed and pitch") },
+                            onClick = { haptic.quickClick(); menuOpen = false; speedOpen = true },
+                        )
                         DropdownMenuItem(
                             text = { Text("Ambience") },
                             onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },

@@ -430,7 +430,7 @@ internal fun SettingsRowText(
             title,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-            maxLines = if (whole) Int.MAX_VALUE else 2,
+            maxLines = if (whole) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis,
         )
         if (subtitle != null) {
@@ -438,7 +438,7 @@ internal fun SettingsRowText(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = subtitleColor.copy(alpha = subtitleColor.alpha * alpha),
-                maxLines = if (whole) Int.MAX_VALUE else 3,
+                maxLines = if (whole) Int.MAX_VALUE else 5,
                 overflow = TextOverflow.Ellipsis,
             )
         }

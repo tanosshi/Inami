@@ -38,6 +38,7 @@ import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.playback.analysis.WaveformData
 
 /** The singing line, rolling up as each line starts; long lines shrink a little before they wrap. */
@@ -178,7 +179,11 @@ internal fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: 
         state.shuffleEnabled -> "Shuffle on"
         else -> "Shuffle off"
     }
-    PlayerCustomAction.REPEAT -> "Repeat"
+    PlayerCustomAction.REPEAT -> when (state.repeatMode) {
+        RepeatMode.OFF -> "Repeat off"
+        RepeatMode.ALL -> "Repeat all"
+        RepeatMode.ONE -> "Repeat one"
+    }
     PlayerCustomAction.COMMENTS -> "Comments"
     PlayerCustomAction.AMBIENCE -> if (state.ambienceOn) "Ambience on" else "Ambience"
 }

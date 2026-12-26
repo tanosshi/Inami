@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -363,7 +365,14 @@ private fun HomeSectionList(
                             SettingsRowIcon(title = section.label, icon = sectionIcon(section))
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
-                            Text(section.label, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val titleStyle = MaterialTheme.typography.titleMediumEmphasized
+                            Text(
+                                section.label,
+                                style = titleStyle,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = titleStyle.fontSize),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             SectionStatus(visible = setting.visible, status = status, loaded = loaded, range = range)
                         }
                         Icon(
@@ -406,7 +415,7 @@ private fun SectionStatus(visible: Boolean, status: HomeSectionAvailability?, lo
         !visible -> "Hidden" to MaterialTheme.colorScheme.onSurfaceVariant
         !loaded || status == null -> "Checking…" to MaterialTheme.colorScheme.onSurfaceVariant
         status.ready -> "On Home" to MaterialTheme.colorScheme.primary
-        else -> "Waiting, tap for why" to MaterialTheme.colorScheme.tertiary
+        else -> "Waiting" to MaterialTheme.colorScheme.tertiary
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
         Box(Modifier.size(8.dp).background(color, CircleShape))

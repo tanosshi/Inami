@@ -125,6 +125,9 @@ private fun PlaybackErrorDialog(
     onSkip: () -> Unit,
 ) {
     var showDetails by rememberSaveable { mutableStateOf(false) }
+    val fullError = remember(rawError, streamErrors) {
+        (listOf(rawError) + streamErrors.map { "${it.source}: ${it.reason}" }).joinToString("\n\n")
+    }
     val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -169,7 +172,7 @@ private fun PlaybackErrorDialog(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        failure.reason,
+                                        failure.shortReason,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -199,7 +202,7 @@ private fun PlaybackErrorDialog(
                     Surface(shape = cardShapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                         SelectionContainer {
                             Text(
-                                rawError,
+                                fullError,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                             )

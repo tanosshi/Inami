@@ -15,6 +15,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.countOf
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MetadataService
 import com.tanos.inami.data.PhoneMemory
@@ -101,7 +102,7 @@ internal fun CoversHint(
     LaunchedEffect(songs) {
         val count = songs ?: return@LaunchedEffect
         val result = snackbar.showSnackbar(
-            message = "${count.grouped()} songs have no cover. Find them?",
+            message = if (count == 1) "1 song has no cover. Find it?" else "${countOf(count, "song")} have no cover. Find them?",
             actionLabel = "Choose sources",
             withDismissAction = true,
             duration = SnackbarDuration.Indefinite,

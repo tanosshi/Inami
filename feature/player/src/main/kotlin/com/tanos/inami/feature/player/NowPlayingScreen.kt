@@ -493,8 +493,7 @@ fun NowPlayingScreen(
                         showSectionSeparator = showSectionSeparator,
                         playShapeCorner = (if (playButtonAnimateRadius && state.isPlaying) playButtonPlayingRadiusDp else playButtonCornerRadiusDp).dp,
                         playShapeWide = playButtonWide,
-                        sleepLabel = state.sleepTimer.remainingLabel()
-                            ?.takeIf { state.sleepTimer is com.tanos.inami.playback.SleepTimerState.Running },
+                        note = state.topBarNote(),
                     ),
                     callbacks = SkinCallbacks(
                         onAction = actionClick,
@@ -525,7 +524,7 @@ fun NowPlayingScreen(
                     else -> null
                 }
                 val centerDevice = outputRoute.placedAt(style, OutputDevicePosition.CENTER_TOP_BAR) != null
-                val sleepRunning = state.sleepTimer is com.tanos.inami.playback.SleepTimerState.Running
+                val note = state.topBarNote()
                 PlayerStyleTheme(style, forceImmersive = overArtwork) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                 // Actions get the bar's free side (half of it beside a centred title); what does not fit goes to
@@ -535,7 +534,7 @@ fun NowPlayingScreen(
                         overflowPosition == PlayerOverflowPosition.TOP_BAR,
                         outputRoute.placedAt(style, OutputDevicePosition.TOP_BAR) != null,
                         topBarStyle == PlayerTopBarStyle.COLLAPSIBLE,
-                    ).count { it } - (if (sleepRunning) TopBarSleepLabel else 0.dp)
+                    ).count { it } - (if (note != null) TopBarNoteWidth else 0.dp)
                 val actionSlots = (actionBudget / TopBarSlot).toInt().coerceAtLeast(0)
                 val shownTopActions = if (topActions.size <= actionSlots) topActions else topActions.take((actionSlots - 1).coerceAtLeast(0))
                 val moreTopActions = topActions.drop(shownTopActions.size)
@@ -572,7 +571,6 @@ fun NowPlayingScreen(
                         scrolledContainerColor = Color.Transparent,
                     ),
                     actions = {
-                        val sleepLabel = state.sleepTimer.remainingLabel()
                         if (topBarStyle != PlayerTopBarStyle.COLLAPSIBLE) topActionsRow()
                         if (topBarStyle == PlayerTopBarStyle.COLLAPSIBLE && topActions.isNotEmpty()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -593,9 +591,9 @@ fun NowPlayingScreen(
                                 }
                             }
                         }
-                        if (sleepLabel != null && sleepRunning) {
+                        if (note != null) {
                             Text(
-                                text = sleepLabel,
+                                text = note,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(end = 8.dp),
@@ -603,7 +601,7 @@ fun NowPlayingScreen(
                         }
                         outputDevice(OutputDevicePosition.TOP_BAR, false)
                         if (overflowPosition == PlayerOverflowPosition.TOP_BAR) {
-                            StyledIconButton(Icons.Filled.MoreHoriz, "Song properties", onOpenSongOptions)
+                            StyledIconButton(Icons.Filled.MoreHoriz, "Song options", onOpenSongOptions)
                         }
                     },
                 )
@@ -1221,4 +1219,4 @@ private val LandscapeLyricMinHeight = 440.dp
 private val TopBarSlot = 48.dp
 private val TopBarNavReserve = 64.dp
 private val TopBarTitleHalf = 64.dp
-private val TopBarSleepLabel = 56.dp
+private val TopBarNoteWidth = 56.dp

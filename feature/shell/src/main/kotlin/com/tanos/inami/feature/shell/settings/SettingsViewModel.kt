@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.countOf
 import com.tanos.inami.data.LyricsExportSummary
 import com.tanos.inami.feature.shell.settings.songinfo.songInfoKinds
 import com.tanos.inami.model.ColorSource
@@ -521,7 +522,7 @@ class SettingsViewModel @Inject constructor(
     fun connectAccount(service: OnlineService, cookieText: String) {
         viewModelScope.launch {
             accounts.of(service).connect(cookieText)
-                .onSuccess { _userMessage.value = "${service.label} linked. ${it.playlists.size} playlists loaded." }
+                .onSuccess { _userMessage.value = "${service.label} linked. ${countOf(it.playlists.size, "playlist")} loaded." }
                 .onFailure { _userMessage.value = it.readableMessage() }
         }
     }
@@ -610,6 +611,21 @@ class SettingsViewModel @Inject constructor(
 
     fun setVolumeNormalizationEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setVolumeNormalizationEnabled(enabled) }
+
+    fun setFadeOnPause(enabled: Boolean) =
+        launchUpdate { settingsRepository.setFadeOnPause(enabled) }
+
+    fun setPlayOnHeadphones(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayOnHeadphones(enabled) }
+
+    fun setPlayAlongsideApps(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayAlongsideApps(enabled) }
+
+    fun setSongGapSeconds(seconds: Int) =
+        launchUpdate { settingsRepository.setSongGapSeconds(seconds) }
+
+    fun setHideExplicitSongs(enabled: Boolean) =
+        launchUpdate { settingsRepository.setHideExplicitSongs(enabled) }
 
     fun setSkipSilence(enabled: Boolean) =
         launchUpdate { settingsRepository.setSkipSilence(enabled) }

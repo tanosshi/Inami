@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell
 
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.countOf
 import com.tanos.inami.common.userMessage
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -124,7 +125,7 @@ class ArtistLibraryViewModel @Inject constructor(
         if (songIds.isEmpty()) return
         viewModelScope.launch {
             runCatching { playlistRepository.addToPlaylist(playlistId, songIds) }
-                .onSuccess { message.value = "Added ${songIds.size} songs to playlist" }
+                .onSuccess { message.value = "Added ${countOf(songIds.size, "song")} to playlist" }
                 .onFailure { message.value = it.userMessage ?: "Could not add songs to playlist" }
         }
     }
@@ -143,7 +144,7 @@ class ArtistLibraryViewModel @Inject constructor(
         viewModelScope.launch {
             // Through the library being shown: another device's songs go to its recycle bin, never this phone's.
             runCatching { musicRepository.recycleSongs(songIds) }
-                .onSuccess { moved -> message.value = if (moved) "Removed ${songIds.size} songs from your library" else "Could not remove songs from library" }
+                .onSuccess { moved -> message.value = if (moved) "Removed ${countOf(songIds.size, "song")} from your library" else "Could not remove songs from library" }
                 .onFailure { message.value = com.tanos.inami.app.actionFailureText(it, it.userMessage ?: "Could not remove songs from library") }
         }
     }
@@ -155,7 +156,7 @@ class ArtistLibraryViewModel @Inject constructor(
 
 /** An artist's library songs grouped by album. Songs without an album tag stay together at the end of their sort. */
 internal fun artistLibraryPage(songs: List<Song>, artistId: Long, sort: ArtistMusicSort): ArtistLibraryUiState {
-    val byKey = songs.groupBy { song -> song.album.trim().lowercase(Locale.ROOT).takeUnless { it == UNKNOWN_TAG }.orEmpty() }
+    val byKey = songs.groupBy { song -> song.album.trim().lowercase(Locale.ROOT).takeUnless { it in UNKNOWN_TAGS }.orEmpty() }
         .mapValues { (_, albumSongs) -> albumSongs.sortedWith(AlbumOrder) }
     val albums = byKey.map { (key, albumSongs) -> albumSongs.toArtistAlbum(key, artistId) }
         .sortedBy { it.release.title.lowercase(Locale.ROOT) }
@@ -213,7 +214,7 @@ private fun List<Song>.toArtistAlbum(key: String, artistId: Long): ArtistAlbumUi
     )
 }
 
-private const val UNKNOWN_TAG = "<unknown>"
+private val UNKNOWN_TAGS = setOf("<unknown>", "unknown album")
 private val AlbumOrder: Comparator<Song> = compareBy<Song> { it.discNumber }
     .thenBy { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }
     .thenBy { it.title.lowercase(Locale.ROOT) }

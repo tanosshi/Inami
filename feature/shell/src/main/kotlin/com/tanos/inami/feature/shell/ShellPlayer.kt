@@ -37,6 +37,8 @@ import com.tanos.inami.feature.library.browse.ArtistPickerHost
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.player.PlayerScreen
 import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
+import com.tanos.inami.feature.player.SpeedPitchSheet
+import com.tanos.inami.feature.player.summary
 import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.reportMiniPlayerBounds
 import com.tanos.inami.feature.shell.nav.AlbumDetail
@@ -123,8 +125,11 @@ internal fun DefaultPlayer(
                 onOpenProperties = { id -> onBack(); onOpen(SongProperties(id)) },
                 onOpenArtistByName = { name -> onBack(); onOpen(artistByName(name)) },
                 fromPlayer = true,
+                onOpenSpeed = { pages.showSpeedPitch = true },
+                speedSummary = settings.playbackRate.summary(),
             )
         }
+        if (pages.showSpeedPitch) SpeedPitchSheet(onDismiss = { pages.showSpeedPitch = false })
     }
 }
 

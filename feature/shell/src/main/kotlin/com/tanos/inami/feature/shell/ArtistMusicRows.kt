@@ -147,4 +147,3 @@ internal fun listeningTime(durationMs: Long): String? {
     }
 }
 
-internal fun countOf(count: Int, noun: String): String = "$count $noun${if (count == 1) "" else "s"}"

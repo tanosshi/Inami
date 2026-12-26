@@ -223,9 +223,12 @@ internal fun BottomNavChrome(
                         cover = cover,
                     )
                 }
-                WideMiniPlayerHost {
-                    AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
-                        miniPlayer(true, cover != null)
+                // Around the rounded mini player the tab below would peek out under a covering page.
+                Box(if (chromeCovered) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier) {
+                    WideMiniPlayerHost {
+                        AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
+                            miniPlayer(true, cover != null)
+                        }
                     }
                 }
             }

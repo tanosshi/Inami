@@ -2,6 +2,9 @@ package com.tanos.inami.feature.shell.settings.playback
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,13 +23,30 @@ import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.settingsIconFor
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FeatureId
+import com.tanos.inami.model.SongGapRange
 import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.songTransition
+import com.tanos.inami.feature.player.SpeedPitchSheet
+import com.tanos.inami.feature.player.summary
+import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
 import kotlin.math.roundToInt
 
 internal const val TRANSITION_TITLE = "Transition"
+private const val SPEED_PITCH_TITLE = "Speed and pitch"
+
+@Composable
+private fun SpeedPitchRow(rate: PlaybackRate) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    SettingsNavigationRow(
+        icon = settingsIconFor(SPEED_PITCH_TITLE),
+        title = SPEED_PITCH_TITLE,
+        subtitle = rate.summary() ?: stringResource(R.string.settings_speed_pitch_normal),
+        onClick = { choosing = true },
+    )
+    if (choosing) SpeedPitchSheet(onDismiss = { choosing = false })
+}
 
 @Composable
 internal fun PlaybackSettings(
@@ -47,6 +67,8 @@ internal fun PlaybackSettings(
         onClick = links.equalizer,
     )
     SettingsFeatureLine(FeatureId.EQUALIZER)
+    SpeedPitchRow(settings.playbackRate)
+    SoundEffectsRow(settings.soundShape)
     SwitchRow(
         title = stringResource(R.string.shell_volume_normalization),
         subtitle = stringResource(R.string.settings_quiet_and_loud_songs_play_about_equally),
@@ -76,6 +98,18 @@ internal fun PlaybackSettings(
         onSelect = viewModel::setSongTransition,
         label = SongTransition::label,
     )
+    SettingsRevealedRows(transition == SongTransition.NONE) {
+        val shortPause = stringResource(R.string.settings_song_gap_short)
+        SettingsSliderRow(
+            title = stringResource(R.string.settings_song_gap),
+            value = settings.songGapSeconds.toFloat(),
+            valueRange = SongGapRange.first.toFloat()..SongGapRange.last.toFloat(),
+            steps = SongGapRange.last - SongGapRange.first - 1,
+            valueLabel = { if (it.roundToInt() == 0) shortPause else "${it.roundToInt()} s" },
+            onValueCommit = { viewModel.setSongGapSeconds(it.roundToInt()) },
+            icon = settingsIconFor(stringResource(R.string.settings_song_gap)),
+        )
+    }
     SettingsRevealedRows(transition == SongTransition.CROSSFADE) {
         SettingsSliderRow(
             title = stringResource(R.string.settings_crossfade_duration),
@@ -87,6 +121,28 @@ internal fun PlaybackSettings(
             icon = settingsIconFor(stringResource(R.string.settings_crossfade_duration)),
         )
     }
+
+    SettingsSubheader(stringResource(R.string.settings_play_and_pause))
+    SwitchRow(
+        title = stringResource(R.string.settings_fade_on_pause),
+        subtitle = stringResource(R.string.settings_fade_on_pause_help),
+        checked = settings.fadeOnPause,
+        onCheckedChange = viewModel::setFadeOnPause,
+    )
+    SwitchRow(
+        title = stringResource(R.string.settings_play_on_headphones),
+        subtitle = stringResource(R.string.settings_play_on_headphones_help),
+        checked = settings.playOnHeadphones,
+        onCheckedChange = viewModel::setPlayOnHeadphones,
+    )
+    SwitchRow(
+        title = stringResource(R.string.settings_play_alongside),
+        subtitle = stringResource(
+            if (settings.playAlongsideApps) R.string.settings_play_alongside_on else R.string.settings_play_alongside_off,
+        ),
+        checked = settings.playAlongsideApps,
+        onCheckedChange = viewModel::setPlayAlongsideApps,
+    )
 
     SettingsSubheader(stringResource(R.string.settings_what_plays_next))
     SwitchRow(

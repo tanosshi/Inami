@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiTooltip
@@ -426,7 +428,7 @@ private fun StorageHero(
                     TextButton(onClick = { haptic.quickClick(); onRetry() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_try_again)) }
                 }
                 snapshot == null -> Unit
-                safeBytes > 0L -> Button(
+                safeBytes >= WORTH_CLEANING_BYTES -> Button(
                     onClick = { haptic.quickClick(); onQuickClean() },
                     enabled = !cleaning,
                     shapes = ButtonDefaults.shapes(),
@@ -497,14 +499,12 @@ private fun CleanRow(item: CleanableItem, cleaning: Boolean, busy: Boolean, onCl
                 Icon(item.target.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        item.target.label(),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                FlowRow(
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(item.target.label(), style = MaterialTheme.typography.titleSmall)
                     RiskChip(item.target.risk)
                 }
                 Text(
@@ -555,7 +555,7 @@ private fun FootprintCard(inami: InamiFootprint) {
                             usage.area.description(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -586,7 +586,7 @@ private fun MusicCard(music: MusicFootprint, binEnabled: Boolean, onEmptyBin: ()
     val hours = music.durationMs / 3_600_000L
     SectionCard(
         title = stringResource(R.string.storage_your_music),
-        subtitle = stringResource(R.string.storage_of_listening, songCount(music.songs), if (hours > 0) "$hours hours" else "under an hour"),
+        subtitle = stringResource(R.string.storage_of_listening, songCount(music.songs), if (hours > 0) countOf(hours, "hour") else "under an hour"),
         icon = Icons.Filled.LibraryMusic,
         iconShape = MaterialShapes.Pill.toShape(),
         iconContainer = colors.primaryContainer,
@@ -768,3 +768,6 @@ private fun EmptyBinDialog(music: MusicFootprint, onConfirm: () -> Unit, onDismi
 
 private const val COLLAPSED_AREAS = 6
 private const val LOW_SPACE_BYTES = 2L * 1024L * 1024L * 1024L
+
+/** A few leftover bytes in a cache folder are not worth a full-width button. */
+private const val WORTH_CLEANING_BYTES = 1024L * 1024L

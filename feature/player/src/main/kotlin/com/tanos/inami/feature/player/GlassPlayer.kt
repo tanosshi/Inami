@@ -169,7 +169,7 @@ internal fun GlassPortrait(
                 }
             }
             Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                model.sleepLabel?.let {
+                model.note?.let {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = playerInk.copy(alpha = 0.85f))
                 }
                 model.at(PlayerActionPosition.TOP_BAR).forEach { action -> GlassAction(action, model, callbacks, size = 44.dp, iconSize = 22.dp) }

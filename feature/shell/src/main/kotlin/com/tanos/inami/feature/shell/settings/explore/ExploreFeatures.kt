@@ -204,7 +204,10 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
         feature(
             this, "Online lyrics", "For songs that came without any", Icons.Rounded.CloudDownload,
             row(SettingsCategory.LYRICS, "Lyrics sources"), keywords = "find lyrics internet synced lrclib",
-        ) { it.of(FeatureId.ONLINE_LYRICS) }
+        ) { facts ->
+            // Without a source only the lyrics in the files show, and those are not what this is about.
+            if (facts.features[FeatureId.ONLINE_LYRICS] is FeatureStatus.Partly) FeatureState.SetUp else facts.of(FeatureId.ONLINE_LYRICS)
+        }
         feature(
             this, "Word-by-word lyrics", "Each word lights up as it is sung", Icons.Rounded.Mic,
             setting(SettingsCategory.LYRICS, SettingsSearchId.WORD_SYNCED_LYRICS),
@@ -328,7 +331,7 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
         ) { on(it.discordOn) }
     }
     with(ExploreGroup.LOOK) {
-        feature(this, "Player look", "Three players to choose from, each yours to change", Icons.Rounded.Style, FeaturePlace.Page(PlayerLook))
+        feature(this, "Player look", "Seven looks to choose from, each yours to change", Icons.Rounded.Style, FeaturePlace.Page(PlayerLook))
         feature(
             this, "Home screen widgets", "Design your own in Widget Studio", Icons.Rounded.Widgets,
             setting(SettingsCategory.WIDGETS, SettingsSearchId.HOME_SCREEN_WIDGETS),

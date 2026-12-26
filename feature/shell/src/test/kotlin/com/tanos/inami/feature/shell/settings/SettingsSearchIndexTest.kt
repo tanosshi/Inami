@@ -37,6 +37,9 @@ class SettingsSearchIndexTest {
             "font" to "Font",
             "music folders" to "Music folders",
             "sleep timer" to "Sleep timer",
+            "playback speed" to "Speed and pitch",
+            "speed" to "Speed and pitch",
+            "explicit" to "Hide explicit songs",
             "sponsorblock" to "Skip non-music parts",
             "recycling bin" to "Recycling bin",
             "app icon" to "App icon & name",
@@ -47,9 +50,8 @@ class SettingsSearchIndexTest {
 
     @Test
     fun `features Inami doesn't have are named instead of guessed`() {
-        assertEquals("Playback speed", settingsFeatureNotAvailableYet("Playback speed"))
-        assertEquals("Android Auto", settingsFeatureNotAvailableYet(" android  auto "))
-        assertEquals("Chromecast", settingsFeatureNotAvailableYet("chromecast"))
+        assertEquals("Chromecast", settingsFeatureNotAvailableYet(" google  cast "))
+        assertEquals(null, settingsFeatureNotAvailableYet("Playback speed"))
         assertEquals(null, settingsFeatureNotAvailableYet("sleep timer"))
     }
 

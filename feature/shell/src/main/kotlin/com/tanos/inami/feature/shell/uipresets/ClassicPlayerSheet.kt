@@ -56,7 +56,6 @@ import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.HERO_ARTWORK_REQUEST_PX
 import com.tanos.inami.designsystem.component.ModalBottomSheet
@@ -66,8 +65,8 @@ import com.tanos.inami.designsystem.component.SwipeSkipDirection
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.library.browse.SongActionsViewModel
-import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
+import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.feature.lyrics.LyricsPlaybackClock
 import com.tanos.inami.feature.lyrics.LyricsUiState
 import com.tanos.inami.feature.lyrics.LyricsViewModel
@@ -79,6 +78,7 @@ import com.tanos.inami.feature.player.PlayerUiState
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.player.ProvidePlayerSeekData
 import com.tanos.inami.feature.player.ambience.AmbienceSheet
+import com.tanos.inami.feature.player.SpeedPitchSheet
 import com.tanos.inami.feature.shell.AlbumColorViewModel
 import com.tanos.inami.feature.shell.DefaultCommentsOverlay
 import com.tanos.inami.feature.shell.shells.BlurredCoverBackdrop
@@ -244,14 +244,7 @@ internal fun PresetPlaylistPicker(song: Song, onDismiss: () -> Unit, viewModel: 
     val haptic = LocalHapticController.current
     PlaylistPickerSheet(
         items = remember(playlists) {
-            playlists.filterNot { it.isSmart }.map { playlist ->
-                PlaylistPickerItem(
-                    id = playlist.id.toString(),
-                    title = playlist.name,
-                    supportingText = if (playlist.trackCount == 1) "1 song" else "${playlist.trackCount} songs",
-                    artworkUri = playlist.coverModel,
-                )
-            }
+            playlists.toPickerItems()
         },
         onSelect = { item ->
             haptic.quickClick()
@@ -313,6 +306,7 @@ fun ClassicPlayerSheetContent(
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var ambienceOpen by remember { mutableStateOf(false) }
+    var speedOpen by remember { mutableStateOf(false) }
 
     BackHandler(enabled = lyricsExpanded) { lyricsExpanded = false }
     LaunchedEffect(song?.id, autoLoadComments) {
@@ -355,6 +349,7 @@ fun ClassicPlayerSheetContent(
                         if (showQueue) {
                             DropdownMenuItem(text = { Text("Up next") }, onClick = { menuOpen = false; onOpenQueue() })
                         }
+                        DropdownMenuItem(text = { Text("Speed and pitch") }, onClick = { menuOpen = false; speedOpen = true })
                         DropdownMenuItem(text = { Text("Ambience") }, onClick = { menuOpen = false; ambienceOpen = true })
                     }
                 },
@@ -472,6 +467,7 @@ fun ClassicPlayerSheetContent(
         }
     }
 
+    if (speedOpen) SpeedPitchSheet(onDismiss = { speedOpen = false })
     if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
 }
 

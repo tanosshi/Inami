@@ -25,7 +25,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +51,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.timeAgo
+import com.tanos.inami.common.countOf
+import com.tanos.inami.data.HistoryExporter
 import com.tanos.inami.data.OnlineCopy
 import com.tanos.inami.data.PhoneMemory
 import com.tanos.inami.data.toggle
@@ -63,7 +67,10 @@ import com.tanos.inami.designsystem.theme.joined
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.settings.LoginTransferSettings
 import com.tanos.inami.feature.shell.settings.SettingsFeatureLine
+import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsPlainItem
+import com.tanos.inami.feature.shell.settings.SettingsRowChevron
+import com.tanos.inami.feature.shell.settings.settingsIconFor
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SettingsViewModel
 import com.tanos.inami.feature.shell.settings.SwitchRow
@@ -77,7 +84,9 @@ import com.tanos.inami.feature.shell.setup.SetupImportViewModel
 import com.tanos.inami.model.FeatureId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -99,6 +108,55 @@ internal class BackupSettingsViewModel @Inject constructor(
     fun remind(on: Boolean) {
         viewModelScope.launch { reminder.turn(on) }
     }
+}
+
+internal sealed interface HistoryExportStep {
+    data object Idle : HistoryExportStep
+    data object Writing : HistoryExportStep
+    data class Done(val listens: Int) : HistoryExportStep
+    data object Failed : HistoryExportStep
+}
+
+@HiltViewModel
+internal class HistoryExportViewModel @Inject constructor(private val exporter: HistoryExporter) : ViewModel() {
+    private val _step = MutableStateFlow<HistoryExportStep>(HistoryExportStep.Idle)
+    val step: StateFlow<HistoryExportStep> = _step.asStateFlow()
+
+    fun export(uri: String) {
+        if (_step.value == HistoryExportStep.Writing) return
+        _step.value = HistoryExportStep.Writing
+        viewModelScope.launch {
+            _step.value = exporter.export(uri).fold({ HistoryExportStep.Done(it) }, { HistoryExportStep.Failed })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HistoryExportRow(viewModel: HistoryExportViewModel = hiltViewModel()) {
+    val step by viewModel.step.collectAsStateWithLifecycle()
+    val haptic = LocalHapticController.current
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(HISTORY_TYPE)) { uri ->
+        if (uri != null) viewModel.export(uri.toString())
+    }
+    LaunchedEffect(step) { if (step is HistoryExportStep.Done) haptic.successPulse() }
+    val title = stringResource(R.string.settings_export_history)
+    SettingsNavigationRow(
+        icon = settingsIconFor(title),
+        title = title,
+        subtitle = when (val now = step) {
+            HistoryExportStep.Idle -> stringResource(R.string.settings_export_history_help)
+            HistoryExportStep.Writing -> stringResource(R.string.settings_export_history_writing)
+            is HistoryExportStep.Done -> stringResource(R.string.settings_export_history_done, countOf(now.listens, "listen"))
+            HistoryExportStep.Failed -> stringResource(R.string.settings_export_history_failed)
+        },
+        subtitleColor = if (step == HistoryExportStep.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        enabled = step != HistoryExportStep.Writing,
+        onClick = { saver.launch("inami-history.csv") },
+        trailing = {
+            if (step == HistoryExportStep.Writing) LoadingIndicator(Modifier.size(32.dp)) else SettingsRowChevron()
+        },
+    )
 }
 
 /** Everything that brings a library to another phone or into Inami. */
@@ -191,6 +249,7 @@ internal fun BackupSettings(
         onCheckedChange = { on -> health.toggle(FeatureId.NOTIFICATIONS, on) { viewModel.remind(on) } },
     )
     if (state?.reminder == true) SettingsFeatureLine(FeatureId.NOTIFICATIONS)
+    HistoryExportRow()
 
     SettingsSubheader(stringResource(R.string.settings_from_another_app))
     SettingsPlainItem {
@@ -300,6 +359,7 @@ private fun MoveDataCard(copy: OnlineCopy?, onSend: () -> Unit, onReceive: () ->
 }
 
 private const val BACKUP_TYPE = "application/json"
+private const val HISTORY_TYPE = "text/csv"
 internal const val CREATE_BACKUP_TITLE = "Create a backup"
 internal const val RESTORE_BACKUP_TITLE = "Restore a backup"
 internal const val MOVE_DATA_TITLE = "Move my data"

@@ -22,6 +22,10 @@
     <string name="data_short_sync">playlist updates</string>
     <string name="data_short_updates">update checks</string>
     <string name="data_saver_what">Holds back what Inami loads by itself. What you tap always loads.</string>
+    <string name="data_quality">Online sound quality</string>
+    <string name="data_quality_best_help">Songs from YouTube play in the best quality there is</string>
+    <string name="data_quality_small_help">Songs from YouTube use about half the data, on every network. Whole files from Soulseek are not streamed.</string>
+    <string name="data_quality_waits_for_saver">Data saver plays the smaller size right now</string>
     <string name="data_saver_when">Save data</string>
     <string name="data_saver_mobile_help">Also on hotspots and on Wi-Fi you marked as metered</string>
     <string name="data_saver_always_help">On every network, Wi-Fi too</string>

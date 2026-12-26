@@ -109,7 +109,14 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.PLAYER, "Progress bar style", "The shape of the seek bar", "wavy seek bar slider squiggly"),
     row(SettingsCategory.PLAYER, "Swipe to change song", "Swipe the album art or the whole page", "gesture swipe next previous skip"),
     row(SettingsCategory.PLAYBACK, "Sleep timer", "Stop the music after a while", "fall asleep stop music bedtime"),
+    row(SettingsCategory.PLAYBACK, "Speed and pitch", "Play songs faster, slower, higher or deeper", "playback song speed tempo control play faster slow down speed up nightcore slowed semitone key transpose tune"),
+    row(SettingsCategory.PLAYBACK, "Sound effects", "Bass boost, reverb, balance and mono", "bass booster stronger low end echo hall room 3d spatial left right one ear hearing single earbud mono stereo channel mix slowed reverb"),
+    row(SettingsCategory.PLAYBACK, "Pause between songs", "Seconds of silence before the next song", "gap delay silence between tracks wait", target = TRANSITION_TITLE),
+    row(SettingsCategory.PLAYBACK, "Fade when pausing", "The sound goes down and up gently", "soft pause resume smooth fade out in"),
+    row(SettingsCategory.PLAYBACK, "Play when headphones connect", "Goes on by itself with headphones or in the car", "android auto bluetooth autoplay headset car start automatically resume earbuds"),
+    row(SettingsCategory.PLAYBACK, "Play alongside other apps", "Music keeps playing when another app makes sound", "audio focus mix two apps at once video game duck background"),
     row(SettingsCategory.PLAYBACK, "Crossfade duration", "How long songs overlap", "fade length seconds", target = TRANSITION_TITLE),
+    row(SettingsCategory.NETWORKING, "Online sound quality", "Best, or smaller to use less data", "stream quality bitrate kbps low high audio quality youtube", requires = needs(ProviderCapability.SEARCH)),
     row(SettingsCategory.LIBRARY, "Audio analysis", "Tempo, energy and mood of your songs", "bpm analyse songs index"),
     row(SettingsCategory.EXTERNAL_AUDIO, HI_FI_TITLE, "One button for direct, bit-perfect sound", "hifi hi-fi preset audiophile lossless hires dac one tap"),
     row(SettingsCategory.EXTERNAL_AUDIO, SIGNAL_PATH_TITLE, "Every step from the file to your ears", "proof bit perfect resampled sample rate what is playing"),
@@ -156,6 +163,10 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.TRANSLATION, "Show translate icon on lyrics", "A button on the lyrics page", "translate button hide"),
     row(SettingsCategory.DOWNLOADS, "Concurrent downloads", "How many songs download at once", "parallel downloads speed limit"),
     row(
+        SettingsCategory.PROVIDERS, "Hide explicit songs", "Leave out songs YouTube Music marks as explicit",
+        "explicit clean kids children swearing parental filter content", requires = needs(ProviderCapability.SEARCH),
+    ),
+    row(
         SettingsCategory.PROVIDERS, "Hide AI music", "Leave out artists on community lists of AI music",
         "ai generated artists blocklist block suno udio slop anti ai", "spotai surasshu blocked artists",
         requires = needs(ProviderCapability.SEARCH),
@@ -187,6 +198,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
         SettingsCategory.BACKUP_SYNC, MOVE_DATA_TITLE, "To another phone, online and locked with a password",
         "send receive transfer data new phone online cloud upload link temporary password",
     ),
+    row(SettingsCategory.BACKUP_SYNC, "Export listening history", "Every listen as a table for a spreadsheet", "csv excel sheets plays log stats scrobbles download my data"),
     row(SettingsCategory.BACKUP_SYNC, "Remind me once a month", "A notification when the last backup gets old", "backup reminder notification"),
     row(
         SettingsCategory.BACKUP_SYNC, IMPORT_TITLE, "Playlists, equalizer presets and stats",
@@ -217,8 +229,6 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
 )
 
 private val unavailableFeatures: Map<String, String> = buildMap {
-    listOf("playback speed", "speed", "song speed", "play faster", "tempo control").forEach { put(it, "Playback speed") }
-    listOf("android auto", "car", "car mode", "auto car").forEach { put(it, "Android Auto") }
     listOf("chromecast", "cast", "google cast", "cast to tv").forEach { put(it, "Chromecast") }
 }
 

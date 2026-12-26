@@ -43,6 +43,7 @@ internal class ShellPages {
     var showFullPlayer by flag()
     var showFreshMixPicker by flag()
     var showPlayerSongOptions by mutableStateOf(false)
+    var showSpeedPitch by flag()
     var playerCardHidden by mutableStateOf(false)
     var showSettings by flag()
     var settingsSearchActive by flag()

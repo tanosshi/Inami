@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -40,7 +41,11 @@ import androidx.compose.material.icons.filled.GTranslate
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Hd
+import androidx.compose.material.icons.filled.Explicit
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Insights
@@ -76,11 +81,12 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SurroundSound
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Sync
@@ -188,6 +194,13 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Smart shuffle" to { Icons.Filled.ShuffleOn },
     "Volume normalization" to { Icons.Filled.GraphicEq },
     "Skip silence" to { Icons.Filled.FastForward },
+    "Speed and pitch" to { Icons.Filled.Speed },
+    "Export listening history" to { Icons.Filled.TableChart },
+    "Sound effects" to { Icons.Filled.SurroundSound },
+    "Pause between songs" to { Icons.Filled.HourglassEmpty },
+    "Fade when pausing" to { Icons.AutoMirrored.Filled.VolumeDown },
+    "Play when headphones connect" to { Icons.Filled.Headphones },
+    "Play alongside other apps" to { Icons.Filled.Layers },
     "Sound playlists" to { Icons.Filled.GraphicEq },
     "Floating lyrics" to { Icons.Filled.PictureInPicture },
     "Remove duplicates" to { Icons.Filled.FilterNone },
@@ -199,6 +212,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Tidy artist list" to { Icons.Filled.FilterList },
     "Better covers for streamed songs" to { Icons.Filled.Image },
     "Deezer artist search" to { Icons.Filled.PersonSearch },
+    "Hide explicit songs" to { Icons.Filled.Explicit },
     "Hide AI music" to { Icons.Filled.SmartToy },
     "Skip non-music parts" to { Icons.Filled.ContentCut },
     "Keep synced lyrics in time" to { Icons.Filled.Lyrics },

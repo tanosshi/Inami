@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Waves
@@ -60,6 +62,7 @@ import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.NotificationPlayerAction
+import com.tanos.inami.model.withNotificationAction
 import com.tanos.inami.model.NotificationSmallIcon
 import com.tanos.inami.model.normalizeNotificationPlayerActions
 import com.tanos.inami.playback.session.smallIconRes
@@ -256,7 +259,7 @@ private fun NotificationButtonsEditor(
             AvailableActionRow(
                 action = action,
                 enabled = enabled.size < MAX_ACTIONS,
-                onAdd = { update(enabled + action) },
+                onAdd = { update(enabled.withNotificationAction(action)) },
             )
         }
     }
@@ -376,8 +379,10 @@ private fun NotificationPlayerAction.label(): String = when (this) {
     NotificationPlayerAction.PREVIOUS -> "Back"
     NotificationPlayerAction.STOP -> "Stop"
     NotificationPlayerAction.NEXT -> "Forward"
-    NotificationPlayerAction.AUTOPLAY -> "Autoplay"
+    NotificationPlayerAction.AUTOPLAY -> "Repeat"
     NotificationPlayerAction.AMBIENCE -> "Ambience"
+    NotificationPlayerAction.SEEK_BACK -> "Back 10 s"
+    NotificationPlayerAction.SEEK_FORWARD -> "Forward 10 s"
 }
 
 private fun NotificationPlayerAction.description(): String = when (this) {
@@ -385,8 +390,10 @@ private fun NotificationPlayerAction.description(): String = when (this) {
     NotificationPlayerAction.PREVIOUS -> "Go to the previous song"
     NotificationPlayerAction.STOP -> "Stop playback"
     NotificationPlayerAction.NEXT -> "Go to the next song"
-    NotificationPlayerAction.AUTOPLAY -> "Cycle autoplay off, on, and loop one"
+    NotificationPlayerAction.AUTOPLAY -> "Repeat all, one song or nothing"
     NotificationPlayerAction.AMBIENCE -> "Turn background sounds on or off"
+    NotificationPlayerAction.SEEK_BACK -> "Go back a little in the song"
+    NotificationPlayerAction.SEEK_FORWARD -> "Go ahead a little in the song"
 }
 
 private fun NotificationPlayerAction.icon(): ImageVector = when (this) {
@@ -396,4 +403,6 @@ private fun NotificationPlayerAction.icon(): ImageVector = when (this) {
     NotificationPlayerAction.NEXT -> Icons.Rounded.SkipNext
     NotificationPlayerAction.AUTOPLAY -> Icons.Rounded.Repeat
     NotificationPlayerAction.AMBIENCE -> Icons.Rounded.Waves
+    NotificationPlayerAction.SEEK_BACK -> Icons.Rounded.Replay10
+    NotificationPlayerAction.SEEK_FORWARD -> Icons.Rounded.Forward10
 }

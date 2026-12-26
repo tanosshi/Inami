@@ -125,6 +125,12 @@ internal fun AccountsSettings(
             onCheckedChange = viewModel::setDeezerArtistSearchEnabled,
             feature = FeatureId.DEEZER_ARTISTS,
         )
+        SwitchRow(
+            title = stringResource(R.string.settings_hide_explicit),
+            subtitle = stringResource(R.string.settings_hide_explicit_help),
+            checked = settings.hideExplicitSongs,
+            onCheckedChange = viewModel::setHideExplicitSongs,
+        )
         AiMusicSettingsRows(settings.aiMusic, settings.networking.isOffline, onChange = viewModel::setAiMusic)
         SwitchRow(
             title = stringResource(R.string.settings_show_resolving_status),

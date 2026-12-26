@@ -88,6 +88,7 @@ import com.tanos.inami.provider.ui.LocalOpenProviderRoute
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.remote.android.RemoteHostService
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -201,8 +202,9 @@ private fun InamiShellContent(
         playerBarViewModel.setFreshMixSurfaceVisible(freshMixSurfaceVisible)
     }
 
-    LaunchedEffect(backStack.topLevelRoute) {
-        pages.showFullPlayer = false
+    // The tab that is already open is not a change, or rotating the phone would close the player.
+    LaunchedEffect(backStack) {
+        snapshotFlow { backStack.topLevelRoute }.drop(1).collect { pages.showFullPlayer = false }
     }
 
     LaunchedEffect(activeDownloadIds) {
@@ -389,6 +391,12 @@ private fun InamiShellContent(
             RemoteHostService.ACTION_OPEN_REMOTE -> openFromNotification(SettingsCategoryDetail(SettingsCategory.REMOTE))
             BackupReminder.ACTION_OPEN_BACKUP -> openFromNotification(SettingsCategoryDetail(SettingsCategory.BACKUP_SYNC))
             AmbienceIntents.ACTION_OPEN_AMBIENCE -> openFromNotification(SettingsCategoryDetail(SettingsCategory.AMBIENCE))
+            LauncherShortcuts.ACTION_SEARCH -> {
+                closeOverlays()
+                pages.showFullPlayer = false
+                pages.showSearch = true
+            }
+            LauncherShortcuts.ACTION_SHUFFLE_ALL -> libraryHandoffViewModel.shuffleAll()
             WidgetIntents.ACTION_OPEN_PLAYER -> {
                 pages.showSettings = false
                 val ready = withTimeoutOrNull(WIDGET_PLAYER_WAIT_MS) { snapshotFlow { playerReady }.first { it } }

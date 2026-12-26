@@ -92,6 +92,23 @@ internal fun DataPage(
     SettingsRevealedRows(networking.dataSaver) { SaverChoices(networking, options, onChange) }
     if (androidDataSaver) AndroidDataSaverRow()
 
+    if (options.streams) {
+        SettingsChoiceCard(
+            title = stringResource(R.string.data_quality),
+            subtitle = stringResource(
+                when {
+                    networking.smallStreams -> R.string.data_quality_small_help
+                    networking.playsSmallStreams -> R.string.data_quality_waits_for_saver
+                    else -> R.string.data_quality_best_help
+                },
+            ),
+            options = listOf(false, true),
+            selected = networking.smallStreams,
+            onSelect = { small -> onChange { copy(smallStreams = small) } },
+            label = { small -> if (small) "Smaller" else "Best" },
+        )
+    }
+
     if (options.streams || options.comments) LoadsByItself(settings, options, onChange, onMissingAlbumSongs)
 }
 

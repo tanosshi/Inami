@@ -129,7 +129,7 @@ internal fun LazyListScope.forgottenTracksItems(
         }
         result.tracks.isEmpty() -> item(key = "forgotten-empty") {
             InamiEmptyState(
-                message = "Nothing forgotten",
+                message = stringResource(R.string.storage_nothing_forgotten),
                 hint = "Every track was heard in the last ${state.query.window.label}",
                 icon = Icons.Outlined.Celebration,
                 compact = true,

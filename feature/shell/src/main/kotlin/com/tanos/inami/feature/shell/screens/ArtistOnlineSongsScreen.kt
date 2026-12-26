@@ -50,10 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.countOf
 import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiEmptyState
@@ -61,16 +61,15 @@ import com.tanos.inami.designsystem.component.InamiErrorState
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.feature.library.model.UiState
-import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
+import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.feature.shell.ArtistDiscographyUiState
 import com.tanos.inami.feature.shell.ArtistDiscographyViewModel
 import com.tanos.inami.feature.shell.ArtistMusicRow
 import com.tanos.inami.feature.shell.ArtistMusicSort
 import com.tanos.inami.feature.shell.ArtistPlayRequest
 import com.tanos.inami.feature.shell.ArtistReleaseFilter
-import com.tanos.inami.feature.shell.countOf
 import com.tanos.inami.feature.shell.family
 import com.tanos.inami.feature.shell.nav.ArtistOnlineSongs
 import com.tanos.inami.feature.shell.nav.entryViewModel
@@ -291,14 +290,7 @@ internal fun OnlineTrackActionsSheet(
     }
 
     if (choosingPlaylist) {
-        val items = (playlists as? UiState.Content)?.data.orEmpty().filterNot { it.isSmart }.map { playlist ->
-            PlaylistPickerItem(
-                id = playlist.id.toString(),
-                title = playlist.name,
-                supportingText = "${playlist.trackCount} songs",
-                artworkUri = playlist.coverModel,
-            )
-        }
+        val items = (playlists as? UiState.Content)?.data.orEmpty().toPickerItems()
         PlaylistPickerSheet(
             items = items,
             onSelect = { item ->

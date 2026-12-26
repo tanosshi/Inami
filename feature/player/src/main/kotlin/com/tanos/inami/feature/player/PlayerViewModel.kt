@@ -8,7 +8,10 @@ import com.tanos.inami.data.NoSponsorBlock
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SponsorBlockRepository
+import com.tanos.inami.data.NoProcessingBypass
+import com.tanos.inami.data.ProcessingBypass
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.data.message
 import com.tanos.inami.data.TelemetryRepository
@@ -56,6 +59,7 @@ class PlayerViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     private val messages: UserMessages,
     sponsorBlock: SponsorBlockRepository = NoSponsorBlock,
+    processingBypass: ProcessingBypass = NoProcessingBypass,
 ) : ViewModel() {
 
     val findingDownloadSources: StateFlow<Boolean> = streamSongDownloader.findingSources
@@ -99,9 +103,9 @@ class PlayerViewModel @Inject constructor(
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), emptyList())
 
-    private val minimalQuickFilterEnabled = settingsRepository.observeSettings()
-        .map { settings -> settings.minimalQuickFilterEnabled }
-        .distinctUntilChanged()
+    private val shownSettings = combine(settingsRepository.observeSettings(), processingBypass.active) { settings, bypass ->
+        ShownSettings(settings.minimalQuickFilterEnabled, if (bypass) PlaybackRate() else settings.playbackRate)
+    }.distinctUntilChanged()
 
     private val suggestionPlaylistTrackIds: StateFlow<Set<String>> = playerController.state
         .map { it.suggestionPlaylist?.playlistId }
@@ -121,13 +125,13 @@ class PlayerViewModel @Inject constructor(
             playerController.state,
             playerController.positionState,
             sleepTimerController.state,
-            minimalQuickFilterEnabled,
+            shownSettings,
             suggestionPlaylistTrackIds,
-        ) { structural, position, sleepTimer, minimalQuickFilter, suggestionIds ->
+        ) { structural, position, sleepTimer, shown, suggestionIds ->
             playerUiState(
                 structural.copy(positionMs = position.positionMs),
                 sleepTimer,
-                minimalQuickFilter,
+                shown,
                 suggestionIds,
             )
         }.stateIn(
@@ -140,10 +144,10 @@ class PlayerViewModel @Inject constructor(
         combine(
             playerController.state,
             sleepTimerController.state,
-            minimalQuickFilterEnabled,
+            shownSettings,
             suggestionPlaylistTrackIds,
-        ) { playback, sleepTimer, minimalQuickFilter, suggestionIds ->
-            playerUiState(playback, sleepTimer, minimalQuickFilter, suggestionIds)
+        ) { playback, sleepTimer, shown, suggestionIds ->
+            playerUiState(playback, sleepTimer, shown, suggestionIds)
         }
             .stateIn(
                 scope = viewModelScope,
@@ -156,10 +160,12 @@ class PlayerViewModel @Inject constructor(
             .map { it.positionMs }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
+    private data class ShownSettings(val minimalQuickFilter: Boolean, val rate: PlaybackRate)
+
     private fun playerUiState(
         playback: PlaybackState,
         sleepTimer: SleepTimerState,
-        minimalQuickFilterEnabled: Boolean,
+        shown: ShownSettings,
         suggestionIds: Set<String>,
     ): PlayerUiState {
         val suggestion = playback.suggestionPlaylist
@@ -169,7 +175,8 @@ class PlayerViewModel @Inject constructor(
             playback = playback,
             sleepTimer = sleepTimer,
             isLiked = playback.currentSong?.id?.let { it in playback.favoriteSongIds } ?: false,
-            minimalQuickFilterEnabled = minimalQuickFilterEnabled,
+            minimalQuickFilterEnabled = shown.minimalQuickFilter,
+            rate = shown.rate,
             suggestionAdd = if (suggestion != null && suggestionTrackId != null) {
                 SuggestionAdd(
                     playlistName = suggestion.playlistName,

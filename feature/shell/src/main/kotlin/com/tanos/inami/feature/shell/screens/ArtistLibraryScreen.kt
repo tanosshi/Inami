@@ -39,24 +39,23 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.LocalNowPlaying
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.feature.library.browse.AlbumTile
 import com.tanos.inami.feature.library.browse.SongActionsSheet
-import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
+import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.feature.shell.ArtistLibraryUiState
 import com.tanos.inami.feature.shell.ArtistLibraryViewModel
 import com.tanos.inami.feature.shell.ArtistMusicRow
 import com.tanos.inami.feature.shell.ArtistMusicSort
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.NowPlayingStream
-import com.tanos.inami.feature.shell.countOf
 import com.tanos.inami.feature.shell.listeningTime
 import com.tanos.inami.feature.shell.nav.entryViewModel
 import com.tanos.inami.model.ArtistCredit
@@ -266,14 +265,7 @@ fun ArtistLibraryScreen(
             viewModel.hidePlaylistPicker()
         }
         PlaylistPickerSheet(
-            items = state.playlists.map { playlist ->
-                PlaylistPickerItem(
-                    id = playlist.id.toString(),
-                    title = playlist.name,
-                    supportingText = countOf(playlist.trackCount, "song"),
-                    artworkUri = playlist.coverModel,
-                )
-            },
+            items = state.playlists.toPickerItems(),
             onSelect = { item ->
                 haptic.successPulse()
                 viewModel.addAllToPlaylist(item.id.toLong())
@@ -288,7 +280,7 @@ fun ArtistLibraryScreen(
             title = { Text("Remove all songs?") },
             text = {
                 Text(
-                    "All ${state.songs.size} songs by $artistName. " +
+                    (if (state.songs.size == 1) "The only song by $artistName. " else "All ${countOf(state.songs.size, "song")} by $artistName. ") +
                         com.tanos.inami.app.deleteOutcomeText(state.songs.size, com.tanos.inami.app.LocalRecycleBinEnabled.current),
                 )
             },

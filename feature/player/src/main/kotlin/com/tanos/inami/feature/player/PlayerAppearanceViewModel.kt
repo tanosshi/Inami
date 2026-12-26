@@ -14,6 +14,7 @@ import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.playback.audio.AndroidOutputRoute
 import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.audio.AudioPipelineMonitor
+import com.tanos.inami.playback.audio.SourceStage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -87,8 +88,9 @@ class PlayerAppearanceViewModel @Inject constructor(
                 if (showOrigin == null) {
                     flowOf(null)
                 } else {
-                    combine(currentSong, pipelineMonitor.snapshot.map { it.source }.distinctUntilChanged()) { song, source ->
+                    combine(currentSong, pipelineMonitor.snapshot.map { it.source }.distinctUntilChanged()) { song, playing ->
                         song?.let {
+                            val source = playing.takeIf { it.songId == null || it.songId == song.id } ?: SourceStage()
                             AudioQuality.resolve(
                                 song = it,
                                 codec = source.codec,

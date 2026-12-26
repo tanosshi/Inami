@@ -298,7 +298,7 @@ internal fun PlainTopBar(model: SkinModel, callbacks: SkinCallbacks, modifier: M
             PlainOutputDevice(model, OutputDevicePosition.CENTER_TOP_BAR, disc = false)
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-            model.sleepLabel?.let {
+            model.note?.let {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = playerInk.copy(alpha = 0.7f), modifier = Modifier.padding(end = 6.dp))
             }
             model.at(PlayerActionPosition.TOP_BAR).forEach { PlainBottomAction(it, model, callbacks) }

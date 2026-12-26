@@ -50,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
@@ -140,7 +141,7 @@ fun AlbumDetailScreen(
                 },
                 metadata = listOfNotNull(
                     album?.year?.takeIf { it > 0 }?.toString(),
-                    "${songs.size} tracks",
+                    countOf(songs.size, "song"),
                 ).joinToString(" • "),
                 onPlay = { canonicalAlbumId?.let(handoff::playAlbum) },
                 onShuffle = { canonicalAlbumId?.let(handoff::shuffleAlbum) },

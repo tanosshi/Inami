@@ -5,6 +5,7 @@ import kotlin.jvm.optionals.getOrNull
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.countOf
 import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.EnrichmentStatus
@@ -463,8 +464,8 @@ private fun upgradeTask(state: LibraryUpgradeState): ActivityTask? {
                 phase = if (issues > 0) ActivityPhase.ATTENTION else ActivityPhase.DONE,
                 title = when {
                     run.cancelled -> "Upgrade stopped"
-                    issues > 0 -> "$issues songs could not be upgraded"
-                    else -> "Upgraded ${run.upgraded} songs"
+                    issues > 0 -> "${countOf(issues, "song")} could not be upgraded"
+                    else -> "Upgraded ${countOf(run.upgraded, "song")}"
                 },
                 detail = if (issues > 0) "${run.upgraded} upgraded" else null,
                 canRetry = issues > 0,
@@ -580,7 +581,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
     is EnrichmentStatus.Completed -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
         phase = if (status.failed > 0) ActivityPhase.ATTENTION else ActivityPhase.DONE,
-        title = if (status.failed > 0) "${status.failed} songs could not be enriched" else "Enriched ${status.enriched} songs",
+        title = if (status.failed > 0) "${countOf(status.failed, "song")} could not be enriched" else "Enriched ${countOf(status.enriched, "song")}",
         detail = if (status.failed > 0) "${status.enriched} enriched" else null,
         canRetry = status.failed > 0,
     )
@@ -608,9 +609,9 @@ private fun applyTask(phase: MetadataFileApplyPhase): ActivityTask? = when (phas
         kind = ActivityKind.METADATA_APPLY,
         phase = if (phase.failed > 0) ActivityPhase.ATTENTION else ActivityPhase.DONE,
         title = when {
-            phase.failed > 0 -> "${phase.failed} files couldn't be changed"
-            phase.restoring -> "The old info is back in ${phase.applied} files"
-            else -> "Info written into ${phase.applied} files"
+            phase.failed > 0 -> "${countOf(phase.failed, "file")} couldn't be changed"
+            phase.restoring -> "The old info is back in ${countOf(phase.applied, "file")}"
+            else -> "Info written into ${countOf(phase.applied, "file")}"
         },
         detail = phase.problem,
     )
@@ -654,7 +655,7 @@ private fun translationTask(status: TranslationBatchStatus): ActivityTask? = whe
     is TranslationBatchStatus.Completed -> ActivityTask(
         kind = ActivityKind.TRANSLATION,
         phase = if (status.failed > 0) ActivityPhase.ATTENTION else ActivityPhase.DONE,
-        title = if (status.failed > 0) "${status.failed} translations failed" else "Translated ${status.translated} songs",
+        title = if (status.failed > 0) "${countOf(status.failed, "translation")} failed" else "Translated ${countOf(status.translated, "song")}",
     )
 }
 
@@ -684,7 +685,7 @@ private fun lyricsTask(state: IndexState): ActivityTask? = when (state) {
     is IndexState.Completed -> ActivityTask(
         kind = ActivityKind.LYRICS_INDEX,
         phase = ActivityPhase.DONE,
-        title = "Indexed lyrics for ${state.indexedCount} songs",
+        title = "Indexed lyrics for ${countOf(state.indexedCount, "song")}",
     )
     is IndexState.Error -> ActivityTask(
         kind = ActivityKind.LYRICS_INDEX,

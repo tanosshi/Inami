@@ -90,7 +90,7 @@ internal class SkinModel(
     val showSectionSeparator: Boolean,
     val playShapeCorner: Dp,
     val playShapeWide: Boolean,
-    val sleepLabel: String?,
+    val note: String?,
 ) {
     fun at(position: PlayerActionPosition): List<PlayerCustomAction> =
         actions.filter { it.second == position }.map { it.first }

@@ -5,6 +5,7 @@ import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.RecommendationSource
+import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.model.SongRadioState
 import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.model.hasNextSong
@@ -17,6 +18,7 @@ data class PlayerUiState(
     val ambienceOn: Boolean = false,
     val isLiked: Boolean = false,
     val minimalQuickFilterEnabled: Boolean = false,
+    val rate: PlaybackRate = PlaybackRate(),
     /** Set while a playlist's More like this rail built the queue: the like slot adds to that playlist instead. */
     val suggestionAdd: SuggestionAdd? = null,
 ) {
@@ -100,6 +102,12 @@ fun formatTime(ms: Long): String {
         "%d:%02d".format(minutes, seconds)
     }
 }
+
+/** What the top bar says about playback that is not as usual: changed speed, a running sleep timer. */
+internal fun PlayerUiState.topBarNote(): String? = listOfNotNull(
+    rate.shortLabel(),
+    sleepTimer.takeIf { it is SleepTimerState.Running }?.remainingLabel(),
+).joinToString(" · ").ifEmpty { null }
 
 fun SleepTimerState.remainingLabel(): String? = when (this) {
     is SleepTimerState.Inactive -> null

@@ -22,6 +22,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -276,7 +277,8 @@ fun TopNavShell(
     val railEdge = if (railAtEnd) Alignment.End else Alignment.Start
     val rail: @Composable () -> Unit = {
         AnimatedVisibility(
-            visible = useNavigationRail && atTabRoot,
+            // A covering page is as wide as the window, so the mini player below it must be too.
+            visible = useNavigationRail && atTabRoot && !chromeCovered,
             enter = fadeIn(motion.effects()) + expandHorizontally(motion.spatial(), expandFrom = railEdge),
             exit = fadeOut(motion.fastEffects()) + shrinkHorizontally(motion.spatial(), shrinkTowards = railEdge),
         ) {
@@ -464,9 +466,12 @@ fun TopNavShell(
                     // Top tabs (and the rail) leave the mini player standing alone, so it takes the
                     // cover by itself: artwork colours plus its own cover-backed sheet.
                     AlbumCoverTheme(enabled = bottomBarAlbumBackdrop) { cover ->
-                        WideMiniPlayerHost {
-                            AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
-                                miniPlayer(true, cover != null)
+                        // Around the rounded mini player the tab below would peek out under a covering page.
+                        Box(if (chromeCovered) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier) {
+                            WideMiniPlayerHost {
+                                AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
+                                    miniPlayer(true, cover != null)
+                                }
                             }
                         }
                     }

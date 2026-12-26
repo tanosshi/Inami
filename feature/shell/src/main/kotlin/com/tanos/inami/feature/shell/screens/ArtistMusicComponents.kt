@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -85,7 +86,6 @@ import com.tanos.inami.feature.shell.ArtistPlayRequest
 import com.tanos.inami.feature.shell.ArtistReleaseUi
 import com.tanos.inami.feature.shell.ArtistSongUi
 import com.tanos.inami.feature.shell.NowPlayingStream
-import com.tanos.inami.feature.shell.countOf
 import com.tanos.inami.feature.shell.listeningTime
 import com.tanos.inami.model.CornerPart
 

@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.countOf
 import com.tanos.inami.data.BackupCatalog
 import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
@@ -94,11 +95,11 @@ private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
     LaunchedEffect(result) { haptic.successPulse() }
     val restored = remember(result) {
         listOf(
-            result.settingsGroupsRestored to "settings groups",
-            result.playlistsRestored to "playlists",
-            result.statsRestored to "listening records",
-            result.metadataRestored to "song details",
-        ).filter { (count, _) -> count > 0 }.joinToString(" · ") { (count, what) -> "$count $what" }
+            result.settingsGroupsRestored to "settings group",
+            result.playlistsRestored to "playlist",
+            result.statsRestored to "listening record",
+            result.metadataRestored to "song detail",
+        ).filter { (count, _) -> count > 0 }.joinToString(" · ") { (count, what) -> countOf(count, what) }
     }
     RevealColumn(
         modifier = Modifier

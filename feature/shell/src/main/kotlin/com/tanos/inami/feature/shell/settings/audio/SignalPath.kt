@@ -272,6 +272,7 @@ private fun signalStages(
                 if (dsp.normalization) add("Normalization")
                 if (dsp.peakGuard) add("Peak guard")
                 if (dsp.equalizer) add("Equalizer")
+                if (dsp.soundShape) add("Sound effects")
             }.joinToString(" · ")
         },
         detail = when {
