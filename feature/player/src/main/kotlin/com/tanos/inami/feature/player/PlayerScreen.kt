@@ -32,6 +32,9 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
+import com.tanos.inami.feature.lyrics.LoudLyrics
+import com.tanos.inami.feature.player.expressive.LocalPlayerQueueActions
+import com.tanos.inami.feature.player.expressive.PlayerQueueActions
 import com.tanos.inami.feature.lyrics.LyricsViewModel
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
@@ -111,6 +114,10 @@ fun PlayerScreen(
     var showAmbienceSheet by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticController.current
 
+    val queueActions = remember(viewModel) {
+        PlayerQueueActions(viewModel::playQueueIndex, viewModel::moveQueueItem, viewModel::removeQueueItem)
+    }
+
     LaunchedEffect(Unit) {
         haptic.fadeIn()
     }
@@ -121,6 +128,7 @@ fun PlayerScreen(
         LocalPlaybackPositionMs provides positionMs,
         LocalSkippedRanges provides skippedRanges,
         LocalPlaybackWaveform provides waveform,
+        LocalPlayerQueueActions provides queueActions,
     ) {
         PlayerScreenContent(
             uiState = uiState,
@@ -373,6 +381,9 @@ internal fun PlayerScreenContent(
                     look = look,
                     fontScale = fontScale,
                 )
+            },
+            loudLyrics = { slotModifier, ink, accent, scale, fallback ->
+                LoudLyrics(ink = ink, accent = accent, scale = scale, modifier = slotModifier, fallback = fallback)
             },
             platformBackHandler = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
             landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,

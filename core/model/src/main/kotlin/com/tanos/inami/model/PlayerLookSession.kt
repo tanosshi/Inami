@@ -66,13 +66,25 @@ data class PlayerLookSession(
     }
 }
 
-enum class PlayerLookArea { COVER, DETAILS, PROGRESS, CONTROLS, TOP_BAR, BOTTOM, ACTIONS, OPTIONS }
+enum class PlayerLookArea { LAYOUT, COVER, DETAILS, PROGRESS, CONTROLS, TOP_BAR, BOTTOM, ACTIONS, OPTIONS }
 
 enum class PlayerLookField(val area: PlayerLookArea, val read: (PlayerLookSnapshot) -> Any?) {
     UI_PRESET(PlayerLookArea.OPTIONS, { it.uiPreset }),
     VENDOR_ANIMATION_SPEED(PlayerLookArea.OPTIONS, { it.vendorAnimationSpeed }),
     DISCOD_SHRINK_COVER(PlayerLookArea.OPTIONS, { it.discodShrinkCoverOnPause }),
     CLASSIC_PLAYER_STYLE(PlayerLookArea.OPTIONS, { it.classicPlayerStyle }),
+
+    EXPRESSIVE_LAYOUT(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.layout }),
+    EXPRESSIVE_SECTIONS(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.sectionOrder }),
+    EXPRESSIVE_COLOUR(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.tone }),
+    EXPRESSIVE_SHAPE(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.shape }),
+    EXPRESSIVE_MORPH(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.morph }),
+    EXPRESSIVE_MIRRORED(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.mirrored }),
+    EXPRESSIVE_PICTURE_SIZE(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.pictureSizePercent }),
+    EXPRESSIVE_TEXT_SIZE(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.textSizePercent }),
+    EXPRESSIVE_CONTROL_SIZE(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.controlSizePercent }),
+    EXPRESSIVE_BARS(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.barCount }),
+    EXPRESSIVE_TOUCH_SEEK(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.touchSeek }),
 
     DEFAULT_PLAYER_LAYOUT(PlayerLookArea.COVER, { it.defaultPlayerLayout }),
     COVER_STYLE(PlayerLookArea.COVER, { it.playerStyle.coverStyle }),
@@ -160,9 +172,11 @@ private val SnapshotDefaults = PlayerLookSnapshot()
 fun PlayerLookSnapshot.fieldIsDefault(field: PlayerLookField): Boolean =
     field.read(this) == field.read(SnapshotDefaults)
 
+private val ChosenInGallery = setOf(PlayerLookField.UI_PRESET, PlayerLookField.EXPRESSIVE_LAYOUT)
+
 /** The skin itself is chosen in the gallery, so resetting a section never counts or changes it. */
 fun PlayerLookSnapshot.sectionIsDefault(area: PlayerLookArea): Boolean =
-    PlayerLookField.of(area).none { it != PlayerLookField.UI_PRESET && !fieldIsDefault(it) }
+    PlayerLookField.of(area).none { it !in ChosenInGallery && !fieldIsDefault(it) }
 
 fun PlayerLookField.label(): String = name.lowercase().split('_').joinToString(" ").replaceFirstChar { it.uppercase() }
 
@@ -185,6 +199,7 @@ fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
     val d = SnapshotDefaults
     val s = playerStyle
     return when (area) {
+        PlayerLookArea.LAYOUT -> copy(playerStyle = s.copy(expressive = s.expressive.reset()))
         PlayerLookArea.OPTIONS -> copy(
             vendorAnimationSpeed = d.vendorAnimationSpeed,
             discodShrinkCoverOnPause = d.discodShrinkCoverOnPause,

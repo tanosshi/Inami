@@ -50,9 +50,9 @@ import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.designsystem.health.rememberFeatureStatus
 import com.tanos.inami.designsystem.health.thumbIcon
 import com.tanos.inami.designsystem.theme.cardShapes
-import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.feature.player.ambience.AmbienceViewModel
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.ExpressiveLayout
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerLookSnapshot
@@ -65,9 +65,9 @@ private data class ExtraRow(
     val description: String,
     val icon: ImageVector,
     val on: Boolean,
-    val target: PlayerPreviewTarget,
     val group: String,
     val feature: FeatureId? = null,
+    val startsAmbience: Boolean = false,
     val flip: (PlayerLookSnapshot) -> PlayerLookSnapshot,
 )
 
@@ -76,7 +76,6 @@ internal fun ExtrasTopic(
     look: PlayerLookSnapshot,
     compact: Boolean,
     onEdit: ((PlayerLookSnapshot) -> PlayerLookSnapshot) -> Unit,
-    onRing: (PlayerPreviewTarget?) -> Unit,
     onOpenAdvanced: () -> Unit,
     ambience: AmbienceViewModel = hiltViewModel(),
 ) {
@@ -108,9 +107,8 @@ internal fun ExtrasTopic(
                         onCheckedChange = {
                             haptic.toggleSwitch()
                             health.toggle(row.feature, !row.on) {
-                                if (row.target == PlayerPreviewTarget.AMBIENT && !row.on) ambience.setInPlayer(true)
+                                if (row.startsAmbience && !row.on) ambience.setInPlayer(true)
                                 onEdit(row.flip)
-                                onRing(row.target)
                             }
                         },
                         shapes = ListItemDefaults.segmentedShapes(index = index, count = options.size),
@@ -165,7 +163,6 @@ private fun extraRows(look: PlayerLookSnapshot, ambienceInPlayer: Boolean): List
         "A button beside the track",
         Icons.AutoMirrored.Rounded.Comment,
         look.playerCommentButtonEnabled,
-        PlayerPreviewTarget.COMMENT,
         inPlayer,
         FeatureId.COMMENTS,
     ) { snapshot ->
@@ -184,7 +181,6 @@ private fun extraRows(look: PlayerLookSnapshot, ambienceInPlayer: Boolean): List
         "The heart by the title",
         Icons.Rounded.FavoriteBorder,
         look.playerShowLike,
-        PlayerPreviewTarget.LIKE,
         inPlayer,
     ) { it.copy(playerShowLike = !it.playerShowLike) }
     if (look.uiPreset != UiPreset.DEFAULT) {
@@ -194,21 +190,21 @@ private fun extraRows(look: PlayerLookSnapshot, ambienceInPlayer: Boolean): List
             add(like)
             add(
                 ExtraRow("Shuffle", "Shuffle in the transport", Icons.Rounded.Shuffle, look.playerShowShuffle,
-                    PlayerPreviewTarget.SHUFFLE, inPlayer) { it.copy(playerShowShuffle = !it.playerShowShuffle) },
+                    inPlayer) { it.copy(playerShowShuffle = !it.playerShowShuffle) },
             )
             add(
                 ExtraRow("Repeat", "Repeat in the transport", Icons.Rounded.Repeat, look.playerShowRepeat,
-                    PlayerPreviewTarget.REPEAT, edges) { it.copy(playerShowRepeat = !it.playerShowRepeat) },
+                    edges) { it.copy(playerShowRepeat = !it.playerShowRepeat) },
             )
             if (look.uiPreset == UiPreset.CLASSIC) {
                 add(
                     ExtraRow("Share", "Share in the bottom row", Icons.Rounded.Share, look.playerShowShare,
-                        PlayerPreviewTarget.SHARE, edges) { it.copy(playerShowShare = !it.playerShowShare) },
+                        edges) { it.copy(playerShowShare = !it.playerShowShare) },
                 )
             } else {
                 add(
                     ExtraRow("Lyrics", "The lyrics button", Icons.Rounded.Lyrics, look.playerShowLyrics,
-                        PlayerPreviewTarget.VENDOR_LYRICS, edges) { it.copy(playerShowLyrics = !it.playerShowLyrics) },
+                        edges) { it.copy(playerShowLyrics = !it.playerShowLyrics) },
                 )
             }
         }
@@ -220,23 +216,23 @@ private fun extraRows(look: PlayerLookSnapshot, ambienceInPlayer: Boolean): List
         add(comments)
         if (lyricsFirst) {
             add(like.copy(description = "The heart in the top bar"))
-        } else {
+        } else if (look.playerStyle.expressive.layout != ExpressiveLayout.LOUD_LYRICS) {
             add(
                 ExtraRow("Lyric line", "The singing line under the title", Icons.Rounded.Lyrics,
-                    look.playerShowOneLineLyric, PlayerPreviewTarget.LYRIC, inPlayer) {
+                    look.playerShowOneLineLyric, inPlayer) {
                     it.copy(playerShowOneLineLyric = !it.playerShowOneLineLyric)
                 },
             )
         }
         add(
             ExtraRow("Volume slider", "A slider under the seek bar", Icons.AutoMirrored.Rounded.VolumeUp,
-                look.playerStyle.showVolumeSlider, PlayerPreviewTarget.VOLUME, inPlayer) {
+                look.playerStyle.showVolumeSlider, inPlayer) {
                 it.copy(playerStyle = it.playerStyle.copy(showVolumeSlider = !it.playerStyle.showVolumeSlider))
             },
         )
         add(
             ExtraRow("Ambient sound", "Rain and noise in the player", Icons.Rounded.Waves,
-                ambienceShown, PlayerPreviewTarget.AMBIENT, around) {
+                ambienceShown, around, startsAmbience = true) {
                 it.copy(
                     playerAmbiencePosition = when {
                         ambienceShown -> PlayerActionPosition.HIDDEN
@@ -248,7 +244,7 @@ private fun extraRows(look: PlayerLookSnapshot, ambienceInPlayer: Boolean): List
         )
         add(
             ExtraRow("Output device", "Where the music plays", Icons.Rounded.Speaker,
-                look.playerStyle.showOutputDevice, PlayerPreviewTarget.OUTPUT, around) {
+                look.playerStyle.showOutputDevice, around) {
                 it.copy(playerStyle = it.playerStyle.copy(showOutputDevice = !it.playerStyle.showOutputDevice))
             },
         )

@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell.setup
 
 import com.tanos.inami.data.news.AppNews
+import com.tanos.inami.feature.player.PlayerPreviewSongs
+import com.tanos.inami.feature.player.PreviewSong
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.UserGoal
@@ -47,7 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -66,6 +68,7 @@ internal class SetupViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val libraryRepository: Lazy<LibraryRepository>,
     private val musicRepository: MusicRepository,
+    private val previewSongs: Lazy<PlayerPreviewSongs>,
     private val lastFmHistory: Lazy<LastFmHistoryRepository>,
     lastFmWarmup: LastFmWarmup,
     installedProviders: InstalledProviders,
@@ -105,13 +108,13 @@ internal class SetupViewModel @Inject constructor(
         .catch { emit(ScanState.Idle) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ScanState.Idle)
 
-    /** The first cover found, so the player look previews show a real one. A running scan would otherwise swap it with every new song. */
-    val previewArtwork: StateFlow<String?> = musicRepository.observeRecentlyAddedSongs(PREVIEW_ARTWORK_CANDIDATES)
-        .map { songs -> songs.firstNotNullOfOrNull { it.artworkUri?.takeIf(String::isNotBlank) } }
-        .catch { emit(null) }
-        .filterNotNull()
+    /** Picked once the first cover is there: a running scan would otherwise swap it with every new song. */
+    val previewSong: StateFlow<PreviewSong> = musicRepository.observeRecentlyAddedSongs(PREVIEW_ARTWORK_CANDIDATES)
+        .filter { songs -> songs.any { !it.artworkUri.isNullOrBlank() } }
         .take(1)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
+        .map { previewSongs.get().pick() }
+        .catch { emit(PreviewSong.Fallback) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), PreviewSong.Fallback)
 
     val folders: StateFlow<List<LibraryFolderSummary>> = libraryRepository.get().observeSafTrees()
         .map { trees -> trees.map { LibraryFolderSummary(it, folderName(it)) } }

@@ -14,13 +14,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.feature.player.PlayerAppearanceViewModel
-import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.changeFrom
 import com.tanos.inami.model.toPlayerLook
@@ -53,13 +51,11 @@ fun PlayerLookRoute(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenProgressStyles: () -> Unit = {},
     settingsViewModel: SettingsViewModel = hiltViewModel(),
-    playerViewModel: PlayerViewModel = hiltViewModel(),
     appearanceViewModel: PlayerAppearanceViewModel = hiltViewModel(),
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val session by settingsViewModel.lookSession.collectAsStateWithLifecycle()
-    val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
-    val palette by appearanceViewModel.previewPalette.collectAsStateWithLifecycle()
+    val previewSong by appearanceViewModel.previewSong.collectAsStateWithLifecycle()
     val customLook by settingsViewModel.customPlayerLook.collectAsStateWithLifecycle()
     val active = remember(settings) { settings.activeLook() }
     val undoLabels = remember(session.look, session.history) {
@@ -85,8 +81,6 @@ fun PlayerLookRoute(
     Box(modifier) {
     when (advanced) {
         false -> {
-            val sampleArtwork by appearanceViewModel.sampleArtworkUri.collectAsStateWithLifecycle()
-            val samplePalette by appearanceViewModel.samplePalette.collectAsStateWithLifecycle()
             PlayerLookSimpleScreen(
                 look = session.look,
                 active = active,
@@ -96,8 +90,7 @@ fun PlayerLookRoute(
                 savedLooks = settings.savedPlayerLooks,
                 customLook = customLook?.toPlayerLook(),
                 settings = settings,
-                artworkUri = sampleArtwork,
-                palette = samplePalette,
+                song = previewSong,
                 onEdit = settingsViewModel::editPlayerLook,
                 onUndo = settingsViewModel::undoPlayerLook,
                 onRedo = settingsViewModel::redoPlayerLook,
@@ -127,10 +120,7 @@ fun PlayerLookRoute(
         presets = presets,
         savedLooks = settings.savedPlayerLooks,
         customLook = customLook?.toPlayerLook(),
-        songTitle = playerState.currentSong?.title ?: stringResource(R.string.settings_the_disappearance),
-        songArtist = playerState.currentSong?.artist ?: stringResource(R.string.settings_hatsune_miku),
-        artworkUri = playerState.currentSong?.artworkUri,
-        palette = palette,
+        song = previewSong,
         onEdit = settingsViewModel::editPlayerLook,
         onUndo = settingsViewModel::undoPlayerLook,
         onUndoSteps = settingsViewModel::undoSeveralPlayerLook,

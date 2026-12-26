@@ -82,6 +82,7 @@ fun PlayerLookSnapshot.normalized(): PlayerLookSnapshot {
             dimPercent = s.dimPercent.coerceIn(0, MAX_DIM_PERCENT),
             headerScalePercent = s.headerScalePercent.coerceIn(HEADER_SCALE_RANGE),
             headerWeight = s.headerWeight.coerceIn(HEADER_WEIGHT_RANGE),
+            expressive = s.expressive.normalized(),
         ),
     )
 }

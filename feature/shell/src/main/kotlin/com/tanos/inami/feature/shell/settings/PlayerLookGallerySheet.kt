@@ -1,10 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,8 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -50,6 +52,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
@@ -60,9 +64,10 @@ import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
+import com.tanos.inami.feature.player.PreviewSong
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.PlayerBackdrop
 import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerLookSnapshot
@@ -89,8 +94,6 @@ private enum class LookRowAction { APPLY, RENAME, DUPLICATE, SHARE, DELETE }
 
 private val TilePhoneWidth = 411.dp
 private val TilePhoneHeight = 914.dp
-private val TilePreviewHeight = 190.dp
-private val TileWidth = 140.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,11 +103,8 @@ internal fun PlayerLookGallerySheet(
     presets: List<PlayerLookPreset>,
     customLook: PlayerLookSnapshot?,
     settings: AppSettings,
-    title: String,
-    artist: String,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
-    controlStyle: PlayerControlStyle,
+    song: PreviewSong,
+    controlStyle: PlayerControlStyle?,
     onSelectLayout: (PlayerControlStyle) -> Unit,
     onDismiss: () -> Unit,
     onSaveCurrent: () -> Unit,
@@ -120,16 +120,12 @@ internal fun PlayerLookGallerySheet(
     val stills = rememberPlayerStills()
     var menuFor by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        LazyColumn(
+        PresetGrid(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
-            contentPadding = PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp),
         ) {
-            item {
-                Column(
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+            item(key = "intro", span = FullLine) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.settings_looks), style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
                         stringResource(R.string.settings_pick_a_layout_and_a_look_or),
@@ -143,64 +139,35 @@ internal fun PlayerLookGallerySheet(
                     }
                 }
             }
-            item {
-                LayoutChoiceGroup(
-                    controlStyle = controlStyle,
-                    onSelect = onSelectLayout,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp),
+            galleryLabel("built-in", R.string.settings_built_in)
+            items(presets, key = { it.name }) { preset ->
+                PresetTile(
+                    stills = stills,
+                    preset = preset,
+                    settings = settings,
+                    look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },
+                    song = song,
+                    selected = preset == active.preset,
+                    onClick = { if (preset != active.preset) onApplyPreset(preset) },
                 )
             }
-            item {
-                Text(
-                    stringResource(R.string.settings_built_in),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 24.dp, top = 6.dp),
-                )
-            }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(presets, key = { it.name }) { preset ->
-                        PresetTile(
-                            stills = stills,
-                            preset = preset,
-                            settings = settings,
-                            look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },
-                            title = title,
-                            artist = artist,
-                            artworkUri = artworkUri,
-                            palette = palette,
-                            selected = preset == active.preset,
-                            onClick = { if (preset != active.preset) onApplyPreset(preset) },
-                        )
-                    }
-                }
+            item(key = "layout", span = FullLine) {
+                LayoutChoiceGroup(controlStyle = controlStyle, onSelect = onSelectLayout, modifier = Modifier.padding(top = 8.dp))
             }
             if (customLook != null) {
-                item {
+                item(key = "custom", span = FullLine) {
                     GalleryRow(
                         title = stringResource(R.string.settings_custom),
                         subtitle = stringResource(R.string.settings_your_look_before_you_picked_a_preset),
                         selected = active.isCustom,
                         onClick = { if (!active.isCustom) onApplyCustom(customLook) },
-                        modifier = Modifier.padding(horizontal = 24.dp),
                     )
                 }
             }
             if (savedLooks.isNotEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.settings_yours),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 24.dp, top = 6.dp),
-                    )
-                }
-                items(savedLooks, key = { it.id }) { saved ->
-                    Box(Modifier.padding(horizontal = 24.dp)) {
+                galleryLabel("yours", R.string.settings_yours)
+                items(savedLooks, key = { "saved:${it.id}" }, span = { FullLine(this) }) { saved ->
+                    Box {
                         GalleryRow(
                             title = saved.name,
                             subtitle = stringResource(R.string.settings_saved_preset),
@@ -231,9 +198,22 @@ internal fun PlayerLookGallerySheet(
     }
 }
 
+private val FullLine: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+
+private fun LazyGridScope.galleryLabel(key: String, text: Int) {
+    item(key = key, span = FullLine) {
+        Text(
+            stringResource(text),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 6.dp).semantics { heading() },
+        )
+    }
+}
+
 @Composable
 private fun LayoutChoiceGroup(
-    controlStyle: PlayerControlStyle,
+    controlStyle: PlayerControlStyle?,
     onSelect: (PlayerControlStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -248,23 +228,24 @@ private fun LayoutChoiceGroup(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.settings_layout), style = MaterialTheme.typography.titleSmallEmphasized)
-            InamiConnectedChoiceGroup(
+            InamiConnectedChoiceGroup<PlayerControlStyle?>(
                 options = PlayerControlStyle.entries,
                 selected = controlStyle,
                 onSelect = { style ->
                     haptic.pillTabSwitch()
-                    onSelect(style)
+                    style?.let(onSelect)
                 },
                 label = { style ->
                     when (style) {
                         PlayerControlStyle.MATERIAL -> "Material"
                         PlayerControlStyle.GLASS -> "Poster"
                         PlayerControlStyle.PLAIN -> "Desktop"
+                        null -> ""
                     }
                 },
             )
             Text(
-                controlStyle.description(),
+                controlStyle?.description() ?: stringResource(R.string.settings_this_look_has_its_own_layout),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -275,10 +256,7 @@ private fun LayoutChoiceGroup(
 /** Everything a look's picture shows; the rest of the settings can change without drawing it again. */
 private data class PresetStillKey(
     val look: PlayerLookSnapshot,
-    val title: String,
-    val artist: String,
-    val artworkUri: String?,
-    val palette: ArtworkPalette?,
+    val song: PreviewSong,
     val paper: Color,
     val accent: Color,
 )
@@ -289,82 +267,47 @@ internal fun PresetTile(
     preset: PlayerLookPreset,
     settings: AppSettings,
     look: PlayerLookSnapshot,
-    title: String,
-    artist: String,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
+    song: PreviewSong,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
+    val colors = MaterialTheme.colorScheme
+    LookTile(
+        label = preset.title,
+        description = stringResource(R.string.settings_look_and_what_it_is, preset.title, preset.description),
+        selected = selected,
+        aspect = TilePhoneWidth / TilePhoneHeight,
         onClick = onClick,
-        modifier = Modifier.width(TileWidth),
-        shape = cardShape(24.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (selected) {
-            androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        },
     ) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val colors = MaterialTheme.colorScheme
-            PlayerStill(
-                stills = stills,
-                slot = preset.name,
-                key = PresetStillKey(look, title, artist, artworkUri, palette, colors.surface, colors.primary),
-                artworkUri = artworkUri,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(TilePreviewHeight)
-                    .clip(cardShape(16.dp))
-                    .background(colors.surfaceContainerLowest)
-                    .border(1.dp, colors.outlineVariant, cardShape(16.dp)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .requiredSize(TilePhoneWidth, TilePhoneHeight)
-                        .scale(TilePreviewHeight.value / TilePhoneHeight.value),
-                ) {
+        PlayerStill(
+            stills = stills,
+            slot = preset.name,
+            key = PresetStillKey(look, song, colors.surface, colors.primary),
+            artworkUri = song.artworkUri,
+            // Only the cover backdrops fade in; everything else stands still once the cover is there.
+            quick = look.uiPreset == UiPreset.DEFAULT && look.playerStyle.backdrop == PlayerBackdrop.THEME,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredSize(TilePhoneWidth, TilePhoneHeight).scale(maxWidth / TilePhoneWidth)) {
                     if (look.uiPreset != UiPreset.DEFAULT) {
                         VendorPlayerPreview(
                             settings = remember(settings, look) { settings.withPlayerLook(look).forStill(look) },
-                            songTitle = title,
-                            songArtist = artist,
-                            artworkUri = artworkUri,
-                            palette = palette,
+                            song = song,
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
                         PlayerLookPreviewHost(
                             look = look,
-                            title = title,
-                            artist = artist,
-                            artworkUri = artworkUri,
-                            palette = palette,
-                            playing = false,
+                            song = song,
+                            // Paused, the expressive shapes all settle into the same square.
+                            playing = look.playerStyle.isExpressive,
                             onTarget = {},
                             availableHeightDp = TilePhoneHeight.value,
                         )
                     }
                 }
             }
-            Text(
-                preset.title,
-                style = if (selected) {
-                    MaterialTheme.typography.labelLargeEmphasized
-                } else {
-                    MaterialTheme.typography.labelLarge
-                },
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
         }
     }
 }

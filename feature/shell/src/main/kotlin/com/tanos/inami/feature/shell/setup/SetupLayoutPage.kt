@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,22 +18,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.SlowMotionVideo
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,10 +52,12 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.player.PreviewSong
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.settings.LookGridGap
+import com.tanos.inami.feature.shell.settings.LookPickerSheet
+import com.tanos.inami.feature.shell.settings.PresetGrid
 import com.tanos.inami.feature.shell.settings.PresetTile
-import com.tanos.inami.feature.shell.settings.PreviewArtist
-import com.tanos.inami.feature.shell.settings.PreviewTitle
 import com.tanos.inami.feature.shell.settings.activeLook
 import com.tanos.inami.feature.shell.settings.availablePlayerLooks
 import com.tanos.inami.feature.shell.settings.rememberPlayerStills
@@ -69,7 +75,7 @@ internal fun SetupLayoutPage(
     viewModel: SetupViewModel,
     modifier: Modifier = Modifier,
 ) {
-    val previewArtwork by viewModel.previewArtwork.collectAsStateWithLifecycle()
+    val previewSong by viewModel.previewSong.collectAsStateWithLifecycle()
     SetupPageLayout(
         page = SetupPage.LAYOUT,
         title = stringResource(R.string.setup_pick_your_layout),
@@ -96,7 +102,7 @@ internal fun SetupLayoutPage(
             ) { NavPreview(bottom = false) }
         }
         SetupGroupTitle(stringResource(R.string.setup_how_your_player_looks))
-        PlayerLookPresets(settings = settings, artworkUri = previewArtwork, onSelect = viewModel::applyPlayerLook)
+        PlayerLookPresets(settings = settings, song = previewSong, onSelect = viewModel::applyPlayerLook)
         SetupGroupTitle(stringResource(R.string.setup_motion))
         SetupSegmentedColumn {
             SetupSegment(index = 0, count = 1) {
@@ -241,39 +247,49 @@ private fun TabStrip(active: Color, idle: Color) {
 }
 
 @Composable
-private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSelect: (PlayerLookPreset) -> Unit) {
+private fun PlayerLookPresets(settings: AppSettings, song: PreviewSong, onSelect: (PlayerLookPreset) -> Unit) {
     val haptic = LocalHapticController.current
     val active = remember(settings) { settings.activeLook() }
     val looks = availablePlayerLooks(LocalProviders.current.channel == DistributionChannel.PLAY)
-    val listState = rememberLazyListState()
     val stills = rememberPlayerStills()
-    LaunchedEffect(Unit) { active.preset?.let { looks.indexOf(it).takeIf { index -> index >= 0 } }?.let { listState.scrollToItem(it) } }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LazyRow(
-            state = listState,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items(looks, key = { it.name }) { preset ->
-                PresetTile(
-                    stills = stills,
-                    preset = preset,
-                    settings = settings,
-                    look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },
-                    title = PreviewTitle,
-                    artist = PreviewArtist,
-                    artworkUri = artworkUri,
-                    palette = null,
-                    selected = preset == active.preset,
-                    onClick = {
-                        if (preset != active.preset) {
-                            haptic.successPulse()
-                            onSelect(preset)
-                        }
-                    },
-                )
+    var all by rememberSaveable { mutableStateOf(false) }
+    // Two lines of looks keep the page short; the chosen one always has a place among them.
+    val shown = remember(looks, active.preset) {
+        val first = looks.take(SetupLooks)
+        val chosen = active.preset
+        if (chosen == null || chosen in first || chosen !in looks) first else first.dropLast(1) + chosen
+    }
+    val tile: @Composable (PlayerLookPreset) -> Unit = { preset ->
+        PresetTile(
+            stills = stills,
+            preset = preset,
+            settings = settings,
+            look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },
+            song = song,
+            selected = preset == active.preset,
+            onClick = {
+                all = false
+                if (preset != active.preset) {
+                    haptic.successPulse()
+                    onSelect(preset)
+                }
+            },
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(LookGridGap)) {
+        shown.chunked(SetupLooksPerLine).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(LookGridGap)) {
+                line.forEach { preset -> key(preset) { Box(Modifier.weight(1f)) { tile(preset) } } }
             }
         }
+        FilledTonalButton(
+            onClick = {
+                haptic.sectionOpen()
+                all = true
+            },
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.settings_see_all_looks, looks.size)) }
         Text(
             active.preset?.description ?: stringResource(R.string.setup_your_own_look_pick_a_preset_to),
             style = MaterialTheme.typography.bodySmall,
@@ -281,4 +297,14 @@ private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSele
             modifier = Modifier.padding(horizontal = 8.dp),
         )
     }
+    if (all) {
+        LookPickerSheet(count = looks.size, onDismiss = { all = false }) {
+            PresetGrid(Modifier.fillMaxWidth(), PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+                items(looks, key = { it.name }) { tile(it) }
+            }
+        }
+    }
 }
+
+private const val SetupLooks = 6
+private const val SetupLooksPerLine = 3

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,10 +56,11 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.feature.player.PreviewSong
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.CornerPart
+import com.tanos.inami.model.ExpressiveStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.SavedPlayerLook
@@ -89,10 +91,7 @@ internal fun PlayerLookScreen(
     presets: List<PlayerLookPreset>,
     savedLooks: List<SavedPlayerLook>,
     customLook: PlayerLookSnapshot?,
-    songTitle: String,
-    songArtist: String,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
+    song: PreviewSong?,
     onEdit: ((PlayerLookSnapshot) -> PlayerLookSnapshot) -> Unit,
     onUndo: () -> Unit,
     onUndoSteps: (Int) -> Unit,
@@ -111,8 +110,9 @@ internal fun PlayerLookScreen(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val vendor = look.uiPreset != UiPreset.DEFAULT
-    val sections = if (vendor) listOf(PlayerLookSection.OPTIONS) else PlayerLookSection.playerSections
-    var section by rememberSaveable { mutableStateOf(PlayerLookSection.TOP_BAR) }
+    val expressive = look.playerStyle.isExpressive
+    val sections = if (vendor) listOf(PlayerLookSection.OPTIONS) else PlayerLookSection.playerSections(expressive)
+    var section by rememberSaveable { mutableStateOf(if (expressive) PlayerLookSection.LAYOUT else PlayerLookSection.TOP_BAR) }
     var stop by rememberSaveable { mutableStateOf(LookSheetStop.PEEK) }
     var playing by rememberSaveable { mutableStateOf(true) }
     var longTitle by rememberSaveable { mutableStateOf(false) }
@@ -133,12 +133,8 @@ internal fun PlayerLookScreen(
 
     LaunchedEffect(look) { draft = null }
 
-    LaunchedEffect(vendor) {
-        if (vendor) {
-            section = PlayerLookSection.OPTIONS
-        } else if (section == PlayerLookSection.OPTIONS) {
-            section = PlayerLookSection.TOP_BAR
-        }
+    LaunchedEffect(sections) {
+        if (section !in sections) section = sections.first()
     }
 
     fun select(next: PlayerLookSection) {
@@ -149,8 +145,13 @@ internal fun PlayerLookScreen(
         if (stop == LookSheetStop.PEEK) stop = LookSheetStop.HALF
     }
 
-    val previewTitle = if (longTitle) stringResource(R.string.settings_extended_nightcore_remix_deluxe_edition, songTitle) else songTitle
-    val previewArtwork = if (noArtwork) null else artworkUri
+    val longName = song?.let { stringResource(R.string.settings_extended_nightcore_remix_deluxe_edition, it.title) }
+    val previewSong = remember(song, longTitle, noArtwork, longName) {
+        song?.copy(
+            title = if (longTitle && longName != null) longName else song.title,
+            artworkUri = if (noArtwork) null else song.artworkUri,
+        )
+    }
     val shownLook = if (comparing && baseline != null) baseline else previewLook
     val hostLook = if (lyrics) shownLook.copy(playerAlwaysShowLyrics = true) else shownLook
 
@@ -198,19 +199,20 @@ internal fun PlayerLookScreen(
     }
 
     val preview: @Composable (Modifier) -> Unit = { previewModifier ->
-        PreviewFrame(
-            look = hostLook,
-            settings = settings,
-            title = previewTitle,
-            artist = songArtist,
-            artworkUri = previewArtwork,
-            palette = palette,
-            playing = playing,
-            outline = if (comparing) null else section,
-            zoom = stop == LookSheetStop.FULL,
-            onTarget = ::select,
-            modifier = previewModifier,
-        )
+        Box(previewModifier) {
+            if (previewSong != null) {
+                PreviewFrame(
+                    look = hostLook,
+                    settings = settings,
+                    song = previewSong,
+                    playing = playing,
+                    outline = if (comparing) null else section,
+                    zoom = stop == LookSheetStop.FULL,
+                    onTarget = ::select,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
     }
 
     BoxWithConstraints(
@@ -279,15 +281,12 @@ internal fun PlayerLookScreen(
             presets = presets,
             customLook = customLook,
             settings = settings,
-            title = songTitle,
-            artist = songArtist,
-            artworkUri = artworkUri,
-            palette = palette,
-            controlStyle = look.playerStyle.controlStyle,
+            song = song ?: PreviewSong.Fallback,
+            controlStyle = look.playerStyle.controlStyle.takeUnless { expressive || vendor },
             onSelectLayout = { style ->
                 haptic.pillTabSwitch()
                 onEdit {
-                    it.copy(uiPreset = UiPreset.DEFAULT, playerStyle = it.playerStyle.copy(controlStyle = style))
+                    it.copy(uiPreset = UiPreset.DEFAULT, playerStyle = it.playerStyle.copy(controlStyle = style, expressive = ExpressiveStyle()))
                 }
             },
             onDismiss = { gallery = false },

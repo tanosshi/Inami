@@ -8,10 +8,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.CompositingStrategy
@@ -39,6 +46,7 @@ import kotlinx.coroutines.sync.withLock
 
 /** The Glass backdrop fades in over 800 ms once its cover is decoded. */
 private const val SettleMillis = 1_200L
+private const val QuickSettleMillis = 250L
 private const val CoverWarmupPx = 640
 
 /** Finished pictures of [PlayerStill]s, one per slot. Remember it above a lazy list so scrolling back is free. */
@@ -49,12 +57,26 @@ internal class PlayerStills {
     private val finished = mutableStateMapOf<String, Finished>()
     private val turn = Mutex()
 
+    /** The slot whose player is being built now. A grid of them at once would freeze the page it sits on. */
+    var drawing by mutableStateOf<String?>(null)
+        private set
+
     fun find(slot: String, key: Any): ImageBitmap? = finished[slot]?.takeIf { it.key == key }?.bitmap
 
     /** One capture per frame: each one holds the render thread while it draws the whole player. */
-    suspend fun capture(slot: String, key: Any, layer: GraphicsLayer) = turn.withLock {
+    suspend fun capture(slot: String, key: Any, layer: GraphicsLayer) {
         withFrameNanos {}
         layer.toImageBitmapOrNull()?.let { finished[slot] = Finished(key, it) }
+    }
+
+    /** Waits until no other still is being drawn, then draws this one. */
+    suspend fun inTurn(slot: String, draw: suspend () -> Unit) = turn.withLock {
+        drawing = slot
+        try {
+            draw()
+        } finally {
+            drawing = null
+        }
     }
 }
 
@@ -75,6 +97,7 @@ internal fun PlayerStill(
     key: Any,
     artworkUri: String?,
     modifier: Modifier = Modifier,
+    quick: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val picture = stills.find(slot, key)
@@ -85,8 +108,13 @@ internal fun PlayerStill(
     val context = LocalContext.current
     val layer = rememberGraphicsLayer()
     // A lazy row composes its next item ahead of time; there is nothing to capture until it is really drawn.
+    // Its place in the queue has to wait for that too, or a tile nobody sees would hold up the ones on screen.
+    val onScreen = remember(key) { CompletableDeferred<Unit>() }
     val firstDraw = remember(key) { CompletableDeferred<Unit>() }
-    CompositionLocalProvider(LocalAnimationSpeed provides AnimationSpeed.NONE, LocalReducedMotion provides true) {
+    var failed by remember(key) { mutableStateOf(false) }
+    val live = stills.drawing == slot || failed
+    if (!live) Box(modifier.drawBehind { onScreen.complete(Unit) }, contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(32.dp)) }
+    if (live) CompositionLocalProvider(LocalAnimationSpeed provides AnimationSpeed.NONE, LocalReducedMotion provides true) {
         Box(
             modifier = modifier
                 .clearAndSetSemantics {}
@@ -104,10 +132,14 @@ internal fun PlayerStill(
         }
     }
     LaunchedEffect(stills, slot, key) {
-        firstDraw.await()
-        if (artworkUri != null) warmCover(context, artworkUri)
-        delay(SettleMillis)
-        stills.capture(slot, key, layer)
+        onScreen.await()
+        stills.inTurn(slot) {
+            firstDraw.await()
+            if (artworkUri != null) warmCover(context, artworkUri)
+            delay(if (quick) QuickSettleMillis else SettleMillis)
+            stills.capture(slot, key, layer)
+            failed = stills.find(slot, key) == null
+        }
     }
 }
 

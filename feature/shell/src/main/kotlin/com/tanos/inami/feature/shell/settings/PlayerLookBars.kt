@@ -196,7 +196,7 @@ internal fun BottomSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
             )
         }
     }
-    if (style.controlStyle == PlayerControlStyle.PLAIN) {
+    if (style.controlStyle == PlayerControlStyle.PLAIN || style.isExpressive) {
         LookGroup {
             LookSwitch(
                 title = stringResource(R.string.settings_separate_bottom_buttons),

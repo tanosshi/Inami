@@ -148,8 +148,7 @@ private fun CurrentLookCard(
     onOpen: () -> Unit,
     appearance: PlayerAppearanceViewModel = hiltViewModel(),
 ) {
-    val artwork by appearance.sampleArtworkUri.collectAsStateWithLifecycle()
-    val palette by appearance.samplePalette.collectAsStateWithLifecycle()
+    val previewSong by appearance.previewSong.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     val look = remember(settings) { settings.toPlayerLook() }
     val active = remember(settings) { settings.activeLook() }
@@ -178,21 +177,22 @@ private fun CurrentLookCard(
             val previewWidth = minOf(maxWidth * PREVIEW_SHARE, PreviewMaxHeight * aspect)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(previewWidth, previewWidth / aspect)) {
-                    PlayerStill(
-                        stills = stills,
-                        slot = LOOK_TITLE,
-                        key = listOf(settings, artwork, palette, colors.surface, colors.primary, frame),
-                        artworkUri = artwork,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        LookPreview(
-                            look = look,
-                            settings = remember(settings, look) { settings.forStill(look) },
-                            artworkUri = artwork,
-                            palette = palette,
-                            playing = false,
+                    previewSong?.let { song ->
+                        PlayerStill(
+                            stills = stills,
+                            slot = LOOK_TITLE,
+                            key = listOf(settings, song, colors.surface, colors.primary, frame),
+                            artworkUri = song.artworkUri,
                             modifier = Modifier.fillMaxSize(),
-                        )
+                        ) {
+                            LookPreview(
+                                look = look,
+                                settings = remember(settings, look) { settings.forStill(look) },
+                                song = song,
+                                playing = false,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                     // The sample player answers to touch, which belongs to the card.
                     Box(Modifier.matchParentSize().clickable(interactionSource, indication = null, onClick = open))

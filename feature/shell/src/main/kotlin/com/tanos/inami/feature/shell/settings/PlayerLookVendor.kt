@@ -31,6 +31,7 @@ import com.tanos.inami.designsystem.component.PlayerArtworkTheme
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.lyrics.LyricsUiState
 import com.tanos.inami.feature.player.PlayerUiState
+import com.tanos.inami.feature.player.PreviewSong
 import com.tanos.inami.feature.shell.uipresets.ClassicPlayerSheetContent
 import com.tanos.inami.feature.shell.uipresets.DiscodPlayerSheetContent
 import com.tanos.inami.feature.shell.uipresets.VendorPlayerTheme
@@ -83,40 +84,36 @@ private fun UiPreset.displayName(): String = when (this) {
     UiPreset.DEFAULT -> "Inami"
 }
 
-private const val PreviewDurationMs = 205_000L
-private const val PreviewPositionMs = 78_000L
+private const val PreviewPositionShare = 0.38f
 private val PreviewComments = YtmCommentsUi()
 private val PreviewLyrics = LyricsUiState()
 
 @Composable
 internal fun VendorPlayerPreview(
     settings: AppSettings,
-    songTitle: String,
-    songArtist: String,
-    artworkUri: String?,
+    song: PreviewSong,
     modifier: Modifier = Modifier,
-    palette: ArtworkPalette? = null,
 ) {
     val vendor = settings.uiPreset
-    val state = remember(songTitle, songArtist, artworkUri) {
-        val song = Song(
+    val state = remember(song) {
+        val track = Song(
             id = -1L,
-            title = songTitle,
-            artist = songArtist,
-            album = songArtist,
-            durationMs = PreviewDurationMs,
-            artworkUri = artworkUri,
+            title = song.title,
+            artist = song.artist,
+            album = song.artist,
+            durationMs = song.durationMs,
+            artworkUri = song.artworkUri,
             sourceUri = "",
             source = SongSource.STREAM,
         )
         PlayerUiState(
             playback = PlaybackState(
-                currentSong = song,
-                queue = listOf(song),
+                currentSong = track,
+                queue = listOf(track),
                 currentIndex = 0,
                 isPlaying = true,
-                positionMs = PreviewPositionMs,
-                durationMs = PreviewDurationMs,
+                positionMs = (song.durationMs * PreviewPositionShare).toLong(),
+                durationMs = song.durationMs,
             ),
         )
     }
@@ -126,7 +123,7 @@ internal fun VendorPlayerPreview(
             // The frame is a small picture of the player, away from the bars around the real window.
             Box(modifier.consumeWindowInsets(WindowInsets.safeDrawing).clearAndSetSemantics { contentDescription = "${vendor.displayName()} player preview" }) {
                 when (vendor) {
-                    UiPreset.CLASSIC -> ClassicPreviewSheet(settings, state, palette)
+                    UiPreset.CLASSIC -> ClassicPreviewSheet(settings, state, song.palette)
                     UiPreset.DISCOD -> DiscodPreviewSheet(settings, state)
                     UiPreset.DEFAULT -> Unit
                 }

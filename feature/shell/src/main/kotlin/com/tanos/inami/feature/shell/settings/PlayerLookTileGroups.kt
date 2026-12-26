@@ -5,17 +5,31 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.ClassicPlayerColors
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.ExpressiveOption
+import com.tanos.inami.model.ExpressiveShape
+import com.tanos.inami.model.ExpressiveStyle
+import com.tanos.inami.model.ExpressiveTone
 import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerBackdrop
@@ -48,13 +62,11 @@ internal fun coverGroups(
     artworkUri: String?,
     palette: ArtworkPalette?,
     onEdit: ((PlayerLookSnapshot) -> PlayerLookSnapshot) -> Unit,
-    onRing: (PlayerPreviewTarget?) -> Unit,
 ): List<TileGroup> {
     val haptic = LocalHapticController.current
-    fun choose(target: PlayerPreviewTarget?, change: (PlayerLookSnapshot) -> PlayerLookSnapshot) {
+    fun choose(change: (PlayerLookSnapshot) -> PlayerLookSnapshot) {
         haptic.pillTabSwitch()
         onEdit(change)
-        onRing(target)
     }
     val style = look.playerStyle
     return when (look.uiPreset) {
@@ -69,13 +81,13 @@ internal fun coverGroups(
                         label = label,
                         selected = look.classicPlayerStyle.colors == value,
                         apply = {
-                            choose(null) { it.copy(classicPlayerStyle = it.classicPlayerStyle.copy(colors = value)) }
+                            choose { it.copy(classicPlayerStyle = it.classicPlayerStyle.copy(colors = value)) }
                         },
                         art = { ClassicColorsMini(value == ClassicPlayerColors.ALBUM, palette) },
                     )
                 },
             ),
-            motionGroup(look) { change -> choose(null, change) },
+            motionGroup(look, ::choose),
         )
 
         UiPreset.DISCOD -> listOf(
@@ -85,17 +97,19 @@ internal fun coverGroups(
                     TileSpec(
                         label = label,
                         selected = look.discodShrinkCoverOnPause == shrinks,
-                        apply = { choose(PlayerPreviewTarget.COVER) { it.copy(discodShrinkCoverOnPause = shrinks) } },
+                        apply = { choose { it.copy(discodShrinkCoverOnPause = shrinks) } },
                         art = { PausedCoverMini(shrinks) },
                     )
                 },
             ),
-            motionGroup(look) { change -> choose(PlayerPreviewTarget.COVER, change) },
+            motionGroup(look, ::choose),
         )
 
         UiPreset.DEFAULT -> buildList {
             val lyricsFirst = look.defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF || look.playerAlwaysShowLyrics
-            if (lyricsFirst) {
+            if (style.isExpressive) {
+                addAll(expressiveGroups(look) { change -> choose { it.withExpressive(change) } })
+            } else if (lyricsFirst) {
                 add(
                     TileGroup(
                         label = stringResource(R.string.settings_lyric_line),
@@ -107,7 +121,7 @@ internal fun coverGroups(
                                 label = label,
                                 selected = look.playerShowOneLineLyric && style.lyricLinePosition == position,
                                 apply = {
-                                    choose(PlayerPreviewTarget.LYRIC) {
+                                    choose {
                                         it.copy(
                                             playerShowOneLineLyric = true,
                                             playerStyle = it.playerStyle.copy(lyricLinePosition = position),
@@ -119,7 +133,7 @@ internal fun coverGroups(
                         } + TileSpec(
                             label = stringResource(R.string.settings_hidden),
                             selected = !look.playerShowOneLineLyric,
-                            apply = { choose(null) { it.copy(playerShowOneLineLyric = false) } },
+                            apply = { choose { it.copy(playerShowOneLineLyric = false) } },
                             art = { LyricMini(aboveProgress = false, shown = false) },
                         ),
                     ),
@@ -134,7 +148,7 @@ internal fun coverGroups(
                                 label = label,
                                 selected = look.playerOneLineLyricsFontScalePercent == percent,
                                 apply = {
-                                    choose(PlayerPreviewTarget.LYRIC) {
+                                    choose {
                                         it.copy(playerOneLineLyricsFontScalePercent = percent)
                                     }
                                 },
@@ -165,7 +179,7 @@ internal fun coverGroups(
                                 label = label,
                                 selected = style.coverStyle == cover,
                                 apply = {
-                                    choose(PlayerPreviewTarget.COVER) {
+                                    choose {
                                         it.copy(playerStyle = it.playerStyle.copy(coverStyle = cover))
                                     }
                                 },
@@ -189,7 +203,7 @@ internal fun coverGroups(
                                 },
                                 selected = style.coverShape == shape,
                                 apply = {
-                                    choose(PlayerPreviewTarget.COVER) {
+                                    choose {
                                         it.copy(playerStyle = it.playerStyle.copy(coverShape = shape))
                                     }
                                 },
@@ -211,7 +225,7 @@ internal fun coverGroups(
                                 PlayerBackdrop.FLUID -> stringResource(R.string.settings_fluid)
                             },
                             selected = style.backdrop == backdrop,
-                            apply = { choose(null) { it.copy(playerStyle = it.playerStyle.copy(backdrop = backdrop)) } },
+                            apply = { choose { it.copy(playerStyle = it.playerStyle.copy(backdrop = backdrop)) } },
                             art = { BackdropMini(style.copy(backdrop = backdrop), artworkUri, palette) },
                         )
                     },
@@ -225,22 +239,21 @@ internal fun coverGroups(
 internal fun styleGroups(
     look: PlayerLookSnapshot,
     onEdit: ((PlayerLookSnapshot) -> PlayerLookSnapshot) -> Unit,
-    onRing: (PlayerPreviewTarget?) -> Unit,
 ): List<TileGroup> {
     val haptic = LocalHapticController.current
-    fun choose(target: PlayerPreviewTarget?, change: (PlayerLookSnapshot) -> PlayerLookSnapshot) {
+    fun choose(change: (PlayerLookSnapshot) -> PlayerLookSnapshot) {
         haptic.pillTabSwitch()
         onEdit(change)
-        onRing(target)
     }
     val seek = TileGroup(
         label = stringResource(R.string.settings_seek_bar),
+        note = if (look.playerStyle.expressive.layout.seeksOnPicture) stringResource(R.string.settings_shown_with_lyrics) else null,
         scroll = true,
         options = SeekBarOrder.map { bar ->
             TileSpec(
                 label = bar.simpleLabel(),
                 selected = look.progressBarStyle == bar,
-                apply = { choose(PlayerPreviewTarget.PROGRESS) { it.copy(progressBarStyle = bar) } },
+                apply = { choose { it.copy(progressBarStyle = bar) } },
                 art = { SeekMini(bar) },
             )
         },
@@ -248,26 +261,30 @@ internal fun styleGroups(
     if (look.uiPreset != UiPreset.DEFAULT) return listOf(seek)
     return listOf(
         seek,
-        TileGroup(
-            label = stringResource(R.string.settings_play_button),
-            options = PlayButtonStyle.entries.map { button ->
-                TileSpec(
-                    label = when (button) {
-                        PlayButtonStyle.SHAPE -> stringResource(R.string.settings_shape)
-                        PlayButtonStyle.PILL -> stringResource(R.string.settings_pill)
-                        PlayButtonStyle.CIRCLE -> stringResource(R.string.settings_circle)
-                        PlayButtonStyle.GLYPH -> stringResource(R.string.settings_icon)
-                    },
-                    selected = look.playerStyle.playButtonStyle == button,
-                    apply = {
-                        choose(PlayerPreviewTarget.CONTROLS) {
-                            it.copy(playerStyle = it.playerStyle.copy(playButtonStyle = button))
-                        }
-                    },
-                    art = { PlayButtonMini(button) },
-                )
-            },
-        ),
+        if (look.playerStyle.isExpressive) {
+            sizeGroup(look) { change -> choose { it.withExpressive(change) } }
+        } else {
+            TileGroup(
+                label = stringResource(R.string.settings_play_button),
+                options = PlayButtonStyle.entries.map { button ->
+                    TileSpec(
+                        label = when (button) {
+                            PlayButtonStyle.SHAPE -> stringResource(R.string.settings_shape)
+                            PlayButtonStyle.PILL -> stringResource(R.string.settings_pill)
+                            PlayButtonStyle.CIRCLE -> stringResource(R.string.settings_circle)
+                            PlayButtonStyle.GLYPH -> stringResource(R.string.settings_icon)
+                        },
+                        selected = look.playerStyle.playButtonStyle == button,
+                        apply = {
+                            choose {
+                                it.copy(playerStyle = it.playerStyle.copy(playButtonStyle = button))
+                            }
+                        },
+                        art = { PlayButtonMini(button) },
+                    )
+                },
+            )
+        },
         TileGroup(
             label = stringResource(R.string.settings_title),
             options = PlayerTitleSize.entries.map { size ->
@@ -279,7 +296,7 @@ internal fun styleGroups(
                     },
                     selected = look.playerStyle.titleSize == size,
                     apply = {
-                        choose(PlayerPreviewTarget.DETAILS) {
+                        choose {
                             it.copy(playerStyle = it.playerStyle.copy(titleSize = size))
                         }
                     },
@@ -287,6 +304,78 @@ internal fun styleGroups(
                 )
             },
         ),
+    )
+}
+
+/** The solid-colour players' own colour, shape and sides. */
+@Composable
+private fun expressiveGroups(
+    look: PlayerLookSnapshot,
+    choose: ((ExpressiveStyle) -> ExpressiveStyle) -> Unit,
+): List<TileGroup> {
+    val style = look.playerStyle.expressive
+    val plain = look.playerStyle.backdrop == PlayerBackdrop.THEME
+    return buildList {
+        add(
+            TileGroup(
+                label = stringResource(R.string.settings_colour),
+                enabled = plain,
+                note = if (plain) null else stringResource(R.string.settings_theme_backdrop_only),
+                options = ExpressiveTone.entries.map { tone ->
+                    TileSpec(tone.label(), style.tone == tone, { choose { it.copy(tone = tone) } }) { ToneArt(style.layout, tone) }
+                },
+            ),
+        )
+        if (style.has(ExpressiveOption.SHAPE)) {
+            add(
+                TileGroup(
+                    label = stringResource(R.string.settings_shape),
+                    scroll = true,
+                    options = ExpressiveShape.entries.map { shape ->
+                        TileSpec(shape.label(), style.shape == shape, { choose { it.copy(shape = shape) } }) { ShapeArt(style, shape) }
+                    },
+                ),
+            )
+        }
+        if (style.has(ExpressiveOption.SIDE)) {
+            add(
+                TileGroup(
+                    label = stringResource(R.string.settings_sides),
+                    options = listOf(false to "As designed", true to "Swapped").map { (mirrored, label) ->
+                        TileSpec(label, style.mirrored == mirrored, { choose { it.copy(mirrored = mirrored) } }) { SidesMini(mirrored) }
+                    },
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SidesMini(mirrored: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        val large: @Composable () -> Unit = { Box(Modifier.weight(2f).fillMaxHeight(0.8f).background(colors.primary, cardShape(6.dp))) }
+        if (!mirrored) large()
+        Box(Modifier.weight(1f).fillMaxHeight(0.8f).background(colors.tertiary, cardShape(4.dp)))
+        if (mirrored) large()
+    }
+}
+
+@Composable
+private fun sizeGroup(look: PlayerLookSnapshot, choose: ((ExpressiveStyle) -> ExpressiveStyle) -> Unit): TileGroup {
+    val size = look.playerStyle.expressive.controlSizePercent
+    val steps = listOf(80 to "Small", 100 to "Regular", 120 to "Large")
+    // A size set in Advanced stays visible as its own tile instead of nothing being selected.
+    val own = listOf(size to "$size%").filter { steps.none { (step, _) -> step == size } }
+    return TileGroup(
+        label = stringResource(R.string.settings_button_size),
+        options = (steps + own).map { (percent, label) ->
+            TileSpec(label, size == percent, { choose { it.copy(controlSizePercent = percent) } }) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize(percent / 150f).background(MaterialTheme.colorScheme.primary, cardShape(10.dp)))
+                }
+            }
+        },
     )
 }
 

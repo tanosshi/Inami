@@ -23,6 +23,9 @@ internal fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Uni
     val look = editor.look
     val style = look.playerStyle
     LookGroup {
+        if (style.expressive.layout.seeksOnPicture) {
+            LookNote(stringResource(R.string.settings_this_layout_seeks_on_its_picture))
+        }
         LookLink(
             title = stringResource(R.string.settings_seek_bar_style),
             value = look.progressBarStyle.displayName(),
@@ -158,63 +161,66 @@ internal fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> 
     val look = editor.look
     val style = look.playerStyle
     LookGroup {
-        LookPictureChoice(
-            title = stringResource(R.string.settings_play_button),
-            options = PlayButtonStyle.entries,
-            art = { PlayButtonMini(it) },
-            selected = style.playButtonStyle,
-            label = {
-                when (it) {
-                    PlayButtonStyle.SHAPE -> "Shape"
-                    PlayButtonStyle.PILL -> "Pill"
-                    PlayButtonStyle.CIRCLE -> "Circle"
-                    PlayButtonStyle.GLYPH -> "Icon"
-                }
-            },
-            onSelect = { play -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(playButtonStyle = play)) } },
-            modified = style.playButtonStyle != PlayerLookDefaults.playerStyle.playButtonStyle,
-            onReset = {
-                editor.commit { it.copy(playerStyle = it.playerStyle.copy(playButtonStyle = PlayerLookDefaults.playerStyle.playButtonStyle)) }
-            },
-        )
-        LookReveal(style.playButtonStyle == PlayButtonStyle.SHAPE) {
-            LookSlider(
-                title = if (look.playerPlayButtonAnimateRadius) stringResource(R.string.settings_paused_corner_radius) else stringResource(R.string.settings_play_button_corner_radius),
-                value = look.playerPlayButtonCornerRadiusDp,
-                range = 0..MaxPlayRadiusDp,
-                steps = MaxPlayRadiusDp - 1,
-                defaultValue = PlayerLookDefaults.playerPlayButtonCornerRadiusDp,
-                valueLabel = { "$it dp" },
-                onPreview = { v -> editor.draft { it.copy(playerPlayButtonCornerRadiusDp = v) } },
-                onCommit = { v -> editor.commit { it.copy(playerPlayButtonCornerRadiusDp = v) } },
+        // The expressive layouts bring their own buttons; their size is in the Layout section.
+        if (!style.isExpressive) {
+            LookPictureChoice(
+                title = stringResource(R.string.settings_play_button),
+                options = PlayButtonStyle.entries,
+                art = { PlayButtonMini(it) },
+                selected = style.playButtonStyle,
+                label = {
+                    when (it) {
+                        PlayButtonStyle.SHAPE -> "Shape"
+                        PlayButtonStyle.PILL -> "Pill"
+                        PlayButtonStyle.CIRCLE -> "Circle"
+                        PlayButtonStyle.GLYPH -> "Icon"
+                    }
+                },
+                onSelect = { play -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(playButtonStyle = play)) } },
+                modified = style.playButtonStyle != PlayerLookDefaults.playerStyle.playButtonStyle,
+                onReset = {
+                    editor.commit { it.copy(playerStyle = it.playerStyle.copy(playButtonStyle = PlayerLookDefaults.playerStyle.playButtonStyle)) }
+                },
             )
-            LookSwitch(
-                title = stringResource(R.string.settings_wide_play_button),
-                supporting = null,
-                checked = look.playerPlayButtonWide,
-                onCheckedChange = { on -> editor.commit { it.copy(playerPlayButtonWide = on) } },
-                modified = look.playerPlayButtonWide != PlayerLookDefaults.playerPlayButtonWide,
-                onReset = { editor.commit { it.copy(playerPlayButtonWide = PlayerLookDefaults.playerPlayButtonWide) } },
-            )
-            LookSwitch(
-                title = stringResource(R.string.settings_morph_while_playing),
-                supporting = stringResource(R.string.settings_animate_to_a_second_radius_during),
-                checked = look.playerPlayButtonAnimateRadius,
-                onCheckedChange = { on -> editor.commit { it.copy(playerPlayButtonAnimateRadius = on) } },
-                modified = look.playerPlayButtonAnimateRadius != PlayerLookDefaults.playerPlayButtonAnimateRadius,
-                onReset = { editor.commit { it.copy(playerPlayButtonAnimateRadius = PlayerLookDefaults.playerPlayButtonAnimateRadius) } },
-            )
-            LookReveal(look.playerPlayButtonAnimateRadius) {
+            LookReveal(style.playButtonStyle == PlayButtonStyle.SHAPE) {
                 LookSlider(
-                    title = stringResource(R.string.settings_playing_corner_radius),
-                    value = look.playerPlayButtonPlayingRadiusDp,
+                    title = if (look.playerPlayButtonAnimateRadius) stringResource(R.string.settings_paused_corner_radius) else stringResource(R.string.settings_play_button_corner_radius),
+                    value = look.playerPlayButtonCornerRadiusDp,
                     range = 0..MaxPlayRadiusDp,
                     steps = MaxPlayRadiusDp - 1,
-                    defaultValue = PlayerLookDefaults.playerPlayButtonPlayingRadiusDp,
+                    defaultValue = PlayerLookDefaults.playerPlayButtonCornerRadiusDp,
                     valueLabel = { "$it dp" },
-                    onPreview = { v -> editor.draft { it.copy(playerPlayButtonPlayingRadiusDp = v) } },
-                    onCommit = { v -> editor.commit { it.copy(playerPlayButtonPlayingRadiusDp = v) } },
+                    onPreview = { v -> editor.draft { it.copy(playerPlayButtonCornerRadiusDp = v) } },
+                    onCommit = { v -> editor.commit { it.copy(playerPlayButtonCornerRadiusDp = v) } },
                 )
+                LookSwitch(
+                    title = stringResource(R.string.settings_wide_play_button),
+                    supporting = null,
+                    checked = look.playerPlayButtonWide,
+                    onCheckedChange = { on -> editor.commit { it.copy(playerPlayButtonWide = on) } },
+                    modified = look.playerPlayButtonWide != PlayerLookDefaults.playerPlayButtonWide,
+                    onReset = { editor.commit { it.copy(playerPlayButtonWide = PlayerLookDefaults.playerPlayButtonWide) } },
+                )
+                LookSwitch(
+                    title = stringResource(R.string.settings_morph_while_playing),
+                    supporting = stringResource(R.string.settings_animate_to_a_second_radius_during),
+                    checked = look.playerPlayButtonAnimateRadius,
+                    onCheckedChange = { on -> editor.commit { it.copy(playerPlayButtonAnimateRadius = on) } },
+                    modified = look.playerPlayButtonAnimateRadius != PlayerLookDefaults.playerPlayButtonAnimateRadius,
+                    onReset = { editor.commit { it.copy(playerPlayButtonAnimateRadius = PlayerLookDefaults.playerPlayButtonAnimateRadius) } },
+                )
+                LookReveal(look.playerPlayButtonAnimateRadius) {
+                    LookSlider(
+                        title = stringResource(R.string.settings_playing_corner_radius),
+                        value = look.playerPlayButtonPlayingRadiusDp,
+                        range = 0..MaxPlayRadiusDp,
+                        steps = MaxPlayRadiusDp - 1,
+                        defaultValue = PlayerLookDefaults.playerPlayButtonPlayingRadiusDp,
+                        valueLabel = { "$it dp" },
+                        onPreview = { v -> editor.draft { it.copy(playerPlayButtonPlayingRadiusDp = v) } },
+                        onCommit = { v -> editor.commit { it.copy(playerPlayButtonPlayingRadiusDp = v) } },
+                    )
+                }
             }
         }
         LookPictureChoice(
@@ -236,36 +242,38 @@ internal fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> 
                 editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportIcons = PlayerLookDefaults.playerStyle.transportIcons)) }
             },
         )
-        LookPictureChoice(
-            title = stringResource(R.string.settings_skip_button_size),
-            options = TransportShape.entries,
-            art = { TransportShapeMini(it) },
-            selected = style.transportShape,
-            label = { if (it == TransportShape.STANDARD) "Standard" else "Large round" },
-            onSelect = { shape -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportShape = shape)) } },
-            modified = style.transportShape != PlayerLookDefaults.playerStyle.transportShape,
-            onReset = {
-                editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportShape = PlayerLookDefaults.playerStyle.transportShape)) }
-            },
-        )
-        LookChoice(
-            title = stringResource(R.string.settings_button_style),
-            options = PlayerControlStyle.entries,
-            selected = style.controlStyle,
-            label = {
-                when (it) {
-                    PlayerControlStyle.MATERIAL -> "Material"
-                    PlayerControlStyle.PLAIN -> "Plain"
-                    PlayerControlStyle.GLASS -> "Glass"
-                }
-            },
-            onSelect = { control -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = control)) } },
-            supporting = stringResource(R.string.settings_material_uses_the_themes_buttons_plain),
-            modified = style.controlStyle != PlayerLookDefaults.playerStyle.controlStyle,
-            onReset = {
-                editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = PlayerLookDefaults.playerStyle.controlStyle)) }
-            },
-        )
+        if (!style.isExpressive) {
+            LookPictureChoice(
+                title = stringResource(R.string.settings_skip_button_size),
+                options = TransportShape.entries,
+                art = { TransportShapeMini(it) },
+                selected = style.transportShape,
+                label = { if (it == TransportShape.STANDARD) "Standard" else "Large round" },
+                onSelect = { shape -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportShape = shape)) } },
+                modified = style.transportShape != PlayerLookDefaults.playerStyle.transportShape,
+                onReset = {
+                    editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportShape = PlayerLookDefaults.playerStyle.transportShape)) }
+                },
+            )
+            LookChoice(
+                title = stringResource(R.string.settings_button_style),
+                options = PlayerControlStyle.entries,
+                selected = style.controlStyle,
+                label = {
+                    when (it) {
+                        PlayerControlStyle.MATERIAL -> "Material"
+                        PlayerControlStyle.PLAIN -> "Plain"
+                        PlayerControlStyle.GLASS -> "Glass"
+                    }
+                },
+                onSelect = { control -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = control)) } },
+                supporting = stringResource(R.string.settings_material_uses_the_themes_buttons_plain),
+                modified = style.controlStyle != PlayerLookDefaults.playerStyle.controlStyle,
+                onReset = {
+                    editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = PlayerLookDefaults.playerStyle.controlStyle)) }
+                },
+            )
+        }
         LookSwitch(
             title = stringResource(R.string.settings_volume_slider),
             supporting = stringResource(R.string.settings_media_volume_under_the_controls),

@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,12 +30,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.feature.player.PreviewSong
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.UiPreset
@@ -53,19 +50,12 @@ private val ZoomCorner = 20.dp
 internal fun PreviewFrame(
     look: PlayerLookSnapshot,
     settings: AppSettings,
-    title: String,
-    artist: String,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
+    song: PreviewSong,
     playing: Boolean,
     outline: PlayerLookSection?,
     zoom: Boolean,
     onTarget: (PlayerLookSection) -> Unit,
     modifier: Modifier = Modifier,
-    frameFallback: Boolean = false,
-    highlight: PlayerPreviewTarget? = null,
-    frameRing: Boolean = false,
-    ringToken: Int = 0,
 ) {
     val frame = playerReferenceSize()
     val frameWidth = frame.width
@@ -75,7 +65,6 @@ internal fun PreviewFrame(
     // scaled report from the zoomed player cannot feed back into the scale itself.
     var frameRect by remember { mutableStateOf(Rect.Zero) }
     val density = LocalDensity.current
-    val motion = InamiMotion.current
     val frameWpx = with(density) { frameWidth.toPx() }
     val frameHpx = with(density) { frameHeight.toPx() }
 
@@ -141,10 +130,7 @@ internal fun PreviewFrame(
                 ) {
                     PlayerLookPreviewHost(
                         look = look,
-                        title = title,
-                        artist = artist,
-                        artworkUri = artworkUri,
-                        palette = palette,
+                        song = song,
                         playing = playing,
                         onTarget = { target -> onTarget(target.toSection()) },
                         availableHeightDp = frameHeight.value,
@@ -170,78 +156,13 @@ internal fun PreviewFrame(
                 ) {
                     VendorPlayerPreview(
                         settings = settings.withPlayerLook(look),
-                        songTitle = title,
-                        songArtist = artist,
-                        artworkUri = artworkUri,
-                        palette = palette,
+                        song = song,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
         }
-        val ringPad = with(density) { 4.dp.toPx() }
-        val simpleRing = when {
-            frameRing && frameRect.width > 0f -> {
-                val room = with(density) { 3.dp.toPx() }
-                Rect(
-                    frameRect.left + room,
-                    frameRect.top + room,
-                    frameRect.right - room,
-                    frameRect.bottom - room,
-                )
-            }
-            highlight != null -> regions[highlight]?.takeIf { it.width > 0f && it.height > 0f }?.let { r ->
-                Rect(
-                    left = maxOf(r.left - ringPad, frameRect.left + ringPad),
-                    top = maxOf(r.top - ringPad, frameRect.top + ringPad),
-                    right = minOf(r.right + ringPad, frameRect.right - ringPad),
-                    bottom = minOf(r.bottom + ringPad, frameRect.bottom - ringPad),
-                )
-            }
-            else -> null
-        }
-        val ringCorner = with(density) { (if (frameRing) 30.dp else 14.dp).toPx() }
-        val ringDraw = remember { Animatable(0f) }
-        LaunchedEffect(ringToken, simpleRing != null) {
-            if (simpleRing != null) {
-                ringDraw.snapTo(0f)
-                ringDraw.animateTo(1f, motion.spatial())
-            } else {
-                ringDraw.snapTo(0f)
-            }
-        }
-        if (simpleRing != null) {
-            val tint = MaterialTheme.colorScheme.primary
-            Canvas(
-                modifier = Modifier
-                    .matchParentSize()
-                    .onGloballyPositioned { coordinates ->
-                        frameOrigin = coordinates.boundsInWindow().topLeft
-                    },
-            ) {
-                val grow = (1f - ringDraw.value) * with(density) { 12.dp.toPx() }
-                val box = Rect(
-                    simpleRing.left - grow,
-                    simpleRing.top - grow,
-                    simpleRing.right + grow,
-                    simpleRing.bottom + grow,
-                )
-                drawRoundRect(
-                    color = tint.copy(alpha = 0.06f * ringDraw.value),
-                    topLeft = box.topLeft - frameOrigin,
-                    size = box.size,
-                    cornerRadius = CornerRadius(ringCorner),
-                )
-                drawRoundRect(
-                    color = tint.copy(alpha = ringDraw.value),
-                    topLeft = box.topLeft - frameOrigin,
-                    size = box.size,
-                    cornerRadius = CornerRadius(ringCorner),
-                    style = Stroke(width = with(density) { 2.5.dp.toPx() }),
-                )
-            }
-        }
-        // sits just inside the phone edge instead of being clamped away at it.
+        // An edge-to-edge cover has no outline of its own, so its ring sits just inside the phone edge instead of being clamped away at it.
         val edgeCover = outline == PlayerLookSection.COVER &&
             look.playerStyle.coverStyle == PlayerCoverStyle.FULL_BLEED &&
             frameRect.width > 0f && frameRect.height > 0f
@@ -256,37 +177,7 @@ internal fun PreviewFrame(
         } else {
             null
         }
-        // empty, so the simple editor asks for a geometric fallback that always shows the cover area.
-        val fallback = if (frameFallback && !zoomed &&
-            frameRect.width > 0f && frameRect.height > 0f
-        ) {
-            val w = frameRect.width
-            val h = frameRect.height
-            fun band(from: Float, to: Float) = Rect(
-                left = frameRect.left + w * 0.04f,
-                top = frameRect.top + h * from,
-                right = frameRect.right - w * 0.04f,
-                bottom = frameRect.top + h * to,
-            )
-            when (outline) {
-                PlayerLookSection.COVER -> if (look.playerStyle.coverStyle == PlayerCoverStyle.FULL_BLEED) {
-                    band(0.01f, 0.99f)
-                } else {
-                    band(0.05f, 0.48f)
-                }
-                PlayerLookSection.TOP_BAR -> band(0.02f, 0.12f)
-                PlayerLookSection.DETAILS -> band(0.56f, 0.75f)
-                PlayerLookSection.PROGRESS -> band(0.74f, 0.82f)
-                else -> null
-            }
-        } else {
-            null
-        }
-        val outlined = if (simpleRing != null) {
-            null
-        } else {
-            fallback ?: if (zoomed) null else outline?.target()?.let { regions[it] } ?: edgeRing
-        }
+        val outlined = if (zoomed) null else outline?.target()?.let { regions[it] } ?: edgeRing
         if (outlined != null) {
             val corner = with(LocalDensity.current) { 16.dp.toPx() }
             val stroke = with(LocalDensity.current) { 2.dp.toPx() }
@@ -342,5 +233,5 @@ private fun PlayerLookSection.target(): PlayerPreviewTarget? = when (this) {
     PlayerLookSection.PROGRESS -> PlayerPreviewTarget.PROGRESS
     PlayerLookSection.CONTROLS -> PlayerPreviewTarget.CONTROLS
     PlayerLookSection.BOTTOM -> PlayerPreviewTarget.BOTTOM
-    PlayerLookSection.ACTIONS, PlayerLookSection.OPTIONS -> null
+    PlayerLookSection.LAYOUT, PlayerLookSection.ACTIONS, PlayerLookSection.OPTIONS -> null
 }

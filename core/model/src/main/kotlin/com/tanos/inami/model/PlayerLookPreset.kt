@@ -7,6 +7,18 @@ enum class PlayerLookPreset(
 ) {
     ARTWORK_FIRST("Artwork first", "Material You card with tonal controls"),
     LYRICS_FIRST("Lyrics first", "Material You with lyrics in front"),
+    COOKIE("Cookie", "Cover in a turning cookie that settles while paused"),
+    BLOCKS("Blocks", "Colour tiles for the cover, title, time and controls"),
+    HEADLINE("Headline", "The title in huge letters with the cover inside it"),
+    BIG_BUTTON("Big button", "One giant play button to tap and swipe"),
+    RING("Ring", "Round cover inside a ring you drag to seek"),
+    TIDE("Tide", "The page fills with colour as the song plays"),
+    QUEUE_DECK("Queue deck", "A song card with the next songs right below"),
+    CAROUSEL("Carousel", "Previous and next covers peeking at the sides"),
+    LOUD_LYRICS("Loud lyrics", "The line being sung fills the screen"),
+    ARCH("Arch", "Cover in an arch with a floating toolbar"),
+    SIDE_BAR("Side bar", "Tall cover with an upright seek bar beside it"),
+    SOUND_BARS("Sound bars", "The song drawn as tall bars you can tap"),
     GLASS("Glass", "Poster cover over a flowing artwork glow, liquid-glass controls"),
     FROSTED("Frosted", "Edge-to-edge cover over its own frosted blur"),
     SPOTLIGHT("Spotlight", "Cover continuing into its colours, with a lossless tag"),
@@ -21,6 +33,9 @@ enum class PlayerLookPreset(
         return when (this) {
             ARTWORK_FIRST -> settings.materialLook(classic = true)
             LYRICS_FIRST -> settings.materialLook(classic = false)
+            COOKIE, BLOCKS, HEADLINE, BIG_BUTTON, RING, TIDE,
+            QUEUE_DECK, CAROUSEL, LOUD_LYRICS, ARCH, SIDE_BAR, SOUND_BARS,
+            -> settings.expressiveLook(ExpressiveLayout.valueOf(name))
             GLASS -> settings.copy(
                 uiPreset = UiPreset.DEFAULT,
                 defaultPlayerLayout = DefaultPlayerLayout.CLASSIC,

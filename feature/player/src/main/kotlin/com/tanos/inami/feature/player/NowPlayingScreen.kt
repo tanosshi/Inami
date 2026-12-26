@@ -24,6 +24,9 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import kotlin.math.abs
+import com.tanos.inami.feature.player.expressive.ExpressivePlayer
+import com.tanos.inami.feature.player.expressive.LookSlots
+import com.tanos.inami.feature.player.expressive.LoudLyricsSlot
 import com.tanos.inami.feature.player.style.OutputDevice
 import com.tanos.inami.feature.player.style.OutputDeviceCaption
 import com.tanos.inami.feature.player.style.outputCaptionUnderBottomRow
@@ -161,6 +164,7 @@ fun NowPlayingScreen(
     currentLyricLine: com.tanos.inami.model.LyricLine? = null,
     lyricsSourceReport: com.tanos.inami.model.LyricsSourceReport? = null,
     lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit = { _, _, _, _ -> },
+    loudLyrics: LoudLyricsSlot = { slotModifier, _, _, _, fallback -> Box(slotModifier) { fallback() } },
     platformBackHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     commentButtonEnabled: Boolean = false,
     onOpenComments: () -> Unit = {},
@@ -314,8 +318,9 @@ fun NowPlayingScreen(
     val actionButton: @Composable (PlayerCustomAction) -> Unit = { action ->
         styledActionButton(action, ActionButtonVariant.ICON, Modifier)
     }
-    val fullBleed = style.coverStyle == PlayerCoverStyle.FULL_BLEED && !landscape
-    val skinned = style.controlStyle != PlayerControlStyle.MATERIAL && !landscape && state.currentSong != null
+    val expressive = style.isExpressive && state.currentSong != null
+    val fullBleed = style.coverStyle == PlayerCoverStyle.FULL_BLEED && !landscape && !expressive
+    val skinned = !expressive && style.controlStyle != PlayerControlStyle.MATERIAL && !landscape && state.currentSong != null
     val backdropColors = if (style.immersive || fullBleed || skinned) rememberBackdropColors(palette) else null
     val skinColors = backdropColors?.takeIf { style.immersive }
     var heroBottom by remember { mutableStateOf(0.dp) }
@@ -437,6 +442,152 @@ fun NowPlayingScreen(
         LyricsSourcesDialog(report = lyricsSourceReport, onDismiss = { showLyricsSources = false })
     }
 
+    val topBar: @Composable () -> Unit = {
+        val overArtwork = fullBleed && !showLyrics && state.currentSong != null
+        val navigateUp: (() -> Unit)? = when {
+            showLyrics && !bottomPrefLayout -> ({ showLyrics = false })
+            showBack -> onNavigateUp
+            else -> null
+        }
+        val centerDevice = outputRoute.placedAt(style, OutputDevicePosition.CENTER_TOP_BAR) != null
+        val note = state.topBarNote()
+        PlayerStyleTheme(style, forceImmersive = overArtwork) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Actions get the bar's free side (half of it beside a centred title); what does not fit goes to
+        // one More menu instead of running under the title or off the edge.
+        val actionBudget = (if (style.header != PlayerHeaderStyle.NONE || centerDevice) maxWidth / 2 - TopBarTitleHalf else maxWidth - TopBarNavReserve) -
+            TopBarSlot * listOf(
+                overflowPosition == PlayerOverflowPosition.TOP_BAR,
+                outputRoute.placedAt(style, OutputDevicePosition.TOP_BAR) != null,
+                topBarStyle == PlayerTopBarStyle.COLLAPSIBLE,
+            ).count { it } - (if (note != null) TopBarNoteWidth else 0.dp)
+        val actionSlots = (actionBudget / TopBarSlot).toInt().coerceAtLeast(0)
+        val shownTopActions = if (topActions.size <= actionSlots) topActions else topActions.take((actionSlots - 1).coerceAtLeast(0))
+        val moreTopActions = topActions.drop(shownTopActions.size)
+        val topActionsRow: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                shownTopActions.forEach { actionButton(it) }
+                if (moreTopActions.isNotEmpty()) {
+                    TopActionsMoreButton(moreTopActions, state, showLyrics, actionClick)
+                }
+            }
+        }
+        CenterAlignedTopAppBar(
+            title = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    PlayerHeaderTitle(style, state.currentSong, minimalQuickFilter = state.minimalQuickFilterEnabled)
+                    outputDevice(OutputDevicePosition.CENTER_TOP_BAR, false)
+                }
+            },
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .reportPlayerRegion(PlayerPreviewTarget.TOP_BAR),
+            expandedHeight = if (centerDevice && style.header != PlayerHeaderStyle.NONE) {
+                CenterTopBarWithDeviceHeight
+            } else {
+                TopAppBarDefaults.TopAppBarExpandedHeight
+            },
+            navigationIcon = {
+                if (navigateUp != null) {
+                    StyledIconButton(Icons.Filled.ExpandMore, "Navigate up", navigateUp)
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                scrolledContainerColor = Color.Transparent,
+            ),
+            actions = {
+                if (topBarStyle != PlayerTopBarStyle.COLLAPSIBLE) topActionsRow()
+                if (topBarStyle == PlayerTopBarStyle.COLLAPSIBLE && topActions.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = topActionsExpanded,
+                            enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(InamiMotion.current.effects()),
+                            exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(InamiMotion.current.effects()),
+                        ) {
+                            topActionsRow()
+                        }
+                        InamiTooltip(if (topActionsExpanded) "Collapse actions" else "Expand actions") {
+                            IconButton(onClick = { topActionsExpanded = !topActionsExpanded }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(
+                                    if (topActionsExpanded) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
+                                    contentDescription = if (topActionsExpanded) "Collapse actions" else "Expand actions",
+                                )
+                            }
+                        }
+                    }
+                }
+                if (note != null) {
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                }
+                outputDevice(OutputDevicePosition.TOP_BAR, false)
+                if (overflowPosition == PlayerOverflowPosition.TOP_BAR) {
+                    StyledIconButton(Icons.Filled.MoreHoriz, "Song options", onOpenSongOptions)
+                }
+            },
+        )
+        }
+        }
+    }
+
+    val skinModel: @Composable (Song) -> SkinModel = { skinSong ->
+        SkinModel(
+            state = state,
+            song = skinSong,
+            style = style,
+            accentColors = Triple(
+                skinColors?.accent ?: MaterialTheme.colorScheme.primary,
+                skinColors?.edges?.get(1) ?: MaterialTheme.colorScheme.secondary,
+                skinColors?.deep ?: MaterialTheme.colorScheme.tertiary,
+            ),
+            audioQuality = audioQuality,
+            outputRoute = outputRoute,
+            showLyrics = showLyrics,
+            lyricsLook = lyricsLook,
+            lyricsAvailable = lyricsAvailable,
+            currentLyricLine = currentLyricLine,
+            lyricsFontScale = lyricsFontScale,
+            oneLineLyricsFontScale = oneLineLyricsFontScale,
+            showOneLineLyric = showOneLineLyric,
+            centerTrackInfo = centerTrackInfo,
+            actions = configuredActions,
+            overflowPosition = overflowPosition,
+            overflowFallbackInBottom = !showSongProperties &&
+                configuredActions.any { it.second == PlayerActionPosition.BOTTOM },
+            navigateUp = when {
+                showLyrics && !bottomPrefLayout -> ({ showLyrics = false })
+                showBack -> onNavigateUp
+                else -> null
+            },
+            artworkTapShowsLyrics = artworkTapShowsLyrics,
+            progressBarStyle = progressBarStyle,
+            progressBarStateStyles = progressBarStateStyles,
+            fluidProgress = fluidProgressEnabled,
+            showSectionSeparator = showSectionSeparator,
+            playShapeCorner = (if (playButtonAnimateRadius && state.isPlaying) playButtonPlayingRadiusDp else playButtonCornerRadiusDp).dp,
+            playShapeWide = playButtonWide,
+            note = state.topBarNote(),
+        )
+    }
+    val skinCallbacks = SkinCallbacks(
+        onAction = actionClick,
+        onLyricsLongPress = { showLyricsSources = true },
+        onShuffleLongPress = shuffleLongPress,
+        onOpenSongOptions = onOpenSongOptions,
+        onToggleLyrics = { showLyrics = !showLyrics },
+        onOpenQueue = onOpenQueue,
+        onPlayPause = onPlayPause,
+        onSkipNext = onSkipNext,
+        onSkipPrevious = onSkipPrevious,
+        onSeekFraction = onSeekFraction,
+        onHeroBottom = reportHeroBottom,
+    )
+
     Box(modifier = modifier.fillMaxSize().onGloballyPositioned { rootCoordinates[0] = it }) {
         PlayerStyleTheme(style) {
         if (backdropColors != null) {
@@ -451,63 +602,28 @@ fun NowPlayingScreen(
                 glassSource = glassSource,
             )
         }
-        if (skinned) {
+        if (expressive) {
+            ExpressivePlayer(
+                model = skinModel(state.currentSong!!),
+                callbacks = skinCallbacks,
+                slots = LookSlots(
+                    topBar = topBar,
+                    lyrics = lyricsPanel,
+                    loudLyrics = loudLyrics,
+                    outputDevice = { position -> outputDevice(position, false) },
+                    qualityBadge = qualityBadge,
+                ),
+                fullPageSwipe = playerSwipeMode == PlayerSwipeMode.FULL_PAGE,
+            )
+        } else if (skinned) {
             val skinSong = state.currentSong!!
             CompositionLocalProvider(
                 LocalGlassBackdrop provides glassSource,
                 LocalPlayerTint provides (skinColors?.toTint() ?: PlayerTint.None),
             ) {
                 SkinnedPortraitPlayer(
-                    model = SkinModel(
-                        state = state,
-                        song = skinSong,
-                        style = style,
-                        accentColors = Triple(
-                            skinColors?.accent ?: MaterialTheme.colorScheme.primary,
-                            skinColors?.edges?.get(1) ?: MaterialTheme.colorScheme.secondary,
-                            skinColors?.deep ?: MaterialTheme.colorScheme.tertiary,
-                        ),
-                        audioQuality = audioQuality,
-                        outputRoute = outputRoute,
-                        showLyrics = showLyrics,
-                        lyricsLook = lyricsLook,
-                        lyricsAvailable = lyricsAvailable,
-                        currentLyricLine = currentLyricLine,
-                        lyricsFontScale = lyricsFontScale,
-                        oneLineLyricsFontScale = oneLineLyricsFontScale,
-                        showOneLineLyric = showOneLineLyric,
-                        centerTrackInfo = centerTrackInfo,
-                        actions = configuredActions,
-                        overflowPosition = overflowPosition,
-                        overflowFallbackInBottom = !showSongProperties &&
-                            configuredActions.any { it.second == PlayerActionPosition.BOTTOM },
-                        navigateUp = when {
-                            showLyrics && !bottomPrefLayout -> ({ showLyrics = false })
-                            showBack -> onNavigateUp
-                            else -> null
-                        },
-                        artworkTapShowsLyrics = artworkTapShowsLyrics,
-                        progressBarStyle = progressBarStyle,
-                        progressBarStateStyles = progressBarStateStyles,
-                        fluidProgress = fluidProgressEnabled,
-                        showSectionSeparator = showSectionSeparator,
-                        playShapeCorner = (if (playButtonAnimateRadius && state.isPlaying) playButtonPlayingRadiusDp else playButtonCornerRadiusDp).dp,
-                        playShapeWide = playButtonWide,
-                        note = state.topBarNote(),
-                    ),
-                    callbacks = SkinCallbacks(
-                        onAction = actionClick,
-                        onLyricsLongPress = { showLyricsSources = true },
-                        onShuffleLongPress = shuffleLongPress,
-                        onOpenSongOptions = onOpenSongOptions,
-                        onToggleLyrics = { showLyrics = !showLyrics },
-                        onOpenQueue = onOpenQueue,
-                        onPlayPause = onPlayPause,
-                        onSkipNext = onSkipNext,
-                        onSkipPrevious = onSkipPrevious,
-                        onSeekFraction = onSeekFraction,
-                        onHeroBottom = reportHeroBottom,
-                    ),
+                    model = skinModel(skinSong),
+                    callbacks = skinCallbacks,
                     rootCoordinates = { rootCoordinates[0] },
                     lyricsPanel = lyricsPanel,
                 )
@@ -516,98 +632,7 @@ fun NowPlayingScreen(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
-            topBar = {
-                val overArtwork = fullBleed && !showLyrics && state.currentSong != null
-                val navigateUp: (() -> Unit)? = when {
-                    showLyrics && !bottomPrefLayout -> ({ showLyrics = false })
-                    showBack -> onNavigateUp
-                    else -> null
-                }
-                val centerDevice = outputRoute.placedAt(style, OutputDevicePosition.CENTER_TOP_BAR) != null
-                val note = state.topBarNote()
-                PlayerStyleTheme(style, forceImmersive = overArtwork) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                // Actions get the bar's free side (half of it beside a centred title); what does not fit goes to
-                // one More menu instead of running under the title or off the edge.
-                val actionBudget = (if (style.header != PlayerHeaderStyle.NONE || centerDevice) maxWidth / 2 - TopBarTitleHalf else maxWidth - TopBarNavReserve) -
-                    TopBarSlot * listOf(
-                        overflowPosition == PlayerOverflowPosition.TOP_BAR,
-                        outputRoute.placedAt(style, OutputDevicePosition.TOP_BAR) != null,
-                        topBarStyle == PlayerTopBarStyle.COLLAPSIBLE,
-                    ).count { it } - (if (note != null) TopBarNoteWidth else 0.dp)
-                val actionSlots = (actionBudget / TopBarSlot).toInt().coerceAtLeast(0)
-                val shownTopActions = if (topActions.size <= actionSlots) topActions else topActions.take((actionSlots - 1).coerceAtLeast(0))
-                val moreTopActions = topActions.drop(shownTopActions.size)
-                val topActionsRow: @Composable () -> Unit = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        shownTopActions.forEach { actionButton(it) }
-                        if (moreTopActions.isNotEmpty()) {
-                            TopActionsMoreButton(moreTopActions, state, showLyrics, actionClick)
-                        }
-                    }
-                }
-                CenterAlignedTopAppBar(
-                    title = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            PlayerHeaderTitle(style, state.currentSong, minimalQuickFilter = state.minimalQuickFilterEnabled)
-                            outputDevice(OutputDevicePosition.CENTER_TOP_BAR, false)
-                        }
-                    },
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .reportPlayerRegion(PlayerPreviewTarget.TOP_BAR),
-                    expandedHeight = if (centerDevice && style.header != PlayerHeaderStyle.NONE) {
-                        CenterTopBarWithDeviceHeight
-                    } else {
-                        TopAppBarDefaults.TopAppBarExpandedHeight
-                    },
-                    navigationIcon = {
-                        if (navigateUp != null) {
-                            StyledIconButton(Icons.Filled.ExpandMore, "Navigate up", navigateUp)
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent,
-                    ),
-                    actions = {
-                        if (topBarStyle != PlayerTopBarStyle.COLLAPSIBLE) topActionsRow()
-                        if (topBarStyle == PlayerTopBarStyle.COLLAPSIBLE && topActions.isNotEmpty()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = topActionsExpanded,
-                                    enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(InamiMotion.current.effects()),
-                                    exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(InamiMotion.current.effects()),
-                                ) {
-                                    topActionsRow()
-                                }
-                                InamiTooltip(if (topActionsExpanded) "Collapse actions" else "Expand actions") {
-                                    IconButton(onClick = { topActionsExpanded = !topActionsExpanded }, shapes = IconButtonDefaults.shapes()) {
-                                        Icon(
-                                            if (topActionsExpanded) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
-                                            contentDescription = if (topActionsExpanded) "Collapse actions" else "Expand actions",
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (note != null) {
-                            Text(
-                                text = note,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(end = 8.dp),
-                            )
-                        }
-                        outputDevice(OutputDevicePosition.TOP_BAR, false)
-                        if (overflowPosition == PlayerOverflowPosition.TOP_BAR) {
-                            StyledIconButton(Icons.Filled.MoreHoriz, "Song options", onOpenSongOptions)
-                        }
-                    },
-                )
-                }
-                }
-            },
+            topBar = topBar,
         ) { innerPadding ->
             val song = state.currentSong
             if (song == null) {

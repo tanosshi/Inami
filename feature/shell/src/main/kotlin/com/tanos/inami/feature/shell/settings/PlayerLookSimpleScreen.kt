@@ -8,6 +8,7 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Interests
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
@@ -63,7 +65,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +82,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -92,6 +94,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -100,10 +103,9 @@ import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.designsystem.theme.connectedButtonShapes
 import com.tanos.inami.designsystem.theme.partTopShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
-import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.feature.player.PreviewSong
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerLookPreset
@@ -126,12 +128,8 @@ private val WidePortraitPreviewMax = 460.dp
 private val TopicContentHeight = 288.dp
 private val ShortTopicContentHeight = 224.dp
 
-private const val PulseMillis = 1_200L
 private const val StillSettleMillis = 220L
-private const val StillScale = 0.25f
-
-internal const val PreviewTitle = "The Disappearance"
-internal const val PreviewArtist = "Hatsune Miku"
+private const val StillScale = 0.3f
 
 internal const val CustomLookKey = "custom"
 
@@ -152,12 +150,10 @@ internal data class LookChoice(
     val saved: SavedPlayerLook? = null,
 )
 
-/** A rendered carousel still and the look it was drawn from; a null bitmap means the render failed. */
+/** A rendered still and the look it was drawn from; a null bitmap means the render failed. */
 internal class LookStill(val look: PlayerLookSnapshot, val bitmap: ImageBitmap?)
 
 internal enum class SimpleTopic { LOOK, COVER, STYLE, EXTRAS }
-
-private data class PreviewPulse(val target: PlayerPreviewTarget?, val token: Int)
 
 @Composable
 internal fun PlayerLookSimpleScreen(
@@ -169,8 +165,7 @@ internal fun PlayerLookSimpleScreen(
     savedLooks: List<SavedPlayerLook>,
     customLook: PlayerLookSnapshot?,
     settings: AppSettings,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
+    song: PreviewSong?,
     onEdit: ((PlayerLookSnapshot) -> PlayerLookSnapshot) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -193,19 +188,6 @@ internal fun PlayerLookSimpleScreen(
     var savePrompt by rememberSaveable { mutableStateOf(false) }
     var chosenKey by rememberSaveable { mutableStateOf(active.choiceKey()) }
     LaunchedEffect(active) { if (!active.isCustom) chosenKey = active.choiceKey() }
-
-    var pulse by remember { mutableStateOf<PreviewPulse?>(null) }
-    var pulseCount by remember { mutableIntStateOf(0) }
-    fun ring(target: PlayerPreviewTarget?) {
-        pulseCount++
-        pulse = PreviewPulse(target, pulseCount)
-    }
-    LaunchedEffect(pulse) {
-        if (pulse != null) {
-            delay(PulseMillis)
-            pulse = null
-        }
-    }
 
     val builtIn = remember(presets, settings) {
         presets.map { preset ->
@@ -244,7 +226,6 @@ internal fun PlayerLookSimpleScreen(
             LookKind.SAVED -> choice.saved?.let(onApplySaved)
             LookKind.CUSTOM -> if (choice.look != look) onApplyCustom(choice.look)
         }
-        ring(null)
     }
 
     fun selectTopic(next: SimpleTopic) {
@@ -263,12 +244,13 @@ internal fun PlayerLookSimpleScreen(
         thumbs.keys.retainAll(keys)
     }
     val stillShape = playerReferenceSize()
-    LaunchedEffect(artworkUri, stillShape) { thumbs.clear() }
+    LaunchedEffect(song, stillShape) { thumbs.clear() }
 
     val vendor = look.uiPreset != UiPreset.DEFAULT
-    val lyricsFirst = !vendor &&
+    val expressive = !vendor && look.playerStyle.isExpressive
+    val lyricsFirst = !vendor && !expressive &&
         (look.defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF || look.playerAlwaysShowLyrics)
-    val coverTopic = if (lyricsFirst) TopicLabel(stringResource(R.string.shell_lyrics), Icons.Rounded.Lyrics) else TopicLabel(stringResource(R.string.settings_cover), Icons.Rounded.Album)
+    val coverTopic = if (expressive) TopicLabel(stringResource(R.string.settings_layout), Icons.Rounded.Dashboard) else if (lyricsFirst) TopicLabel(stringResource(R.string.shell_lyrics), Icons.Rounded.Lyrics) else TopicLabel(stringResource(R.string.settings_cover), Icons.Rounded.Album)
     val topicLabels = remember(coverTopic) {
         listOf(
             TopicLabel("Look", Icons.Rounded.Palette),
@@ -276,6 +258,14 @@ internal fun PlayerLookSimpleScreen(
             TopicLabel("Style", Icons.Rounded.Interests),
             TopicLabel("Extras", Icons.Rounded.ToggleOn),
         )
+    }
+
+    // The looks are previews themselves, so their tab takes the room of the large one.
+    val motion = InamiMotion.current
+    val expansion = remember { Animatable(if (topic == SimpleTopic.LOOK) 1f else 0f) }
+    LaunchedEffect(topic) { expansion.animateTo(if (topic == SimpleTopic.LOOK) 1f else 0f, motion.spatial()) }
+    val previewShown by remember {
+        derivedStateOf { topic != SimpleTopic.LOOK || expansion.isRunning || expansion.value != 1f }
     }
 
     Box(modifier.fillMaxSize().padding(contentPadding)) {
@@ -293,16 +283,14 @@ internal fun PlayerLookSimpleScreen(
             }
             val preview: @Composable (Modifier) -> Unit = { previewModifier ->
                 Box(previewModifier, contentAlignment = Alignment.Center) {
-                    LookPreview(
-                        look = look,
-                        settings = settings,
-                        artworkUri = artworkUri,
-                        palette = palette,
-                        highlight = pulse?.target,
-                        frameRing = pulse != null && pulse?.target == null,
-                        ringToken = pulse?.token ?: 0,
-                        modifier = Modifier.fillMaxHeight().widthIn(max = previewMaxWidth),
-                    )
+                    if (song != null) {
+                        LookPreview(
+                            look = look,
+                            settings = settings,
+                            song = song,
+                            modifier = Modifier.fillMaxHeight().widthIn(max = previewMaxWidth),
+                        )
+                    }
                 }
             }
             val panel: @Composable (Modifier) -> Unit = { panelModifier ->
@@ -329,12 +317,12 @@ internal fun PlayerLookSimpleScreen(
                         )
 
                         SimpleTopic.COVER -> OptionGroups(
-                            groups = coverGroups(look, artworkUri, palette, onEdit, ::ring),
+                            groups = coverGroups(look, song?.artworkUri, song?.palette, onEdit),
                             compact = short,
                         )
 
                         SimpleTopic.STYLE -> OptionGroups(
-                            groups = styleGroups(look, onEdit, ::ring),
+                            groups = styleGroups(look, onEdit),
                             compact = short,
                             footer = { AdvancedHint(onOpenAdvanced) },
                         )
@@ -343,7 +331,6 @@ internal fun PlayerLookSimpleScreen(
                             look = look,
                             compact = short,
                             onEdit = onEdit,
-                            onRing = ::ring,
                             onOpenAdvanced = onOpenAdvanced,
                         )
                     }
@@ -361,12 +348,10 @@ internal fun PlayerLookSimpleScreen(
                     onUndo = {
                         haptic.quickClick()
                         onUndo()
-                        ring(null)
                     },
                     onRedo = {
                         haptic.quickClick()
                         onRedo()
-                        ring(null)
                     },
                     onAdvanced = {
                         haptic.quickClick()
@@ -394,32 +379,43 @@ internal fun PlayerLookSimpleScreen(
                         metrics.panelHeight,
                         windowHeight - metrics.topBarHeight - PreviewMinHeight,
                     ).coerceAtLeast(metrics.panelChrome + 120.dp)
-                    preview(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().height(panelHeight),
-                        shape = partTopShape(CornerPart.SHEET, 28.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        panel(Modifier.fillMaxSize())
+                    val fullHeight = windowHeight - metrics.topBarHeight
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        if (previewShown) {
+                            preview(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height((fullHeight - panelHeight).coerceAtLeast(0.dp))
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .layout { measurable, constraints ->
+                                    val height = lerp(panelHeight, fullHeight, expansion.value).roundToPx().coerceIn(0, constraints.maxHeight)
+                                    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                                    layout(placeable.width, height) { placeable.place(0, 0) }
+                                },
+                            shape = partTopShape(CornerPart.SHEET, 28.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            panel(Modifier.fillMaxSize())
+                        }
                     }
                 }
             }
         }
 
-        if (topic == SimpleTopic.LOOK) {
+        if (topic == SimpleTopic.LOOK && song != null) {
             pendingStill?.let { choice ->
                 key(choice.key) {
                     Box(Modifier.size(1.dp)) {
                         LookStillRenderer(
                             choice = choice,
                             settings = settings,
-                            artworkUri = artworkUri,
-                            palette = palette,
+                            song = song,
                             onRendered = { bitmap -> thumbs[choice.key] = LookStill(choice.look, bitmap) },
                         )
                     }
@@ -561,11 +557,12 @@ private fun SimplePanel(
                 targetState = topic,
                 transitionSpec = {
                     val forward = targetState.ordinal > initialState.ordinal
-                    (slideInHorizontally(motion.spatial<IntOffset>()) { width -> if (forward) width / 5 else -width / 5 } +
-                        fadeIn(motion.effects())) togetherWith
-                        (slideOutHorizontally(motion.fastSpatial<IntOffset>()) { width ->
-                            if (forward) -width / 5 else width / 5
-                        } + fadeOut(motion.fastEffects()))
+                    val enter = slideInHorizontally(motion.spatial<IntOffset>()) { width -> if (forward) width / 5 else -width / 5 } +
+                        fadeIn(motion.effects())
+                    val exit = slideOutHorizontally(motion.fastSpatial<IntOffset>()) { width -> if (forward) -width / 5 else width / 5 } +
+                        fadeOut(motion.fastEffects())
+                    // The panel animates its own height; a second size animation lags behind it and spills over the tabs.
+                    enter togetherWith exit using null
                 },
                 label = "simpleTopic",
                 modifier = Modifier.fillMaxSize(),
@@ -708,27 +705,16 @@ private fun SimpleFooter(
 internal fun LookPreview(
     look: PlayerLookSnapshot,
     settings: AppSettings,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
+    song: PreviewSong,
     modifier: Modifier = Modifier,
     playing: Boolean = true,
-    highlight: PlayerPreviewTarget? = null,
-    frameRing: Boolean = false,
-    ringToken: Int = 0,
 ) {
     PreviewFrame(
         look = look,
         settings = settings.withPlayerLook(look),
-        title = PreviewTitle,
-        artist = PreviewArtist,
-        artworkUri = artworkUri,
-        palette = palette,
+        song = song,
         playing = playing,
         outline = null,
-        frameFallback = false,
-        highlight = highlight,
-        frameRing = frameRing,
-        ringToken = ringToken,
         zoom = false,
         onTarget = {},
         modifier = modifier,
@@ -739,18 +725,14 @@ internal fun LookPreview(
 private fun LookStillContent(
     look: PlayerLookSnapshot,
     settings: AppSettings,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
+    song: PreviewSong,
     reference: DpSize,
 ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         if (look.uiPreset == UiPreset.DEFAULT) {
             PlayerLookPreviewHost(
                 look = look,
-                title = PreviewTitle,
-                artist = PreviewArtist,
-                artworkUri = artworkUri,
-                palette = palette,
+                song = song,
                 playing = true,
                 onTarget = {},
                 availableHeightDp = reference.height.value,
@@ -762,10 +744,7 @@ private fun LookStillContent(
         } else {
             VendorPlayerPreview(
                 settings = settings.withPlayerLook(look),
-                songTitle = PreviewTitle,
-                songArtist = PreviewArtist,
-                artworkUri = artworkUri,
-                palette = palette,
+                song = song,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -773,15 +752,14 @@ private fun LookStillContent(
 }
 
 /**
- * Renders one look from the real player into a bitmap, one look at a time, so the carousel shows real stills
+ * Renders one look from the real player into a bitmap, one look at a time, so the grid shows real stills
  * without composing every player at once.
  */
 @Composable
 private fun LookStillRenderer(
     choice: LookChoice,
     settings: AppSettings,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
+    song: PreviewSong,
     onRendered: (ImageBitmap?) -> Unit,
 ) {
     val layer = rememberGraphicsLayer()
@@ -791,7 +769,7 @@ private fun LookStillRenderer(
             .requiredSize(reference)
             .graphicsLayer { alpha = 0f }
             .drawWithContent {
-                // Recorded at tile scale: a full-size still per look costs ~10 MB, this one well under 1 MB.
+                // Recorded at tile scale: a full-size still per look costs ~10 MB, this one about 1 MB.
                 val stillSize = IntSize(
                     (size.width * StillScale).roundToInt().coerceAtLeast(1),
                     (size.height * StillScale).roundToInt().coerceAtLeast(1),
@@ -802,9 +780,9 @@ private fun LookStillRenderer(
                 drawLayer(layer)
             },
     ) {
-        LookStillContent(look = choice.look, settings = settings, artworkUri = artworkUri, palette = palette, reference = reference)
+        LookStillContent(look = choice.look, settings = settings, song = song, reference = reference)
     }
-    LaunchedEffect(choice.key, choice.look, artworkUri, reference) {
+    LaunchedEffect(choice.key, choice.look, song, reference) {
         withFrameNanos {}
         delay(StillSettleMillis)
         withFrameNanos {}

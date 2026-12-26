@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -31,10 +32,12 @@ import androidx.compose.ui.unit.isSpecified
 import com.tanos.inami.app.BackendUiPolicy
 import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.lyrics.LoudLines
+import com.tanos.inami.feature.player.expressive.LocalPlayerQueueActions
+import com.tanos.inami.feature.player.expressive.PlayerQueueActions
 import com.tanos.inami.feature.player.style.LocalOutputDeviceOnlyWithDevices
 import com.tanos.inami.feature.player.style.LocalOutputOpener
 import com.tanos.inami.model.AnimationSpeed
-import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.OutputDevicePosition
 import com.tanos.inami.model.PlaybackState
@@ -90,11 +93,19 @@ private val PreviewAudioQuality = AudioQuality(
 
 private val PreviewStreamedQuality = PreviewAudioQuality.copy(origin = "Soulseek")
 
-private const val PreviewDurationMs = 258_000L
-private const val PreviewStartMs = 68_000L
-private const val PreviewLyric = "A shame, you seemed an honest man"
-private const val PreviewPreviousLyric = "And you don't seem to understand"
-private const val PreviewNextLyric = "And all the fears you hold so dear"
+private const val PreviewStartShare = 0.27f
+internal const val PreviewLyric = "A shame, you seemed an honest man"
+internal const val PreviewPreviousLyric = "And you don't seem to understand"
+internal const val PreviewNextLyric = "And all the fears you hold so dear"
+
+private val PreviewQueue = listOf(
+    "Slow Morning" to "Paper Lanterns",
+    "Northern Line" to "Ada Vale",
+    "Glasshouse" to "The Quiet Hours",
+    "Second Summer" to "Marlow",
+    "Left on Read" to "Juno Park",
+    "Tidewater" to "Paper Lanterns",
+)
 
 /**
  * The Player look preview: the real expanded player, fed a stand-in song and a fake clock, so every switch in
@@ -107,10 +118,7 @@ private const val PreviewNextLyric = "And all the fears you hold so dear"
 @Composable
 fun PlayerLookPreviewHost(
     look: PlayerLookSnapshot,
-    title: String,
-    artist: String,
-    artworkUri: String?,
-    palette: ArtworkPalette?,
+    song: PreviewSong,
     playing: Boolean,
     onTarget: (PlayerPreviewTarget) -> Unit,
     modifier: Modifier = Modifier,
@@ -121,33 +129,47 @@ fun PlayerLookPreviewHost(
     ambienceInPlayer: Boolean = true,
     progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
 ) {
-    val song = remember(title, artist, artworkUri) {
+    val track = remember(song) {
         Song(
             id = -1L,
-            title = title,
-            artist = artist,
-            album = artist,
-            durationMs = PreviewDurationMs,
-            artworkUri = artworkUri,
+            title = song.title,
+            artist = song.artist,
+            album = song.artist,
+            durationMs = song.durationMs,
+            artworkUri = song.artworkUri,
             sourceUri = "",
         )
     }
-    var positionMs by remember { mutableLongStateOf(PreviewStartMs) }
-    LaunchedEffect(playing) {
+    val startMs = (song.durationMs * PreviewStartShare).toLong()
+    val lines = remember(song) {
+        listOf(
+            LyricLine(startMs = 0L, text = song.lyrics.before),
+            LyricLine(startMs = startMs - 1_500L, text = song.lyrics.current),
+            LyricLine(startMs = startMs + 5_000L, text = song.lyrics.after),
+        )
+    }
+    var positionMs by remember(song) { mutableLongStateOf(startMs) }
+    LaunchedEffect(playing, song) {
         while (playing) {
             delay(1_000)
-            positionMs = (positionMs + 1_000) % PreviewDurationMs
+            positionMs = (positionMs + 1_000) % song.durationMs
         }
     }
-    val state = remember(song, playing, positionMs) {
+    // Neighbours make the looks that show the queue honest about how full they get.
+    val queue = remember(track) {
+        PreviewQueue.mapIndexed { index, (name, by) -> track.copy(id = -2L - index, title = name, artist = by) }.let { others ->
+            listOf(others.first(), track) + others.drop(1)
+        }
+    }
+    val state = remember(track, queue, playing, positionMs) {
         PlayerUiState(
             playback = PlaybackState(
-                currentSong = song,
-                queue = listOf(song),
-                currentIndex = 0,
+                currentSong = track,
+                queue = queue,
+                currentIndex = 1,
                 isPlaying = playing,
                 positionMs = positionMs,
-                durationMs = PreviewDurationMs,
+                durationMs = track.durationMs,
             ),
         )
     }
@@ -156,12 +178,22 @@ fun PlayerLookPreviewHost(
     val policy = remember { BackendUiPolicy() }
     val outputRoute = remember { AndroidOutputRoute() }
     val waveform = remember { WaveformData(placeholderWaveform()) }
+    val currentTarget by rememberUpdatedState(onTarget)
+    val queueActions = remember {
+        PlayerQueueActions(
+            play = { currentTarget(PlayerPreviewTarget.ACTIONS) },
+            move = { _, _ -> currentTarget(PlayerPreviewTarget.ACTIONS) },
+            remove = { currentTarget(PlayerPreviewTarget.ACTIONS) },
+        )
+    }
+    val currentPosition by rememberUpdatedState(positionMs)
     CompositionLocalProvider(
         LocalBackendUiPolicy provides policy,
         LocalPlayerRegionReporter provides onRegion,
         LocalOutputDeviceOnlyWithDevices provides look.playerStyle.outputDeviceOnlyWithDevices,
         LocalOutputOpener provides { position -> onTarget(position.previewTarget()) },
         LocalPlaybackWaveform provides waveform,
+        LocalPlayerQueueActions provides queueActions,
     ) {
         Box(modifier) {
         NowPlayingScreen(
@@ -183,9 +215,12 @@ fun PlayerLookPreviewHost(
             defaultPlayerLayout = look.defaultPlayerLayout,
             fluidProgressEnabled = look.fluidProgressEnabled,
             lyricsAvailable = true,
-            currentLyricLine = LyricLine(startMs = 0L, text = PreviewLyric),
+            currentLyricLine = LyricLine(startMs = 0L, text = song.lyrics.current),
             lyricsPanel = { panelModifier, _, _, fontScale ->
-                PreviewLyrics(panelModifier, fontScale)
+                PreviewLyrics(song.lyrics, panelModifier, fontScale)
+            },
+            loudLyrics = { slotModifier, ink, accent, scale, _ ->
+                LoudLines(lines, { currentPosition }, ink, accent, scale, slotModifier)
             },
             commentButtonEnabled = look.playerCommentButtonEnabled,
             onOpenComments = { onTarget(PlayerPreviewTarget.ACTIONS) },
@@ -226,7 +261,7 @@ fun PlayerLookPreviewHost(
             progressBarStateStyles = progressBarStateStyles,
             waveform = waveform,
             style = look.playerStyle,
-            palette = palette,
+            palette = song.palette,
             audioQuality = if (look.playerStyle.qualityBadgeSource) PreviewStreamedQuality else PreviewAudioQuality,
             outputRoute = outputRoute,
         )
@@ -260,7 +295,7 @@ private fun OutputDevicePosition?.previewTarget(): PlayerPreviewTarget = when (t
  * theme's own ink: the player's lyric colour is mixed for artwork the preview may not have.
  */
 @Composable
-private fun PreviewLyrics(modifier: Modifier, scale: Float) {
+private fun PreviewLyrics(lines: PreviewLines, modifier: Modifier, scale: Float) {
     val base = MaterialTheme.typography.bodyLarge
     val sized = base.copy(
         fontSize = base.fontSize * scale,
@@ -273,21 +308,21 @@ private fun PreviewLyrics(modifier: Modifier, scale: Float) {
         verticalArrangement = Arrangement.spacedBy(18.dp, androidx.compose.ui.Alignment.CenterVertically),
     ) {
         Text(
-            PreviewPreviousLyric,
+            lines.before,
             style = sized,
             color = surrounding,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            PreviewLyric,
+            lines.current,
             style = MaterialTheme.typography.headlineSmall,
             color = current,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            PreviewNextLyric,
+            lines.after,
             style = sized,
             color = surrounding,
             textAlign = TextAlign.Center,

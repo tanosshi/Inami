@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Lyrics
@@ -29,6 +30,7 @@ internal enum class PlayerLookSection(
     val icon: ImageVector,
     val area: PlayerLookArea,
 ) {
+    LAYOUT("Layout", Icons.Filled.Dashboard, PlayerLookArea.LAYOUT),
     COVER("Cover", Icons.Filled.Album, PlayerLookArea.COVER),
     DETAILS("Details", Icons.Filled.TextFields, PlayerLookArea.DETAILS),
     PROGRESS("Progress", Icons.Filled.LinearScale, PlayerLookArea.PROGRESS),
@@ -40,8 +42,10 @@ internal enum class PlayerLookSection(
     ;
 
     companion object {
-        val playerSections: List<PlayerLookSection> =
-            listOf(TOP_BAR, COVER, DETAILS, PROGRESS, CONTROLS, BOTTOM, ACTIONS)
+        private val playerSections = listOf(TOP_BAR, COVER, DETAILS, PROGRESS, CONTROLS, BOTTOM, ACTIONS)
+        private val expressiveSections = listOf(LAYOUT) + playerSections
+
+        fun playerSections(expressive: Boolean): List<PlayerLookSection> = if (expressive) expressiveSections else playerSections
     }
 }
 

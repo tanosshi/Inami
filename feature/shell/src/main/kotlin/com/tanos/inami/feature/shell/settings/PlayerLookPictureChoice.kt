@@ -57,23 +57,29 @@ internal fun <T> LookPictureChoice(
     supporting: String? = null,
     modified: Boolean = false,
     onReset: (() -> Unit)? = null,
+    /** Options for a second line, where one would squeeze them; as many as [options] keeps the columns even. */
+    more: List<T> = emptyList(),
 ) {
     LookItem(modifier, verticalPadding = 12.dp) {
         RowTitle(title, modified, onReset)
         if (supporting != null) {
             Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            options.forEach { option ->
-                PictureOption(
-                    label = label(option),
-                    selected = option == selected,
-                    onSelect = { onSelect(option) },
-                    modifier = Modifier.weight(1f),
-                ) { art(option) }
+        Column(Modifier.selectableGroup()) {
+            listOf(options, more).filter { it.isNotEmpty() }.forEach { line ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    line.forEach { option ->
+                        PictureOption(
+                            label = label(option),
+                            selected = option == selected,
+                            onSelect = { onSelect(option) },
+                            modifier = Modifier.weight(1f),
+                        ) { art(option) }
+                    }
+                }
             }
         }
     }

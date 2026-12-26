@@ -40,7 +40,11 @@ data class PlayerStyle(
     /** Bottom buttons stand apart with gaps and no shared background, instead of joined in one pill. */
     val separatedBottomActions: Boolean = false,
     val plainLayout: PlainPlayerLayout = PlainPlayerLayout.LEGACY,
+    /** The solid-colour players; while one is chosen it replaces the layout of [controlStyle]. */
+    val expressive: ExpressiveStyle = ExpressiveStyle(),
 ) {
+    val isExpressive: Boolean get() = expressive.layout != ExpressiveLayout.NONE
+
     val immersive: Boolean get() = backdrop != PlayerBackdrop.THEME
 
     val needsPalette: Boolean get() = backdrop != PlayerBackdrop.THEME

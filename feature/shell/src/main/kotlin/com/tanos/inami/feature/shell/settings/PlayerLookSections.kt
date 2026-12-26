@@ -29,6 +29,7 @@ internal fun PlayerLookSectionBody(
     onJump: (PlayerLookSection) -> Unit,
 ) {
     when (section) {
+        PlayerLookSection.LAYOUT -> LayoutSection(editor, onJump)
         PlayerLookSection.COVER -> CoverSection(editor)
         PlayerLookSection.DETAILS -> DetailsSection(editor, onJump)
         PlayerLookSection.PROGRESS -> ProgressSection(editor, onOpenProgressStyles)
@@ -45,7 +46,8 @@ private fun CoverSection(editor: LookEditor) {
     val look = editor.look
     val style = look.playerStyle
     val modernEffects = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    LookGroup {
+    // The expressive layouts draw the cover their own way; its shape and size are in the Layout section.
+    if (!style.isExpressive) LookGroup {
         LookChoice(
             title = stringResource(R.string.settings_cover),
             options = PlayerCoverStyle.entries,
