@@ -59,6 +59,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -101,6 +102,7 @@ import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -221,13 +223,14 @@ fun TopNavShell(
     // NavDisplay does not handle back with a single screen on it, so without this the app itself would close.
     BackHandler(enabled = backStack.currentTabDepth == 2 && backStack.interceptsBack()) { navigateBack() }
 
-    // Tab tapped in the bottom bar, shown as selected on the same frame instead of after the pager settles.
-    var pendingBottomTab by remember { mutableIntStateOf(-1) }
+    // The tapped tab, shown as selected on the same frame instead of after the pager settles.
+    var pendingTab by remember { mutableIntStateOf(-1) }
+    var tabJob by remember { mutableStateOf<Job?>(null) }
     LaunchedEffect(pagerState, visibleTabs) {
-        snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { page ->
+        // A tap that interrupts another one settles on a page in between, which must not become the tab.
+        snapshotFlow { if (pendingTab >= 0) -1 else pagerState.settledPage }.distinctUntilChanged().collect { page ->
             val route = visibleTabs.getOrNull(page) ?: return@collect
             if (backStack.topLevelRoute != route) backStack.switchTo(route)
-            pendingBottomTab = -1
         }
     }
     LaunchedEffect(selectedIndex) {
@@ -238,34 +241,44 @@ fun TopNavShell(
 
     val useNavigationRail = supportsTwoPane()
     val bottomNav = navMode == NavMode.BOTTOM && !useNavigationRail
-    // Bottom navigation switches tabs with a fade through instead of sliding past every page in between.
+    // Bottom bar and rail switch tabs with a fade through instead of sliding past every page in between.
+    val fadesBetweenTabs = bottomNav || useNavigationRail
     val tabEntrance = remember { Animatable(1f) }
 
     fun goToPage(index: Int) {
         haptic.pillTabSwitch()
-        scope.launch {
-            when {
-                animationSpeed == AnimationSpeed.NONE -> pagerState.scrollToPage(index)
-                bottomNav -> {
+        tabJob?.cancel()
+        pendingTab = index
+        tabJob = scope.launch {
+            val job = coroutineContext[Job]
+            val fades = fadesBetweenTabs && animationSpeed != AnimationSpeed.NONE
+            try {
+                if (fades || animationSpeed == AnimationSpeed.NONE) {
                     pagerState.scrollToPage(index)
-                    tabEntrance.snapTo(0f)
-                    tabEntrance.animateTo(1f, motion.spatial())
+                } else {
+                    pagerState.animateScrollToPage(page = index, animationSpec = motion.spatial())
                 }
-                else -> pagerState.animateScrollToPage(
-                    page = index,
-                    animationSpec = motion.spatial(),
-                )
+                visibleTabs.getOrNull(index)?.let { if (backStack.topLevelRoute != it) backStack.switchTo(it) }
+            } finally {
+                if (tabJob === job) pendingTab = -1
+            }
+            if (fades) {
+                tabEntrance.snapTo(0f)
+                tabEntrance.animateTo(1f, motion.spatial())
+            } else {
+                tabEntrance.snapTo(1f)
             }
         }
     }
 
+    val tappedTab = pendingTab.takeIf { it in visibleTabs.indices }
+    val swipedTab by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
+    val shownTab = tappedTab ?: swipedTab.coerceIn(0, visibleTabs.lastIndex.coerceAtLeast(0))
+
     val selectBottomTab: (Int) -> Unit = { index ->
         when {
-            index != selectedIndex -> {
-                pendingBottomTab = index
-                goToPage(index)
-            }
-            backStack.currentTabDepth > 1 -> {
+            index != (tappedTab ?: selectedIndex) -> goToPage(index)
+            tappedTab == null && backStack.currentTabDepth > 1 -> {
                 haptic.quickClick()
                 while (backStack.currentTabDepth > 2) backStack.removeLast()
                 navigateBack()
@@ -284,7 +297,7 @@ fun TopNavShell(
         ) {
             TopNavRail(
                 tabs = visibleTabs,
-                selectedIndex = selectedIndex,
+                selectedIndex = shownTab,
                 enabled = !selectionActive,
                 onSelect = ::goToPage,
                 atEnd = railAtEnd,
@@ -437,7 +450,7 @@ fun TopNavShell(
                                     InamiSwipeLinkedTabRow(
                                         labels = visibleTabs.map { routeMeta(it).label },
                                         pagerState = pagerState,
-                                        selectedIndex = selectedIndex,
+                                        selectedIndex = shownTab,
                                         indicatorStyle = tabIndicatorStyle,
                                         onTabClick = ::goToPage,
                                     )
@@ -453,7 +466,7 @@ fun TopNavShell(
                         style = bottomBarStyle,
                         tabs = visibleTabs,
                         pagerState = pagerState,
-                        selectedIndex = pendingBottomTab.takeIf { it in visibleTabs.indices } ?: selectedIndex,
+                        selectedIndex = tappedTab ?: selectedIndex,
                         enabled = !selectionActive,
                         miniPlayerActive = miniPlayerActive,
                         chromeCovered = chromeCovered,
@@ -506,7 +519,7 @@ fun TopNavShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
-                            if (bottomNav) {
+                            if (fadesBetweenTabs) {
                                 Modifier.graphicsLayer {
                                     val entrance = tabEntrance.value
                                     alpha = entrance.coerceIn(0f, 1f)
