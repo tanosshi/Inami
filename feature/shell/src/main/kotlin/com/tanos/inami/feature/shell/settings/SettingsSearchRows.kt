@@ -12,6 +12,7 @@ import com.tanos.inami.feature.shell.settings.help.REPORT_TITLE
 import com.tanos.inami.feature.shell.settings.lyrics.LYRICS_SOURCE_TITLE
 import com.tanos.inami.feature.shell.settings.playback.TRANSITION_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TARGET_LANGUAGE_TITLE
+import com.tanos.inami.feature.shell.settings.translation.TRANSLATED_LYRICS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TRANSLATORS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.WHOLE_LIBRARY_TITLE
 import com.tanos.inami.feature.shell.storage.COVER_LIMIT_TITLE
@@ -160,6 +161,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.TRANSLATION, TRANSLATORS_TITLE, "Who translates, and who is asked first", "translation engines google deepl musixmatch translators order"),
     row(SettingsCategory.TRANSLATION, TARGET_LANGUAGE_TITLE, "The language you read", "target language english"),
     row(SettingsCategory.TRANSLATION, "Automatically translate comments", "Comments in your language", "translate comments", requires = needs(ProviderCapability.COMMENTS)),
+    row(SettingsCategory.TRANSLATION, TRANSLATED_LYRICS_TITLE, "Instead of the original, or small above it", "small translation above original both languages bilingual dual lyrics"),
     row(SettingsCategory.TRANSLATION, "Show translate icon on lyrics", "A button on the lyrics page", "translate button hide"),
     row(SettingsCategory.DOWNLOADS, "Concurrent downloads", "How many songs download at once", "parallel downloads speed limit"),
     row(

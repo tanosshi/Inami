@@ -35,6 +35,8 @@ internal class LyricsPresentation(
     val activeStyle: TextStyle,
     val inactiveStyle: TextStyle,
     val nextLineStyle: TextStyle,
+    /** For the small lines above a lyric. */
+    val noteStyle: TextStyle,
     val textAlign: TextAlign,
     val anchorFraction: Float,
     val lineGap: Dp,
@@ -56,6 +58,7 @@ internal class LyricsPresentation(
     val wordStyle: com.tanos.inami.model.LyricsWordStyle,
     val leftShift: Dp,
 ) {
+    val noteColor: Color get() = textColor.copy(alpha = textColor.alpha * NOTE_ALPHA)
     val fadeEdges: Boolean get() = surfaceColor.alpha == 0f
     val wheel: Boolean get() = look == LyricsLook.CIRCLE
     val fillsLines: Boolean get() = look == LyricsLook.KARAOKE
@@ -167,6 +170,10 @@ internal fun rememberLyricsPresentation(
             activeStyle = base.copy(fontWeight = activeWeight, textAlign = align),
             inactiveStyle = base.copy(fontWeight = inactiveWeight, textAlign = align),
             nextLineStyle = typography.titleLarge.scaledLyrics(fontScale).copy(fontWeight = inactiveWeight, textAlign = align),
+            noteStyle = when (look) {
+                LyricsLook.FADED, LyricsLook.KARAOKE, LyricsLook.STATIC -> typography.titleMedium
+                else -> typography.titleSmall
+            }.scaledLyrics(fontScale.coerceAtLeast(SMALLEST_NOTE_SCALE)).copy(textAlign = align),
             textAlign = align,
             anchorFraction = style.anchor.fraction,
             lineGap = gap,
@@ -233,5 +240,7 @@ internal fun LyricLine.withEvenWordTiming(endMs: Long): LyricLine {
 
 private val WordToken = Regex("\\s*\\S+\\s*")
 private val MaxLyricBlur = 14.dp
+private const val NOTE_ALPHA = 0.78f
+private const val SMALLEST_NOTE_SCALE = 0.9f
 private const val MinLineFillMs = 900L
 private const val FillMsPerChar = 260L

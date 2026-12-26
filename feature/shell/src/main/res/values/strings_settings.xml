@@ -1830,6 +1830,8 @@
     <string name="settings_automatically_translate_comments">Automatically translate comments</string>
     <string name="settings_as_soon_as_you_open_them">As soon as you open them</string>
     <string name="settings_in_the_player">In the player</string>
+    <string name="settings_the_translation_takes_the_place">The translation takes the place of the original</string>
+    <string name="settings_a_small_translation_above_each_line">A small translation above each line, with the original still lighting up word by word</string>
     <string name="settings_show_translate_icon_on_lyrics">Show translate icon on lyrics</string>
     <string name="settings_a_button_in_the_corner_of_the">A button in the corner of the lyrics</string>
     <string name="settings_online_translations">Online translations</string>

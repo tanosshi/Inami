@@ -480,6 +480,7 @@ internal class SettingsDataStore(
         fun setTelemetryEnabled(enabled: Boolean) { prefs[Keys.TELEMETRY_ENABLED] = enabled }
         fun setPlayerSwipeMode(mode: PlayerSwipeMode) { prefs[Keys.PLAYER_SWIPE_MODE] = mode.name }
         fun setShowTranslateIconOnLyrics(enabled: Boolean) { prefs[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS] = enabled }
+        fun setTranslatedLyricsPlace(place: com.tanos.inami.model.TranslatedLyricsPlace) { prefs[Keys.TRANSLATED_LYRICS_PLACE] = place.name }
         fun setLyricsLook(look: LyricsLook) { prefs[Keys.LYRICS_LOOK] = look.name }
         fun updateLyricsStyle(transform: (LyricsStyle) -> LyricsStyle) {
             val current = prefs[Keys.LYRICS_STYLE]
@@ -857,6 +858,7 @@ internal class SettingsDataStore(
         val TELEMETRY_ENABLED = booleanPreferencesKey("telemetry_enabled")
         val PLAYER_SWIPE_MODE = stringPreferencesKey("player_swipe_mode")
         val SHOW_TRANSLATE_ICON_ON_LYRICS = booleanPreferencesKey("show_translate_icon_on_lyrics")
+        val TRANSLATED_LYRICS_PLACE = stringPreferencesKey("translated_lyrics_place")
         val LYRICS_LOOK = stringPreferencesKey("lyrics_look")
         val LYRICS_STYLE = stringPreferencesKey("lyrics_style")
         val LYRICS_LOOSE_FILE_MATCHING = booleanPreferencesKey("lyrics_loose_file_matching")
@@ -1167,6 +1169,7 @@ internal class SettingsDataStore(
             playerSwipeMode = enumOrDefault(this[Keys.PLAYER_SWIPE_MODE], defaults.playerSwipeMode),
             showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]
                 ?: defaults.showTranslateIconOnLyrics,
+            translatedLyricsPlace = enumOrDefault(this[Keys.TRANSLATED_LYRICS_PLACE], defaults.translatedLyricsPlace),
             lyricsLook = enumOrDefault(this[Keys.LYRICS_LOOK], defaults.lyricsLook),
             lyricsStyle = this[Keys.LYRICS_STYLE]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<LyricsStyle>(encoded) }.getOrNull() }

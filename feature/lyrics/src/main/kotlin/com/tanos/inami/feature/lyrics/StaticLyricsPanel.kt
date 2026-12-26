@@ -39,6 +39,8 @@ import com.tanos.inami.model.LyricsAnimation
 @Composable
 internal fun StaticLyricsPanel(
     lines: List<LyricLine>,
+    notes: LyricNotes?,
+    notesAlpha: () -> Float,
     activeIndex: Int,
     livePosition: () -> Long,
     presentation: LyricsPresentation,
@@ -62,6 +64,7 @@ internal fun StaticLyricsPanel(
             val line = lines.getOrNull(index) ?: return@AnimatedContent
             val next = lines.getOrNull(index + 1)
             Column(Modifier.fillMaxWidth()) {
+                LyricNotesText(notes?.get(index).orEmpty(), presentation.noteStyle, presentation.noteColor, notesAlpha)
                 val timed = when {
                     line.words.isNotEmpty() -> line
                     presentation.fillsLines -> remember(line, lines) { line.withEvenWordTiming(lineEndMs(lines, index)) }

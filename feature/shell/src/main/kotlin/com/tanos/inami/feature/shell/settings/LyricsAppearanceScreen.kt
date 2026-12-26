@@ -550,13 +550,14 @@ internal fun LyricsLivePreview(
     style: LyricsStyle,
     fontScale: Float,
     modifier: Modifier = Modifier,
+    state: LyricsUiState = PreviewLyricsState,
     onClick: (() -> Unit)? = null,
 ) {
     val playback = rememberPreviewPlayback()
     val colors = MaterialTheme.colorScheme
     Box(modifier.background(colors.surface)) {
         EmbeddedLyricsContent(
-            state = PreviewLyricsState,
+            state = state,
             positionMs = playback.position.value.positionMs,
             onSeek = playback::seek,
             onLoad = {},

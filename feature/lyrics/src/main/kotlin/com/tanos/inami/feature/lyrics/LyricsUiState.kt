@@ -10,6 +10,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsAttribution
+import com.tanos.inami.model.TranslatedLyricsPlace
 
 @Immutable
 data class LyricsUiState(
@@ -29,11 +30,19 @@ data class LyricsUiState(
     val translationError: String? = null,
     val lyricsProvider: String? = null,
     val translationProvider: String? = null,
+    val translatedLyricsPlace: TranslatedLyricsPlace = TranslatedLyricsPlace.REPLACE,
 ) {
     val canLoad: Boolean get() = songId != null && !isLoading
 
     /** What the lyrics view should render right now. */
-    val displayedLyrics: Lyrics get() = if (showTranslated && translated != null) translated else lyrics
+    val displayedLyrics: Lyrics get() = if (showTranslated && translated != null && notes == null) translated else lyrics
+
+    /** Small lines above [displayedLyrics]. A translation that can't be matched to the lines replaces them instead. */
+    internal val notes: LyricNotes? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val translation = translated?.takeIf { showTranslated && translatedLyricsPlace == TranslatedLyricsPlace.ABOVE }
+            ?: return@lazy null
+        alignedLines(lyrics, translation)?.let { lyricNotes(lyrics, listOf(it)) }
+    }
 
     /** The line under the lyrics: who they come from, when the source asks to be named, and who translated them. */
     val credit: AnnotatedString? by lazy(LazyThreadSafetyMode.PUBLICATION) {

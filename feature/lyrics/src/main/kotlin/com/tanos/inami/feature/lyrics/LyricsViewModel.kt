@@ -145,6 +145,7 @@ class LyricsViewModel @Inject constructor(
                                 ?.takeIf { transientState.translationErrorSongId == song.id },
                             lyricsProvider = lyricsProvider,
                             translationProvider = activeTranslation?.provider?.label,
+                            translatedLyricsPlace = settings.translatedLyricsPlace,
                         )
                     }
                 }

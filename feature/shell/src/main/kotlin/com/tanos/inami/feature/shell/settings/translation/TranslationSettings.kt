@@ -44,6 +44,7 @@ import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 
 internal const val TARGET_LANGUAGE_TITLE = "Language to translate to"
+internal const val TRANSLATED_LYRICS_TITLE = "Translated lyrics"
 internal const val TRANSLATORS_TITLE = "Translators"
 internal const val ASK_OTHERS_TITLE = "Ask others if the first fails"
 
@@ -84,6 +85,7 @@ internal fun TranslationSettings(settings: AppSettings, viewModel: SettingsViewM
     LibraryTranslationRows(settings.autoSaveTranslations)
 
     SettingsSubheader(stringResource(R.string.settings_in_the_player))
+    TranslatedLyricsCard(settings, viewModel::setTranslatedLyricsPlace)
     SwitchRow(
         title = stringResource(R.string.settings_show_translate_icon_on_lyrics),
         subtitle = stringResource(R.string.settings_a_button_in_the_corner_of_the),

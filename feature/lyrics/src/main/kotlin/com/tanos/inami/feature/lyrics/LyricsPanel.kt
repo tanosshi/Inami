@@ -103,6 +103,7 @@ fun EmbeddedLyricsContent(
             when (val lyrics = state.displayedLyrics) {
                 is Lyrics.Synced -> SyncedPanel(
                     lines = lyrics.lines,
+                    notes = state.notes,
                     positionMs = positionMs,
                     clock = clock,
                     presentation = presentation,
@@ -115,8 +116,11 @@ fun EmbeddedLyricsContent(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
+                    val shown = remember(lyrics, state.notes, presentation) {
+                        lyrics.withNotes(state.notes, presentation.noteStyle, presentation.noteColor)
+                    }
                     Text(
-                        text = lyrics.text,
+                        text = shown,
                         style = presentation.inactiveStyle.copy(
                             fontSize = presentation.inactiveStyle.fontSize * PlainLyricsScale,
                             lineHeight = presentation.inactiveStyle.lineHeight * PlainLyricsScale,
@@ -160,6 +164,7 @@ fun EmbeddedLyricsContent(
             if (state.translateIconVisible) {
                 TranslateIconButton(
                     isActive = state.showTranslated,
+                    isNote = state.notes != null,
                     isTranslating = state.isTranslating,
                     onClick = onToggleTranslate,
                     tint = presentation.textColor,
@@ -222,6 +227,7 @@ internal fun Modifier.verticalFade(top: Dp, bottom: Dp): Modifier = this
 @Composable
 private fun SyncedPanel(
     lines: List<LyricLine>,
+    notes: LyricNotes?,
     positionMs: Long,
     clock: LyricsPlaybackClock?,
     presentation: LyricsPresentation,
@@ -231,9 +237,12 @@ private fun SyncedPanel(
     val needsFrameClock = hasWordTiming || presentation.fillsLines || presentation.continuousScroll
     val livePosition = rememberWordPosition(clock, needsFrameClock, positionMs)
     val activeIndex = rememberActiveLineIndex(lines, livePosition)
+    val notesAlpha = rememberNotesAlpha(notes)
     if (presentation.look == LyricsLook.STATIC) {
         StaticLyricsPanel(
             lines = lines,
+            notes = notes,
+            notesAlpha = notesAlpha,
             activeIndex = activeIndex,
             livePosition = livePosition,
             presentation = presentation,
@@ -258,7 +267,8 @@ private fun SyncedPanel(
             ContinuousFollow(listState, scroller, lines, livePosition, clock, with(density) { presentation.lineGap.toPx() }, viewport, follow.paused)
         } else {
             val scrollSpec = if (scrubbing) presentation.scrubSpec else presentation.scrollSpec
-            LaunchedEffect(scroller, activeIndex, follow.paused, scrollSpec, viewport) {
+            // Notes change the height of every row above the current one.
+            LaunchedEffect(scroller, activeIndex, follow.paused, scrollSpec, viewport, notes) {
                 if (follow.paused) scroller.rest() else scroller.animateTo(activeIndex, scrollSpec)
             }
         }
@@ -282,6 +292,8 @@ private fun SyncedPanel(
                 LyricRow(
                     lines = lines,
                     index = index,
+                    notes = notes?.get(index).orEmpty(),
+                    notesAlpha = notesAlpha,
                     wrapped = wraps[index],
                     distance = index - activeIndex,
                     livePosition = livePosition,
@@ -337,6 +349,8 @@ private fun ContinuousFollow(
 private fun LyricRow(
     lines: List<LyricLine>,
     index: Int,
+    notes: List<String>,
+    notesAlpha: () -> Float,
     wrapped: WrappedLyric,
     distance: Int,
     livePosition: () -> Long,
@@ -389,24 +403,27 @@ private fun LyricRow(
         }
         else -> null
     }
-    if (timedLine != null) {
-        WordSyncedLyricLine(
-            line = timedLine,
-            positionMs = livePosition,
-            style = presentation.activeStyle,
-            sungColor = presentation.sungColor,
-            unsungColor = presentation.unsungColor,
-            modifier = rowModifier,
-            wordStyle = presentation.wordStyle,
-            wrapped = wrapped,
-        )
-    } else {
-        Text(
-            text = wrapped.text,
-            style = if (isActive) presentation.activeStyle else presentation.inactiveStyle,
-            color = presentation.textColor,
-            modifier = rowModifier,
-        )
+    Column(rowModifier) {
+        LyricNotesText(notes, presentation.noteStyle, presentation.noteColor, notesAlpha)
+        if (timedLine != null) {
+            WordSyncedLyricLine(
+                line = timedLine,
+                positionMs = livePosition,
+                style = presentation.activeStyle,
+                sungColor = presentation.sungColor,
+                unsungColor = presentation.unsungColor,
+                modifier = Modifier.fillMaxWidth(),
+                wordStyle = presentation.wordStyle,
+                wrapped = wrapped,
+            )
+        } else {
+            Text(
+                text = wrapped.text,
+                style = if (isActive) presentation.activeStyle else presentation.inactiveStyle,
+                color = presentation.textColor,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

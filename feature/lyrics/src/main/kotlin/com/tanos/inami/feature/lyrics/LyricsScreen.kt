@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -172,8 +171,8 @@ fun YoutubeLyricsPanel(
             snackbarHostState.showSnackbar(message)
         }
     }
-    val shareText = remember(state.displayedLyrics, state.title, state.artist, state.lyrics.attribution) {
-        lyricsShareText(state.title, state.artist, state.displayedLyrics, state.lyrics.attribution)
+    val shareText = remember(state.displayedLyrics, state.notes, state.title, state.artist, state.lyrics.attribution) {
+        lyricsShareText(state.title, state.artist, state.displayedLyrics, state.notes, state.lyrics.attribution)
     }
     Box(
         modifier = modifier
@@ -217,9 +216,12 @@ fun YoutubeLyricsPanel(
                     animationSpec = InamiMotion.current.effects(),
                     label = "lyricsSwap",
                 ) { lyrics ->
+                    // The lyrics fading out keep to themselves: the notes already belong to the new ones.
+                    val notes = state.notes.takeIf { lyrics === state.displayedLyrics }
                     when (lyrics) {
                         is Lyrics.Synced -> SyncedLyricsView(
                             lines = lyrics.lines,
+                            notes = notes,
                             positionMs = positionMs,
                             clock = clock,
                             onSeek = onSeek,
@@ -227,7 +229,8 @@ fun YoutubeLyricsPanel(
                         )
 
                         is Lyrics.Plain -> PlainLyricsView(
-                            text = lyrics.text,
+                            lyrics = lyrics,
+                            notes = notes,
                             contentPadding = PaddingValues(bottom = 124.dp),
                         )
 
@@ -287,6 +290,7 @@ fun YoutubeLyricsPanel(
         if (state.translateIconVisible) {
             TranslateIconButton(
                 isActive = state.showTranslated,
+                isNote = state.notes != null,
                 isTranslating = state.isTranslating,
                 onClick = onToggleTranslate,
                 modifier = Modifier
@@ -305,6 +309,8 @@ internal fun TranslateIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = Color.White,
+    /** The translation sits above the original instead of in its place. */
+    isNote: Boolean = false,
 ) {
     val alpha by animateFloatAsState(
         targetValue = if (isActive || isTranslating) 0.9f else 0.35f,
@@ -319,6 +325,7 @@ internal fun TranslateIconButton(
             .semantics {
                 contentDescription = when {
                     isTranslating -> "Translating lyrics"
+                    isActive && isNote -> "Hide translation"
                     isActive -> "Show original lyrics"
                     else -> "Translate lyrics"
                 }
@@ -336,10 +343,9 @@ internal fun TranslateIconButton(
         contentAlignment = Alignment.Center,
     ) {
         if (isTranslating) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
+            LoadingIndicator(
+                modifier = Modifier.size(32.dp),
                 color = tint.copy(alpha = 0.9f),
-                strokeWidth = 2.dp,
             )
         } else {
             Icon(
@@ -525,18 +531,23 @@ fun ShareButton(
 }
 
 @Composable
-fun SyncedLyricsView(
+internal fun SyncedLyricsView(
     lines: List<LyricLine>,
+    notes: LyricNotes?,
     positionMs: Long,
     onSeek: (Long) -> Unit,
     contentPadding: PaddingValues,
     clock: LyricsPlaybackClock? = null,
 ) {
-    val visibleLines = remember(lines) { lines.filter { it.text.isNotBlank() } }
+    val visible = remember(lines) { lines.indices.filter { lines[it].text.isNotBlank() } }
+    val visibleLines = remember(lines, visible) { visible.map(lines::get) }
+    val visibleNotes = remember(notes, visible) { notes?.pick(visible) }
+    val notesAlpha = rememberNotesAlpha(visibleNotes)
     val hasWordTiming = remember(visibleLines) { visibleLines.any { it.words.isNotEmpty() } }
     val wordPositionMs = rememberWordPosition(clock, hasWordTiming, positionMs)
     val activeIndex = rememberActiveLineIndex(visibleLines, wordPositionMs)
     val lineStyle = androidx.compose.material3.LocalTextStyle.current.merge(SyncedLineStyle)
+    val noteStyle = MaterialTheme.typography.titleSmall
     val listState = remember(visibleLines) { LazyListState(firstVisibleItemIndex = activeIndex) }
     val scroller = remember(listState) { LyricsScroller(listState) }
     val follow = rememberLyricsFollow(listState)
@@ -545,7 +556,7 @@ fun SyncedLyricsView(
     val anchorPx = with(LocalDensity.current) { LineAnchor.toPx() }
     val scrubbing by remember(clock) { derivedStateOf { clock?.scrub?.value != null } }
 
-    LaunchedEffect(scroller, activeIndex, follow.paused, scrubbing, motion) {
+    LaunchedEffect(scroller, activeIndex, follow.paused, scrubbing, motion, visibleNotes) {
         if (follow.paused || visibleLines.isEmpty()) {
             scroller.rest()
             return@LaunchedEffect
@@ -582,22 +593,25 @@ fun SyncedLyricsView(
                 }
                 .padding(horizontal = 22.dp)
 
-            if (isActive && line.words.isNotEmpty()) {
-                WordSyncedLyricLine(
-                    line = line,
-                    positionMs = wordPositionMs,
-                    style = lineStyle,
-                    sungColor = Color.White,
-                    unsungColor = Color.White.copy(alpha = 0.38f),
-                    modifier = rowModifier,
-                )
-            } else {
-                Text(
-                    text = line.text,
-                    color = baseColor,
-                    style = lineStyle,
-                    modifier = rowModifier,
-                )
+            Column(rowModifier) {
+                LyricNotesText(visibleNotes?.get(index).orEmpty(), noteStyle, Color.White.copy(alpha = 0.78f), notesAlpha)
+                if (isActive && line.words.isNotEmpty()) {
+                    WordSyncedLyricLine(
+                        line = line,
+                        positionMs = wordPositionMs,
+                        style = lineStyle,
+                        sungColor = Color.White,
+                        unsungColor = Color.White.copy(alpha = 0.38f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Text(
+                        text = line.text,
+                        color = baseColor,
+                        style = lineStyle,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -628,10 +642,13 @@ internal fun activeLineIndex(lines: List<LyricLine>, positionMs: Long): Int {
 }
 
 @Composable
-fun PlainLyricsView(
-    text: String,
+internal fun PlainLyricsView(
+    lyrics: Lyrics.Plain,
+    notes: LyricNotes?,
     contentPadding: PaddingValues,
 ) {
+    val noteStyle = MaterialTheme.typography.titleMedium
+    val shown = remember(lyrics, notes, noteStyle) { lyrics.withNotes(notes, noteStyle, Color.White.copy(alpha = 0.62f)) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -640,7 +657,7 @@ fun PlainLyricsView(
             .padding(horizontal = 32.dp, vertical = 20.dp),
     ) {
         Text(
-            text = text,
+            text = shown,
             style = MaterialTheme.typography.headlineMediumEmphasized,
             color = Color.White.copy(alpha = 0.8f),
         )
@@ -739,12 +756,13 @@ private fun LyricsScreenPreview() {
     }
 }
 
-private fun lyricsShareText(title: String, artist: String, lyrics: Lyrics, attribution: LyricsAttribution?): String? {
-    val body = when (lyrics) {
-        is Lyrics.Synced -> lyrics.lines.joinToString("\n") { it.text }.trim()
-        is Lyrics.Plain -> lyrics.text.trim()
-        else -> ""
+private fun lyricsShareText(title: String, artist: String, lyrics: Lyrics, notes: LyricNotes?, attribution: LyricsAttribution?): String? {
+    val lines = when (lyrics) {
+        is Lyrics.Synced -> lyrics.lines.map { it.text }
+        is Lyrics.Plain -> lyrics.text.split('\n')
+        else -> emptyList()
     }
+    val body = lines.withIndex().joinToString("\n") { (index, line) -> (notes?.get(index).orEmpty() + line).joinToString("\n") }.trim()
     if (body.isEmpty()) return null
     val heading = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" — ")
     val credit = attribution?.let {

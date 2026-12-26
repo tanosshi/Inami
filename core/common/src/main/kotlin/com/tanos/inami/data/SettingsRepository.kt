@@ -225,6 +225,7 @@ interface SettingsRepository {
     suspend fun setTelemetryEnabled(enabled: Boolean)
 
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)
+    suspend fun setTranslatedLyricsPlace(place: com.tanos.inami.model.TranslatedLyricsPlace) = Unit
     suspend fun setLyricsLook(look: LyricsLook)
     suspend fun updateLyricsStyle(transform: (LyricsStyle) -> LyricsStyle) = Unit
     suspend fun setLyricsLooseFileMatching(enabled: Boolean) = Unit

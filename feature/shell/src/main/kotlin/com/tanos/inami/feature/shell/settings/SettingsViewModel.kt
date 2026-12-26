@@ -740,6 +740,9 @@ class SettingsViewModel @Inject constructor(
     fun setShowTranslateIconOnLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setShowTranslateIconOnLyrics(enabled) }
 
+    fun setTranslatedLyricsPlace(place: com.tanos.inami.model.TranslatedLyricsPlace) =
+        launchUpdate { settingsRepository.setTranslatedLyricsPlace(place) }
+
     fun exportSyncedLyrics(destinationTreeUri: String) {
         if (_lyricsExportState.value is LyricsExportUiState.Exporting) return
         _lyricsExportState.value = LyricsExportUiState.Exporting

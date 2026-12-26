@@ -172,6 +172,7 @@ data class AppSettings(
     /** Asks for a newer Inami once a day. */
     val automaticUpdateCheck: Boolean = true,
     val showTranslateIconOnLyrics: Boolean = true,
+    val translatedLyricsPlace: TranslatedLyricsPlace = TranslatedLyricsPlace.REPLACE,
     val playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     val hideDuplicatesEnabled: Boolean = true,
     val duplicateRules: DuplicateRules = DuplicateRules(),
