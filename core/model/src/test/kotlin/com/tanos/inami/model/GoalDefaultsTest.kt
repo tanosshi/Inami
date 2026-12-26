@@ -46,6 +46,16 @@ class GoalDefaultsTest {
     }
 
     @Test
+    fun `the ambience button comes with relaxing, or by hand`() {
+        assertFalse(fresh.ambienceInPlayer)
+        assertFalse(answer(UserGoal.MY_MUSIC, UserGoal.FIND_ONLINE).ambienceInPlayer)
+        assertTrue(answer(UserGoal.MY_MUSIC, UserGoal.RELAX).ambienceInPlayer)
+        fun AppSettings.withButton(shown: Boolean) = copy(ambience = ambience.copy(showInPlayer = shown))
+        assertTrue(answer(UserGoal.MY_MUSIC).withButton(true).ambienceInPlayer)
+        assertFalse(answer(UserGoal.RELAX).withButton(false).ambienceInPlayer)
+    }
+
+    @Test
     fun `stats bring back what was played on this day`() {
         assertTrue(answer(UserGoal.STATS).homeLayout.isVisible(HomeSection.ON_THIS_DAY))
     }

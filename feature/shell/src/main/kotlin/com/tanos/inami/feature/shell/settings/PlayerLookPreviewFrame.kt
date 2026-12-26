@@ -153,7 +153,7 @@ internal fun PreviewFrame(
                             if (!zoomed && regions[target] != rect) regions = regions + (target to rect)
                         },
                         animationSpeed = settings.animationSpeed,
-                        ambienceInPlayer = settings.ambience.showInPlayer,
+                        ambienceInPlayer = settings.ambienceInPlayer,
                         progressBarStateStyles = settings.progressBarStateStyles,
                     )
                 }

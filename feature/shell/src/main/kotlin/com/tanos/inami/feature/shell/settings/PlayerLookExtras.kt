@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.toggle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.health.FeatureLine
@@ -49,6 +51,7 @@ import com.tanos.inami.designsystem.health.rememberFeatureStatus
 import com.tanos.inami.designsystem.health.thumbIcon
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.feature.player.ambience.AmbienceViewModel
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.PlayerActionPosition
@@ -75,11 +78,13 @@ internal fun ExtrasTopic(
     onEdit: ((PlayerLookSnapshot) -> PlayerLookSnapshot) -> Unit,
     onRing: (PlayerPreviewTarget?) -> Unit,
     onOpenAdvanced: () -> Unit,
+    ambience: AmbienceViewModel = hiltViewModel(),
 ) {
+    val ambienceInPlayer by ambience.inPlayer.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     val health = LocalFeatureHealth.current
     val hasComments = LocalProviders.current.supports(ProviderCapability.COMMENTS)
-    val rows = remember(look, hasComments) { extraRows(look).filter { hasComments || it.feature != FeatureId.COMMENTS } }
+    val rows = remember(look, hasComments, ambienceInPlayer) { extraRows(look, ambienceInPlayer).filter { hasComments || it.feature != FeatureId.COMMENTS } }
     val groups = remember(rows) { rows.groupBy { it.group }.toList() }
     val rowHeight = if (compact) 52.dp else 60.dp
     Column(
@@ -103,6 +108,7 @@ internal fun ExtrasTopic(
                         onCheckedChange = {
                             haptic.toggleSwitch()
                             health.toggle(row.feature, !row.on) {
+                                if (row.target == PlayerPreviewTarget.AMBIENT && !row.on) ambience.setInPlayer(true)
                                 onEdit(row.flip)
                                 onRing(row.target)
                             }
@@ -152,7 +158,7 @@ internal fun ExtrasTopic(
     }
 }
 
-private fun extraRows(look: PlayerLookSnapshot): List<ExtraRow> {
+private fun extraRows(look: PlayerLookSnapshot, ambienceInPlayer: Boolean): List<ExtraRow> {
     val inPlayer = "In the player"
     val comments = ExtraRow(
         "Comments",
@@ -209,6 +215,7 @@ private fun extraRows(look: PlayerLookSnapshot): List<ExtraRow> {
     }
     val lyricsFirst = look.defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF || look.playerAlwaysShowLyrics
     val around = "Around the player"
+    val ambienceShown = ambienceInPlayer && look.playerAmbiencePosition != PlayerActionPosition.HIDDEN
     return buildList {
         add(comments)
         if (lyricsFirst) {
@@ -229,12 +236,12 @@ private fun extraRows(look: PlayerLookSnapshot): List<ExtraRow> {
         )
         add(
             ExtraRow("Ambient sound", "Rain and noise in the player", Icons.Rounded.Waves,
-                look.playerAmbiencePosition != PlayerActionPosition.HIDDEN, PlayerPreviewTarget.AMBIENT, around) {
+                ambienceShown, PlayerPreviewTarget.AMBIENT, around) {
                 it.copy(
-                    playerAmbiencePosition = if (it.playerAmbiencePosition == PlayerActionPosition.HIDDEN) {
-                        PlayerActionPosition.TOP_BAR
-                    } else {
-                        PlayerActionPosition.HIDDEN
+                    playerAmbiencePosition = when {
+                        ambienceShown -> PlayerActionPosition.HIDDEN
+                        it.playerAmbiencePosition == PlayerActionPosition.HIDDEN -> PlayerActionPosition.TOP_BAR
+                        else -> it.playerAmbiencePosition
                     },
                 )
             },

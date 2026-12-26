@@ -107,7 +107,7 @@ internal fun DefaultPlayer(
             showSectionSeparator = settings.playerShowSectionSeparator,
             actionOrder = settings.playerActionOrder,
             playerStyle = settings.playerStyle,
-            showAmbience = settings.ambience.showInPlayer,
+            showAmbience = settings.ambienceInPlayer,
             ambiencePosition = settings.ambience.playerPosition,
             onOpenAmbienceSettings = {
                 onBack()

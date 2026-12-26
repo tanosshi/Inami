@@ -23,7 +23,8 @@ data class AmbienceSettings(
     val volumeWithMediaPercent: Int = 35,
     val stopWhenLocked: Boolean = false,
     val mediaCard: Boolean = true,
-    val showInPlayer: Boolean = true,
+    /** Null until someone decides; see [AppSettings.ambienceInPlayer]. */
+    val showInPlayer: Boolean? = null,
     val playerPosition: PlayerActionPosition = PlayerActionPosition.TOP_BAR,
     val tilePromptShown: Boolean = false,
 )

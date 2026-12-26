@@ -280,6 +280,10 @@ data class AppSettings(
     val crossSyncEnabled: Boolean = true,
     val crossSyncTrigger: CrossSyncTrigger = CrossSyncTrigger.ON_LAUNCH,
 ) {
+    /** Until someone decides, the ambience button is there for those who came to relax, sleep or focus. */
+    val ambienceInPlayer: Boolean
+        get() = ambience.showInPlayer ?: (UserGoal.RELAX in goals)
+
     val hasPlayableOnlineSource: Boolean
         get() = streamingEnabled || soundCloudSearchEnabled || soulseekSearchEnabled
 

@@ -7,6 +7,7 @@ import com.tanos.inami.ambience.AmbienceState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.AmbienceSettings
 import com.tanos.inami.model.AmbienceSound
+import com.tanos.inami.model.PlayerActionPosition
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,17 @@ class AmbienceViewModel @Inject constructor(
     val settings: StateFlow<AmbienceSettings> = settingsRepository.observeSettings()
         .map { it.ambience }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AmbienceSettings())
+
+    /** Whether the player has the ambience button. */
+    val inPlayer: StateFlow<Boolean> = settingsRepository.observeSettings()
+        .map { it.ambienceInPlayer && it.ambience.playerPosition != PlayerActionPosition.HIDDEN }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** The look editor hides the button through its place, so showing it gives it a place again. */
+    fun setInPlayer(shown: Boolean) = update {
+        val lostPlace = shown && it.playerPosition == PlayerActionPosition.HIDDEN
+        it.copy(showInPlayer = shown, playerPosition = if (lostPlace) PlayerActionPosition.TOP_BAR else it.playerPosition)
+    }
 
     fun toggle() {
         controller.toggleOrOpen()

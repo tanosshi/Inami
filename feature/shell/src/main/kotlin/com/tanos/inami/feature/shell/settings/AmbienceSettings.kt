@@ -57,6 +57,7 @@ internal fun AmbienceCategoryContent(
     viewModel: AmbienceViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val inPlayer by viewModel.inPlayer.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     AmbiencePanel(
@@ -95,8 +96,8 @@ internal fun AmbienceCategoryContent(
         SwitchRow(
             title = stringResource(R.string.settings_player_button),
             subtitle = stringResource(R.string.settings_on_the_now_playing_screen),
-            checked = settings.showInPlayer,
-            onCheckedChange = { checked -> viewModel.update { it.copy(showInPlayer = checked) } },
+            checked = inPlayer,
+            onCheckedChange = viewModel::setInPlayer,
             icon = Icons.Rounded.PlayCircle,
         )
         SwitchRow(

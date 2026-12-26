@@ -756,7 +756,7 @@ private fun LookStillContent(
                 availableHeightDp = reference.height.value,
                 landscape = reference.isLandscape,
                 animationSpeed = settings.animationSpeed,
-                ambienceInPlayer = settings.ambience.showInPlayer,
+                ambienceInPlayer = settings.ambienceInPlayer,
                 progressBarStateStyles = settings.progressBarStateStyles,
             )
         } else {

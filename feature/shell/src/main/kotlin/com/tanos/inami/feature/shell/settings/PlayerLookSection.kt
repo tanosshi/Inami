@@ -254,7 +254,7 @@ internal fun AppSettings.isActionEnabled(action: PlayerCustomAction): Boolean = 
     PlayerCustomAction.SHUFFLE -> playerShowShuffle
     PlayerCustomAction.REPEAT -> playerShowRepeat
     PlayerCustomAction.COMMENTS -> playerCommentButtonEnabled
-    PlayerCustomAction.AMBIENCE -> ambience.showInPlayer
+    PlayerCustomAction.AMBIENCE -> ambienceInPlayer
 }
 
 internal fun AppSettings.effectivePositionOf(action: PlayerCustomAction): PlayerActionPosition =
