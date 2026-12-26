@@ -6,6 +6,9 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicResultInfo
+import com.tanos.inami.model.mergeRecommendationCandidates
+import com.tanos.inami.model.playlistRecommendationSeeds
+import com.tanos.inami.model.recommendationIdentityKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -155,6 +158,7 @@ class PlaylistRecommendationsTest {
             batches = listOf(listOf(candidate("", "Song", "Artist"), candidate("id", " ", "Artist"))),
             excludedKeys = emptySet(),
             excludedIds = emptySet(),
+            limit = 10,
         )
 
         assertTrue(merged.isEmpty())

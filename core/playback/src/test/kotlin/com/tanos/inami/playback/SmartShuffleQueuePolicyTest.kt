@@ -165,4 +165,14 @@ class SmartShuffleQueuePolicyTest {
             ).isEmpty(),
         )
     }
+
+    @Test
+    fun `songs added while shuffling never end up behind the current one`() {
+        val order = SmartShuffleQueuePolicy.withNewAhead(intArrayOf(4, 2, 0, 1, 3), currentIndex = 0) { it >= 3 }
+
+        assertEquals(5, order.toSet().size)
+        assertTrue(order.indexOf(4) > order.indexOf(0))
+        assertTrue(order.indexOf(3) > order.indexOf(0))
+        assertTrue(order.indexOf(2) < order.indexOf(0))
+    }
 }

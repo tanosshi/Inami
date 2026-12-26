@@ -3,6 +3,7 @@ package com.tanos.inami.data.impl
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
+import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.OnlineRowPurpose
@@ -103,7 +104,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private val radioGeneration = AtomicLong(0L)
 
     override suspend fun startSongRadio(seed: RecommendationSeed, limit: Int, requireAutoplay: Boolean): RadioPage? {
-        if (requireAutoplay && !settingsRepository.observeSettings().first().autoplaySimilarSongs) {
+        if (requireAutoplay && settingsRepository.observeSettings().first().queueEnd != QueueEnd.SIMILAR) {
             clearSongRadio()
             return null
         }
@@ -174,7 +175,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     }
 
     override suspend fun continueSongRadio(limit: Int, requireAutoplay: Boolean): RadioPage? = radioRequestMutex.withLock {
-        if (requireAutoplay && !settingsRepository.observeSettings().first().autoplaySimilarSongs) {
+        if (requireAutoplay && settingsRepository.observeSettings().first().queueEnd != QueueEnd.SIMILAR) {
             clearSongRadio()
             return@withLock null
         }
@@ -223,7 +224,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     }
 
     override suspend fun retrySongRadio(limit: Int, requireAutoplay: Boolean): RadioPage? {
-        if (requireAutoplay && !settingsRepository.observeSettings().first().autoplaySimilarSongs) {
+        if (requireAutoplay && settingsRepository.observeSettings().first().queueEnd != QueueEnd.SIMILAR) {
             clearSongRadio()
             return null
         }

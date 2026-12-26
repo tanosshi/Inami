@@ -50,6 +50,8 @@ internal class SongRadio(
         onlineRadioRequested = false
     }
 
+    val isRefilling: Boolean get() = refillJob?.isActive == true
+
     fun stopRefill() {
         refillJob?.cancel()
         refillJob = null

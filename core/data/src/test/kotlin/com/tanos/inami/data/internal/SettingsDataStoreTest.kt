@@ -1,10 +1,13 @@
 package com.tanos.inami.data.internal
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.StoredQuaternion
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.UiPreset
@@ -147,5 +150,21 @@ class SettingsDataStoreTest {
 
         val reopened = SettingsDataStore(PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file }))
         assertEquals(synced, reopened.settings.first().headGestures)
+    }
+
+    @Test
+    fun `someone who had autoplay off keeps a queue that ends and no fresh mixes`() = runTest {
+        val file = File(createTempDirectory("inami-queue-end").toFile(), "settings.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
+        val store = SettingsDataStore(dataStore)
+        assertEquals(QueueEnd.SIMILAR, store.settings.first().queueEnd)
+
+        dataStore.edit { it[booleanPreferencesKey("autoplay_similar_songs")] = false }
+        assertEquals(QueueEnd.STOP, store.settings.first().queueEnd)
+        assertFalse(store.settings.first().freshMixSuggestions)
+
+        store.edit { it.setQueueEnd(QueueEnd.LIBRARY) }
+        assertEquals(QueueEnd.LIBRARY, store.settings.first().queueEnd)
+        assertFalse(store.settings.first().freshMixSuggestions)
     }
 }

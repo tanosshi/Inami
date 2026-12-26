@@ -4,6 +4,8 @@ import androidx.media3.common.Player
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.OnlineMixSettings
+import com.tanos.inami.model.QueueEnd
+import com.tanos.inami.model.effectiveQueueEnd
 
 /** The settings the player acts on, kept ready so playback never waits for the settings store. */
 internal class PlayerPreferences {
@@ -23,7 +25,7 @@ internal class PlayerPreferences {
         private set
     @Volatile var skipUnplayableStreams = true
         private set
-    @Volatile var autoplaySimilarSongs = true
+    @Volatile var queueEnd = QueueEnd.STOP
         private set
     @Volatile var freshMixSuggestions = true
         private set
@@ -45,7 +47,7 @@ internal class PlayerPreferences {
         prefersStreamedCopy = settings.networking.playsSmallStreams
         soulseekStreaming = settings.streamsFromPeers
         skipUnplayableStreams = settings.streamingFallbacks.skipUnplayable
-        autoplaySimilarSongs = settings.autoplaySimilarSongs
+        queueEnd = settings.effectiveQueueEnd
         freshMixSuggestions = settings.freshMixSuggestions
         onlineMixSettings = settings.listeningHabits.onlineMix
     }

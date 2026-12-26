@@ -225,6 +225,7 @@ fun PlayerScreen(
             onRetry = viewModel::retryCurrent,
             onRetryRadio = viewModel::retrySongRadio,
             onKeepPlaying = viewModel::dismissSongRadio,
+            onRemoveQueueEndSongs = viewModel::removeQueueEndSongs,
             onToggleShuffle = viewModel::toggleShuffle,
             onHoldShuffle = viewModel::startOnlineRadioShuffle,
             onCycleRepeat = viewModel::cycleRepeatMode,

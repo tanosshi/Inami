@@ -484,10 +484,10 @@ private val namedSettingsEntries = listOf(
         "Check albums for songs you don't have and show them on the album page.",
     ),
     SettingsSearchEntry(
-        SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS,
+        SettingsSearchId.QUEUE_END,
         SettingsCategory.PLAYBACK,
-        "Autoplay online recommendations",
-        "Continue playback automatically with similar online songs.",
+        "When the queue ends",
+        "Let the music stop, or go on with more songs that fit.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.FRESH_MIX_SUGGESTIONS,

@@ -1,5 +1,6 @@
 package com.tanos.inami.model
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,7 +8,7 @@ import org.junit.Test
 class AppSettingsTest {
     @Test
     fun `online recommendations autoplay by default`() {
-        assertTrue(AppSettings().autoplaySimilarSongs)
+        assertEquals(QueueEnd.SIMILAR, AppSettings().queueEnd)
     }
 
     @Test

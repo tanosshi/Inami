@@ -93,8 +93,8 @@ internal fun YouTubeSettings(
         SettingsNavigationRow(
             icon = Icons.Rounded.PlayCircle,
             title = stringResource(R.string.settings_autoplay_and_mixes),
-            subtitle = if (settings.autoplaySimilarSongs) stringResource(R.string.settings_on_in_playback) else stringResource(R.string.settings_off_in_playback),
-            onClick = { onOpen(SettingsCategory.PLAYBACK, SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS.name) },
+            subtitle = stringResource(R.string.settings_in_playback),
+            onClick = { onOpen(SettingsCategory.PLAYBACK, SettingsSearchId.QUEUE_END.name) },
         )
         SettingsNavigationRow(
             icon = Icons.Rounded.Sync,

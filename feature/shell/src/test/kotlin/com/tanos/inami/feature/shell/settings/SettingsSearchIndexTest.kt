@@ -148,7 +148,7 @@ class SettingsSearchIndexTest {
             "hide playlist row numbers" to SettingsSearchId.PLAYLIST_COVERS,
             "find artist pictures from deezer" to SettingsSearchId.DEEZER_ARTIST_SEARCH,
             "show songs not in library on album page" to SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
-            "continue music after queue ends" to SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS,
+            "continue music after queue ends" to SettingsSearchId.QUEUE_END,
             "sync linked playlists offline" to SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS,
             "save liked music offline" to SettingsSearchId.AUTO_DOWNLOAD_LIKED,
             "better similar songs with last fm" to SettingsSearchId.LASTFM_RECOMMENDATIONS,

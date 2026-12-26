@@ -103,6 +103,7 @@ fun QueueSheet(
     onRetry: () -> Unit = {},
     onRetryRadio: () -> Unit = {},
     onKeepPlaying: () -> Unit = {},
+    onRemoveQueueEndSongs: () -> Unit = {},
     onToggleShuffle: (() -> Unit)? = null,
     onHoldShuffle: () -> Unit = {},
     onCycleRepeat: (() -> Unit)? = null,
@@ -126,6 +127,7 @@ fun QueueSheet(
             onRetry = onRetry,
             onRetryRadio = onRetryRadio,
             onKeepPlaying = onKeepPlaying,
+            onRemoveQueueEndSongs = onRemoveQueueEndSongs,
             onToggleShuffle = onToggleShuffle,
             onHoldShuffle = onHoldShuffle,
             onCycleRepeat = onCycleRepeat,
@@ -148,6 +150,7 @@ fun QueuePanel(
     onRetry: () -> Unit = {},
     onRetryRadio: () -> Unit = {},
     onKeepPlaying: () -> Unit = {},
+    onRemoveQueueEndSongs: () -> Unit = {},
     onToggleShuffle: (() -> Unit)? = null,
     onHoldShuffle: () -> Unit = {},
     onCycleRepeat: (() -> Unit)? = null,
@@ -301,6 +304,14 @@ fun QueuePanel(
             ?: lastValidOrder?.takeIf { it.size == queue.size }
             ?: queue.indices.toList()
         val currentPosition = order.indexOf(state.currentIndex)
+        val addedIds = state.playback.queueEndSongIds
+        val firstAddedPosition = remember(order, addedIds, queue, currentPosition) {
+            if (addedIds.isEmpty()) {
+                -1
+            } else {
+                (currentPosition + 1 until order.size).firstOrNull { queue[order[it]].id in addedIds } ?: -1
+            }
+        }
         val listState = rememberLazyListState(
             initialFirstVisibleItemIndex = (currentPosition - 1).coerceAtLeast(0),
         )
@@ -314,32 +325,33 @@ fun QueuePanel(
             modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = 520.dp)),
         ) {
             itemsIndexed(order, key = { _, actual -> actual }) { pos, actual ->
-                QueueSheetRow(
-                    song = queue[actual],
-                    isCurrent = actual == state.currentIndex,
-                    isPlayed = currentPosition >= 0 && pos < currentPosition,
-                    isPlaying = state.isPlaying,
-                    mixedIn = queue[actual].id in state.playback.mixedInSongIds,
-                    failure = if (actual == state.currentIndex) {
-                        state.playback.playbackError?.let(PlaybackErrorSummary::from)
-                    } else {
-                        null
-                    },
-                    onRetry = onRetry,
-                    onClick = { onPlayIndex(actual) },
-                    onRemove = { onRemove(actual) },
-                    // A see-through row would show the ones it is dragged across.
-                    containerColor = if (reorder.draggingIndex == actual) rowColor.compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh) else rowColor,
-                    // New Smart Shuffle picks fade in and the rows below make room, instead of jumping.
-                    modifier = Modifier
-                        .animateItem(placementSpec = if (reorder.draggingIndex == null) queuePlacementSpring() else null)
-                        .reorderableRow(reorder, actual),
-                    dragHandle = {
-                        if (!shuffleOn) {
-                            ReorderHandle(reorder, actual, queue.size, rowHeightPx, onMove)
-                        }
-                    },
-                )
+                // New Smart Shuffle picks fade in and the rows below make room, instead of jumping.
+                Column(Modifier.animateItem(placementSpec = if (reorder.draggingIndex == null) queuePlacementSpring() else null)) {
+                    if (pos == firstAddedPosition) QueueEndHeader(onRemove = onRemoveQueueEndSongs)
+                    QueueSheetRow(
+                        song = queue[actual],
+                        isCurrent = actual == state.currentIndex,
+                        isPlayed = currentPosition >= 0 && pos < currentPosition,
+                        isPlaying = state.isPlaying,
+                        mixedIn = queue[actual].id in state.playback.mixedInSongIds,
+                        failure = if (actual == state.currentIndex) {
+                            state.playback.playbackError?.let(PlaybackErrorSummary::from)
+                        } else {
+                            null
+                        },
+                        onRetry = onRetry,
+                        onClick = { onPlayIndex(actual) },
+                        onRemove = { onRemove(actual) },
+                        // A see-through row would show the ones it is dragged across.
+                        containerColor = if (reorder.draggingIndex == actual) rowColor.compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh) else rowColor,
+                        modifier = Modifier.reorderableRow(reorder, actual),
+                        dragHandle = {
+                            if (!shuffleOn) {
+                                ReorderHandle(reorder, actual, queue.size, rowHeightPx, onMove)
+                            }
+                        },
+                    )
+                }
             }
         }
     }

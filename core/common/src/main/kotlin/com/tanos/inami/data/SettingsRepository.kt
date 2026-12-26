@@ -6,6 +6,7 @@ import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CoverTint
 import com.tanos.inami.model.LikeAction
+import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
@@ -291,7 +292,7 @@ interface SettingsRepository {
     suspend fun setLikeAction(action: LikeAction, enabled: Boolean) = Unit
     suspend fun setActivityIndicatorMutedUntil(untilMs: Long) = Unit
     suspend fun setStreamingEnabled(enabled: Boolean)
-    suspend fun setAutoplaySimilarSongs(enabled: Boolean) = Unit
+    suspend fun setQueueEnd(choice: QueueEnd) = Unit
     suspend fun setFreshMixSuggestions(enabled: Boolean) = Unit
     suspend fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) = Unit
     suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean)

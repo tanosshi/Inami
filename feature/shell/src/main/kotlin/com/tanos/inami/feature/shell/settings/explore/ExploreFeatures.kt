@@ -252,8 +252,8 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
             setting(SettingsCategory.PLAYER, SettingsSearchId.LIKE_DOWNLOADS), requires = capability(ProviderCapability.DOWNLOAD),
         ) { it.of(FeatureId.LIKE_DOWNLOADS) }
         feature(
-            this, "Autoplay online recommendations", "The music goes on when your queue ends", Icons.Rounded.PlayCircle,
-            setting(SettingsCategory.PLAYBACK, SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS), requires = capability(ProviderCapability.STREAM),
+            this, "Play more like this", "Similar songs go on when your queue ends", Icons.Rounded.PlayCircle,
+            setting(SettingsCategory.PLAYBACK, SettingsSearchId.QUEUE_END), requires = capability(ProviderCapability.STREAM),
         ) { it.of(FeatureId.AUTOPLAY) }
         feature(
             this, "Fresh mix suggestions", "Offers something else when you keep skipping", Icons.Rounded.AutoAwesome,

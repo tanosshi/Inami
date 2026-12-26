@@ -8,6 +8,9 @@ import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RecommendationProviderResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.mergeRecommendationCandidates
+import com.tanos.inami.model.playlistRecommendationSeeds
+import com.tanos.inami.model.recommendationIdentityKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -142,7 +145,9 @@ internal class PlaylistSuggestions(
         finished: Boolean,
     ) {
         val presentIds = detail.value.onlineTracks.mapTo(hashSetOf()) { it.sourceId }
-        val items = mergeRecommendationCandidates(batches, excludedKeys, excludedIds + presentIds)
+        val items = mergeRecommendationCandidates(
+            batches, excludedKeys, excludedIds + presentIds, limit = MAX_PLAYLIST_RECOMMENDATIONS,
+        )
             .map { it.toRemoteTrack() }
         shownIds += items.mapTo(hashSetOf()) { it.sourceId }
         val status = when {

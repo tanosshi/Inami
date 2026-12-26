@@ -540,10 +540,13 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "discover incomplete albums",
         "album tracklist missing music",
     ),
-    SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS to listOf(
+    SettingsSearchId.QUEUE_END to listOf(
         "autoplay similar online songs endless radio recommendations",
         "continue music after queue ends",
         "automatically play related tracks",
+        "keep playing library songs after the last one",
+        "stop music after last song",
+        "playlist autoplay",
         "infinite online mix",
         "keep streaming recommended music",
     ),

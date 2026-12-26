@@ -342,7 +342,6 @@ class LyricsViewModelTest {
         override suspend fun setAutoEnrichOnlineOnly(enabled: Boolean) = Unit
         override suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) = Unit
         override suspend fun setSoundCloudSearchEnabled(enabled: Boolean) = Unit
-        override suspend fun setAutoplaySimilarSongs(enabled: Boolean) = Unit
         override suspend fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) = Unit
         override suspend fun setEnsureYouTubeMusicResults(enabled: Boolean) = Unit
         override suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = Unit

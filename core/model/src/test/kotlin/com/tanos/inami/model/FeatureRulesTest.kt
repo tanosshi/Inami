@@ -8,7 +8,7 @@ class FeatureRulesTest {
     private val ready = FeatureFacts(
         settings = AppSettings(
             streamingEnabled = true,
-            autoplaySimilarSongs = true,
+            queueEnd = QueueEnd.SIMILAR,
             metadataEnricherOptions = MetadataEnricherOption.entries.toSet(),
             translationProvidersEnabled = TranslationProvider.entries.toSet(),
         ),

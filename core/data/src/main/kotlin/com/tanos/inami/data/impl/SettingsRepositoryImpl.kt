@@ -47,6 +47,7 @@ import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.model.SongTransition
@@ -459,8 +460,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setActivityIndicatorMutedUntil(untilMs: Long) =
         store.edit { it.setActivityIndicatorMutedUntil(untilMs) }
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
-    override suspend fun setAutoplaySimilarSongs(enabled: Boolean) =
-        store.edit { it.setAutoplaySimilarSongs(enabled) }
+    override suspend fun setQueueEnd(choice: QueueEnd) =
+        store.edit { it.setQueueEnd(choice) }
 
     override suspend fun setFreshMixSuggestions(enabled: Boolean) =
         store.edit { it.setFreshMixSuggestions(enabled) }

@@ -229,7 +229,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     FAST_LYRICS_SEARCH_TITLE to { Icons.Filled.Inventory2 },
     "Show resolving status" to { Icons.Filled.Insights },
     "Show album covers" to { Icons.Filled.PhotoLibrary },
-    "Autoplay online recommendations" to { Icons.Filled.Recommend },
+    "When the queue ends" to { Icons.Filled.Recommend },
     "Keep YouTube Music playlists offline" to { Icons.Filled.DownloadForOffline },
     "Keep YouTube Music likes offline" to { Icons.Filled.Favorite },
     "Improve Song Radio with Last.fm" to { LastFmLogo },

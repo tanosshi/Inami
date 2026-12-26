@@ -134,9 +134,7 @@ object FeatureRules {
         FeatureId.SOULSEEK_DOWNLOADS -> facts.soulseek() + facts.brokenFolder()
         FeatureId.YOUTUBE_PLAYLIST_DOWNLOADS, FeatureId.YOUTUBE_LIKE_DOWNLOADS ->
             facts.signIn(AccountService.YOUTUBE_MUSIC) + facts.saving()
-        FeatureId.AUTOPLAY -> facts.youTube()
-        FeatureId.FRESH_MIX ->
-            facts.youTube() + listOfNotNull(Need.Feature(FeatureId.AUTOPLAY).takeUnless { facts.settings.autoplaySimilarSongs })
+        FeatureId.AUTOPLAY, FeatureId.FRESH_MIX -> facts.youTube()
         FeatureId.DEEZER_ARTISTS -> if (facts.settings.hasPlayableOnlineSource) emptyList() else facts.youTube()
         FeatureId.LAST_FM_LOVE, FeatureId.LAST_FM_RADIO ->
             facts.signIn(AccountService.LAST_FM) + listOfNotNull(Need.LastFmPro.takeIf { facts.lastFmScrobblesOnly })
@@ -176,8 +174,8 @@ object FeatureRules {
             FeatureId.RESOLVED_DOWNLOADS -> settings.resolveImportDownloadsEnabled
             FeatureId.YOUTUBE_PLAYLIST_DOWNLOADS -> settings.youtubeMusicAutoDownloadPlaylists
             FeatureId.YOUTUBE_LIKE_DOWNLOADS -> settings.youtubeMusicAutoDownloadLiked
-            FeatureId.AUTOPLAY -> settings.autoplaySimilarSongs && settings.streamingEnabled
-            FeatureId.FRESH_MIX -> settings.freshMixSuggestions && settings.autoplaySimilarSongs && settings.streamingEnabled
+            FeatureId.AUTOPLAY -> settings.queueEnd == QueueEnd.SIMILAR && settings.streamingEnabled
+            FeatureId.FRESH_MIX -> settings.freshMixSuggestions && settings.streamingEnabled
             FeatureId.DEEZER_ARTISTS -> settings.deezerArtistSearchActive
             FeatureId.LAST_FM_LOVE -> LikeAction.LAST_FM_LOVE in settings.likeActions
             // Both are on from the start, so without an account they count as off instead of asking for one.

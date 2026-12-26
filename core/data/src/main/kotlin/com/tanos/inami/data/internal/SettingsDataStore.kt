@@ -56,6 +56,7 @@ import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.SavedPlayerLook
 import com.tanos.inami.model.SongGapRange
@@ -637,8 +638,21 @@ internal class SettingsDataStore(
         }
         fun setActivityIndicatorMutedUntil(untilMs: Long) { prefs[Keys.ACTIVITY_MUTED_UNTIL] = untilMs }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
-        fun setAutoplaySimilarSongs(enabled: Boolean) { prefs[Keys.AUTOPLAY_SIMILAR_SONGS] = enabled }
-        fun setFreshMixSuggestions(enabled: Boolean) { prefs[Keys.FRESH_MIX_SUGGESTIONS] = enabled }
+        fun setQueueEnd(choice: QueueEnd) {
+            settleOldAutoplaySwitch()
+            prefs[Keys.QUEUE_END] = choice.name
+        }
+        fun setFreshMixSuggestions(enabled: Boolean) {
+            settleOldAutoplaySwitch()
+            prefs[Keys.FRESH_MIX_SUGGESTIONS] = enabled
+        }
+
+        /** The autoplay switch this choice replaced also held back fresh mixes; someone who had it off keeps both off. */
+        private fun settleOldAutoplaySwitch() {
+            if (prefs[Keys.QUEUE_END] != null || prefs[Keys.AUTOPLAY_SIMILAR_SONGS] != false) return
+            prefs[Keys.QUEUE_END] = QueueEnd.STOP.name
+            prefs[Keys.FRESH_MIX_SUGGESTIONS] = false
+        }
         fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) {
             prefs[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT] = enabled
         }
@@ -923,6 +937,7 @@ internal class SettingsDataStore(
         val ACTIVITY_MUTED_UNTIL = androidx.datastore.preferences.core.longPreferencesKey("activity_indicator_muted_until")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val AUTOPLAY_SIMILAR_SONGS = booleanPreferencesKey("autoplay_similar_songs")
+        val QUEUE_END = stringPreferencesKey("queue_end")
         val FRESH_MIX_SUGGESTIONS = booleanPreferencesKey("fresh_mix_suggestions")
         val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val YOUTUBE_DNS = stringPreferencesKey("youtube_dns")
@@ -1289,8 +1304,10 @@ internal class SettingsDataStore(
             likeActions = Keys.likeActions(this) ?: defaults.likeActions,
             activityIndicatorMutedUntilMs = this[Keys.ACTIVITY_MUTED_UNTIL] ?: defaults.activityIndicatorMutedUntilMs,
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
-            autoplaySimilarSongs = this[Keys.AUTOPLAY_SIMILAR_SONGS] ?: defaults.autoplaySimilarSongs,
-            freshMixSuggestions = this[Keys.FRESH_MIX_SUGGESTIONS] ?: defaults.freshMixSuggestions,
+            queueEnd = this[Keys.QUEUE_END]?.let { name -> QueueEnd.entries.firstOrNull { it.name == name } }
+                ?: if (this[Keys.AUTOPLAY_SIMILAR_SONGS] == false) QueueEnd.STOP else defaults.queueEnd,
+            freshMixSuggestions = (this[Keys.FRESH_MIX_SUGGESTIONS] ?: defaults.freshMixSuggestions) &&
+                (this[Keys.QUEUE_END] != null || this[Keys.AUTOPLAY_SIMILAR_SONGS] != false),
             lastFmRecommendationImprovementEnabled = this[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT]
                 ?: defaults.lastFmRecommendationImprovementEnabled,
             youTubeDns = enumOrDefault(this[Keys.YOUTUBE_DNS], defaults.youTubeDns),

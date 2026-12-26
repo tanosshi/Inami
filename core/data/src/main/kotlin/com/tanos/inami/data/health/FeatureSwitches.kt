@@ -4,6 +4,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.QueueEnd
 import kotlinx.coroutines.flow.first
 import com.tanos.inami.data.SoulseekStandingSource
 import dagger.Lazy
@@ -29,7 +30,7 @@ class FeatureSwitches @Inject constructor(
             FeatureId.RESOLVED_DOWNLOADS -> settings.setResolveImportDownloadsEnabled(true)
             FeatureId.YOUTUBE_PLAYLIST_DOWNLOADS -> settings.setYouTubeMusicAutoDownloadPlaylists(true)
             FeatureId.YOUTUBE_LIKE_DOWNLOADS -> settings.setYouTubeMusicAutoDownloadLiked(true)
-            FeatureId.AUTOPLAY -> settings.setAutoplaySimilarSongs(true)
+            FeatureId.AUTOPLAY -> settings.setQueueEnd(QueueEnd.SIMILAR)
             FeatureId.FRESH_MIX -> settings.setFreshMixSuggestions(true)
             FeatureId.DEEZER_ARTISTS -> settings.setDeezerArtistSearchEnabled(true)
             FeatureId.LAST_FM_RADIO -> settings.setLastFmRecommendationImprovementEnabled(true)

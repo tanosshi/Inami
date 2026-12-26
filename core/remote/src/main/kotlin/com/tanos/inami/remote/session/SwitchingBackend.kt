@@ -49,6 +49,7 @@ class SwitchingPlayerController(private val active: StateFlow<InamiBackendServic
     override fun insertRadioItem(item: RecommendationCandidate, next: Boolean) = current.insertRadioItem(item, next)
     override fun retrySongRadio() = current.retrySongRadio()
     override fun dismissSongRadio() = current.dismissSongRadio()
+    override fun removeQueueEndSongs() = current.removeQueueEndSongs()
     override fun startFreshMix(choice: com.tanos.inami.model.FreshMixChoice) = current.startFreshMix(choice)
     override fun cancelFreshMix() = current.cancelFreshMix()
     override fun dismissFreshMix() = current.dismissFreshMix()

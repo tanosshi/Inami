@@ -60,7 +60,7 @@ internal object SettingsBackupKeys {
 
         val playback = BackupSettingsGroup.PLAYBACK
         add(playback, Kind.STRING, "normalization_mode", "auto_sleep_timer_schedule", "equalizer_settings", "external_audio_settings", "sponsor_block", "ambience",
-            "sound_shape")
+            "sound_shape", "queue_end")
         add(playback, Kind.BOOLEAN, "skip_silence", "speed_pitch_linked", "fade_on_pause", "play_on_headphones", "play_alongside_apps",
             "auto_sleep_timer_enabled", "gapless_playback_enabled", "smart_shuffle_enabled",
             "crossfade_enabled", "volume_normalization_enabled", "autoplay_similar_songs", "fresh_mix_suggestions")

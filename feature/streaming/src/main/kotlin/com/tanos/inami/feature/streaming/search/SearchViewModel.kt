@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.UserGoal
 import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
@@ -880,8 +881,8 @@ class SearchViewModel @Inject constructor(
     }
 
     private suspend fun songRadio(settings: AppSettings, seed: RecommendationSeed): Pair<Boolean, RadioPage?> =
-        settings.autoplaySimilarSongs to
-            if (settings.autoplaySimilarSongs) recommendationRepository.startSongRadio(seed) else null
+        (settings.queueEnd == QueueEnd.SIMILAR) to
+            if (settings.queueEnd == QueueEnd.SIMILAR) recommendationRepository.startSongRadio(seed) else null
 
     private fun RecommendationSeed.playedAs(spec: MediaItemSpec): RecommendationSeed {
         val playedUrl = spec.sourceUrl ?: return this

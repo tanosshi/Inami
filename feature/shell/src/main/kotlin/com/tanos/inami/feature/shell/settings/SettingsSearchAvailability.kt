@@ -35,7 +35,6 @@ internal fun SettingsSearchEntry.isAvailable(providers: ProviderEnvironment): Bo
         SettingsSearchId.YOUTUBE_MUSIC_SEARCH_FALLBACK,
         SettingsSearchId.INVIDIOUS_FALLBACK,
         SettingsSearchId.YOUTUBE_FALLBACK_FOR_SOUNDCLOUD,
-        SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS,
         SettingsSearchId.FRESH_MIX_SUGGESTIONS,
         SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS,
         SettingsSearchId.AUTO_DOWNLOAD_LIKED,

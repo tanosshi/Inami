@@ -32,6 +32,9 @@ interface PlayerController {
     fun retrySongRadio() = Unit
     fun dismissSongRadio() = Unit
 
+    /** Takes out the songs that were added because the queue was ending, and lets this queue end. */
+    fun removeQueueEndSongs() = Unit
+
     /** Builds a Song Radio around [choice] and plays it once the radio is ready. */
     fun startFreshMix(choice: FreshMixChoice) = Unit
 

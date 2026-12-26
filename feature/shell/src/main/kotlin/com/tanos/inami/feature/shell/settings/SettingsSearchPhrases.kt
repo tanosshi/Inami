@@ -562,7 +562,7 @@ internal val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> =
         "remote songs missing from owned album",
         "show full release track listing",
     ),
-    SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS to listOf(
+    SettingsSearchId.QUEUE_END to listOf(
         "continue queue with related internet tracks",
         "online radio starts when current queue finishes",
         "never stop playback using similar songs",

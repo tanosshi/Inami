@@ -16,6 +16,8 @@ data class PlaybackState(
     val smartQueuePreparing: Boolean = false,
     val playOrder: List<Int> = emptyList(),
     val mixedInSongIds: Set<Long> = emptySet(),
+    /** Added because the queue was about to end, not by the person. */
+    val queueEndSongIds: Set<Long> = emptySet(),
     val onlineRadioShuffle: Boolean = false,
     val onlineRadioOnHold: Boolean = false,
     val favoriteSongIds: Set<Long> = emptySet(),

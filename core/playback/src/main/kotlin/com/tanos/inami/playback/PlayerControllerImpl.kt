@@ -44,6 +44,7 @@ import com.tanos.inami.playback.controller.PeerStreams
 import com.tanos.inami.playback.controller.PlaybackStatePublisher
 import com.tanos.inami.playback.controller.PlayerPreferences
 import com.tanos.inami.playback.controller.PlayerSession
+import com.tanos.inami.playback.controller.QueueContinuation
 import com.tanos.inami.playback.controller.QueueSongDetails
 import com.tanos.inami.playback.controller.QueueSwaps
 import com.tanos.inami.playback.controller.RemoteSongs
@@ -131,6 +132,9 @@ class PlayerControllerImpl @Inject constructor(
         session, preferences, songDetails, streamingRepository, recommendationRepository, onlineMixRepository,
         freshMixSeedPicker, distributionFeatures, aiMusicBlocklist,
     )
+    private val continuation = QueueContinuation(
+        session, preferences, songRadio, streamingRepository, musicRepository, recommendationRepository, defaultDispatcher,
+    )
     private val freshMix = FreshMixPlayer(
         session, preferences, songRadio, unplayable, streamingRepository, recommendationRepository, freshMixSeedPicker,
         playSeed = ::setRadioSeed,
@@ -148,7 +152,7 @@ class PlayerControllerImpl @Inject constructor(
         queueForm = { spec -> peerStreams.awaitingPeer(spec, keepPeer = false) },
     )
     private val publisher = PlaybackStatePublisher(
-        context, session, preferences, songRadio, onlineMixer, trackGap, isLoadingAddress = streams::isLoading, onTick = ::onTick,
+        context, session, preferences, songRadio, onlineMixer, continuation, trackGap, isLoadingAddress = streams::isLoading, onTick = ::onTick,
     )
 
     override val state: StateFlow<PlaybackState> = session.state.asStateFlow()
@@ -162,6 +166,7 @@ class PlayerControllerImpl @Inject constructor(
             songDetails.improveCover(player)
             publisher.updateTicker(player)
             freshMix.onDurationKnown(player)
+            continuation.continueIfEnding(player)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -235,7 +240,9 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun onSettingsChanged(settings: AppSettings) {
         val coversWereEnabled = StreamArtworkMatcher.enabled(preferences.artworkSettings)
+        val queueEndBefore = preferences.queueEnd
         preferences.update(settings)
+        if (preferences.queueEnd != queueEndBefore) continuation.onChoiceChanged()
         songDetails.onCoverSettingChanged(coversWereEnabled, StreamArtworkMatcher.enabled(settings))
         if (!freshMix.isAvailable() || !preferences.freshMixSuggestions) freshMix.hideOffer()
         if (!preferences.onlineMixSettings.enabled || !preferences.smartShuffleEnabled || preferences.offlineMode) onlineMixer.reset()
@@ -347,6 +354,7 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun setQueueInternal(items: List<MediaItemSpec>, startIndex: Int) {
         freshMix.onNewQueue()
+        continuation.onNewQueue()
         streams.cancel()
         onlineMixer.reset()
         songRadio.endOnlineRadio()
@@ -402,6 +410,7 @@ class PlayerControllerImpl @Inject constructor(
             return setQueue(items, startIndex)
         }
         freshMix.onNewQueue()
+        continuation.onNewQueue()
         recommendationRepository.get().clearSongRadio()
         streams.cancel()
         onlineMixer.reset()
@@ -561,6 +570,7 @@ class PlayerControllerImpl @Inject constructor(
             if (transition.clearPlayback) {
                 recommendationRepository.get().clearSongRadio()
                 songRadio.stopRefill()
+                continuation.onNewQueue()
                 preloader.reset()
                 standIn.reset(resetSession = true)
                 session.pendingStreamMediaId = null
@@ -619,6 +629,8 @@ class PlayerControllerImpl @Inject constructor(
     override fun insertRadioItem(item: RecommendationCandidate, next: Boolean) = songRadio.insert(item, next)
 
     override fun retrySongRadio() = songRadio.retry()
+
+    override fun removeQueueEndSongs() = continuation.removeAdded()
 
     override fun dismissSongRadio() = recommendationRepository.get().clearSongRadio()
 

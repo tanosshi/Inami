@@ -235,7 +235,11 @@ internal class SmartShuffleController(
         currentStableId = newCurrent
         queueGeneration++
         cancelPlan()
-        if (!player.shuffleModeEnabled || !enabled) return
+        if (!player.shuffleModeEnabled) return
+        if (!enabled) {
+            keepNewSongsAhead(old)
+            return
+        }
         when {
             mutation.playNextStableIds.isNotEmpty() || mutation.movedStableId != null -> applyPinnedOrderImmediately()
             currentOrder == null -> requestPlan(force = true)
@@ -529,6 +533,23 @@ internal class SmartShuffleController(
         }
     }
 
+    /** The player's own shuffle drops new songs at random places, also behind the current one, where they would never play. */
+    private fun keepNewSongsAhead(old: List<SmartShuffleQueueSnapshot>) {
+        val order = playerTraversalOrder()
+        if (!SmartShuffleQueuePolicy.isPermutation(order, player.mediaItemCount)) return
+        val known = old.mapTo(HashSet(old.size), SmartShuffleQueueSnapshot::stableId)
+        val next = SmartShuffleQueuePolicy.withNewAhead(order, player.currentMediaItemIndex) { index ->
+            snapshot.getOrNull(index)?.stableId !in known
+        }
+        if (next.contentEquals(order)) return
+        applyingOrder = true
+        try {
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(next, sessionSeed))
+        } finally {
+            applyingOrder = false
+        }
+    }
+
     private fun cancelPlan() {
         planningJob?.cancel()
         planningJob = null
@@ -782,6 +803,15 @@ internal object SmartShuffleQueuePolicy {
             if (insertAt <= nextSlot) nextSlot++
         }
         return list.toIntArray()
+    }
+
+    /** [order] with the songs that are new and landed before [currentIndex] moved to the end. */
+    inline fun withNewAhead(order: IntArray, currentIndex: Int, isNew: (Int) -> Boolean): IntArray {
+        val current = order.indexOf(currentIndex)
+        if (current <= 0) return order
+        val (missed, heard) = order.take(current).partition { it != currentIndex && isNew(it) }
+        if (missed.isEmpty()) return order
+        return (heard + order.drop(current) + missed).toIntArray()
     }
 
     fun isPermutation(order: IntArray, size: Int): Boolean {

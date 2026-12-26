@@ -68,7 +68,7 @@ internal class FreshMixPlayer(
         if (!isAvailable()) {
             session.state.value = session.state.value.copy(
                 freshMixPrompt = FreshMixPrompt.Hidden,
-                playbackNotice = "Fresh mixes need online recommendations turned on",
+                playbackNotice = "Fresh mixes need an online music source and a connection",
             )
             return
         }
@@ -154,7 +154,8 @@ internal class FreshMixPlayer(
     }
 
     private suspend fun freshMixRadio(seed: RecommendationSeed): List<RecommendationCandidate>? = try {
-        recommendationRepository.get().startSongRadio(seed, SongRadio.RADIO_TARGET_SIZE)?.candidates?.takeIf(List<*>::isNotEmpty)
+        recommendationRepository.get().startSongRadio(seed, SongRadio.RADIO_TARGET_SIZE, requireAutoplay = false)
+            ?.candidates?.takeIf(List<*>::isNotEmpty)
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
@@ -181,7 +182,7 @@ internal class FreshMixPlayer(
         if (!isAvailable()) {
             session.state.value = session.state.value.copy(
                 freshMixPrompt = FreshMixPrompt.Hidden,
-                playbackNotice = "Queueing similar songs needs online recommendations turned on",
+                playbackNotice = "Queueing similar songs needs an online music source and a connection",
             )
             return
         }
@@ -343,7 +344,7 @@ internal class FreshMixPlayer(
     )
 
     fun isAvailable(): Boolean =
-        preferences.autoplaySimilarSongs && !preferences.offlineMode && streamingRepository.isAvailable
+        !preferences.offlineMode && streamingRepository.isAvailable
 
     private companion object {
         const val TAG = "PlayerController"

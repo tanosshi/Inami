@@ -243,6 +243,11 @@ class PlayerViewModel @Inject constructor(
         playerController.removeQueueItem(index)
     }
 
+    fun removeQueueEndSongs() {
+        recordAction("queueEndSongsRemove")
+        playerController.removeQueueEndSongs()
+    }
+
     fun retrySongRadio() {
         recordAction("songRadioRetry")
         playerController.retrySongRadio()

@@ -152,19 +152,12 @@ internal fun PlaybackSettings(
         onCheckedChange = viewModel::setSmartShuffleEnabled,
     )
     SmartShuffleOnlineMixSettings()
+    QueueEndRow(settings, onSelect = viewModel::setQueueEnd)
     if (LocalProviders.current.has(ProviderIds.YOUTUBE)) {
-        val autoplay = settings.autoplaySimilarSongs && settings.streamingEnabled
-        SwitchRow(
-            title = stringResource(R.string.settings_autoplay_online_recommendations),
-            subtitle = stringResource(R.string.settings_similar_songs_go_on_when_the_queue),
-            checked = autoplay,
-            onCheckedChange = viewModel::setAutoplaySimilarSongs,
-            feature = FeatureId.AUTOPLAY,
-        )
         SwitchRow(
             title = stringResource(R.string.settings_fresh_mix_suggestions),
             subtitle = stringResource(R.string.settings_offers_a_new_mix_after_a_few),
-            checked = settings.freshMixSuggestions && autoplay,
+            checked = settings.freshMixSuggestions && settings.streamingEnabled,
             onCheckedChange = viewModel::setFreshMixSuggestions,
             feature = FeatureId.FRESH_MIX,
         )

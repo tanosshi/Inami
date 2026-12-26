@@ -1197,8 +1197,7 @@
     <string name="settings_reverb_hall">Hall</string>
     <string name="settings_reverb_cathedral">Cathedral</string>
     <string name="settings_autoplay_and_mixes">Autoplay and mixes</string>
-    <string name="settings_on_in_playback">On · in Playback</string>
-    <string name="settings_off_in_playback">Off · in Playback</string>
+    <string name="settings_in_playback">In Playback</string>
     <string name="settings_songs_prepared_ahead">Songs prepared ahead</string>
     <string name="settings_search_and_playlist_songs_made_ready">Search and playlist songs made ready before you tap one</string>
     <string name="settings_bit_perfect_dop_dsd_rate_sacd_level">Bit-perfect, DoP, DSD rate, SACD level</string>
@@ -1528,8 +1527,15 @@
     <string name="settings_crossfade_duration">Crossfade duration</string>
     <string name="settings_what_plays_next">What plays next</string>
     <string name="settings_shuffle_keeps_songs_together_that_fit">Shuffle keeps songs together that fit</string>
-    <string name="settings_autoplay_online_recommendations">Autoplay online recommendations</string>
-    <string name="settings_similar_songs_go_on_when_the_queue">Similar songs go on when the queue ends</string>
+    <string name="settings_queue_end">When the queue ends</string>
+    <string name="settings_queue_end_stop">Simply end</string>
+    <string name="settings_queue_end_similar">Play more like this</string>
+    <string name="settings_queue_end_library">Library songs</string>
+    <string name="settings_queue_end_stop_help">The music stops after the last song.</string>
+    <string name="settings_queue_end_stop_help_offline">The music stops after the last song. With YouTube on, Inami can also go on with similar online songs.</string>
+    <string name="settings_queue_end_similar_help">Online songs that fit your queue are added while the last song plays.</string>
+    <string name="settings_queue_end_similar_help_offline">Offline mode is on, so the music stops after the last song for now.</string>
+    <string name="settings_queue_end_library_help">Songs from your library are added while the last song plays, close ones first.</string>
     <string name="settings_fresh_mix_suggestions">Fresh mix suggestions</string>
     <string name="settings_offers_a_new_mix_after_a_few">Offers a new mix after a few skips or a long break</string>
     <string name="settings_improve_song_radio_with_last_fm">Improve Song Radio with Last.fm</string>

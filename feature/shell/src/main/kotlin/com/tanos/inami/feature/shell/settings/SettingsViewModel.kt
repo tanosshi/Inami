@@ -47,6 +47,7 @@ import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ClassicPlayerStyle
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -484,9 +485,9 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setFreshMixSuggestions(enabled)
     }
 
-    fun setAutoplaySimilarSongs(enabled: Boolean) = launchUpdate {
-        settingsRepository.setAutoplaySimilarSongs(enabled)
-        if (!enabled) recommendationRepository.clearSongRadio()
+    fun setQueueEnd(choice: QueueEnd) = launchUpdate {
+        settingsRepository.setQueueEnd(choice)
+        if (choice != QueueEnd.SIMILAR) recommendationRepository.clearSongRadio()
     }
 
     fun setLastFmTrackingEnabled(enabled: Boolean) =
