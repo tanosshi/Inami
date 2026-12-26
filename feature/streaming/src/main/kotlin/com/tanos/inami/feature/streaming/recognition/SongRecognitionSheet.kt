@@ -141,8 +141,8 @@ internal fun SongRecognition(
             viewModel = viewModel,
             onlySettingsHelp = onlySettingsHelp,
             onOpenAppSettings = { context.openAppSettings() },
-            onPlayLocal = { viewModel.closeForPlayback(); onPlayLocal(it) },
-            onPlayOnline = { viewModel.closeForPlayback(); onPlayOnline(it) },
+            onPlayLocal = { song -> viewModel.play { onPlayLocal(song) } },
+            onPlayOnline = { track -> viewModel.play { onPlayOnline(track) } },
             onSearch = { viewModel.close(); onSearch(it) },
         )
     }
@@ -186,7 +186,7 @@ private fun RecognitionSheet(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 when (shown) {
-                    is RecognitionUiState.Found -> FoundContent(shown.song, shown.playable, onPlayLocal, onPlayOnline, onSearch, viewModel::listen)
+                    is RecognitionUiState.Found -> FoundContent(shown, onPlayLocal, onPlayOnline, onSearch, viewModel::listen)
                     is RecognitionUiState.Failed -> ProblemContent(shown.problem, viewModel::retry)
                     RecognitionUiState.MicrophoneDenied -> InamiEmptyState(
                         message = "Inami can't hear the music",
@@ -271,8 +271,7 @@ private fun ColumnScope.ListeningContent(checking: Boolean, viewModel: SongRecog
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ColumnScope.FoundContent(
-    song: RecognizedSong,
-    playable: Playable,
+    found: RecognitionUiState.Found,
     onPlayLocal: (Song) -> Unit,
     onPlayOnline: (RemoteTrack) -> Unit,
     onSearch: (String) -> Unit,
@@ -281,6 +280,8 @@ private fun ColumnScope.FoundContent(
     val haptic = LocalHapticController.current
     val uriHandler = LocalUriHandler.current
     val colors = MaterialTheme.colorScheme
+    val song = found.song
+    val playable = found.playable
     ArtworkImage(
         model = song.artworkUrl,
         contentDescription = null,
@@ -320,9 +321,20 @@ private fun ColumnScope.FoundContent(
         }
     }
 
+    found.playError?.let { reason ->
+        Text(
+            reason,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.error,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+        )
+    }
+
     val height = ButtonDefaults.MediumContainerHeight
     Button(
         onClick = {
+            if (found.starting) return@Button
             haptic.quickClick()
             when (playable) {
                 is Playable.InLibrary -> onPlayLocal(playable.song)
@@ -336,25 +348,41 @@ private fun ColumnScope.FoundContent(
         contentPadding = ButtonDefaults.contentPaddingFor(height),
         modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = height),
     ) {
-        if (playable == Playable.Looking) {
-            LoadingIndicator(
+        when {
+            found.starting -> {
+                LoadingIndicator(color = LocalContentColor.current, modifier = Modifier.size(32.dp))
+                Text(
+                    "Loading song",
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    modifier = Modifier.padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            playable == Playable.Looking -> LoadingIndicator(
                 color = LocalContentColor.current,
                 modifier = Modifier.size(32.dp).semantics { contentDescription = "Looking for a way to play it" },
             )
-        } else {
-            Text(if (playable == Playable.Nowhere) "Search for it" else "Play", style = MaterialTheme.typography.titleMediumEmphasized)
+            else -> Text(
+                when {
+                    playable == Playable.Nowhere -> "Search for it"
+                    found.playError != null -> "Try again"
+                    else -> "Play"
+                },
+                style = MaterialTheme.typography.titleMediumEmphasized,
+            )
         }
     }
     Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (playable != Playable.Nowhere) {
             FilledTonalButton(
                 onClick = { haptic.quickClick(); onSearch(song.searchText) },
+                enabled = !found.starting,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) { Text("Search", textAlign = TextAlign.Center) }
         }
         FilledTonalButton(
             onClick = { haptic.quickClick(); onListenAgain() },
+            enabled = !found.starting,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
         ) { Text("Listen again", textAlign = TextAlign.Center) }

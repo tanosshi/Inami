@@ -100,7 +100,8 @@ fun SearchScreen(
 
     LaunchedEffect(state.message) {
         state.message?.let {
-            snackbarHostState.showSnackbar(it)
+            // A snackbar would be hidden behind the open sheet.
+            if (!recognitionViewModel.onPlayFailed(it)) snackbarHostState.showSnackbar(it)
             searchViewModel.consumeMessage()
         }
     }

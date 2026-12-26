@@ -43,7 +43,13 @@ sealed interface RecognitionUiState {
 
     data object Checking : RecognitionUiState
 
-    data class Found(val song: RecognizedSong, val playable: Playable = Playable.Looking) : RecognitionUiState
+    data class Found(
+        val song: RecognizedSong,
+        val playable: Playable = Playable.Looking,
+        /** Play was tapped and nothing is heard yet. */
+        val starting: Boolean = false,
+        val playError: String? = null,
+    ) : RecognitionUiState
 
     data class Failed(val problem: RecognitionProblem) : RecognitionUiState
 }
@@ -83,6 +89,8 @@ class SongRecognitionViewModel @Inject constructor(
     private var job: Job? = null
     private var unsentClip: HeardClip? = null
     private var pausedMusic = false
+    private var musicToRestore = false
+    private var songBefore: Long? = null
     private var pausedAmbience = false
 
     fun open() {
@@ -141,11 +149,40 @@ class SongRecognitionViewModel @Inject constructor(
         resumeOwnSound()
     }
 
-    /** Closes because another song is about to play. */
-    fun closeForPlayback() {
-        stop()
+    /** Runs [begin], which starts the found song, and stays open until it is heard: an online song takes a moment. */
+    fun play(begin: () -> Unit) {
+        val found = _state.value as? RecognitionUiState.Found ?: return
+        if (found.starting) return
+        // From here on the old song must not come back, unless this one fails.
+        musicToRestore = pausedMusic
         pausedMusic = false
-        resumeOwnSound()
+        _state.value = found.copy(starting = true, playError = null)
+        run {
+            withTimeoutOrNull(START_LIMIT_MS) {
+                val playback = playerController.structuralState
+                if (playback.value.isPlaying) {
+                    playerController.pause()
+                    playback.first { !it.isPlaying }
+                }
+                val before = playback.value
+                songBefore = before.currentSong?.id
+                begin()
+                // The app shows its own message for a player error, so there is nothing left to wait for.
+                playback.first { it.isPlaying || it.playbackError != null && it.playbackError != before.playbackError }
+            }
+            close()
+        }
+    }
+
+    /** Shows why the song didn't start; false when nobody is waiting for it here. */
+    fun onPlayFailed(reason: String): Boolean {
+        val found = _state.value as? RecognitionUiState.Found ?: return false
+        // Once the player has the new song, only its extras can still fail.
+        if (!found.starting || playerController.structuralState.value.currentSong?.id != songBefore) return false
+        job?.cancel()
+        pausedMusic = musicToRestore
+        _state.value = found.copy(starting = false, playError = reason)
+        return true
     }
 
     private fun stop() {
@@ -246,6 +283,9 @@ class SongRecognitionViewModel @Inject constructor(
 
     private companion object {
         const val ONLINE_LOOKUP_MS = 10_000L
+
+        /** Longer than finding a stream may take; after that the mini player shows how it goes. */
+        const val START_LIMIT_MS = 80_000L
 
         /** Without a length to compare, the title has to match in full and the artist has to be right. */
         const val SURE_MATCH = 0.85f

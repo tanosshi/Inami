@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,6 +45,7 @@ class SongRecognitionViewModelTest {
     private val playback = MutableStateFlow(PlaybackState())
     private val player = mockk<PlayerController>(relaxed = true) {
         every { state } returns playback
+        every { structuralState } returns playback
         every { pause() } answers { playback.value = PlaybackState(isPlaying = false) }
     }
     private val settings = mockk<SettingsRepository>(relaxed = true)
@@ -115,7 +117,7 @@ class SongRecognitionViewModelTest {
     }
 
     @Test
-    fun `music pauses while listening and goes on after closing, but not over a song that was picked`() = runTest {
+    fun `music pauses while listening and goes on after closing`() = runTest {
         playback.value = PlaybackState(isPlaying = true)
         val viewModel = viewModel(listen = flow { awaitCancellation() })
         viewModel.open()
@@ -126,13 +128,50 @@ class SongRecognitionViewModelTest {
         viewModel.onScreenLeft()
         verify(exactly = 1) { player.play() }
         assertEquals(RecognitionUiState.Closed, viewModel.state.value)
+    }
 
+    @Test
+    fun `the sheet stays until the picked song is heard, and the old music stays off`() = runTest {
         playback.value = PlaybackState(isPlaying = true)
+        val viewModel = viewModel(listen = flowOf(RecognitionStep.Found(idol)))
         viewModel.open()
         advanceUntilIdle()
         viewModel.listen()
         advanceUntilIdle()
-        viewModel.closeForPlayback()
+        var begun = 0
+        viewModel.play { begun++ }
+        viewModel.play { begun++ }
+        runCurrent()
+        assertEquals(1, begun)
+        assertTrue((viewModel.state.value as RecognitionUiState.Found).starting)
+        playback.value = PlaybackState(isPlaying = true)
+        runCurrent()
+        assertEquals(RecognitionUiState.Closed, viewModel.state.value)
+        verify(exactly = 0) { player.play() }
+    }
+
+    @Test
+    fun `a song that fails to start says why, can be tried again, and gives the old music back`() = runTest {
+        playback.value = PlaybackState(isPlaying = true)
+        val viewModel = viewModel(listen = flowOf(RecognitionStep.Found(idol)))
+        assertEquals(false, viewModel.onPlayFailed("not here"))
+        viewModel.open()
+        advanceUntilIdle()
+        viewModel.listen()
+        advanceUntilIdle()
+        viewModel.play {}
+        runCurrent()
+        assertTrue(viewModel.onPlayFailed("No stream"))
+        advanceUntilIdle()
+        val found = viewModel.state.value as RecognitionUiState.Found
+        assertEquals("No stream", found.playError)
+        assertEquals(false, found.starting)
+        var begun = 0
+        viewModel.play { begun++ }
+        runCurrent()
+        assertEquals(1, begun)
+        viewModel.onPlayFailed("No stream")
+        viewModel.close()
         verify(exactly = 1) { player.play() }
     }
 
