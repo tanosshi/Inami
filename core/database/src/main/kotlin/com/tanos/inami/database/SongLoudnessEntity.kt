@@ -31,6 +31,9 @@ data class SongAnalysisRow(
     val durationMs: Long,
 )
 
+/** One row per genre of a song, or a single one without a genre. */
+data class SongTagRow(val songId: Long, val genre: String?, val year: Int?)
+
 data class SongSignalRow(
     val songId: Long,
     val bpm: Double,

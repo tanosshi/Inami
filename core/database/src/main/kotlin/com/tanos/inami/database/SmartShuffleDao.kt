@@ -345,6 +345,20 @@ interface SmartShuffleDao {
     )
     suspend fun librarySignals(): List<SongSignalRow>
 
+    /** Genre and year of the songs in [librarySignals]. */
+    @Query(
+        """
+        SELECT song.id AS songId, genre.name AS genre, song.year AS year
+        FROM song_tempo tempo
+        JOIN songs song ON song.id = tempo.songId
+        LEFT JOIN song_genres link ON link.songId = song.id
+        LEFT JOIN genres genre ON genre.id = link.genreId
+        WHERE song.isDeleted = 0 AND song.isUnavailable = 0 AND song.duplicateOfId IS NULL
+          AND tempo.impact IS NOT NULL AND tempo.density IS NOT NULL
+        """,
+    )
+    suspend fun librarySignalTags(): List<SongTagRow>
+
     @Query("SELECT songId, lufs FROM song_loudness WHERE songId IN (:songIds)")
     suspend fun loudnessRows(songIds: List<Long>): List<SongLoudnessRow>
 

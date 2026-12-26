@@ -114,7 +114,7 @@ internal fun SoundPlaylistsSettings(
                 Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) {
                     MixStepSlider(
                         title = stringResource(R.string.settings_playlists),
-                        value = state.habits.soundPlaylistLimit.coerceIn(SOUND_PLAYLIST_LIMIT_RANGE),
+                        value = state.habits.maxSoundPlaylists,
                         range = SOUND_PLAYLIST_LIMIT_RANGE,
                         valueLabel = { if (it == 1) "Up to 1" else "Up to $it" },
                         onCommit = viewModel::setSoundPlaylistLimit,
@@ -140,9 +140,11 @@ private fun SoundPlaylistsLine(enabled: Boolean, status: SoundPlaylistsStatus) {
     when {
         !enabled -> SupportingLine(stringResource(R.string.settings_calm_full_energy_upbeat_and_more_cut))
         status.refreshing -> SupportingLine(stringResource(R.string.settings_building))
-        status.playlists.isNotEmpty() -> SupportingLine(
-            status.playlists.joinToString(" · ") { "${it.name} ${it.songCount}" },
-        )
+        status.playlists.isNotEmpty() -> {
+            val named = status.playlists.take(SOUND_PLAYLISTS_NAMED).joinToString(" · ") { "${it.name} ${it.songCount}" }
+            val more = status.playlists.size - SOUND_PLAYLISTS_NAMED
+            SupportingLine(if (more > 0) stringResource(R.string.settings_playlists_and_more, named, more) else named)
+        }
         status.analysedSongs < SOUND_PLAYLIST_MIN_ANALYSED -> SupportingLine(
             stringResource(R.string.settings_needs_at_least_measured_songs, SOUND_PLAYLIST_MIN_ANALYSED),
             color = MaterialTheme.colorScheme.tertiary,
@@ -175,4 +177,5 @@ private fun AnalysisLine(analysis: AudioIndexStatus?, onStart: () -> Unit) {
 }
 
 private const val SOUND_PLAYLIST_MIN_ANALYSED = 30
+private const val SOUND_PLAYLISTS_NAMED = 5
 private const val SoundPlaylistsTitle = "Sound playlists"

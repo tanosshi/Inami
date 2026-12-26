@@ -9,16 +9,24 @@ data class ListeningHabitsSettings(
     val onlineMix: OnlineMixSettings = OnlineMixSettings(),
     val autoPlaylistExcludedArtists: Set<String> = emptySet(),
     val autoPlaylistExcludedGenres: Set<String> = emptySet(),
-    /** Playlists cut from how songs sound (energy, tempo, brightness), at most [soundPlaylistLimit] of them. */
+    /** Playlists cut from how songs sound (energy, tempo, brightness), at most [maxSoundPlaylists] of them. */
     val soundPlaylists: Boolean = false,
-    val soundPlaylistLimit: Int = DEFAULT_SOUND_PLAYLIST_LIMIT,
-)
+    /** The limit from when there were six styles; only read until the user picks a [soundPlaylistCount]. */
+    val soundPlaylistLimit: Int = OLD_SOUND_PLAYLIST_LIMIT,
+    val soundPlaylistCount: Int? = null,
+) {
+    /** Settings are stored with their defaults, so the old default can't be told from a choice and moves up. */
+    val maxSoundPlaylists: Int
+        get() = (soundPlaylistCount ?: soundPlaylistLimit.takeIf { it != OLD_SOUND_PLAYLIST_LIMIT } ?: DEFAULT_SOUND_PLAYLIST_LIMIT)
+            .coerceIn(SOUND_PLAYLIST_LIMIT_RANGE)
+}
 
 /** Below this Inami doesn't make a playlist by itself, and drops one it made unless the user edited it. */
 const val MIN_AUTO_PLAYLIST_SONGS = 6
 
-val SOUND_PLAYLIST_LIMIT_RANGE: IntRange = 1..6
-const val DEFAULT_SOUND_PLAYLIST_LIMIT = 3
+val SOUND_PLAYLIST_LIMIT_RANGE: IntRange = 1..24
+const val DEFAULT_SOUND_PLAYLIST_LIMIT = 12
+private const val OLD_SOUND_PLAYLIST_LIMIT = 3
 
 @Serializable
 data class OnlineMixSettings(

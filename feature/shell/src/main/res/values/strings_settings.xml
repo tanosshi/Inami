@@ -550,7 +550,8 @@
     <string name="settings_online_songs_found_before_their_turn_so">Online songs found before their turn, so they start without a wait.</string>
     <string name="settings_above_wastes_requests">Above %1$s wastes requests</string>
     <string name="settings_playlists">Playlists</string>
-    <string name="settings_the_most_distinct_lists_come_first">The most distinct lists come first. Updated after new songs are analysed.</string>
+    <string name="settings_the_most_distinct_lists_come_first">By sound, genre and decade. More songs in your library means more kinds.</string>
+    <string name="settings_playlists_and_more">%1$s · %2$d more</string>
     <string name="settings_calm_full_energy_upbeat_and_more_cut">Calm, Full energy, Upbeat and more, cut from how your songs sound</string>
     <string name="settings_building">Building…</string>
     <string name="settings_needs_at_least_measured_songs">Needs at least %1$s measured songs</string>
@@ -860,7 +861,6 @@
     <string name="settings_move_earlier">Move earlier</string>
     <string name="settings_move_later">Move later</string>
     <string name="settings_how_do_you_want_to_shape_the">How do you want to shape the player?</string>
-    <string name="settings_switch_any_time_nothing_is_lost">Switch any time. Nothing is lost.</string>
     <string name="settings_simple">Simple</string>
     <string name="settings_look_cover_style_and_extras_on_one">Look, cover, style and extras on one screen, with undo.</string>
     <string name="settings_advanced">Advanced</string>
