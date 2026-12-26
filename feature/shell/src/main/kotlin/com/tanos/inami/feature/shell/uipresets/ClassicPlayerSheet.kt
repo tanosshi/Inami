@@ -14,15 +14,21 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -449,7 +455,7 @@ fun ClassicPlayerSheetContent(
             exit = slideOutVertically(InamiMotion.current.fastSpatial(), targetOffsetY = { it }) +
                 fadeOut(InamiMotion.current.fastEffects()),
         ) {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().sideInsetsPadding()) {
                 YoutubeLyricsHeader(
                     state = lyricsUiState,
                     onTogglePlayPause = onLyricsTogglePlayPause,
@@ -559,27 +565,61 @@ private class ClassicPortraitGaps(
 
 @Composable
 private fun ClassicLandscapeLayout(parts: ClassicParts) {
-    Row(Modifier.fillMaxSize().statusBarsPadding()) {
+    val navigationBar = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    Row(Modifier.fillMaxSize().statusBarsPadding().sideInsetsPadding()) {
         BoxWithConstraints(
-            modifier = Modifier.fillMaxHeight().weight(0.45f).padding(ClassicContentPadding),
+            modifier = Modifier
+                .fillMaxHeight()
+                .weight(0.45f)
+                .navigationBarsPadding()
+                .padding(horizontal = ClassicContentPadding, vertical = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             parts.artwork(Modifier.size(minOf(maxWidth, maxHeight)))
         }
-        Column(Modifier.fillMaxHeight().weight(0.55f).verticalScroll(rememberScrollState())) {
-            parts.topBar()
-            Spacer(Modifier.height(8.dp))
-            Padded { parts.trackInfo() }
-            Spacer(Modifier.height(20.dp))
-            Padded { parts.chips() }
-            Spacer(Modifier.height(10.dp))
-            Padded { parts.seekBar() }
-            parts.transport()
-            Spacer(Modifier.height(20.dp))
-            parts.tabs()
+        BoxWithConstraints(Modifier.fillMaxHeight().weight(0.55f)) {
+            val gaps = remember(maxHeight, navigationBar) { ClassicLandscapeGaps.fit(maxHeight - navigationBar) }
+            // At least as tall as the window, so the weights rest the tabs on the bottom edge; taller content scrolls.
+            Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+                parts.topBar()
+                Spacer(Modifier.weight(1f))
+                Padded { parts.trackInfo() }
+                Spacer(Modifier.height(gaps.chips))
+                Padded { parts.chips() }
+                Spacer(Modifier.height(gaps.seek))
+                Padded { parts.seekBar() }
+                Spacer(Modifier.height(gaps.transport))
+                parts.transport()
+                Spacer(Modifier.height(gaps.bottomMin))
+                Spacer(Modifier.weight(1f))
+                parts.tabs()
+            }
         }
     }
 }
+
+/** Short windows (a phone on its side) keep the gaps tight; taller ones (cars, tablets) open them up. */
+private class ClassicLandscapeGaps(val chips: Dp, val seek: Dp, val transport: Dp, val bottomMin: Dp) {
+    companion object {
+        private val TightHeight = 420.dp
+        private val RoomyHeight = 560.dp
+
+        fun fit(height: Dp): ClassicLandscapeGaps {
+            val room = ((height - TightHeight) / (RoomyHeight - TightHeight)).coerceIn(0f, 1f)
+            return ClassicLandscapeGaps(
+                chips = lerp(10.dp, 28.dp, room),
+                seek = lerp(4.dp, 24.dp, room),
+                transport = lerp(0.dp, 12.dp, room),
+                bottomMin = lerp(8.dp, 20.dp, room),
+            )
+        }
+    }
+}
+
+/** Keeps clear of a camera cutout or navigation buttons beside the player. */
+@Composable
+private fun Modifier.sideInsetsPadding(): Modifier =
+    windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
 
 @Composable
 private fun ColumnScope.Padded(content: @Composable () -> Unit) {
