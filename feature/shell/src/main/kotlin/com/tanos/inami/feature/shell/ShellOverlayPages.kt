@@ -31,11 +31,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaveableStateHolder
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
@@ -67,6 +63,7 @@ import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.LyricsAppearanceRoute
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
+import com.tanos.inami.feature.shell.settings.PlayerLookModeSheet
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
@@ -225,18 +222,16 @@ internal fun ShellOverlayPages(
     }
 
     AnimatedScreen(visible = pages.showPlayerLook) {
-        var simpleLook by rememberSaveable { mutableStateOf(false) }
         FullScreenOverlay(
             title = "Player look",
-            onBack = {
-                if (simpleLook) simpleLook = false else pages.showPlayerLook = false
-            },
-            showTopBar = !simpleLook,
+            onBack = { pages.showPlayerLook = false },
+            showTopBar = pages.playerLookAdvanced,
         ) { padding ->
             PlayerLookRoute(
+                advanced = pages.playerLookAdvanced,
+                onAdvancedChange = { pages.playerLookAdvanced = it },
+                onClose = { pages.showPlayerLook = false },
                 contentPadding = padding,
-                onSimpleModeChange = { simpleLook = it },
-                onDone = { pages.showPlayerLook = false },
                 onOpenProgressStyles = {
                     pages.showPlayerLook = false
                     pages.returnToPlayerLook = true
@@ -244,6 +239,16 @@ internal fun ShellOverlayPages(
                 },
             )
         }
+    }
+
+    if (pages.showPlayerLookModes) {
+        PlayerLookModeSheet(
+            onChoose = { advanced ->
+                pages.playerLookAdvanced = advanced
+                pages.showPlayerLook = true
+            },
+            onDismiss = { pages.showPlayerLookModes = false },
+        )
     }
 
     AnimatedScreen(visible = pages.showLogs) {

@@ -61,6 +61,7 @@ import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.MiniPlayerAnchor
 import com.tanos.inami.feature.shell.freshmix.FreshMixPickerSheet
 import com.tanos.inami.feature.shell.nav.MusicInsight
+import com.tanos.inami.feature.shell.nav.PlayerLook
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.nav.SongInfoPage
 import com.tanos.inami.feature.shell.nav.Tracks
@@ -250,7 +251,9 @@ private fun InamiShellContent(
         backStack.add(route)
     }
     val openProviderRouteState = rememberUpdatedState<(NavKey) -> Unit> { route ->
-        if (pages.showSettings) {
+        if (route == PlayerLook) {
+            pages.showPlayerLookModes = true
+        } else if (pages.showSettings) {
             openFromSettings(route)
         } else {
             closeOverlays()

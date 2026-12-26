@@ -8,8 +8,6 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,8 +16,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,16 +33,12 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Interests
@@ -62,7 +54,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -102,7 +93,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.graphics.shapes.RoundedPolygon
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.theme.buttonShapesFor
@@ -112,7 +102,6 @@ import com.tanos.inami.designsystem.theme.partTopShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.setup.SetupHeroShape
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.CornerPart
@@ -125,8 +114,6 @@ import com.tanos.inami.model.toPlayerLook
 import com.tanos.inami.model.withPlayerLook
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-
-internal enum class PlayerLookMode { CHOOSER, SIMPLE, ADVANCED }
 
 private val WideBreakpoint = 600.dp
 private val WidePanelMax = 480.dp
@@ -171,106 +158,6 @@ internal class LookStill(val look: PlayerLookSnapshot, val bitmap: ImageBitmap?)
 internal enum class SimpleTopic { LOOK, COVER, STYLE, EXTRAS }
 
 private data class PreviewPulse(val target: PlayerPreviewTarget?, val token: Int)
-
-@Composable
-internal fun PlayerLookModeChooser(
-    onSimple: () -> Unit,
-    onAdvanced: () -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(),
-) {
-    val haptic = LocalHapticController.current
-    Box(modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                stringResource(R.string.settings_how_do_you_want_to_shape_the),
-                style = MaterialTheme.typography.headlineMediumEmphasized,
-            )
-            Text(
-                stringResource(R.string.settings_switch_any_time_nothing_is_lost),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ModeCard(
-                shape = MaterialShapes.Cookie9Sided,
-                icon = Icons.Rounded.AutoAwesome,
-                title = stringResource(R.string.settings_simple),
-                body = stringResource(R.string.settings_look_cover_style_and_extras_on_one),
-                onClick = { haptic.successPulse(); onSimple() },
-            )
-            ModeCard(
-                shape = MaterialShapes.SoftBurst,
-                icon = Icons.Rounded.Tune,
-                title = stringResource(R.string.settings_advanced),
-                body = stringResource(R.string.settings_the_full_sheet_every_part_of_the),
-                onClick = { haptic.successPulse(); onAdvanced() },
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun ModeCard(
-    shape: RoundedPolygon,
-    icon: ImageVector,
-    title: String,
-    body: String,
-    onClick: () -> Unit,
-) {
-    val motion = InamiMotion.current
-    val haptic = LocalHapticController.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val corner by animateDpAsState(if (pressed) 32.dp else 28.dp, motion.fastSpatial(), label = "modeCardCorner")
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, motion.fastSpatial(), label = "modeCardScale")
-    Surface(
-        onClick = {
-            haptic.quickClick()
-            onClick()
-        },
-        shape = cardShape(corner),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        interactionSource = interaction,
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SetupHeroShape(shape, 64.dp, MaterialTheme.colorScheme.primaryContainer) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
-                Text(
-                    body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Icon(
-                Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
 
 @Composable
 internal fun PlayerLookSimpleScreen(

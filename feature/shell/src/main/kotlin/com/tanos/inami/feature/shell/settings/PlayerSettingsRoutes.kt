@@ -1,13 +1,11 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,11 +46,12 @@ fun ProgressBarStyleRoute(
 
 @Composable
 fun PlayerLookRoute(
+    advanced: Boolean,
+    onAdvancedChange: (Boolean) -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenProgressStyles: () -> Unit = {},
-    onSimpleModeChange: (Boolean) -> Unit = {},
-    onDone: (() -> Unit)? = null,
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     playerViewModel: PlayerViewModel = hiltViewModel(),
     appearanceViewModel: PlayerAppearanceViewModel = hiltViewModel(),
@@ -81,22 +80,11 @@ fun PlayerLookRoute(
         }
     }
 
-    var mode by rememberSaveable { mutableStateOf(PlayerLookMode.CHOOSER) }
     var simplePage by rememberSaveable { mutableStateOf(0) }
-    BackHandler(enabled = mode != PlayerLookMode.CHOOSER) { mode = PlayerLookMode.CHOOSER }
-    LaunchedEffect(mode) { onSimpleModeChange(mode == PlayerLookMode.SIMPLE) }
-    DisposableEffect(Unit) { onDispose { onSimpleModeChange(false) } }
 
     Box(modifier) {
-    when (mode) {
-        PlayerLookMode.CHOOSER -> PlayerLookModeChooser(
-            onSimple = { mode = PlayerLookMode.SIMPLE },
-            onAdvanced = { mode = PlayerLookMode.ADVANCED },
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding,
-        )
-
-        PlayerLookMode.SIMPLE -> {
+    when (advanced) {
+        false -> {
             val sampleArtwork by appearanceViewModel.sampleArtworkUri.collectAsStateWithLifecycle()
             val samplePalette by appearanceViewModel.samplePalette.collectAsStateWithLifecycle()
             PlayerLookSimpleScreen(
@@ -117,9 +105,9 @@ fun PlayerLookRoute(
                 onApplySaved = settingsViewModel::applySavedPlayerLook,
                 onApplyCustom = { look -> settingsViewModel.applyPlayerLookSnapshot(look) },
                 onSaveCurrent = settingsViewModel::saveCurrentPlayerLook,
-                onOpenAdvanced = { mode = PlayerLookMode.ADVANCED },
-                onBack = { mode = PlayerLookMode.CHOOSER },
-                onDone = onDone ?: { mode = PlayerLookMode.CHOOSER },
+                onOpenAdvanced = { onAdvancedChange(true) },
+                onBack = onClose,
+                onDone = onClose,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = contentPadding,
                 initialTopic = simplePage,
@@ -127,7 +115,7 @@ fun PlayerLookRoute(
             )
         }
 
-        PlayerLookMode.ADVANCED -> PlayerLookScreen(
+        true -> PlayerLookScreen(
         settings = settings,
         look = session.look,
         active = active,
@@ -156,7 +144,7 @@ fun PlayerLookRoute(
         onRenameSaved = settingsViewModel::renameSavedPlayerLook,
         onDeleteSaved = settingsViewModel::deleteSavedPlayerLook,
         onOpenProgressStyles = onOpenProgressStyles,
-        onSwitchToSimple = { mode = PlayerLookMode.SIMPLE },
+        onSwitchToSimple = { onAdvancedChange(false) },
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
         )

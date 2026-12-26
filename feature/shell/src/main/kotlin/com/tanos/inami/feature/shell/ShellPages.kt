@@ -53,6 +53,8 @@ internal class ShellPages {
     var showProgressStyles by subpage()
     var returnToPlayerLook by flag()
     var showPlayerLook by subpage()
+    var showPlayerLookModes by flag()
+    var playerLookAdvanced by flag()
     var showLyricsAppearance by subpage()
     var showNotificationStyle by subpage()
     var showLogs by subpage()
@@ -101,6 +103,7 @@ internal class ShellPages {
 
     fun closeSubpages() {
         returnToPlayerLook = false
+        showPlayerLookModes = false
         returnToSettingsAfterDownloads = false
         subpages.forEach { it.value = false }
     }
@@ -181,7 +184,7 @@ internal fun rememberSettingsLinks(
                 openDownloadsNow.value()
                 pages.returnToSettingsAfterDownloads = fromSettings
             },
-            playerLook = { pages.showPlayerLook = true },
+            playerLook = { pages.showPlayerLookModes = true },
             corners = { openProviderRoute(CornerEditor) },
             lyricsAppearance = { pages.showLyricsAppearance = true },
             floatingLyrics = { pages.showFloatingLyricsCustomizer = true },

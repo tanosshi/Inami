@@ -49,7 +49,7 @@ internal val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> =
         "always light screen",
     ),
     SettingsSearchId.ACCENT_COLOR to listOf(
-        "theme preset warm pink sceneric green samsung music",
+        "theme preset warm pink sceneric green",
         "custom hue saturation lightness slider",
         "color swatches palette tiles",
         "make the app blue purple orange",
