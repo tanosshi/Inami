@@ -226,6 +226,7 @@ interface SettingsRepository {
 
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)
     suspend fun setTranslatedLyricsPlace(place: com.tanos.inami.model.TranslatedLyricsPlace) = Unit
+    suspend fun setLyricsRomanization(mode: com.tanos.inami.model.LyricsRomanization) = Unit
     suspend fun setLyricsLook(look: LyricsLook)
     suspend fun updateLyricsStyle(transform: (LyricsStyle) -> LyricsStyle) = Unit
     suspend fun setLyricsLooseFileMatching(enabled: Boolean) = Unit

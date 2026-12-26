@@ -1832,6 +1832,12 @@
     <string name="settings_in_the_player">In the player</string>
     <string name="settings_the_translation_takes_the_place">The translation takes the place of the original</string>
     <string name="settings_a_small_translation_above_each_line">A small translation above each line, with the original still lighting up word by word</string>
+    <string name="settings_foreign_lyrics_stay_in_their_own_letters">Foreign lyrics stay in their own letters, like 夜空</string>
+    <string name="settings_latin_letters_small_above_foreign_lines">Latin letters small above foreign lines, so you can sing along</string>
+    <string name="settings_latin_letters_take_the_place">Latin letters take the place of foreign ones. They still light up word by word.</string>
+    <string name="settings_japanese_arabic_and_hebrew_need_google">Japanese, Arabic and Hebrew need Google Translate, which is off</string>
+    <string name="settings_japanese_arabic_and_hebrew_cant_be_read">Kanji, Arabic and Hebrew can\'t be read in this version of Inami</string>
+    <string name="settings_korean_russian_and_greek_are_read">Korean, Russian and Greek are read on your phone. Other languages are sent to Google Translate once and then saved.</string>
     <string name="settings_show_translate_icon_on_lyrics">Show translate icon on lyrics</string>
     <string name="settings_a_button_in_the_corner_of_the">A button in the corner of the lyrics</string>
     <string name="settings_online_translations">Online translations</string>

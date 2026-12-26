@@ -743,6 +743,15 @@ class SettingsViewModel @Inject constructor(
     fun setTranslatedLyricsPlace(place: com.tanos.inami.model.TranslatedLyricsPlace) =
         launchUpdate { settingsRepository.setTranslatedLyricsPlace(place) }
 
+    fun setLyricsRomanization(mode: com.tanos.inami.model.LyricsRomanization) =
+        launchUpdate { settingsRepository.setLyricsRomanization(mode) }
+
+    /** Everything Google Translate needs to read lyrics out. */
+    fun allowGoogleReadings(used: List<TranslationProvider>) = launchUpdate {
+        settingsRepository.updateNetworking { it.copy(translationsEnabled = true) }
+        settingsRepository.setTranslationEngines((used + TranslationProvider.GOOGLE_GTX).distinct())
+    }
+
     fun exportSyncedLyrics(destinationTreeUri: String) {
         if (_lyricsExportState.value is LyricsExportUiState.Exporting) return
         _lyricsExportState.value = LyricsExportUiState.Exporting

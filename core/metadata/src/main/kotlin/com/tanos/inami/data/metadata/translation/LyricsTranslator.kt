@@ -67,6 +67,9 @@ class LyricsTranslator(
         }
     }
 
+    suspend fun romanize(texts: List<String>, sourceLang: String): List<String>? =
+        contributed[TranslationProvider.GOOGLE_GTX]?.romanize(texts, sourceLang, InamiConstants.USER_AGENT, http)?.takeIf { it.size == texts.size }
+
     private fun recordOutcome(provider: TranslationProvider, succeeded: Boolean) {
         if (provider !in MACHINE_PROVIDERS) return
         if (succeeded) {

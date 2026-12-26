@@ -20,6 +20,16 @@ fun parseGtxResponse(body: String): String? {
     return builder.toString().takeIf { it.isNotBlank() }
 }
 
+/** How the text sounds in Latin letters, from a `dt=rm` response: `[[[null,null,null,"yozora"]],…]`. */
+fun parseGtxRomanization(body: String): String? {
+    val segments = runCatching { JSONArray(body) }.getOrNull()?.optJSONArray(0) ?: return null
+    return (0 until segments.length())
+        .mapNotNull { segments.optJSONArray(it) }
+        .filter { it.length() > 3 && !it.isNull(3) }
+        .joinToString("") { it.optString(3) }
+        .takeIf { it.isNotBlank() }
+}
+
 /**
  * clients5 response: `["translated\ntext"]`, or with sl=auto sometimes `[["translated", "lang"]]`.
  */

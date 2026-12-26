@@ -11,6 +11,7 @@ import com.tanos.inami.feature.shell.settings.explore.exploreFeatures
 import com.tanos.inami.feature.shell.settings.help.REPORT_TITLE
 import com.tanos.inami.feature.shell.settings.lyrics.LYRICS_SOURCE_TITLE
 import com.tanos.inami.feature.shell.settings.playback.TRANSITION_TITLE
+import com.tanos.inami.feature.shell.settings.translation.ROMANIZED_LYRICS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TARGET_LANGUAGE_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TRANSLATED_LYRICS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TRANSLATORS_TITLE
@@ -162,6 +163,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.TRANSLATION, TARGET_LANGUAGE_TITLE, "The language you read", "target language english"),
     row(SettingsCategory.TRANSLATION, "Automatically translate comments", "Comments in your language", "translate comments", requires = needs(ProviderCapability.COMMENTS)),
     row(SettingsCategory.TRANSLATION, TRANSLATED_LYRICS_TITLE, "Instead of the original, or small above it", "small translation above original both languages bilingual dual lyrics"),
+    row(SettingsCategory.TRANSLATION, ROMANIZED_LYRICS_TITLE, "Foreign lyrics in letters you can sing along to", "romanization romanized romaji romaja pinyin latin letters transliteration japanese korean chinese russian pronunciation"),
     row(SettingsCategory.TRANSLATION, "Show translate icon on lyrics", "A button on the lyrics page", "translate button hide"),
     row(SettingsCategory.DOWNLOADS, "Concurrent downloads", "How many songs download at once", "parallel downloads speed limit"),
     row(

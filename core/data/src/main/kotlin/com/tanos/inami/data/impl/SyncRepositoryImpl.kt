@@ -519,6 +519,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setAutomaticUpdateCheck(s.automaticUpdateCheck)
                 settingsRepository.setShowTranslateIconOnLyrics(s.showTranslateIconOnLyrics)
                 if ("translatedLyricsPlace" in present) settingsRepository.setTranslatedLyricsPlace(s.translatedLyricsPlace)
+                if ("lyricsRomanization" in present) settingsRepository.setLyricsRomanization(s.lyricsRomanization)
             }
             BackupSettingsGroup.CUSTOM_PROVIDERS ->
                 settingsRepository.setCustomMetadataProviders(s.customMetadataProviders)

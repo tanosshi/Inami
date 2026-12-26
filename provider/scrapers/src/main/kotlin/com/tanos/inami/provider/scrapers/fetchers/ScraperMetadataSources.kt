@@ -7,10 +7,12 @@ import com.tanos.inami.data.metadata.sources.ArtistPageImageSource
 import com.tanos.inami.data.metadata.sources.ListenerCountSource
 import com.tanos.inami.data.metadata.sources.TranslationSource
 import com.tanos.inami.data.metadata.sources.TranslationTrack
+import com.tanos.inami.data.metadata.translation.UNKNOWN_LANGUAGE
 import com.tanos.inami.data.metadata.translation.alignTranslated
 import com.tanos.inami.data.metadata.translation.chunkLinesByBytes
 import com.tanos.inami.data.metadata.translation.parseClients5Response
 import com.tanos.inami.data.metadata.translation.parseGtxResponse
+import com.tanos.inami.data.metadata.translation.parseGtxRomanization
 import com.tanos.inami.data.metadata.translation.parseMozhiResponse
 import com.tanos.inami.data.metadata.translation.parseMusixmatchTranslations
 import com.tanos.inami.model.MetadataEnricherOption
@@ -20,6 +22,8 @@ import com.tanos.inami.data.metadata.fetchers.MetadataHttp
 
 /** Long batches were refused with HTTP 414; this keeps the encoded query well under Google's URL limit. */
 private const val GTX_CHUNK_BYTES = 1_500
+private const val READING_CHUNK_BYTES = 1_200
+private const val READING_SEPARATOR = '|'
 
 internal class GoogleGtxTranslation : TranslationSource {
     override val provider = TranslationProvider.GOOGLE_GTX
@@ -87,6 +91,29 @@ internal class GoogleGtxTranslation : TranslationSource {
             "?client=gtx&sl=auto&tl=${target.metaEncoded()}&dt=t&q=${text.metaEncoded()}"
         val body = http.getText(url, mapOf("User-Agent" to ua), TRANSLATION_TIMEOUT_MS) ?: return null
         return parseGtxResponse(body)
+    }
+
+    override suspend fun romanize(texts: List<String>, sourceLang: String, userAgent: String, http: MetadataHttp): List<String>? {
+        val plain = texts.map { it.replace(READING_SEPARATOR, ' ') }
+        val readings = ArrayList<String>(texts.size)
+        for (chunk in chunkLinesByBytes(plain, READING_CHUNK_BYTES)) readings += readChunk(chunk, sourceLang, userAgent, http) ?: return null
+        return readings
+    }
+
+    /** Readings lose the line breaks of Japanese, so a separator that survives stands between the lines. */
+    private fun readChunk(texts: List<String>, sourceLang: String, ua: String, http: MetadataHttp): List<String>? {
+        val source = if (sourceLang == UNKNOWN_LANGUAGE) "auto" else sourceLang
+        val url = "https://translate.googleapis.com/translate_a/single" +
+            "?client=gtx&sl=${source.metaEncoded()}&tl=en&dt=rm&q=${texts.joinToString("\n$READING_SEPARATOR\n").metaEncoded()}"
+        val body = http.getText(url, mapOf("User-Agent" to ua), TRANSLATION_TIMEOUT_MS) ?: return null
+        val blob = parseGtxRomanization(body) ?: return null
+        val readings = blob.split(READING_SEPARATOR).map { it.replace('\n', ' ').trim().removePrefix("-") }
+        if (readings.size == texts.size && readings.none(String::isEmpty)) return readings
+        if (texts.size == 1) return null
+        val middle = texts.size / 2
+        val head = readChunk(texts.subList(0, middle), sourceLang, ua, http) ?: return null
+        val tail = readChunk(texts.subList(middle, texts.size), sourceLang, ua, http) ?: return null
+        return head + tail
     }
 }
 

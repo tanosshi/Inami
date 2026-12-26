@@ -102,6 +102,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Abc
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
@@ -138,6 +139,7 @@ import com.tanos.inami.feature.shell.settings.lyrics.LYRICS_SOURCE_TITLE
 import com.tanos.inami.feature.shell.settings.playback.TRANSITION_TITLE
 import com.tanos.inami.feature.shell.settings.translation.ASK_OTHERS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TARGET_LANGUAGE_TITLE
+import com.tanos.inami.feature.shell.settings.translation.ROMANIZED_LYRICS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.TRANSLATED_LYRICS_TITLE
 import com.tanos.inami.feature.shell.settings.translation.WHOLE_LIBRARY_TITLE
 import com.tanos.inami.feature.shell.storage.COVER_LIMIT_TITLE
@@ -255,6 +257,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     WHOLE_LIBRARY_TITLE to { Icons.Filled.Save },
     "Show translate icon on lyrics" to { Icons.Filled.GTranslate },
     TRANSLATED_LYRICS_TITLE to { Icons.Filled.Subtitles },
+    ROMANIZED_LYRICS_TITLE to { Icons.Filled.Abc },
     "Playlist sync" to { Icons.Filled.Sync },
     "Match the output's sample rate" to { Icons.Filled.Speed },
     "Dolby Atmos & sound effects" to { Icons.Filled.SurroundSound },

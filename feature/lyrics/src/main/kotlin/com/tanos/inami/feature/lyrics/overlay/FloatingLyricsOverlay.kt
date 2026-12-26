@@ -8,17 +8,20 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.Player
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LyricsRepository
+import com.tanos.inami.data.LyricsRomanizer
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SponsorBlockRepository
 import com.tanos.inami.feature.lyrics.cachedTranslationUsable
 import com.tanos.inami.feature.lyrics.canAutoTranslate
 import com.tanos.inami.feature.lyrics.lyricsLanguageOf
 import com.tanos.inami.feature.lyrics.translationDiffers
+import com.tanos.inami.feature.lyrics.withLineTexts
 import com.tanos.inami.model.FloatingLyricsTranslation
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.FloatingLyricsLayout
 import com.tanos.inami.model.FloatingLyricsSettings
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsRomanization
 import com.tanos.inami.model.LyricsSample
 import com.tanos.inami.model.activeTranslationProviders
 import com.tanos.inami.playback.PlaybackSessionListener
@@ -67,6 +70,7 @@ class FloatingLyricsOverlay @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val lyricsRepository: Lazy<LyricsRepository>,
     private val sponsorBlock: Lazy<SponsorBlockRepository>,
+    private val romanizer: Lazy<LyricsRomanizer>,
 ) : PlaybackSessionListener {
     private var scope: CoroutineScope? = null
     private var window: FloatingLyricsWindow? = null
@@ -219,10 +223,23 @@ class FloatingLyricsOverlay @Inject constructor(
                         this@channelFlow.launch { quietly("load") { repository.load(song.songId, song.title, song.artist, song.album) } }
                     }
                 } else {
-                    translationOf(song, lyrics).collect { send(SongLyrics(song.songId, lyrics.lines, it)) }
+                    combine(linesOf(lyrics), translationOf(song, lyrics)) { lines, translated -> SongLyrics(song.songId, lines, translated) }
+                        .collect { send(it) }
                 }
             }
     }
+
+    /** There is no room for a third line here, so Latin letters only show when they replace the original. */
+    private fun linesOf(original: Lyrics.Synced): Flow<List<LyricLine>> = settingsRepository.observeSettings()
+        .map { it.lyricsRomanization == LyricsRomanization.REPLACE }
+        .distinctUntilChanged()
+        .flatMapLatest { replaced ->
+            if (!replaced) return@flatMapLatest flowOf(original.lines)
+            romanizer.get().observe(original)
+                .map { letters -> if (letters == null) original.lines else original.withLineTexts(letters.lines).lines }
+                .onStart { emit(original.lines) }
+        }
+        .distinctUntilChanged()
 
     private fun translationOf(song: NowPlaying, original: Lyrics.Synced): Flow<Map<Long, String>> =
         settingsRepository.observeSettings()

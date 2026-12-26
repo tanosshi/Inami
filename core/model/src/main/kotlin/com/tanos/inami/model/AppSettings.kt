@@ -173,6 +173,7 @@ data class AppSettings(
     val automaticUpdateCheck: Boolean = true,
     val showTranslateIconOnLyrics: Boolean = true,
     val translatedLyricsPlace: TranslatedLyricsPlace = TranslatedLyricsPlace.REPLACE,
+    val lyricsRomanization: LyricsRomanization = LyricsRomanization.OFF,
     val playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     val hideDuplicatesEnabled: Boolean = true,
     val duplicateRules: DuplicateRules = DuplicateRules(),

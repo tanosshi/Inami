@@ -355,6 +355,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setShowTranslateIconOnLyrics(enabled) }
     override suspend fun setTranslatedLyricsPlace(place: com.tanos.inami.model.TranslatedLyricsPlace) =
         store.edit { it.setTranslatedLyricsPlace(place) }
+    override suspend fun setLyricsRomanization(mode: com.tanos.inami.model.LyricsRomanization) =
+        store.edit { it.setLyricsRomanization(mode) }
     override suspend fun setLyricsLook(look: LyricsLook) = store.edit { it.setLyricsLook(look) }
     override suspend fun updateLyricsStyle(transform: (LyricsStyle) -> LyricsStyle) =
         store.edit { it.updateLyricsStyle(transform) }

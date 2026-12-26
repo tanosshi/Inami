@@ -10,6 +10,7 @@ import org.json.JSONObject
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.metadata.fetchers.*
 import com.tanos.inami.data.metadata.translation.LyricsTranslator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -169,6 +170,19 @@ class MetadataFetcher(
                 telemetry("translationProvider", result?.provider?.let { "${it.name}:hit" } ?: "none:miss")
                 telemetry("translationTarget", targetLang)
             }
+    }
+
+    suspend fun romanizeLyrics(texts: List<String>, sourceLang: String): List<String>? = withContext(Dispatchers.IO) {
+        if (TranslationProvider.GOOGLE_GTX !in usableTranslations()) return@withContext null
+        val readings = try {
+            http.abortOnCancel { lyricsTranslator.romanize(texts, sourceLang) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        telemetry("romanization", if (readings == null) "$sourceLang:miss" else "$sourceLang:hit")
+        readings
     }
 
     fun lyricsFitTrack(lyrics: String, durationMs: Long?): Boolean =

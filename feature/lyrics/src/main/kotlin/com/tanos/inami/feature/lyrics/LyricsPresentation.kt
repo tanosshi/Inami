@@ -238,7 +238,7 @@ internal fun LyricLine.withEvenWordTiming(endMs: Long): LyricLine {
     return copy(words = timed, wordsEstimated = true)
 }
 
-private val WordToken = Regex("\\s*\\S+\\s*")
+internal val WordToken = Regex("\\s*\\S+\\s*")
 private val MaxLyricBlur = 14.dp
 private const val NOTE_ALPHA = 0.78f
 private const val SMALLEST_NOTE_SCALE = 0.9f

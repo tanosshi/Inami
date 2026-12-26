@@ -164,7 +164,7 @@ fun EmbeddedLyricsContent(
             if (state.translateIconVisible) {
                 TranslateIconButton(
                     isActive = state.showTranslated,
-                    isNote = state.notes != null,
+                    isNote = state.translationAbove,
                     isTranslating = state.isTranslating,
                     onClick = onToggleTranslate,
                     tint = presentation.textColor,

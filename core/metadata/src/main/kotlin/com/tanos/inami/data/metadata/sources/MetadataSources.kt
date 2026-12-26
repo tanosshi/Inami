@@ -50,6 +50,9 @@ interface TranslationSource {
         userAgent: String,
         http: MetadataHttp,
     ): List<String>?
+
+    /** How [texts] in [sourceLang] sound in Latin letters, one by one. Null when this source can't tell. */
+    suspend fun romanize(texts: List<String>, sourceLang: String, userAgent: String, http: MetadataHttp): List<String>? = null
 }
 
 data class TranslationTrack(val artist: String, val title: String)

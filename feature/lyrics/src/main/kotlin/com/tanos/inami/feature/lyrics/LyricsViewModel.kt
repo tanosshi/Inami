@@ -6,7 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LyricsRepository
+import com.tanos.inami.data.LyricsRomanizer
+import com.tanos.inami.data.NoLyricsRomanizer
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.RomanizedLyrics
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.translation.detectLyricsSourceLanguage
 import com.tanos.inami.model.Lyrics
@@ -17,6 +20,7 @@ import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.model.activeTranslationProviders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.collectLatest
@@ -41,6 +46,7 @@ class LyricsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val sponsorBlock: com.tanos.inami.data.SponsorBlockRepository = com.tanos.inami.data.NoSponsorBlock,
     private val telemetry: com.tanos.inami.data.TelemetryRepository = com.tanos.inami.data.NoTelemetry,
+    private val romanizer: LyricsRomanizer = NoLyricsRomanizer,
 ) : ViewModel() {
 
     val sourceReport: StateFlow<com.tanos.inami.model.LyricsSourceReport?> =
@@ -83,7 +89,7 @@ class LyricsViewModel @Inject constructor(
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    val uiState: StateFlow<LyricsUiState> =
+    private val songState: StateFlow<LyricsUiState> =
         combine(
             playerController.state.distinctUntilChanged { a, b -> a.currentSong?.id == b.currentSong?.id },
             transient,
@@ -146,11 +152,23 @@ class LyricsViewModel @Inject constructor(
                             lyricsProvider = lyricsProvider,
                             translationProvider = activeTranslation?.provider?.label,
                             translatedLyricsPlace = settings.translatedLyricsPlace,
+                            romanization = settings.lyricsRomanization,
                         )
                     }
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsUiState())
+
+    private val romanized: Flow<Pair<Lyrics, RomanizedLyrics?>> = songState
+        .map { it.lyrics }
+        .distinctUntilChanged()
+        .flatMapLatest { lyrics -> romanizer.observe(lyrics).map { lyrics to it } }
+        .onStart { emit(Lyrics.None to null) }
+
+    val uiState: StateFlow<LyricsUiState> =
+        combine(songState, romanized) { state, (lyrics, letters) ->
+            if (letters != null && lyrics == state.lyrics) state.copy(romanized = letters) else state
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsUiState())
 
     init {
         viewModelScope.launch {

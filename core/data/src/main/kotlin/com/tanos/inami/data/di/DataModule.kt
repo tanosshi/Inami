@@ -512,6 +512,12 @@ internal interface DataModule {
 
     @Binds @Singleton
 
+    fun bindLyricsRomanizer(impl: com.tanos.inami.data.impl.LyricsRomanizerImpl): com.tanos.inami.data.LyricsRomanizer
+
+
+
+    @Binds @Singleton
+
     fun bindEqualizerRepository(impl: EqualizerRepositoryImpl): EqualizerRepository
 
     @Binds @Singleton

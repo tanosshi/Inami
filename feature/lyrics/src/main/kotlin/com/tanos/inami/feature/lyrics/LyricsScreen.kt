@@ -290,7 +290,7 @@ fun YoutubeLyricsPanel(
         if (state.translateIconVisible) {
             TranslateIconButton(
                 isActive = state.showTranslated,
-                isNote = state.notes != null,
+                isNote = state.translationAbove,
                 isTranslating = state.isTranslating,
                 onClick = onToggleTranslate,
                 modifier = Modifier
