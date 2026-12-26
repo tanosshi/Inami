@@ -67,21 +67,30 @@ internal fun SetupFlow(
 
     val pagerState = rememberPagerState(initialPage = pages.indexOf(page).coerceAtLeast(0)) { pages.size }
     PagerSwipeHaptics(pagerState)
-    // A swipe already settled on this page and played its detent click; only button and back moves pulse here.
-    LaunchedEffect(page) {
-        if (page != lastPage && pagerState.settledPage != pages.indexOf(page)) haptic.screenTransition()
-        lastPage = page
-    }
+    // The page a swipe just reported. The next swipe may already be flinging past it, so the pager must not return to it.
+    var swipedTo by remember { mutableStateOf<SetupPage?>(null) }
     // Buttons, back and the roundup rows move the ViewModel's page; the pager follows it.
+    // A swipe moved the pager itself and played its detent click, so it needs neither.
     LaunchedEffect(page) {
+        val bySwipe = page == swipedTo
+        val changed = page != lastPage
+        swipedTo = null
+        lastPage = page
+        if (bySwipe) return@LaunchedEffect
         val index = pages.indexOf(page)
+        if (changed && pagerState.settledPage != index) haptic.screenTransition()
         if (index < 0 || pagerState.targetPage == index) return@LaunchedEffect
         if (motion.enabled) pagerState.animateScrollToPage(index, animationSpec = motion.slowSpatial())
         else pagerState.scrollToPage(index)
     }
     // A swipe that settles on another page moves the ViewModel's page.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { settled -> currentPages.getOrNull(settled)?.let(viewModel::goTo) }
+        snapshotFlow { pagerState.settledPage }.collect { settled ->
+            val target = currentPages.getOrNull(settled) ?: return@collect
+            if (target == viewModel.page.value) return@collect
+            swipedTo = target
+            viewModel.goTo(target)
+        }
     }
 
     val settings = settingsState
