@@ -40,6 +40,7 @@ import com.tanos.inami.model.SortOrder
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.model.applyMinimalQuickFilter
+import com.tanos.inami.model.isUnknownArtistName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -462,11 +463,11 @@ class SearchViewModel @Inject constructor(
             localPlayed.forEach { playCounts[it.artistId] = it.playCount }
             scrobbled.forEach { (id, plays) -> playCounts[id] = maxOf(playCounts[id] ?: 0, plays) }
             val played = playCounts.entries.sortedByDescending { it.value }.map { it.key }
-            val ids = (played + populated.map { it.id }).distinct().take(IDLE_ARTIST_LIMIT)
+            val ids = (played + populated.filterNot { it.name.isUnknownArtistName() }.map { it.id }).distinct().take(IDLE_ARTIST_LIMIT)
             musicRepository.observeArtists(ids).mapLatest { artists ->
                 val byId = artists.associateBy { it.id }
                 ids.mapNotNull { id ->
-                    val artist = byId[id] ?: return@mapNotNull null
+                    val artist = byId[id]?.takeUnless { it.name.isUnknownArtistName() } ?: return@mapNotNull null
                     IdleArtist(
                         id = artist.id,
                         name = artist.name,
@@ -476,7 +477,7 @@ class SearchViewModel @Inject constructor(
                         playCount = playCounts[id] ?: 0,
                         trackCount = artist.trackCount,
                     )
-                } to played.isNotEmpty()
+                } to (played.size >= minOf(ids.size, RANKED_ARTISTS_NEEDED))
             }
         }
         .flowOn(defaultDispatcher)
@@ -518,7 +519,10 @@ class SearchViewModel @Inject constructor(
                     soulseekFirst = UserGoal.SOULSEEK in settings.goals,
                     soundCloudFilterEnabled = settings.soundCloudSearchEnabled && !settings.networking.isOffline,
                     youtubeMusicFilterEnabled = settings.streamingEnabled && !settings.networking.isOffline,
-                    hidesAiMusic = settings.aiMusic.activeLists.isNotEmpty(),
+                    hiddenMusic = listOfNotNull(
+                        "AI music".takeIf { settings.aiMusic.activeLists.isNotEmpty() },
+                        "explicit songs".takeIf { settings.hideExplicitSongs },
+                    ).joinToString(" and ").ifEmpty { null },
                 )
             },
         ) { args ->
@@ -542,7 +546,7 @@ class SearchViewModel @Inject constructor(
                 soulseekFirst = disclosure.soulseekFirst,
                 soundCloudFilterEnabled = disclosure.soundCloudFilterEnabled,
                 youtubeMusicFilterEnabled = disclosure.youtubeMusicFilterEnabled,
-                hidesAiMusic = disclosure.hidesAiMusic,
+                hiddenMusic = disclosure.hiddenMusic,
                 lyricsQuery = lq,
                 matchedLyrics = ml,
                 isLyricsSearchLoading = ill,
@@ -605,7 +609,7 @@ class SearchViewModel @Inject constructor(
         val soulseekFirst: Boolean,
         val soundCloudFilterEnabled: Boolean,
         val youtubeMusicFilterEnabled: Boolean,
-        val hidesAiMusic: Boolean,
+        val hiddenMusic: String?,
     )
 
     fun onQueryChange(value: String) {
@@ -987,6 +991,9 @@ class SearchViewModel @Inject constructor(
         const val MIN_QUERY_LENGTH = 2
         const val IDLE_LIBRARY_RESULTS = 12
         const val IDLE_ARTIST_LIMIT = 30
+
+        /** "Your most played" is only claimed when plays fill the row, not the library's biggest artists. */
+        const val RANKED_ARTISTS_NEEDED = 12
         const val LAST_FM_IDLE_ARTIST_LIMIT = 100
         const val SUGGESTION_DELAY_MS = 300L
         const val MIN_SUGGESTION_QUERY = 2

@@ -18,7 +18,8 @@ data class SearchUiState(
     val soulseekFirst: Boolean = false,
     val soundCloudFilterEnabled: Boolean = false,
     val youtubeMusicFilterEnabled: Boolean = false,
-    val hidesAiMusic: Boolean = false,
+    /** What the user chose to leave out of online results ("AI music and explicit songs"); null for nothing. */
+    val hiddenMusic: String? = null,
     val message: String? = null,
     val activityStatus: String? = null,
     val lyricsQuery: String? = null,

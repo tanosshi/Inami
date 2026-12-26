@@ -522,6 +522,24 @@ class YouTubeMusicRepositoryImplTest {
         assertEquals(listOf("token-1", "token-2"), requested)
     }
 
+    @Test
+    fun `library songs are read to the last page, with their explicit marks`() = runBlocking {
+        fun row(id: String, badge: String = "") =
+            """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$id"},"flexColumns":[{"text":{"runs":[{"text":"Song $id"}]}}]$badge}}"""
+        val explicit = ""","badges":[{"musicInlineBadgeRenderer":{"icon":{"iconType":"MUSIC_EXPLICIT_BADGE"}}}]"""
+        val more = """"continuations":[{"nextContinuationData":{"continuation":"next"}}]"""
+        val first = """{"contents":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[${row("one", explicit)},${row("two")}],$more}}]}}}"""
+        val last = """{"continuationContents":{"musicShelfContinuation":{"contents":[${row("three")}]}}}"""
+
+        val tracks = fetchPlaylistTrackPages(
+            firstPage = { Json.parseToJsonElement(first) },
+            nextPage = { token -> Json.parseToJsonElement(last).takeIf { token == "next" } },
+        )
+
+        assertEquals(listOf("one", "two", "three"), tracks.map { it.sourceId })
+        assertEquals(listOf(true, false, false), tracks.map { it.explicit })
+    }
+
     private fun firstPlaylistPage(ids: List<String>, continuation: String?): JsonElement {
         val rows = playlistRows(ids)
         val cont = continuation?.let { playlistContinuationRow(it) }.orEmpty()

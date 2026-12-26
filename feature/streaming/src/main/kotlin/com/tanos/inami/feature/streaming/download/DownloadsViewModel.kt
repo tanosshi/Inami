@@ -143,12 +143,12 @@ class DownloadsViewModel @Inject constructor(
                 titles.value = titles.value + (id to track.title)
                 retryPayloads.value = retryPayloads.value + (id to RetryPayload(track, format, embedThumbnail))
                 activityStatus.value =
-                    "$formatName request accepted for \"${track.title}\". Waiting for yt-dlp to start..."
-                message.value = "$formatName download accepted for \"${track.title}\""
+                    "Waiting to download \"${track.title}\""
+                message.value = "Downloading \"${track.title}\" as $formatName"
                 if (!alreadyWatched) monitorDownload(id, track.title, format)
             }
             .onFailure { error ->
-                val status = "Could not start $formatName download: ${error.userMessage ?: error.javaClass.simpleName}"
+                val status = "Couldn't start the download. ${error.userMessage ?: "Try again."}"
                 activityStatus.value = status
                 message.value = status
             }
@@ -280,7 +280,7 @@ class DownloadsViewModel @Inject constructor(
 
     private fun DownloadState.statusText(title: String, format: DownloadFormat): String = when (this) {
         DownloadState.Queued ->
-            "${format.name} request for \"$title\" is queued; yt-dlp has not started yet."
+            "Waiting to download \"$title\""
         is DownloadState.Running -> {
             val percent = (progress * 100).toInt().coerceIn(0, 100)
             val eta = etaSeconds.takeIf { it > 0 }?.let { ", ETA ${it}s" }.orEmpty()
@@ -289,11 +289,11 @@ class DownloadsViewModel @Inject constructor(
                 if (bytesPerSecond > 0L) append(" at ${formatBytes(bytesPerSecond)}/s")
             }
             val amount = if (totalBytes == null) transfer else ": $percent%$eta$transfer"
-            "${phase.label()} \"$title\" as ${format.name}$amount"
+            "$title · ${phase.label()}$amount"
         }
         is DownloadState.WaitingForPermission -> "$reason $recoveryAction."
-        is DownloadState.Completed -> "Saved \"$title\" as ${format.name} to $libraryUri"
-        is DownloadState.Failed -> "Download failed for \"$title\": $reason"
+        is DownloadState.Completed -> "Saved \"$title\" as ${format.name}"
+        is DownloadState.Failed -> "Couldn't download \"$title\". $reason"
         DownloadState.Cancelled -> "Download cancelled: \"$title\""
         DownloadState.Paused -> "Paused \"$title\""
     }
@@ -305,6 +305,8 @@ class DownloadsViewModel @Inject constructor(
         DownloadFailureKind.DESTINATION_EXISTS -> "A file with the same name is already in the download folder."
         DownloadFailureKind.PROCESSING -> "The audio couldn't be converted. Try another format."
         DownloadFailureKind.SOURCE_UNAVAILABLE -> "YouTube removed or region-blocked this upload. Pick another version of the song."
+        DownloadFailureKind.SIGN_IN_CHECK ->
+            "YouTube asked for a sign-in check. Try again later, or connect your YouTube account."
         DownloadFailureKind.UNKNOWN -> "Try again, or pick another version of the song."
     }
 

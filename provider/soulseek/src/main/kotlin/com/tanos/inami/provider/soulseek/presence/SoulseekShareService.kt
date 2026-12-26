@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.countOf
 import com.tanos.inami.provider.soulseek.chat.SoulseekNotifications
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekNetworkState
 import com.tanos.inami.provider.soulseek.network.soulseek.UploadPhase
@@ -63,7 +64,7 @@ class SoulseekShareService : Service() {
         .setContentTitle("Sharing on Soulseek")
         .setContentText(
             buildString {
-                append("$files files")
+                append(countOf(files, "file"))
                 if (uploads > 0) append(" · $uploads ${if (uploads == 1) "upload" else "uploads"}")
             },
         )

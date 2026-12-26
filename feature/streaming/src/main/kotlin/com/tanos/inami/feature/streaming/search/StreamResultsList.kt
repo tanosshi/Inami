@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.common.FocusedResults
 import com.tanos.inami.common.TrackGroup
+import com.tanos.inami.common.countOf
 import com.tanos.inami.common.focusResults
 import com.tanos.inami.common.groupTrackVersions
 import com.tanos.inami.designsystem.InamiMotion
@@ -73,6 +74,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 
 private const val MIXED_TRACK_LIMIT = 24
@@ -103,9 +105,11 @@ fun StreamResultsList(
     onRemoveRecentSearch: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
     onProviderReady: () -> Unit = {},
-    hidesAiMusic: Boolean = false,
+    hiddenMusic: String? = null,
+    onlineSourceOn: Boolean = true,
     onTrackOptions: ((RemoteTrack) -> Unit)? = null,
 ) {
+    val canSearchOnline = LocalProviders.current.supports(ProviderCapability.SEARCH)
     val gate = LocalProviders.current.uis.firstOrNull { it.providerId == filter.providerId }
     if (gate != null && gate.SearchGate(modifier, contentPadding, onProviderReady)) return
     val normalizedDownloadedTitles = remember(downloadedTitles) {
@@ -261,9 +265,18 @@ fun StreamResultsList(
                             LoadingIndicator()
                         }
                     }
-                    SearchPhase.Empty -> item {
+                    SearchPhase.Empty -> {
                         val nothing = if (localResults.isEmpty()) "No results found" else "No online results"
-                        InlineMessage(if (hidesAiMusic) "$nothing. AI music is hidden in Settings › Accounts & sources." else nothing)
+                        val message = when {
+                            onlineSourceOn && hiddenMusic != null ->
+                                "$nothing. You chose to hide $hiddenMusic in Settings › Accounts & sources."
+                            onlineSourceOn -> nothing
+                            // Nobody was asked online, so the songs found on the device are the whole answer.
+                            localResults.isNotEmpty() -> null
+                            canSearchOnline -> "Not in your library. To search online too, turn on a source in Settings › Accounts & sources."
+                            else -> nothing
+                        }
+                        if (message != null) item { InlineMessage(message) }
                     }
                     is SearchPhase.Error -> {
                         if (shouldShowOnlineSearchError(phase.reason)) {
@@ -510,7 +523,7 @@ private fun OnlinePlaylistSearchRow(
         },
         headlineContent = { Text(playlist.title, maxLines = 1) },
         supportingContent = {
-            Text(playlist.trackCount?.let { "$it songs" } ?: "YouTube Music playlist")
+            Text(playlist.trackCount?.let { countOf(it, "song") } ?: "YouTube Music playlist")
         },
         leadingContent = {
             if (playlist.thumbnailUrl != null) {
@@ -521,12 +534,14 @@ private fun OnlinePlaylistSearchRow(
                     shape = InamiArtworkShapes.compact,
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Filled.PlaylistPlay,
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.PlaylistPlay,
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         },
     )

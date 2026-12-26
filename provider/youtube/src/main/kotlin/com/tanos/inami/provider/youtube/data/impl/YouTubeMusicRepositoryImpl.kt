@@ -20,7 +20,9 @@ import com.tanos.inami.model.RecommendationProviderResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.model.YouTubeMusicLibrary
+import com.tanos.inami.model.YOUTUBE_LIBRARY_SONGS_ID
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.isLibrarySongs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -246,7 +248,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 val apiAttempt = runCatchingCancellable {
                     fetchPlaylistTrackPages(
                         firstPage = {
-                            fetchBrowse(cookies, "VL$id", "innertube_playlist").also {
+                            fetchBrowse(cookies, if (id == YOUTUBE_LIBRARY_SONGS_ID) LIBRARY_SONGS_BROWSE_ID else "VL$id", "innertube_playlist").also {
                                 listedEmpty = YouTubeMusicParser.parsePlaylistMetadata(it, id)?.trackCount == 0
                             }
                         },
@@ -266,6 +268,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     return@runCatchingCancellable it
                 }
                 if (listedEmpty) return@runCatchingCancellable emptyList()
+                // The other two ways only know playlists.
+                if (id == YOUTUBE_LIBRARY_SONGS_ID) return@runCatchingCancellable apiAttempt.getOrThrow()
 
                 when (
                     val flat = ytDlpEngine.getFlatPlaylist(
@@ -493,6 +497,12 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             YouTubeMusicParser.parseTracks(root).also { tracks ->
                 Log.i(TAG, "searchTracks: videos=$videos found ${tracks.size}, first ${tracks.take(3).map { it.sourceId }}")
             }
+        }
+    }
+
+    override suspend fun catalogSongs(query: String): Result<List<RemoteTrack>> = withContext(ioDispatcher) {
+        runCatchingCancellable {
+            YouTubeMusicParser.parseTracks(postInnertube("", "search", buildSearchBody(query), "innertube_catalog_search"))
         }
     }
 
@@ -815,7 +825,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             Log.i(TAG, "createPlaylist: created playlist=$id")
             YouTubeMusicPlaylist(id = id.removePrefix("VL"), title = name, trackCount = 0).also { created ->
                 updateCachedLibrary { playlists ->
-                    playlists.filter { it.isLikedSongs } + created + playlists.filterNot { it.isLikedSongs }
+                    val (fixed, others) = playlists.partition { it.isLikedSongs || it.isLibrarySongs }
+                    fixed + created + others
                 }
             }
         }.onFailure { Log.w(TAG, "createPlaylist: failed: ${it.logSummary()}") }
@@ -1005,7 +1016,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             isLikedSongs = true,
         )
         return YouTubeMusicLibrary(
-            playlists = listOf(liked) + remote.filterNot {
+            playlists = listOf(liked, LibrarySongs) + remote.filterNot {
                 it.id.isBlank() || it.id.removePrefix("VL") == LIKED_PLAYLIST_ID
             },
         )
@@ -1235,6 +1246,13 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         const val BASE_URL = "https://music.youtube.com"
         const val LIKED_PLAYLIST_ID = "LM"
         const val HISTORY_BROWSE_ID = "FEmusic_history"
+        const val LIBRARY_SONGS_BROWSE_ID = "FEmusic_liked_videos"
+        val LibrarySongs = YouTubeMusicPlaylist(
+            id = YOUTUBE_LIBRARY_SONGS_ID,
+            title = "Library songs",
+            canEdit = false,
+            isOwn = false,
+        )
         const val HISTORY_CACHE_ID = "history"
         const val COOKIES_KEY = "cookies"
         const val AUTH_USER_KEY = "auth_user"

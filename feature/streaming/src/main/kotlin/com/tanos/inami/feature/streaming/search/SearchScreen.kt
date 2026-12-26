@@ -280,7 +280,8 @@ private fun SearchScaffoldContent(
                 onRemoveRecentSearch = onRemoveRecentSearch,
                 onClearRecentSearches = onClearRecentSearches,
                 onProviderReady = onRefresh,
-                hidesAiMusic = state.hidesAiMusic,
+                hiddenMusic = state.hiddenMusic,
+                onlineSourceOn = state.soulseekFilterEnabled || state.soundCloudFilterEnabled || state.youtubeMusicFilterEnabled,
                 onTrackOptions = onTrackOptions,
             )
         }

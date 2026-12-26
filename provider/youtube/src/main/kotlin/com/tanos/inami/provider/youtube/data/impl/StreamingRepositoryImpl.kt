@@ -1,6 +1,5 @@
 package com.tanos.inami.provider.youtube.data.impl
 
-import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.network.StreamPick
 import com.tanos.inami.provider.youtube.data.internal.SpotifySongs
 import com.tanos.inami.model.spotifyUri
@@ -14,6 +13,8 @@ import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.AiMusicBlockedException
 import com.tanos.inami.data.AiMusicBlocklist
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.model.AiMusicFilter
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SourceHealthGate
@@ -132,6 +133,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
     spotifySongMatches: SpotifySongMatchDao,
     private val aiMusicBlocklist: AiMusicBlocklist,
+    private val youtubeMusic: Lazy<YouTubeMusicRepository>,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
@@ -229,7 +231,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         return try {
             val found = withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.searchSongs(query, limit) }
                 ?: return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
-            Result.success(found.filterNot(aiMusicBlocklist.current()::blocks).map { it.withNormalizedDisplay() })
+            val aiMusic = aiMusicBlocklist.current()
+            learnExplicitSongs(aiMusic, query)
+            Result.success(found.filterNot(aiMusic::hides).map { it.withNormalizedDisplay() })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -250,7 +254,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val found = withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
                 ?: return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
             val aiMusic = aiMusicBlocklist.current()
-            Result.success(SearchPipeline.cleanVideoRows(query, found.filterNot(aiMusic::blocks)).filterNot(aiMusic::blocks))
+            learnExplicitSongs(aiMusic, query)
+            Result.success(SearchPipeline.cleanVideoRows(query, found.filterNot(aiMusic::hides)).filterNot(aiMusic::hides))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -258,6 +263,14 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val retryAt = (error as? ProviderCircuitOpenException)?.cooldownUntilMillis
             Result.failure(SongSearchUnavailableException(retryAt, error))
         }
+    }
+
+    /** Search rows don't say which songs are explicit, so with those hidden YouTube Music's own answer is asked too. */
+    private suspend fun learnExplicitSongs(filter: AiMusicFilter, query: String) {
+        if (!filter.hidesExplicit) return
+        val songs = withTimeoutOrNull(EXPLICIT_LOOKUP_TIMEOUT_MS) { youtubeMusic.get().catalogSongs(query) }
+        songs?.onSuccess(filter::learnExplicit)
+        if (songs?.isSuccess != true) Log.w(TAG, "Couldn't ask which songs are explicit: ${songs?.exceptionOrNull()}")
     }
 
     private val searchOrder: List<StreamExtractor> by lazy {
@@ -319,7 +332,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val emitLock = Mutex()
         // Credits are agreed on first, so catalog lookups ask for "Sidney Gish - Imposter Syndrome" and never for an
         fun rankNamed(): List<RemoteTrack> = SearchPipeline.rank(query, resultsMap.toMap(), streamCovers.toMap(), typedSongs.get())
-            .filterNot(aiMusic::blocks)
+            .filterNot(aiMusic::hides)
         suspend fun emitRanked(): List<RemoteTrack> = emitLock.withLock {
             coversSincePublish.set(false)
             val ranked = rankNamed()
@@ -350,6 +363,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 }
                 if (enabledStreamSources.isNotEmpty()) {
                     val activeExtractors = searchOrder.filter { it.backend in enabledStreamSources }
+                    val explicitSongs = launch { learnExplicitSongs(aiMusic, query) }
                     activeExtractors.forEach { extractor ->
                         launch {
                             if (sourceHealth.status(SEARCH_AREA, extractor.backend.searchLabel()) == SourceHealthStatus.SLOWED) {
@@ -366,6 +380,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                             runCatching {
                                 val regular = runCatching { awaitDetached(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) } }
                                 val songs = catalogSongs?.await().orEmpty()
+                                explicitSongs.join()
                                 if (regular.isFailure && songs.isNotEmpty()) songs
                                 else SearchPipeline.withCatalogSongs(regular.getOrThrow(), songs)
                             }.onSuccess { hits ->
@@ -377,7 +392,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                 }
                                 val processed = SearchPipeline.cleanProviderRows(
                                     query = query,
-                                    rows = hits.filterNot(aiMusic::blocks).also { if (it.size < hits.size) hidAiMusic.set(true) },
+                                    rows = hits.filterNot(aiMusic::hides).also { if (it.size < hits.size) hidAiMusic.set(true) },
                                     strict = settings.strictYouTubeSearchEnabled,
                                     musicOnly = settings.ensureYouTubeMusicResults,
                                 )
@@ -706,7 +721,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     UserFacingException("Turn on $provider in Settings › Accounts & sources to stream."),
                 )
             }
-            val light = settings.networking.holdsBack(SaverTopic.STREAMS)
+            val light = settings.networking.playsSmallStreams
             // The song may have started before the phone left Wi-Fi, so both of its addresses count as refused.
             val refused = if (forceRefresh) {
                 listOf(light, !light).mapNotNull { urlCache.invalidateWithAge(track.urlKey(it)) }.maxByOrNull { it.storedAtMillis }
@@ -1433,6 +1448,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val SEARCH_AREA = "search"
         const val SEARCH_SLOWED_HEAD_START_MS = 1_000L
         const val SEARCH_BACKEND_TIMEOUT_MS = 14_000L
+        const val EXPLICIT_LOOKUP_TIMEOUT_MS = 6_000L
         const val SUGGESTION_TIMEOUT_MS = 3_000L
         const val MIN_SUGGESTION_QUERY = 2
         const val ARTIST_SEARCH_TIMEOUT_MS = 8_000L
