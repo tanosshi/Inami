@@ -105,6 +105,7 @@ fun PlaylistBuilderScreen(
                 viewModel.playMixed(songId)
             } else {
                 val playable = (order.rows?.songs() ?: detail.tracks).filterNot { it.id in detail.unavailableSongIds }
+                viewModel.recordPlay(playlistId.toString())
                 onPlaySongInPlaylist?.invoke(playable, songId) ?: onSongClick(songId)
             }
         },
@@ -115,7 +116,12 @@ fun PlaylistBuilderScreen(
         onDismissRecovery = viewModel::dismissMissingSongRecovery,
         isRefreshing = detail.refreshing,
         onRefresh = { viewModel.refreshDetail(playlistId) },
-        onShufflePlaylistTracks = onShufflePlaylistTracks,
+        onShufflePlaylistTracks = onShufflePlaylistTracks?.let { shuffle ->
+            { tracks ->
+                viewModel.recordPlay(playlistId.toString())
+                shuffle(tracks)
+            }
+        },
         onMoveTrack = viewModel::moveTrack,
         onCommitReorder = viewModel::commitReorder,
         onRemoveFromPlaylist = { viewModel.removeFromPlaylist(playlistId, it) },

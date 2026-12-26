@@ -1,5 +1,12 @@
 package com.tanos.inami.feature.library.playlist
 
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -62,10 +69,22 @@ fun List<Playlist>.toPickerItems(): List<PlaylistPickerItem> = filterNot(Playlis
     )
 }
 
+internal fun List<PlaylistPickerItem>.pinnedFirst(pins: List<String>): List<PlaylistPickerItem> {
+    if (pins.isEmpty()) return this
+    val places = pins.withIndex().associate { (index, id) -> id to index }
+    return sortedBy { places[it.id] ?: Int.MAX_VALUE }
+}
+
 @HiltViewModel
 class PlaylistPickerViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
 ) : ViewModel() {
+    /** Pinned playlists come first here too. */
+    val pins: StateFlow<List<String>> = playlistRepository.observePlaylistShelf()
+        .map { it.pins }
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun create(name: String, onCreated: (PlaylistPickerItem) -> Unit, onFailed: () -> Unit) {
         viewModelScope.launch {
             val id = try {
@@ -92,6 +111,8 @@ fun PlaylistPickerSheet(
     viewModel: PlaylistPickerViewModel = hiltViewModel(),
 ) {
     val haptic = LocalHapticController.current
+    val pins by viewModel.pins.collectAsStateWithLifecycle()
+    val ordered = remember(items, pins) { items.pinnedFirst(pins) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet(
@@ -148,7 +169,7 @@ fun PlaylistPickerSheet(
                         )
                     }
                     items(
-                        items = items,
+                        items = ordered,
                         key = PlaylistPickerItem::id,
                     ) { item ->
                         ListItem(

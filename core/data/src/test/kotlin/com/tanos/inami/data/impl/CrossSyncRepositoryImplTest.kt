@@ -69,6 +69,7 @@ class CrossSyncRepositoryImplTest {
         autoPlaylists = { mockk(relaxed = true) },
         features = DistributionFeatures(onlineMusic = true),
         linkedPlaylists = store,
+        shelfStore = mockk(relaxed = true),
         ioDispatcher = Dispatchers.IO,
     )
     private val pusher = PlaylistChangePusher(accounts, db.playlistDao(), db.songDao(), settingsRepository, store, scope)

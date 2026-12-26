@@ -55,6 +55,20 @@ class SwitchingBackendTest {
             proxy<HomeStatsRepository>(calls, name) { if (it == "getState") MutableStateFlow(com.tanos.inami.data.HomeStats()) else null })
     }
 
+    /** A call with a default body that isn't passed on compiles, and then does nothing. */
+    @Test fun everyRepositoryCallIsPassedOn() {
+        listOf(
+            PlaylistRepository::class.java to SwitchingPlaylistRepository::class.java,
+            MusicRepository::class.java to SwitchingMusicRepository::class.java,
+            FavoritesRepository::class.java to SwitchingFavoritesRepository::class.java,
+        ).forEach { (repository, switching) ->
+            val source = java.io.File("src/main/kotlin/com/tanos/inami/remote/session/SwitchingBackend.kt").readText()
+                .substringAfter("class ${switching.simpleName}(").substringBefore("\nclass ")
+            val missing = repository.methods.map { it.name }.filterNot { '$' in it }.distinct().filterNot { "fun $it(" in source }
+            assertEquals(repository.simpleName, emptyList<String>(), missing)
+        }
+    }
+
     @Test fun screensFollowTheActiveBackendWithoutEverOwningAPlayer() = runBlocking<Unit> {
         val phone = Fake("phone", calls)
         val pc = Fake("pc", calls)

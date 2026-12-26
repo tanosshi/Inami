@@ -6,11 +6,48 @@ import com.tanos.inami.feature.library.browse.LibrarySortDirection
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibrarySortFilterState
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.PlaylistShelf
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CombinedPlaylistSortFilterTest {
+    @Test
+    fun `last played finds a synced playlist by its online name and keeps unplayed ones last both ways`() {
+        fun titles(direction: LibrarySortDirection) = combinedPlaylistItems(
+            entries = PlaylistListEntries(
+                local = listOf(playlist(1, "Synced", 10), playlist(2, "Never", 20), playlist(3, "Older", 30)),
+                online = listOf(YouTubeMusicPlaylist("VLonline", "Online")),
+            ),
+            links = links,
+            favoriteLocalIds = emptySet(),
+            state = LibrarySortFilterState(field = LibrarySortField.LAST_PLAYED, direction = direction),
+            pins = PlaylistPins(PlaylistShelf(lastPlayedSec = mapOf("linked" to 90L, "3" to 50L, "online" to 70L)), links),
+        ).map(PlaylistListItem::title)
+
+        assertEquals(listOf("Synced", "Online", "Older", "Never"), titles(LibrarySortDirection.DESCENDING))
+        assertEquals(listOf("Older", "Online", "Synced", "Never"), titles(LibrarySortDirection.ASCENDING))
+    }
+
+    @Test
+    fun `pins stay on top in the order they were made`() {
+        val result = combinedPlaylistItems(
+            entries = PlaylistListEntries(
+                local = listOf(playlist(1, "Alpha", 10), playlist(2, "Bravo", 20), playlist(3, "Zulu", 30)),
+                online = emptyList(),
+            ),
+            links = emptyList(),
+            favoriteLocalIds = emptySet(),
+            state = LibrarySortFilterState(field = LibrarySortField.TITLE, pinAutoPlaylists = true),
+            autoPlaylistIds = setOf(1),
+            pins = PlaylistPins(PlaylistShelf(pins = listOf("3", "2"))),
+        )
+
+        assertEquals(listOf("Zulu", "Bravo", "Alpha"), result.map(PlaylistListItem::title))
+    }
+
+    private val links = listOf(CrossSyncPlaylistLink(localPlaylistId = 1, remotePlaylistId = "VLlinked", createdAtSec = 1))
+
     @Test
     fun `title sort combines local and online playlists`() {
         val result = combinedPlaylistItems(

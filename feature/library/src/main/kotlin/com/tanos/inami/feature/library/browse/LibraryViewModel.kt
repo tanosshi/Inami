@@ -74,13 +74,17 @@ class LibraryViewModel @Inject constructor(
 
     private val _sortFilterState = MutableStateFlow(LibrarySortFilterState())
 
-    private val pinAutoPlaylists: Flow<Boolean> = settingsRepository.observeSettings()
-        .map { it.libraryDisplay.pinAutoPlaylists }
-        .distinctUntilChanged()
+    /** Tracks, albums and artists. */
+    val sortFilterState: StateFlow<LibrarySortFilterState> = _sortFilterState.asStateFlow()
 
-    val sortFilterState: StateFlow<LibrarySortFilterState> =
-        combine(_sortFilterState, pinAutoPlaylists) { state, pinned -> state.copy(pinAutoPlaylists = pinned) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySortFilterState())
+    private val playlistFilters = MutableStateFlow(LibrarySortFilterState())
+
+    /** The playlists tab has its own sort, kept between launches. */
+    val playlistSortFilterState: StateFlow<LibrarySortFilterState> = combine(
+        playlistFilters,
+        settingsRepository.observeSettings().map { it.libraryDisplay }.distinctUntilChanged(),
+    ) { filters, display -> display.playlistSortFilter(filters) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySortFilterState())
 
     fun setPlaylistsLayout(layout: com.tanos.inami.model.CollectionLayout) {
         viewModelScope.launch { settingsRepository.updateLibraryDisplay { it.copy(playlistsLayout = layout) } }
@@ -115,8 +119,9 @@ class LibraryViewModel @Inject constructor(
         }.distinctUntilChanged()
 
     private val listeningMoment: Flow<ListeningMoment?> =
-        _sortFilterState
-            .map { it.field == LibrarySortField.USUALLY_PLAYED_NOW }
+        combine(_sortFilterState, playlistSortFilterState) { songs, playlists ->
+            songs.field == LibrarySortField.USUALLY_PLAYED_NOW || playlists.field == LibrarySortField.USUALLY_PLAYED_NOW
+        }
             .distinctUntilChanged()
             .flatMapLatest { timed -> if (timed) listeningMomentTicks() else flowOf(null) }
             .distinctUntilChanged()
@@ -275,13 +280,26 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun applySortFilter(state: LibrarySortFilterState) {
-        if (state.pinAutoPlaylists != sortFilterState.value.pinAutoPlaylists) {
-            viewModelScope.launch {
-                settingsRepository.updateLibraryDisplay { it.copy(pinAutoPlaylists = state.pinAutoPlaylists) }
+        _sortFilterState.value = state
+        setSortOrder(state.toSortOrder())
+        refreshHabitsFor(state)
+    }
+
+    fun applyPlaylistSortFilter(state: LibrarySortFilterState) {
+        playlistFilters.value = state
+        viewModelScope.launch {
+            settingsRepository.updateLibraryDisplay {
+                it.copy(
+                    pinAutoPlaylists = state.pinAutoPlaylists,
+                    playlistsSort = state.field.name,
+                    playlistsSortDescending = state.direction == LibrarySortDirection.DESCENDING,
+                )
             }
         }
-        _sortFilterState.value = state.copy(pinAutoPlaylists = false)
-        setSortOrder(state.toSortOrder())
+        refreshHabitsFor(state)
+    }
+
+    private fun refreshHabitsFor(state: LibrarySortFilterState) {
         if (state.field == LibrarySortField.USUALLY_PLAYED_NOW) {
             viewModelScope.launch { runCatching { habitsRepository.refreshLastFmLinks() } }
         }

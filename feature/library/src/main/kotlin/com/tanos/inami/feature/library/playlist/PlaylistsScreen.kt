@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.feature.library.browse.PlaylistPinAction
+import com.tanos.inami.common.timeAgo
 import com.tanos.inami.model.service
 import com.tanos.inami.data.canOnlyFollow
 import com.tanos.inami.provider.ui.LocalProviders
@@ -77,8 +79,31 @@ fun PlaylistsScreen(
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
+    PlaylistsTab(
+        onOpenPlaylist, onOpenSmartPlaylist, onOpenLikedSongs, modifier, contentPadding, onOpenOnlinePlaylist, onOpenCrossSync,
+        onOpenBulkImport, viewModel, libraryViewModel, favouritesViewModel, hiltViewModel(),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaylistsTab(
+    onOpenPlaylist: (Long) -> Unit,
+    onOpenSmartPlaylist: (Long) -> Unit,
+    onOpenLikedSongs: (() -> Unit)?,
+    modifier: Modifier,
+    contentPadding: PaddingValues,
+    onOpenOnlinePlaylist: (YouTubeMusicPlaylist) -> Unit,
+    onOpenCrossSync: (Long) -> Unit,
+    onOpenBulkImport: () -> Unit,
+    viewModel: PlaylistViewModel,
+    libraryViewModel: LibraryViewModel,
+    favouritesViewModel: FavouritesViewModel,
+    pinsViewModel: PlaylistPinsViewModel,
+) {
+    val pins by pinsViewModel.pins.collectAsStateWithLifecycle()
     val rawState by viewModel.playlists.collectAsStateWithLifecycle()
-    val sortFilter by libraryViewModel.sortFilterState.collectAsStateWithLifecycle()
+    val sortFilter by libraryViewModel.playlistSortFilterState.collectAsStateWithLifecycle()
     val habitScores by libraryViewModel.playlistHabitScores.collectAsStateWithLifecycle()
     val favoriteIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
@@ -133,17 +158,18 @@ fun PlaylistsScreen(
         copies = onlineCopies,
     )
     val playlistItems = if (sortFilter.field == LibrarySortField.SHUFFLED) {
-        remember(entries, crossSyncLinks, favoriteIds, sortFilter, autoPlaylistIds) {
+        remember(entries, crossSyncLinks, favoriteIds, sortFilter, autoPlaylistIds, pins) {
             combinedPlaylistItems(
                 entries = entries,
                 links = crossSyncLinks,
                 favoriteLocalIds = favoriteIds,
                 state = sortFilter,
                 autoPlaylistIds = autoPlaylistIds,
+                pins = pins,
             )
         }
     } else {
-        remember(entries, crossSyncLinks, favoriteIds, sortFilter, habitScores, autoPlaylistIds) {
+        remember(entries, crossSyncLinks, favoriteIds, sortFilter, habitScores, autoPlaylistIds, pins) {
             combinedPlaylistItems(
                 entries = entries,
                 links = crossSyncLinks,
@@ -151,6 +177,7 @@ fun PlaylistsScreen(
                 state = sortFilter,
                 habitScores = habitScores,
                 autoPlaylistIds = autoPlaylistIds,
+                pins = pins,
             )
         }
     }
@@ -215,20 +242,30 @@ fun PlaylistsScreen(
                                         index = index,
                                         totalCount = totalCount,
                                         locale = locale,
+                                        lastPlayedSec = item.lastPlayedSec(pins),
                                     )
                                 },
-                                sortKey = sortFilter to activeKind,
+                                sortKey = Triple(sortFilter, activeKind, pins.order),
                                 contentPadding = listPadding,
                                 fadeInset = 0.dp,
                                 contentType = { item -> item::class },
+                                animateMoves = true,
                             ) { item, index ->
                                 val haptic = LocalHapticController.current
+                                val pinned = item.isPinned(pins)
+                                val played = if (sortFilter.field == LibrarySortField.LAST_PLAYED) {
+                                    item.lastPlayedSec(pins)?.let { "Played ${timeAgo(it * 1_000)}" } ?: "Not played yet"
+                                } else {
+                                    null
+                                }
                                 when (item) {
                                     is LikedSongsItem -> {
                                         val open: () -> Unit = { onOpenLikedSongs?.invoke() }
                                         if (layout == CollectionLayout.LIST) {
                                             LikedSongsListRow(
                                                 item = item,
+                                                pinned = pinned,
+                                                played = played,
                                                 onClick = {
                                                     haptic.microDialPrecision()
                                                     open()
@@ -241,6 +278,8 @@ fun PlaylistsScreen(
                                         } else {
                                             LikedSongsCollectionTile(
                                                 item = item,
+                                                pinned = pinned,
+                                                played = played,
                                                 layout = layout,
                                                 index = index,
                                                 count = visibleItems.size,
@@ -260,6 +299,8 @@ fun PlaylistsScreen(
                                         if (layout == CollectionLayout.LIST) {
                                             LocalPlaylistListRow(
                                                 playlist = playlist,
+                                                pinned = pinned,
+                                                played = played,
                                                 auto = playlist.id in autoPlaylistIds,
                                                 syncedWith = syncedWith[playlist.id],
                                                 source = onlineSources[playlist.id],
@@ -275,6 +316,8 @@ fun PlaylistsScreen(
                                         } else {
                                             PlaylistCollectionTile(
                                                 playlist = playlist,
+                                                pinned = pinned,
+                                                played = played,
                                                 auto = playlist.id in autoPlaylistIds,
                                                 syncedWith = syncedWith[playlist.id],
                                                 source = onlineSources[playlist.id],
@@ -291,6 +334,8 @@ fun PlaylistsScreen(
                                         if (layout == CollectionLayout.LIST) {
                                             OnlinePlaylistListRow(
                                                 playlist = playlist,
+                                                pinned = pinned,
+                                                played = played,
                                                 onClick = {
                                                     haptic.microDialPrecision()
                                                     onOpenOnlinePlaylist(playlist)
@@ -303,6 +348,8 @@ fun PlaylistsScreen(
                                         } else {
                                             OnlinePlaylistCollectionTile(
                                                 playlist = playlist,
+                                                pinned = pinned,
+                                                played = played,
                                                 layout = layout,
                                                 index = index,
                                                 count = visibleItems.size,
@@ -377,8 +424,10 @@ fun PlaylistsScreen(
 
     selectedPlaylist?.let { playlist ->
         val link = crossSyncLinks.firstOrNull { it.localPlaylistId == playlist.id }
+        val id = playlist.id.toString()
         PlaylistActionsSheet(
             playlist = playlist,
+            pin = PlaylistPinAction(pins.isPinned(id), onToggle = { pinsViewModel.toggle(id) }),
             download = when {
                 !downloadsAvailable || playlist.isSmart || playlist.id in autoPlaylistIds -> null
                 link?.keepsOffline == true -> PlaylistDownloadChoice.STOP_KEEPING_OFFLINE
@@ -408,6 +457,7 @@ fun PlaylistsScreen(
         }
         OnlinePlaylistActionsSheet(
             title = playlist.title,
+            pin = PlaylistPinAction(pins.isPinned(playlist.id), onToggle = { pinsViewModel.toggle(playlist.id) }),
             songCount = playlist.trackCount,
             artworkModel = playlist.thumbnailUrl,
             download = when {

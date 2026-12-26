@@ -178,6 +178,8 @@ internal fun LocalPlaylistListRow(
     auto: Boolean,
     syncedWith: OnlineService?,
     source: OnlineService?,
+    pinned: Boolean,
+    played: String?,
     onClick: () -> Unit,
     onOptions: () -> Unit,
 ) {
@@ -185,7 +187,12 @@ internal fun LocalPlaylistListRow(
     val count = playlist.songCountLabel()
     PlaylistListRow(
         title = playlist.name,
-        subtitle = if (source != null) "${source.label} · $count" else playlist.artistSummary()?.let { "$count · $it" } ?: count,
+        subtitle = when {
+            played != null -> "$played · $count"
+            source != null -> "${source.label} · $count"
+            else -> playlist.artistSummary()?.let { "$count · $it" } ?: count
+        },
+        pinned = pinned,
         badge = when {
             auto -> Icons.Rounded.AutoAwesome
             playlist.isSmart -> Icons.Rounded.AutoMode
@@ -209,10 +216,17 @@ internal fun LocalPlaylistListRow(
 internal val LikedSongsItem.serviceNames: String get() = sides.joinToString(" · ") { it.service.label }
 
 @Composable
-internal fun LikedSongsListRow(item: LikedSongsItem, onClick: () -> Unit, onOptions: () -> Unit) {
+internal fun LikedSongsListRow(
+    item: LikedSongsItem,
+    pinned: Boolean,
+    played: String?,
+    onClick: () -> Unit,
+    onOptions: () -> Unit,
+) {
     PlaylistListRow(
         title = item.title,
-        subtitle = item.serviceNames,
+        subtitle = listOfNotNull(played, item.serviceNames).joinToString(" · "),
+        pinned = pinned,
         badge = null,
         badgeDescription = null,
         artwork = item.artwork,
@@ -226,12 +240,15 @@ internal fun LikedSongsListRow(item: LikedSongsItem, onClick: () -> Unit, onOpti
 @Composable
 internal fun OnlinePlaylistListRow(
     playlist: YouTubeMusicPlaylist,
+    pinned: Boolean,
+    played: String?,
     onClick: () -> Unit,
     onOptions: () -> Unit,
 ) {
     PlaylistListRow(
         title = playlist.title,
-        subtitle = playlist.service.label + playlist.trackCount?.let { if (it == 1) " · 1 song" else " · $it songs" }.orEmpty(),
+        subtitle = (played ?: playlist.service.label) + playlist.trackCount?.let { if (it == 1) " · 1 song" else " · $it songs" }.orEmpty(),
+        pinned = pinned,
         badge = null,
         badgeDescription = null,
         artwork = playlist.thumbnailUrl,
@@ -251,6 +268,7 @@ internal fun OnlinePlaylistListRow(
 private fun PlaylistListRow(
     title: String,
     subtitle: String,
+    pinned: Boolean,
     badge: ImageVector?,
     badgeDescription: String?,
     artwork: String?,
@@ -300,7 +318,9 @@ private fun PlaylistListRow(
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                PinMark(pinned)
             }
             Text(
                 text = subtitle,

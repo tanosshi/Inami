@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.model.LibraryDisplaySettings
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
 
@@ -81,6 +82,12 @@ data class LibrarySortFilterState(
         LibrarySortField.SKIP_RATE -> direction.choose(SortOrder.SKIP_RATE_ASC, SortOrder.SKIP_RATE_DESC)
     }
 }
+
+internal fun LibraryDisplaySettings.playlistSortFilter(filters: LibrarySortFilterState): LibrarySortFilterState = filters.copy(
+    field = LibrarySortField.entries.firstOrNull { it.name == playlistsSort } ?: LibrarySortField.TITLE,
+    direction = if (playlistsSortDescending) LibrarySortDirection.DESCENDING else LibrarySortDirection.ASCENDING,
+    pinAutoPlaylists = pinAutoPlaylists,
+)
 
 fun LibrarySortFilterState.withDateAddedSortPreset(): LibrarySortFilterState = copy(
     field = LibrarySortField.DATE_ADDED,

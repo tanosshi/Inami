@@ -85,6 +85,7 @@ private fun StringBuilder.appendPlays(plays: Int?) {
 
 @Composable
 internal fun PlaylistTrackList(
+    pinId: String,
     playlist: Playlist,
     headerTopInset: Dp,
     onHeaderCollapse: ((Float) -> Unit)?,
@@ -199,6 +200,7 @@ internal fun PlaylistTrackList(
         item(key = "playlist_header") {
             PlaylistHeader(
                 playlist = playlist,
+                pinId = pinId,
                 artworkModel = artworkModel,
                 tracks = tracks,
                 onlineTracks = onlineTracks,

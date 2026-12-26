@@ -288,7 +288,7 @@ private fun SortChoices(
                                 role = Role.RadioButton,
                                 onClick = {
                                     haptics.quickClick()
-                                    onStateChange(state.copy(field = field))
+                                    onStateChange(state.withField(field))
                                 },
                             ),
                     )
@@ -353,9 +353,10 @@ private fun SortChoices(
                     onStateChange(state.copy(direction = direction))
                 },
                 label = { direction ->
+                    val byTime = state.field == LibrarySortField.LAST_PLAYED
                     when (direction) {
-                        LibrarySortDirection.ASCENDING -> "Ascending"
-                        LibrarySortDirection.DESCENDING -> "Descending"
+                        LibrarySortDirection.ASCENDING -> if (byTime) "Oldest first" else "Ascending"
+                        LibrarySortDirection.DESCENDING -> if (byTime) "Latest first" else "Descending"
                     }
                 },
                 modifier = Modifier
@@ -365,6 +366,14 @@ private fun SortChoices(
         }
     }
 }
+
+/** The song played longest ago is never what this sort is picked for. */
+internal fun LibrarySortFilterState.withField(field: LibrarySortField): LibrarySortFilterState =
+    if (field == LibrarySortField.LAST_PLAYED && this.field != field) {
+        copy(field = field, direction = LibrarySortDirection.DESCENDING)
+    } else {
+        copy(field = field)
+    }
 
 private const val PrimarySortChoiceCount = 5
 private const val DisabledContentAlpha = 0.38f
@@ -476,6 +485,7 @@ internal fun LibraryEntityType.availableSortFields(skipAwareRanking: Boolean): L
     )
     LibraryEntityType.PLAYLISTS -> listOf(
         LibrarySortField.TITLE,
+        LibrarySortField.LAST_PLAYED,
         LibrarySortField.DATE_ADDED,
         LibrarySortField.USUALLY_PLAYED_NOW,
         LibrarySortField.SHUFFLED,

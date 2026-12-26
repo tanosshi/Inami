@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,12 +56,15 @@ private data class PlaylistActionItem(
     val action: () -> Unit,
 )
 
+class PlaylistPinAction(val pinned: Boolean, val onToggle: () -> Unit)
+
 class PlaylistDownloadAction(val label: String, val icon: ImageVector, val action: () -> Unit)
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistActionsPresentation(
     playlist: Playlist,
+    pin: PlaylistPinAction,
     download: PlaylistDownloadAction?,
     crossSyncEnabled: Boolean,
     onDismiss: () -> Unit,
@@ -73,9 +78,14 @@ fun PlaylistActionsPresentation(
     dropdownOffset: Offset = Offset.Zero,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
+    val haptic = LocalHapticController.current
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     val actions = buildList {
         if (policy.playback && policy.queueEditing) add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
+        // Pins belong to this phone's playlists, not to another device's.
+        if (policy.localFiles) {
+            add(pin.toItem { haptic.toggleSwitch(); closeAfter(pin.onToggle) })
+        }
         download?.let { add(PlaylistActionItem(it.label, it.icon) { closeAfter(it.action) }) }
         if (policy.playlistEditing) add(PlaylistActionItem("Rename playlist", Icons.Filled.Edit) { closeAfter(onRename) })
         if (policy.localFiles) add(PlaylistActionItem("Change cover", Icons.Filled.Image) { closeAfter(onChangeCover) })
@@ -130,6 +140,7 @@ fun PlaylistActionsPresentation(
 @Composable
 fun OnlinePlaylistActionsPresentation(
     title: String,
+    pin: PlaylistPinAction,
     trackCount: Int?,
     artworkModel: Any?,
     download: PlaylistDownloadAction?,
@@ -145,9 +156,14 @@ fun OnlinePlaylistActionsPresentation(
     onChooseKind: (() -> Unit)? = null,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
+    val haptic = LocalHapticController.current
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     val actions = buildList {
         if (policy.playback && policy.queueEditing) add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
+        // Pins belong to this phone's playlists, not to another device's.
+        if (policy.localFiles) {
+            add(pin.toItem { haptic.toggleSwitch(); closeAfter(pin.onToggle) })
+        }
         download?.let { add(PlaylistActionItem(it.label, it.icon) { closeAfter(it.action) }) }
         if (onChooseKind != null && policy.localFiles) {
             add(PlaylistActionItem("Sync or make a copy", Icons.Filled.Sync) { closeAfter(onChooseKind) })
@@ -330,3 +346,9 @@ private fun OnlinePlaylistModalHeader(
         }
     }
 }
+
+private fun PlaylistPinAction.toItem(action: () -> Unit) = PlaylistActionItem(
+    label = if (pinned) "Unpin" else "Pin to top",
+    icon = if (pinned) Icons.Outlined.PushPin else Icons.Filled.PushPin,
+    action = action,
+)

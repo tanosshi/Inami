@@ -42,6 +42,8 @@ internal fun PlaylistCollectionTile(
     auto: Boolean,
     syncedWith: OnlineService?,
     source: OnlineService?,
+    pinned: Boolean,
+    played: String?,
     layout: CollectionLayout,
     index: Int,
     count: Int,
@@ -74,7 +76,8 @@ internal fun PlaylistCollectionTile(
         count = count,
         artwork = artwork,
         title = playlist.name,
-        subtitle = source?.let { "${it.label} · ${playlist.songCountLabel()}" } ?: playlist.songCountLabel(),
+        subtitle = listOfNotNull(played ?: source?.label, playlist.songCountLabel()).joinToString(" · "),
+        pinned = pinned,
         badge = badge,
         badgeDescription = badgeDescription,
         fallback = fallback,
@@ -86,6 +89,8 @@ internal fun PlaylistCollectionTile(
 @Composable
 internal fun OnlinePlaylistCollectionTile(
     playlist: YouTubeMusicPlaylist,
+    pinned: Boolean,
+    played: String?,
     layout: CollectionLayout,
     index: Int,
     count: Int,
@@ -105,7 +110,8 @@ internal fun OnlinePlaylistCollectionTile(
         count = count,
         artwork = playlist.thumbnailUrl,
         title = playlist.title,
-        subtitle = playlist.service.label + playlist.trackCount?.let { if (it == 1) " · 1 song" else " · $it songs" }.orEmpty(),
+        subtitle = (played ?: playlist.service.label) + playlist.trackCount?.let { if (it == 1) " · 1 song" else " · $it songs" }.orEmpty(),
+        pinned = pinned,
         badge = Icons.Filled.Cloud,
         badgeDescription = "${playlist.service.label} playlist",
         fallback = fallback,
@@ -117,6 +123,8 @@ internal fun OnlinePlaylistCollectionTile(
 @Composable
 internal fun LikedSongsCollectionTile(
     item: LikedSongsItem,
+    pinned: Boolean,
+    played: String?,
     layout: CollectionLayout,
     index: Int,
     count: Int,
@@ -129,7 +137,8 @@ internal fun LikedSongsCollectionTile(
         count = count,
         artwork = item.artwork,
         title = item.title,
-        subtitle = item.serviceNames,
+        subtitle = played ?: item.serviceNames,
+        pinned = pinned,
         badge = Icons.Filled.Cloud,
         badgeDescription = "Online playlists",
         fallback = {
@@ -152,6 +161,7 @@ private fun CollectionTile(
     artwork: String?,
     title: String,
     subtitle: String,
+    pinned: Boolean,
     badge: ImageVector?,
     badgeDescription: String?,
     fallback: @Composable () -> Unit,
@@ -159,29 +169,34 @@ private fun CollectionTile(
     onOptions: () -> Unit,
 ) {
     when (layout) {
-        CollectionLayout.GRID, CollectionLayout.LIST -> OverlayCoverTile(
-            artwork = artwork,
-            title = title,
-            subtitle = subtitle,
-            onClick = onClick,
-            onLongClick = onOptions,
-            badge = badge,
-            badgeDescription = badgeDescription,
-            fallbackIcon = fallback,
-        )
-        CollectionLayout.COMPACT_GRID -> CaptionedCoverTile(
-            artwork = artwork,
-            title = title,
-            subtitle = subtitle,
-            circle = false,
-            compact = true,
-            onClick = onClick,
-            onLongClick = onOptions,
-            fallbackIcon = fallback,
-        )
+        CollectionLayout.GRID, CollectionLayout.LIST -> PinnedCover(pinned) {
+            OverlayCoverTile(
+                artwork = artwork,
+                title = title,
+                subtitle = subtitle,
+                onClick = onClick,
+                onLongClick = onOptions,
+                badge = badge,
+                badgeDescription = badgeDescription,
+                fallbackIcon = fallback,
+            )
+        }
+        CollectionLayout.COMPACT_GRID -> PinnedCover(pinned) {
+            CaptionedCoverTile(
+                artwork = artwork,
+                title = title,
+                subtitle = subtitle,
+                circle = false,
+                compact = true,
+                onClick = onClick,
+                onLongClick = onOptions,
+                fallbackIcon = fallback,
+            )
+        }
         CollectionLayout.CARDS -> CollectionCard(index = index, count = count, onClick = onClick, onLongClick = onOptions) {
             CardArtwork(artwork, circle = false, fallbackIcon = fallback)
             CollectionCardText(title, subtitle, Modifier.weight(1f))
+            PinMark(pinned)
             if (badge != null) {
                 Icon(badge, contentDescription = badgeDescription, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }

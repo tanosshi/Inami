@@ -123,6 +123,7 @@ class SwitchingMusicRepository(private val active: StateFlow<InamiBackendService
     override suspend fun sampleArtworkUri() = current.sampleArtworkUri()
     override suspend fun getSong(songId: Long) = current.getSong(songId)
     override suspend fun getSongs(songIds: List<Long>) = current.getSongs(songIds)
+    override suspend fun getPlayableSongs(songIds: List<Long>) = current.getPlayableSongs(songIds)
     override suspend fun recycleSongs(songIds: List<Long>) = current.recycleSongs(songIds)
     override suspend fun deleteSongsFromDevice(songIds: List<Long>) = current.deleteSongsFromDevice(songIds)
 }
@@ -130,6 +131,11 @@ class SwitchingMusicRepository(private val active: StateFlow<InamiBackendService
 class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServices>) : PlaylistRepository {
     private val current get() = active.value.playlists
     override fun observePlaylists() = active.follow { it.playlists.observePlaylists() }
+    override fun observePlaylistOpens() = active.follow { it.playlists.observePlaylistOpens() }
+    override suspend fun recordPlaylistOpened(playlistId: Long) = current.recordPlaylistOpened(playlistId)
+    override fun observePlaylistShelf() = active.follow { it.playlists.observePlaylistShelf() }
+    override suspend fun recordPlaylistPlayed(playlistId: String) = current.recordPlaylistPlayed(playlistId)
+    override suspend fun setPlaylistPinned(keys: List<String>, pinned: Boolean) = current.setPlaylistPinned(keys, pinned)
     override fun observePlaylist(playlistId: Long) = active.follow { it.playlists.observePlaylist(playlistId) }
     override fun observePlaylistTracks(playlistId: Long) = active.follow { it.playlists.observePlaylistTracks(playlistId) }
     override fun observeUnavailableSongIds(playlistId: Long) = active.follow { it.playlists.observeUnavailableSongIds(playlistId) }
@@ -152,6 +158,8 @@ class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServ
     override suspend fun reconcilePendingCrossSyncDownloads() = current.reconcilePendingCrossSyncDownloads()
     override fun observeResolvedOnlineTracks(playlistId: Long) = active.follow { it.playlists.observeResolvedOnlineTracks(playlistId) }
     override suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>) = current.addResolvedOnlineTracks(playlistId, tracks)
+    override suspend fun replaceOnlineTrack(playlistId: Long, remoteTrackId: String, replacement: RemoteTrack) =
+        current.replaceOnlineTrack(playlistId, remoteTrackId, replacement)
     override suspend fun clearResolvedOnlineTracks(playlistId: Long) = current.clearResolvedOnlineTracks(playlistId)
     override suspend fun spotifyPlaylistLink(spotifyPlaylistId: String) = current.spotifyPlaylistLink(spotifyPlaylistId)
     override fun observeSpotifyPlaylistLink(localPlaylistId: Long) = active.follow { it.playlists.observeSpotifyPlaylistLink(localPlaylistId) }
@@ -197,6 +205,7 @@ class SwitchingFavoritesRepository(private val active: StateFlow<InamiBackendSer
     private val current get() = active.value.favorites
     override fun observeFavorites() = active.follow { it.favorites.observeFavorites() }
     override suspend fun setFavorite(songId: Long, favorite: Boolean) = current.setFavorite(songId, favorite)
+    override suspend fun setFavorites(songIds: Collection<Long>, favorite: Boolean) = current.setFavorites(songIds, favorite)
     override suspend fun isFavorite(songId: Long) = current.isFavorite(songId)
     override fun observeFavoriteAlbums() = active.follow { it.favorites.observeFavoriteAlbums() }
     override suspend fun setAlbumFavorite(albumId: Long, favorite: Boolean) = current.setAlbumFavorite(albumId, favorite)

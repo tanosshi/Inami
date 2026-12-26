@@ -139,7 +139,9 @@ internal fun playlistListFastScrollLabel(
     index: Int,
     totalCount: Int,
     locale: Locale,
+    lastPlayedSec: Long? = null,
 ): String = when (field) {
+    LibrarySortField.LAST_PLAYED -> lastPlayedSec?.let { localizedDate(it, locale) } ?: "Not played yet"
     LibrarySortField.DATE_ADDED -> createdAtSec?.let { localizedDate(it, locale) } ?: "?"
     LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> positionLabel(index, totalCount, locale)
     else -> unicodeBucket(title, locale)

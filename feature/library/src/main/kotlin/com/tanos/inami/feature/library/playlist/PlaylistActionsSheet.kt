@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.feature.library.browse.PlaylistPinAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
@@ -15,6 +16,7 @@ import com.tanos.inami.model.Playlist
 @Composable
 internal fun PlaylistActionsSheet(
     playlist: Playlist,
+    pin: PlaylistPinAction,
     download: PlaylistDownloadChoice?,
     onDownload: (PlaylistDownloadChoice) -> Unit,
     crossSyncEnabled: Boolean,
@@ -28,6 +30,7 @@ internal fun PlaylistActionsSheet(
 ) {
     PlaylistActionsPresentation(
         playlist = playlist,
+        pin = pin,
         download = download?.toMenuAction(onDownload),
         crossSyncEnabled = crossSyncEnabled,
         onDismiss = onDismiss,
@@ -44,6 +47,7 @@ internal fun PlaylistActionsSheet(
 @Composable
 internal fun OnlinePlaylistActionsSheet(
     title: String,
+    pin: PlaylistPinAction,
     songCount: Int?,
     artworkModel: Any?,
     download: PlaylistDownloadChoice?,
@@ -59,6 +63,7 @@ internal fun OnlinePlaylistActionsSheet(
 ) {
     OnlinePlaylistActionsPresentation(
         title = title,
+        pin = pin,
         trackCount = songCount,
         artworkModel = artworkModel,
         download = download?.toMenuAction(onDownload),

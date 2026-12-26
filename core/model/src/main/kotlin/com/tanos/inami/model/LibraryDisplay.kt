@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class LibraryDisplaySettings(
     val pinAutoPlaylists: Boolean = false,
+    /** Name of the library sort field the playlists tab uses. */
+    val playlistsSort: String = "TITLE",
+    val playlistsSortDescending: Boolean = false,
     val recycleBinEnabled: Boolean = true,
     val playlistScreenStyle: PlaylistScreenStyle = PlaylistScreenStyle.POSTER,
     val playlistsLayout: CollectionLayout = CollectionLayout.LIST,

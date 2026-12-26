@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import java.io.IOException
+import android.util.Log
 import com.tanos.inami.feature.library.browse.namedLike
 import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.MusicServer
@@ -680,8 +682,27 @@ class PlaylistViewModel @Inject constructor(
         playYouTubeMusicTrack(first)
     }
 
+    /** Remembers when a playlist was played last; [id] is its id on this phone or its online one. */
+    fun recordPlay(id: String) {
+        applicationScope.launch {
+            try {
+                playlistRepository.recordPlaylistPlayed(id)
+            } catch (error: IOException) {
+                Log.w("PlaylistViewModel", "play not remembered: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun playlistShowing(track: RemoteTrack): String? = when {
+        shownOnlineTracks().any { it.sourceId == track.sourceId || it.sourceUrl == track.sourceUrl } ->
+            _youtubeMusicDetail.value.playlist?.id
+        shownRows().any { it.trackId == track.sourceId } -> _detail.value.playlistId?.toString()
+        else -> null
+    }
+
     fun playYouTubeMusicTrack(track: RemoteTrack) {
         if (track.sourceId in _youtubeMusicDetail.value.resolvingIds) return
+        playlistShowing(track)?.let(::recordPlay)
         viewModelScope.launch {
             val queue = currentQueueFor(track)
             val start = queue.indexOfFirst { it.first == track.sourceId }.coerceAtLeast(0)
@@ -840,15 +861,22 @@ class PlaylistViewModel @Inject constructor(
 
     /** Plays a playlist that mixes files and online songs, from [songId] or its first song. */
     fun playMixed(songId: Long? = null, shuffled: Boolean = false) {
-        playRows(shownRows(), _detail.value.unavailableSongIds, songId, shuffled)
+        playRows(_detail.value.playlistId, shownRows(), _detail.value.unavailableSongIds, songId, shuffled)
     }
 
-    private fun playRows(rows: List<PlaylistDisplayRow>, unavailable: Set<Long>, songId: Long?, shuffled: Boolean) {
+    private fun playRows(
+        playlistId: Long?,
+        rows: List<PlaylistDisplayRow>,
+        unavailable: Set<Long>,
+        songId: Long?,
+        shuffled: Boolean,
+    ) {
         val queue = rows.toQueue(unavailable)
         if (queue.isEmpty()) {
             if (rows.isNotEmpty()) _notices.tryEmit(NOTHING_PLAYABLE)
             return
         }
+        playlistId?.let { recordPlay(it.toString()) }
         val start = when {
             shuffled -> queue.indices.random()
             songId != null -> queue.indexOfFirst { (trackId, spec) -> trackId == null && spec.id == songId.toString() }.coerceAtLeast(0)
@@ -977,7 +1005,7 @@ class PlaylistViewModel @Inject constructor(
                 showOnline = settings.first().streamingEnabled,
             )
             if (plan.rows.isEmpty()) _notices.tryEmit("This playlist is empty.")
-            playRows(plan.rows, unavailable, songId = null, shuffled = false)
+            playRows(playlistId, plan.rows, unavailable, songId = null, shuffled = false)
         }
     }
 

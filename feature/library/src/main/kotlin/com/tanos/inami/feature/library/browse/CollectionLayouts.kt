@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -96,8 +97,11 @@ internal fun <T> LibraryCollection(
     fadeInset: Dp = contentPadding.calculateTopPadding(),
     testTag: String? = null,
     contentType: (T) -> Any? = { null },
+    /** For lists the user moves single entries in; a new order of everything only fades and slides what is on screen. */
+    animateMoves: Boolean = false,
     itemContent: @Composable (item: T, index: Int) -> Unit,
 ) {
+    val motion = InamiMotion.current
     val tagged = if (testTag != null) Modifier.fillMaxSize().testTag(testTag) else Modifier.fillMaxSize()
     if (layout.isGrid) {
         val gridState = rememberLazyGridState()
@@ -122,7 +126,8 @@ internal fun <T> LibraryCollection(
                 contentPadding = gridPadding,
             ) {
                 itemsIndexed(items, key = { _, item -> itemKey(item) }, contentType = { _, item -> contentType(item) }) { index, item ->
-                    Box(Modifier.padding(4.dp)) { itemContent(item, index) }
+                    val moves = if (animateMoves) Modifier.animateItem(motion.effects(), motion.spatial(), motion.effects()) else Modifier
+                    Box(moves.padding(4.dp)) { itemContent(item, index) }
                 }
             }
         }
@@ -154,7 +159,11 @@ internal fun <T> LibraryCollection(
                 verticalArrangement = if (cards) Arrangement.spacedBy(SegmentedListDefaults.Gap) else Arrangement.Top,
             ) {
                 itemsIndexed(items, key = { _, item -> itemKey(item) }, contentType = { _, item -> contentType(item) }) { index, item ->
-                    itemContent(item, index)
+                    if (animateMoves) {
+                        Box(Modifier.animateItem(motion.effects(), motion.spatial(), motion.effects())) { itemContent(item, index) }
+                    } else {
+                        itemContent(item, index)
+                    }
                 }
             }
         }
@@ -191,8 +200,9 @@ internal fun CollectionCard(
             .fillMaxWidth()
             .heightIn(min = 88.dp)
             .graphicsLayer {
-                val top = if (first) outerCorner else inner
-                val bottom = if (last) outerCorner else inner
+                val between = inner.coerceAtLeast(0.dp)
+                val top = if (first) outerCorner else between
+                val bottom = if (last) outerCorner else between
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
                 clip = true
             }

@@ -16,6 +16,8 @@ import com.tanos.inami.data.PendingPlaylistTrack
 
 data class PlaylistDetailState(
     val playlistId: Long? = null,
+    /** The online playlist shown, when it isn't one of this phone's. */
+    val onlineId: String? = null,
     val playlist: Playlist? = null,
     val crossSyncLink: CrossSyncPlaylistLink? = null,
     val spotifyLink: SpotifyPlaylistLink? = null,

@@ -57,6 +57,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import com.tanos.inami.data.PlaylistShelfStore
+import com.tanos.inami.model.PlaylistShelf
+import com.tanos.inami.model.playlistShelfKey
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
@@ -71,6 +74,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     private val autoPlaylists: Lazy<AutoPlaylistRepository>,
     private val features: DistributionFeatures,
     private val linkedPlaylists: LinkedPlaylistStore,
+    private val shelfStore: PlaylistShelfStore,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlaylistRepository {
 
@@ -137,6 +141,13 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     override suspend fun recordPlaylistOpened(playlistId: Long) = withContext(ioDispatcher) {
         playlistDao.recordPlaylistOpened(playlistId, System.currentTimeMillis() / 1_000)
     }
+
+    override fun observePlaylistShelf(): Flow<PlaylistShelf> = shelfStore.shelf
+
+    override suspend fun recordPlaylistPlayed(playlistId: String) =
+        shelfStore.recordPlay(playlistShelfKey(playlistId), System.currentTimeMillis() / 1_000)
+
+    override suspend fun setPlaylistPinned(keys: List<String>, pinned: Boolean) = shelfStore.setPinned(keys, pinned)
 
     override fun observeUnavailableSongIds(playlistId: Long): Flow<Set<Long>> =
         playlistDao.observeUnavailablePlaylistSongIds(playlistId)
@@ -636,6 +647,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             return@withContext
         }
         val existing = playlistDao.observePlaylist(playlistId).firstOrNull() ?: return@withContext
+        shelfStore.forget(playlistId.toString())
         // No FK cascade covers online rows — remove them with their playlist.
         playlistDao.youtubeMusicLink(playlistId)?.let { playlistDao.deleteYouTubeMusicRemoteItems(it.remotePlaylistId) }
         playlistDao.deleteResolvedItems(resolvedKey(playlistId))

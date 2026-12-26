@@ -328,6 +328,7 @@ internal fun PlaylistBuilderContent(
             )
             else -> PlaylistTrackList(
                 playlist = detail.playlist,
+                pinId = detail.onlineId ?: detail.playlist.id.toString(),
                 headerTopInset = if (immersive) statusBarTop + PlaylistTopBarHeight else 0.dp,
                 onHeaderCollapse = if (immersive) {
                     { fraction -> headerCollapse.floatValue = fraction }

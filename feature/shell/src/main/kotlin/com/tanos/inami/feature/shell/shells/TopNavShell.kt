@@ -151,7 +151,9 @@ fun TopNavShell(
 ) {
     val haptic = LocalHapticController.current
     val libraryViewModel: LibraryViewModel = hiltViewModel()
-    val librarySortFilter = libraryViewModel.sortFilterState.collectAsStateWithLifecycle().value
+    val songSortFilter = libraryViewModel.sortFilterState.collectAsStateWithLifecycle().value
+    val playlistSortFilter = libraryViewModel.playlistSortFilterState.collectAsStateWithLifecycle().value
+    val librarySortFilter = if (backStack.topLevelRoute == Playlists) playlistSortFilter else songSortFilter
     val skipAwareRanking = libraryViewModel.skipAwareRanking.collectAsStateWithLifecycle().value
     val habitReadiness = libraryViewModel.habitReadiness.collectAsStateWithLifecycle().value
     val showLibrarySortFilterIndicator = librarySortFilter.hasActiveSortOrFilter()
@@ -597,7 +599,11 @@ fun TopNavShell(
         LibrarySortFilterSheet(
             entityType = libraryEntityType,
             current = librarySortFilter,
-            onApply = libraryViewModel::applySortFilter,
+            onApply = if (libraryEntityType == LibraryEntityType.PLAYLISTS) {
+                libraryViewModel::applyPlaylistSortFilter
+            } else {
+                libraryViewModel::applySortFilter
+            },
             skipAwareRanking = skipAwareRanking,
             habitReadiness = habitReadiness,
             onFixHabitData = {

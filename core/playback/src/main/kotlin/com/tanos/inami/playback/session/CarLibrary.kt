@@ -119,7 +119,12 @@ class CarLibrary @Inject constructor(
             folder(CarNode.Added, "Recently added", MediaMetadata.MEDIA_TYPE_PLAYLIST),
             folder(CarNode.AllSongs, "All songs", MediaMetadata.MEDIA_TYPE_PLAYLIST),
         )
-        CarNode.Playlists -> playlistRepository.observePlaylists().first().filter { it.playableCount > 0 }.map(::playlistItem)
+        CarNode.Playlists -> {
+            val places = playlistRepository.observePlaylistShelf().first().pins.withIndex().associate { (index, id) -> id to index }
+            playlistRepository.observePlaylists().first().filter { it.playableCount > 0 }
+                .sortedBy { places[it.id.toString()] ?: Int.MAX_VALUE }
+                .map(::playlistItem)
+        }
         CarNode.Albums -> musicRepository.observeAlbums(SortOrder.TITLE_ASC).first().map(::albumItem)
         CarNode.Artists -> musicRepository.observeArtists(SortOrder.TITLE_ASC).first().map(::artistItem)
         CarNode.AllSongs -> {
@@ -160,6 +165,7 @@ class CarLibrary @Inject constructor(
             val song = tapped?.let { musicRepository.getSong(it.second) } ?: return null
             return listOf(MediaItemMapper.fromSong(song)) to 0
         }
+        if (node is CarNode.PlaylistSongs) playlistRepository.recordPlaylistPlayed(node.id.toString())
         return songs.map(MediaItemMapper::fromSong) to index
     }
 
@@ -176,13 +182,16 @@ class CarLibrary @Inject constructor(
     }
 
     /** A playlist asked for by its name wins, because nothing else plays it; then the best matching songs. */
-    suspend fun search(request: ExternalPlayRequest.Search): List<Song> {
+    suspend fun search(request: ExternalPlayRequest.Search, toPlay: Boolean = false): List<Song> {
         val query = request.title ?: request.album ?: request.artist ?: request.query
         if (query.isBlank()) return emptyList()
         if (request.title == null && request.album == null && request.artist == null) {
             playlistRepository.observePlaylists().first()
                 .firstOrNull { it.playableCount > 0 && it.name.equals(query.trim(), ignoreCase = true) }
-                ?.let { return playlistRepository.observePlaylistTracks(it.id).first() }
+                ?.let { playlist ->
+                    if (toPlay) playlistRepository.recordPlaylistPlayed(playlist.id.toString())
+                    return playlistRepository.observePlaylistTracks(playlist.id).first()
+                }
         }
         return rankExternalSearch(musicRepository.search(query).first(), request).take(LIST_SIZE)
     }

@@ -460,6 +460,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                     album = extras?.getString(MediaStore.EXTRA_MEDIA_ALBUM),
                     title = extras?.getString(MediaStore.EXTRA_MEDIA_TITLE),
                 ),
+                toPlay = true,
             )
             check(songs.isNotEmpty()) { "Nothing in the library matches" }
             MediaSession.MediaItemsWithStartPosition(songs.map(MediaItemMapper::fromSong), 0, C.TIME_UNSET)

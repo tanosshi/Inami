@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
+import com.tanos.inami.model.PlaylistShelf
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SpotifyPlaylistLink
@@ -15,6 +16,14 @@ interface PlaylistRepository {
     fun observePlaylistOpens(): Flow<Map<Long, Pair<Int, Long>>> = flowOf(emptyMap())
 
     suspend fun recordPlaylistOpened(playlistId: Long) = Unit
+
+    fun observePlaylistShelf(): Flow<PlaylistShelf> = flowOf(PlaylistShelf())
+
+    /** [playlistId] is the playlist's id on this phone or its online id. */
+    suspend fun recordPlaylistPlayed(playlistId: String) = Unit
+
+    /** [keys] are the names the playlist has in [PlaylistShelf]. */
+    suspend fun setPlaylistPinned(keys: List<String>, pinned: Boolean) = Unit
 
     fun observePlaylist(playlistId: Long): Flow<Playlist?>
 

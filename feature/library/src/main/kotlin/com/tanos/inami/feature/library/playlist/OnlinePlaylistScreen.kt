@@ -81,6 +81,7 @@ fun OnlinePlaylistScreen(
         }
         PlaylistDetailState(
             playlistId = -1L,
+            onlineId = playlistId,
             loaded = true,
             playlist = Playlist(
                 id = -1L,

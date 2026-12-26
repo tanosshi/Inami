@@ -50,6 +50,7 @@ internal fun combinedPlaylistItems(
     state: LibrarySortFilterState,
     habitScores: Map<Long, Double> = emptyMap(),
     autoPlaylistIds: Set<Long> = emptySet(),
+    pins: PlaylistPins = PlaylistPins(),
     shuffle: (List<PlaylistListItem>) -> List<PlaylistListItem> = { it.shuffled() },
 ): List<PlaylistListItem> {
     val linksByRemoteId = links.associateBy { it.remotePlaylistId.normalizedRemoteId() }
@@ -78,6 +79,7 @@ internal fun combinedPlaylistItems(
         PlaylistListItem::key,
     )
     val sorted = when (state.field) {
+        LibrarySortField.LAST_PLAYED -> filtered.byLastPlayed(pins, state.direction == LibrarySortDirection.DESCENDING, byTitle)
         LibrarySortField.DATE_ADDED -> filtered.sortedWith(
             compareBy<PlaylistListItem> { it.createdAtSec ?: Long.MIN_VALUE }
                 .then(byTitle),
@@ -93,15 +95,38 @@ internal fun combinedPlaylistItems(
         )
         else -> filtered.sortedWith(byTitle)
     }
-    val ordered = if (state.direction == LibrarySortDirection.DESCENDING && state.field.hasDirection) {
+    val reversed = state.direction == LibrarySortDirection.DESCENDING && state.field.hasDirection &&
+        state.field != LibrarySortField.LAST_PLAYED
+    val ordered = if (reversed) {
         sorted.asReversed()
     } else {
         sorted
     }
     val withLiked = ordered.withLikedSongsFirst(links)
-    if (!state.pinAutoPlaylists || autoPlaylistIds.isEmpty()) return withLiked
-    val (auto, rest) = withLiked.partition { it is PlaylistListItem.Local && it.playlist.id in autoPlaylistIds }
-    return auto + rest
+    val withAuto = if (state.pinAutoPlaylists) {
+        val (auto, rest) = withLiked.partition { it is PlaylistListItem.Local && it.playlist.id in autoPlaylistIds }
+        auto + rest
+    } else {
+        withLiked
+    }
+    return withAuto.pinnedFirst(pins)
+}
+
+/** Playlists that were never played come last in both directions. */
+private fun List<PlaylistListItem>.byLastPlayed(
+    pins: PlaylistPins,
+    latestFirst: Boolean,
+    byTitle: Comparator<PlaylistListItem>,
+): List<PlaylistListItem> {
+    val (played, never) = map { it to it.lastPlayedSec(pins) }.partition { it.second != null }
+    val byTime = compareBy<Pair<PlaylistListItem, Long?>> { it.second }
+    return played.sortedWith((if (latestFirst) byTime.reversed() else byTime).thenBy(byTitle) { it.first }).map { it.first } +
+        never.map { it.first }.sortedWith(byTitle)
+}
+
+private fun List<PlaylistListItem>.pinnedFirst(pins: PlaylistPins): List<PlaylistListItem> {
+    val (pinned, rest) = map { it to pins.placeOf(it.pinId) }.partition { it.second != null }
+    return if (pinned.isEmpty()) this else pinned.sortedBy { it.second }.map { it.first } + rest.map { it.first }
 }
 
 private fun List<PlaylistListItem>.withLikedSongsFirst(links: List<CrossSyncPlaylistLink>): List<PlaylistListItem> {

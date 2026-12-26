@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.feature.library.browse.PlaylistPinAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ internal fun PlaylistHeader(
     choice: (@Composable (enabled: Boolean) -> Unit)?,
     source: OnlineService?,
     playlist: Playlist,
+    pinId: String,
     artworkModel: String?,
     tracks: List<Song>,
     onlineTracks: List<RemoteTrack>,
@@ -61,7 +63,9 @@ internal fun PlaylistHeader(
     spotifySyncProgress: Float? = null,
     order: PlaylistOrderUi? = null,
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
+    pinsViewModel: PlaylistPinsViewModel = hiltViewModel(),
 ) {
+    val pins by pinsViewModel.pins.collectAsStateWithLifecycle()
     val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
     val liked = playlist.id in favoritePlaylistIds
     var showActionsSheet by remember { mutableStateOf(false) }
@@ -112,8 +116,10 @@ internal fun PlaylistHeader(
     if (showActionsSheet) {
         val download = offline?.menuChoice?.takeIf { onKeepOffline != null && offline.total > 0 }
         val onDownloadChoice: (PlaylistDownloadChoice) -> Unit = { onKeepOffline?.invoke(it.startsDownloads) }
+        val pin = PlaylistPinAction(pinned = pins.isPinned(pinId), onToggle = { pinsViewModel.toggle(pinId) })
         if (isOnlineOnly) {
             OnlinePlaylistActionsSheet(
+                pin = pin,
                 title = playlist.name,
                 songCount = totalTracks,
                 artworkModel = ui.artwork,
@@ -129,6 +135,7 @@ internal fun PlaylistHeader(
             )
         } else {
             PlaylistActionsSheet(
+                pin = pin,
                 // Same cover as the header, including matched online rows the stored playlist leaves out.
                 playlist = playlist.copy(trackCount = totalTracks, customArtworkUri = ui.artwork),
                 download = download,
