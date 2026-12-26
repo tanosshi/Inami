@@ -293,14 +293,13 @@ internal fun ShellMiniPlayer(
     viewModel: PlayerBarViewModel,
     onClick: () -> Unit,
     includeNavigationBarInset: Boolean = true,
-    reportBounds: Boolean = true,
     transparent: Boolean = false,
     showSkipButton: Boolean = true,
     playButtonFilled: Boolean = true,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
-    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerBounds(LocalMiniPlayerAnchor.current.takeIf { reportBounds })) {
+    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerBounds(LocalMiniPlayerAnchor.current)) {
         MiniPlayerBar(
             state = state,
             onPlayPause = viewModel::playPause,

@@ -419,6 +419,7 @@ private fun InamiShellContent(
         pages.showFullPlayer = true
     }
 
+    val miniPlayerShown = miniPlayerActive && !pages.showLastFmConnect && !pages.showPlayerLook
     val shellContent: @Composable () -> Unit = {
         TopNavShell(
             backStack = backStack,
@@ -435,7 +436,7 @@ private fun InamiShellContent(
             showDownloadsAction = hasUnseenDownloads && LocalProviders.current.supports(ProviderCapability.DOWNLOAD),
             onOpenDownloads = openDownloads,
             onOpenSearch = { pages.showSearch = true },
-            miniPlayerActive = miniPlayerActive && !pages.showLastFmConnect && !pages.showPlayerLook,
+            miniPlayerActive = miniPlayerShown,
             chromeCovered = pages.coverTabs,
             onDetailShownChange = { pages.detailShown = it },
             navMode = settings.navMode,
@@ -448,7 +449,6 @@ private fun InamiShellContent(
                         viewModel = playerBarViewModel,
                         onClick = openFullPlayer,
                         includeNavigationBarInset = includeNavigationBarInset,
-                        reportBounds = !pages.coverTabs,
                         transparent = transparent,
                         showSkipButton = settings.miniPlayerSkipButton,
                         playButtonFilled = settings.miniPlayerPlayButtonFilled,
@@ -514,7 +514,7 @@ private fun InamiShellContent(
         pages.showDefaultComments = false
     }
     // Screens above the shell stop short of the bar's mini player instead of drawing their own.
-    val overlayChromeHeight = if (miniPlayerActive && !pages.showFullPlayer && !pages.showLastFmConnect && !pages.showPlayerLook) {
+    val overlayChromeHeight = if (miniPlayerShown && !pages.showFullPlayer) {
         miniPlayerBarHeight()
     } else {
         0.dp
@@ -629,7 +629,7 @@ private fun InamiShellContent(
         pages = pages,
         backStack = backStack,
         playerBarViewModel = playerBarViewModel,
-        miniPlayerActive = miniPlayerActive,
+        miniPlayerActive = miniPlayerShown,
         ready = postFrameWorkReady,
         fromNotification = notificationAction != null,
         onOpenDownloads = openDownloads,
