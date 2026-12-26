@@ -31,7 +31,9 @@ import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SnackbarHost
+import com.tanos.inami.feature.streaming.download.DownloadSummary
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
+import com.tanos.inami.feature.streaming.download.downloadSummary
 import com.tanos.inami.feature.streaming.recognition.SongRecognition
 import com.tanos.inami.feature.streaming.recognition.SongRecognitionViewModel
 import com.tanos.inami.model.DownloadState
@@ -69,6 +71,7 @@ fun SearchScreen(
             .map { it.title }
             .toSet()
     }
+    val downloadSummary = remember(downloadState.items) { downloadSummary(downloadState.items) }
     var pendingDownload by remember { mutableStateOf<RemoteTrack?>(null) }
     var optionsTrack by remember { mutableStateOf<RemoteTrack?>(null) }
     val download: (RemoteTrack) -> Unit = { track ->
@@ -146,6 +149,7 @@ fun SearchScreen(
             state = state,
             queryText = queryText,
             downloadActivityStatus = downloadState.activityStatus,
+            downloadSummary = downloadSummary,
             downloadedTitles = downloadedTitles,
             onQueryChange = searchViewModel::onQueryChange,
             onClearQuery = searchViewModel::clearQuery,
@@ -213,6 +217,7 @@ private fun SearchScaffoldContent(
     state: SearchUiState,
     queryText: String,
     downloadActivityStatus: String?,
+    downloadSummary: DownloadSummary? = null,
     downloadedTitles: Set<String>,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
@@ -264,6 +269,7 @@ private fun SearchScaffoldContent(
         startFilter = if (state.soulseekFirst) SearchFilter.Soulseek else SearchFilter.All,
         activityStatus = state.activityStatus,
         downloadActivityStatus = downloadActivityStatus,
+        downloadSummary = downloadSummary,
         modifier = modifier,
     ) { filter, applyQuery ->
         SearchRefreshBox(

@@ -220,6 +220,10 @@ private fun InamiShellContent(
             pages.returnToSettingsAfterDownloads = false
             pages.showSettings = true
         }
+        if (pages.returnToSearchAfterDownloads) {
+            pages.returnToSearchAfterDownloads = false
+            pages.showSearch = true
+        }
     }
 
     val closeSearch: () -> Unit = {
@@ -552,7 +556,10 @@ private fun InamiShellContent(
                             stateHolder = searchStateHolder,
                             onClose = closeSearch,
                             onOpen = ::openFromSearch,
-                            onOpenDownloads = openDownloads,
+                            onOpenDownloads = {
+                                openDownloads()
+                                pages.returnToSearchAfterDownloads = true
+                            },
                         )
                     }
                     ShellOverlayPages(

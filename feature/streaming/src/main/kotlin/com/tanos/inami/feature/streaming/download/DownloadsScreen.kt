@@ -2,54 +2,33 @@ package com.tanos.inami.feature.streaming.download
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PauseCircle
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.SignalCellularAlt
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.WifiOff
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -57,18 +36,15 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -79,16 +55,15 @@ import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SnackbarHost
-import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.DownloadFormat
-import com.tanos.inami.model.DownloadState
 
 @Composable
 fun DownloadsScreen(
@@ -161,7 +136,13 @@ fun DownloadsScreen(
     val motion = InamiMotion.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
-    var filter by rememberSaveable { mutableStateOf(DownloadFilter.ALL) }
+    var showOptions by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable(
+        stateSaver = listSaver<Set<DownloadSection>, String>(
+            save = { sections -> sections.map { it.name } },
+            restore = { names -> DownloadSection.entries.filterTo(mutableSetOf()) { it.name in names } },
+        ),
+    ) { mutableStateOf(emptySet()) }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -172,16 +153,24 @@ fun DownloadsScreen(
     }
 
     val counts = remember(state.items) { DownloadCounts.of(state.items) }
-    val visibleItems = remember(state.items, filter) { state.items.filter { filter.accepts(it.state) } }
-    val workflow = downloadsWorkflow(
-        totalCount = state.items.size,
-        activeCount = counts.active,
-        completedCount = counts.saved,
-        failedCount = counts.issues,
-        activityStatus = state.activityStatus,
-        pausedCount = counts.paused,
-        waitingForWifi = counts.active > 0 && counts.waitingForWifi == counts.active,
-    )
+    val groups = remember(state.items, expanded) { state.items.toGroups(expanded) }
+    var batchSize by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(counts.remaining, state.loaded) {
+        if (state.loaded) batchSize = if (counts.remaining == 0) 0 else maxOf(batchSize, counts.remaining)
+    }
+    val hero = heroState(counts, batchSize)
+    val shownHero = rememberLastShown(hero)
+
+    if (showOptions) {
+        DownloadOptionsSheet(
+            state = state,
+            onWifiOnlyChange = actions.onWifiOnlyChange,
+            onMaxConcurrentChange = actions.onMaxConcurrentChange,
+            onFormatChange = actions.onFormatChange,
+            onChooseFolder = actions.onChooseFolder,
+            onDismiss = { showOptions = false },
+        )
+    }
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -198,6 +187,11 @@ fun DownloadsScreen(
                             }
                         }
                     }
+                    InamiTooltip("Download options") {
+                        IconButton(onClick = { haptic.quickClick(); showOptions = true }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "Download options")
+                        }
+                    }
                 },
             )
         },
@@ -208,10 +202,11 @@ fun DownloadsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         ) {
             item(key = "folder_notice", contentType = "notice") {
-                val waiting = remember(state.items) { state.items.count { it.state is DownloadState.WaitingForPermission } }
                 // Keeps its words while it leaves.
                 var shown by remember { mutableStateOf(DownloadFolderProblem.NO_ACCESS to 0) }
-                state.folderProblem?.let { problem -> if (shown != problem to waiting) shown = problem to waiting }
+                state.folderProblem?.let { problem ->
+                    if (shown != problem to counts.waitingForFolder) shown = problem to counts.waitingForFolder
+                }
                 AnimatedVisibility(
                     visible = state.loaded && state.folderProblem != null,
                     enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
@@ -227,43 +222,25 @@ fun DownloadsScreen(
                 }
             }
             item(key = "hero", contentType = "hero") {
-                DownloadsHero(
-                    workflow = workflow,
-                    counts = counts,
-                    onPauseAll = actions.onPauseAll,
-                    onResumeAll = actions.onResumeAll,
-                    onCancelAll = actions.onCancelAll,
-                    onUseMobileData = actions.onUseMobileData,
-                )
-            }
-            item(key = "options_header", contentType = "header") { SegmentedListHeader("Download options") }
-            item(key = "options", contentType = "options") {
-                DownloadPreferences(
-                    state = state,
-                    onWifiOnlyChange = actions.onWifiOnlyChange,
-                    onMaxConcurrentChange = actions.onMaxConcurrentChange,
-                    onFormatChange = actions.onFormatChange,
-                    onChooseFolder = actions.onChooseFolder,
-                )
-            }
-            item(key = "queue_header", contentType = "header") {
-                SegmentedListHeader("Queue") {
-                    AnimatedVisibility(
-                        visible = counts.failed > 0,
-                        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-                        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
-                    ) {
-                        TextButton(onClick = { haptic.quickClick(); actions.onRetryFailed() }, shapes = ButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text("Retry failed")
-                        }
+                AnimatedVisibility(
+                    visible = hero != null,
+                    enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                    exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+                ) {
+                    if (shownHero != null) {
+                        DownloadsHero(
+                            state = shownHero,
+                            onPauseAll = actions.onPauseAll,
+                            onResumeAll = actions.onResumeAll,
+                            onCancelAll = actions.onCancelAll,
+                            onUseMobileData = actions.onUseMobileData,
+                        )
                     }
                 }
             }
             when {
                 !state.loaded -> item(key = "loading", contentType = "state") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillParentMaxHeight(0.7f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         LoadingIndicator()
                     }
                 }
@@ -273,266 +250,86 @@ fun DownloadsScreen(
                         icon = Icons.Rounded.CloudDownload,
                         hint = "Download a song from search, a playlist or the player. It shows up here while it saves.",
                         compact = true,
-                        modifier = Modifier.padding(vertical = 24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 64.dp)
+                            .animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.fastEffects()),
                     )
                 }
-                else -> {
-                    item(key = "filters", contentType = "filters") {
-                        InamiConnectedChoiceGroup(
-                            options = DownloadFilter.entries,
-                            selected = filter,
-                            onSelect = { filter = it },
-                            label = { option ->
-                                val count = counts.countFor(option, state.items.size)
-                                if (count > 0) "${option.label} $count" else option.label
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        )
-                    }
-                    if (visibleItems.isEmpty()) {
-                        item(key = "filtered_empty_${filter.name}", contentType = "state") {
-                            InamiEmptyState(
-                                message = filter.emptyMessage(),
-                                icon = Icons.Rounded.Inbox,
-                                compact = true,
-                                modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.fastEffects()),
-                            )
-                        }
-                    }
-                    itemsIndexed(visibleItems, key = { _, item -> item.id }, contentType = { _, _ -> "download" }) { index, item ->
-                        DownloadRow(
-                            item = item,
-                            index = index,
-                            count = visibleItems.size,
-                            waitingForWifi = item.waitsForWifi,
-                            onCancel = { actions.onCancel(item.id) },
-                            onRetry = { actions.onRetry(item.id) },
-                            onPause = { actions.onPause(item.id) },
-                            onResume = { actions.onResume(item.id) },
-                            onRecoverPermission = { actions.onRecoverPermission(item.id) },
-                            modifier = Modifier
-                                .padding(bottom = 3.dp)
-                                .animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.fastEffects()),
-                        )
-                    }
+                else -> groups.forEach { group ->
+                    downloadGroup(
+                        group = group,
+                        motion = motion,
+                        actions = actions,
+                        canRetryAll = counts.failed > 1,
+                        canResumeAll = counts.active > 0 && counts.paused > 1,
+                        expanded = group.section in expanded,
+                        onExpandedChange = { open -> expanded = if (open) expanded + group.section else expanded - group.section },
+                    )
                 }
             }
         }
     }
 }
 
-private fun DownloadFilter.emptyMessage(): String = when (this) {
-    DownloadFilter.ALL -> "No downloads yet"
-    DownloadFilter.ACTIVE -> "Nothing downloading"
-    DownloadFilter.SAVED -> "No saved songs yet"
-    DownloadFilter.ISSUES -> "No problems"
+private fun LazyListScope.downloadGroup(
+    group: DownloadGroup,
+    motion: InamiMotion,
+    actions: DownloadsActions,
+    canRetryAll: Boolean,
+    /** Only while others still download; else the card on top resumes them. */
+    canResumeAll: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+) {
+    val section = group.section
+    item(key = "header_${section.name}", contentType = "header") {
+        SegmentedListHeader(
+            text = if (group.total > 1) "${section.title} · ${group.total}" else section.title,
+            modifier = Modifier
+                .animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.fastEffects()),
+        ) {
+            when {
+                section == DownloadSection.ATTENTION && canRetryAll -> GroupAction("Retry all", actions.onRetryFailed)
+                section == DownloadSection.PAUSED && canResumeAll -> GroupAction("Resume all", actions.onResumeAll)
+            }
+        }
+    }
+    itemsIndexed(group.items, key = { _, item -> item.id }, contentType = { _, _ -> "download" }) { index, item ->
+        DownloadRow(
+            item = item,
+            index = index,
+            count = group.items.size,
+            waitingForWifi = item.waitsForWifi,
+            onCancel = { actions.onCancel(item.id) },
+            onRetry = { actions.onRetry(item.id) },
+            onPause = { actions.onPause(item.id) },
+            onResume = { actions.onResume(item.id) },
+            onRecoverPermission = { actions.onRecoverPermission(item.id) },
+            modifier = Modifier
+                .padding(bottom = SegmentedListDefaults.Gap)
+                .animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.fastEffects()),
+        )
+    }
+    if (group.hidden > 0 || expanded && group.total > GROUP_PREVIEW + 1) {
+        item(key = "more_${section.name}", contentType = "more") {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.fastEffects()),
+                contentAlignment = Alignment.Center,
+            ) {
+                GroupAction(if (group.hidden > 0) "Show ${group.hidden} more" else "Show less") { onExpandedChange(group.hidden > 0) }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DownloadsHero(
-    workflow: DownloadsWorkflow,
-    counts: DownloadCounts,
-    onPauseAll: () -> Unit,
-    onResumeAll: () -> Unit,
-    onCancelAll: () -> Unit,
-    onUseMobileData: () -> Unit,
-) {
+private fun GroupAction(label: String, onClick: () -> Unit) {
     val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
-    val busy = counts.active > 0
-    val waitingForWifi = busy && counts.waitingForWifi == counts.active
-    val container = if (busy) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-    val content = if (busy) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-    Surface(
-        shape = cardShapes.extraLarge,
-        color = container,
-        contentColor = content,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = cardShapes.large, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
-                    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                        AnimatedContent(
-                            targetState = workflow.icon,
-                            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                            label = "downloadsHeroIcon",
-                        ) { icon -> Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp)) }
-                    }
-                }
-                AnimatedContent(
-                    targetState = workflow,
-                    transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                    contentKey = { it.key to it.title },
-                    label = "downloadsHeroText",
-                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                ) { shown ->
-                    Column {
-                        Text(shown.title, style = MaterialTheme.typography.titleLargeEmphasized)
-                        Text(
-                            shown.supportingText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            AnimatedVisibility(
-                visible = busy && !waitingForWifi,
-                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
-            ) {
-                Column {
-                    Spacer(Modifier.height(16.dp))
-                    if (counts.anyIndeterminate && counts.overallProgress <= 0f) {
-                        LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-                    } else {
-                        LinearWavyProgressIndicator(progress = { counts.overallProgress }, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-            AnimatedVisibility(
-                visible = busy || counts.paused > 0,
-                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val action = when {
-                        waitingForWifi -> HeroAction.USE_MOBILE_DATA
-                        counts.active == 0 -> HeroAction.RESUME
-                        else -> HeroAction.PAUSE
-                    }
-                    Button(
-                        onClick = {
-                            haptic.quickClick()
-                            when (action) {
-                                HeroAction.USE_MOBILE_DATA -> onUseMobileData()
-                                HeroAction.RESUME -> onResumeAll()
-                                HeroAction.PAUSE -> onPauseAll()
-                            }
-                        },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1.4f).height(ButtonDefaults.MediumContainerHeight),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
-                    ) {
-                        AnimatedContent(
-                            targetState = action,
-                            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                            label = "heroAction",
-                        ) { shown ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    shown.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
-                                )
-                                Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ButtonDefaults.MediumContainerHeight)))
-                                Text(
-                                    shown.label,
-                                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
-                                )
-                            }
-                        }
-                    }
-                    FilledTonalButton(
-                        onClick = { haptic.quickClick(); onCancelAll() },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f).height(ButtonDefaults.MediumContainerHeight),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Stop,
-                            contentDescription = null,
-                            modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
-                        )
-                        Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ButtonDefaults.MediumContainerHeight)))
-                        Text("Stop all", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
-                    }
-                }
-            }
-            if (counts.paused > 0 && counts.active > 0) {
-                TextButton(
-                    onClick = { haptic.quickClick(); onResumeAll() },
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.padding(top = 4.dp),
-                ) {
-                    Text(if (counts.paused == 1) "Resume 1 paused" else "Resume ${counts.paused} paused")
-                }
-            }
-        }
-    }
-}
-
-private enum class HeroAction(val label: String, val icon: ImageVector) {
-    USE_MOBILE_DATA("Download now", Icons.Rounded.SignalCellularAlt),
-    RESUME("Resume all", Icons.Rounded.PlayArrow),
-    PAUSE("Pause all", Icons.Rounded.Pause),
-}
-
-internal data class DownloadsWorkflow(
-    val key: String,
-    val icon: ImageVector,
-    val title: String,
-    val supportingText: String,
-)
-
-internal fun downloadsWorkflow(
-    totalCount: Int,
-    activeCount: Int,
-    completedCount: Int,
-    failedCount: Int,
-    activityStatus: String?,
-    pausedCount: Int = 0,
-    waitingForWifi: Boolean = false,
-): DownloadsWorkflow = when {
-    waitingForWifi -> DownloadsWorkflow(
-        key = "wifi",
-        icon = Icons.Rounded.WifiOff,
-        title = "Waiting for Wi-Fi",
-        supportingText = "$activeCount ${if (activeCount == 1) "song starts" else "songs start"} on Wi-Fi. Download now uses mobile data.",
-    )
-    activeCount > 0 -> DownloadsWorkflow(
-        key = "running",
-        icon = Icons.Rounded.CloudDownload,
-        title = "Downloading " + activeCount + " " + if (activeCount == 1) "item" else "items",
-        supportingText = activityStatus ?: "Downloads continue in the background.",
-    )
-    pausedCount > 0 -> DownloadsWorkflow(
-        key = "paused",
-        icon = Icons.Rounded.PauseCircle,
-        title = "Downloads paused",
-        supportingText = "$pausedCount ${if (pausedCount == 1) "song waits" else "songs wait"} for you to resume.",
-    )
-    failedCount > 0 -> DownloadsWorkflow(
-        key = "attention",
-        icon = Icons.Rounded.ErrorOutline,
-        title = failedCount.toString() + " " + if (failedCount == 1) "item needs attention" else "items need attention",
-        supportingText = "Retry failed items or clear them from the list.",
-    )
-    completedCount > 0 -> DownloadsWorkflow(
-        key = "complete",
-        icon = Icons.Rounded.DownloadDone,
-        title = "Downloads complete",
-        supportingText = completedCount.toString() + " " +
-            if (completedCount == 1) "item is ready in your library." else "items are ready in your library.",
-    )
-    totalCount == 0 -> DownloadsWorkflow(
-        key = "empty",
-        icon = Icons.Rounded.CheckCircle,
-        title = "No active downloads",
-        supportingText = "Downloaded songs and current jobs will appear here.",
-    )
-    else -> DownloadsWorkflow(
-        key = "idle",
-        icon = Icons.Rounded.CheckCircle,
-        title = "Downloads are idle",
-        supportingText = "There is no active work.",
-    )
+    TextButton(onClick = { haptic.quickClick(); onClick() }, shapes = ButtonDefaults.shapes()) { Text(label) }
 }
 
 @Preview(showBackground = true)

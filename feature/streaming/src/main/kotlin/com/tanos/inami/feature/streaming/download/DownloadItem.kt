@@ -12,24 +12,50 @@ data class DownloadItem(
 internal val DownloadState.isPausable: Boolean
     get() = this is DownloadState.Queued || this is DownloadState.Running
 
-internal val DownloadState.isFinished: Boolean
-    get() = this is DownloadState.Completed || this is DownloadState.Failed ||
-        this is DownloadState.Cancelled || this is DownloadState.WaitingForPermission
-
-internal enum class DownloadFilter(val label: String) {
-    ALL("All"),
-    ACTIVE("Active"),
+/** The groups of the Downloads page, in the order they are shown. */
+internal enum class DownloadSection(val title: String) {
+    ATTENTION("Needs attention"),
+    RUNNING("Downloading"),
+    QUEUED("Up next"),
+    PAUSED("Paused"),
+    STOPPED("Stopped"),
     SAVED("Saved"),
-    ISSUES("Issues"),
     ;
 
-    fun accepts(state: DownloadState): Boolean = when (this) {
-        ALL -> true
-        ACTIVE -> state.isPausable || state == DownloadState.Paused
-        SAVED -> state is DownloadState.Completed
-        ISSUES -> state is DownloadState.Failed || state is DownloadState.WaitingForPermission || state == DownloadState.Cancelled
+    companion object {
+        fun of(state: DownloadState): DownloadSection = when (state) {
+            is DownloadState.Failed, is DownloadState.WaitingForPermission -> ATTENTION
+            is DownloadState.Running -> RUNNING
+            DownloadState.Queued -> QUEUED
+            DownloadState.Paused -> PAUSED
+            DownloadState.Cancelled -> STOPPED
+            is DownloadState.Completed -> SAVED
+        }
     }
 }
+
+internal data class DownloadGroup(
+    val section: DownloadSection,
+    val items: List<DownloadItem>,
+    /** Rows of the group, not only the visible ones. */
+    val total: Int,
+) {
+    val hidden: Int get() = total - items.size
+}
+
+/** Long groups show their first rows until they are in [expanded], so the groups below stay within reach. */
+internal fun List<DownloadItem>.toGroups(expanded: Set<DownloadSection>): List<DownloadGroup> {
+    val bySection = groupBy { DownloadSection.of(it.state) }
+    return DownloadSection.entries.mapNotNull { section ->
+        val all = bySection[section] ?: return@mapNotNull null
+        // Nothing follows the saved songs, and what runs is never hidden.
+        val whole = section == DownloadSection.SAVED || section == DownloadSection.RUNNING ||
+            section in expanded || all.size <= GROUP_PREVIEW + 1
+        DownloadGroup(section, if (whole) all else all.take(GROUP_PREVIEW), all.size)
+    }
+}
+
+internal const val GROUP_PREVIEW = 5
 
 internal data class DownloadCounts(
     val running: Int = 0,
@@ -38,20 +64,19 @@ internal data class DownloadCounts(
     val waitingForWifi: Int = 0,
     val paused: Int = 0,
     val saved: Int = 0,
+    val stopped: Int = 0,
     val failed: Int = 0,
-    val issues: Int = 0,
-    val overallProgress: Float = 0f,
-    val anyIndeterminate: Boolean = false,
+    /** Held back until a download folder is chosen. */
+    val waitingForFolder: Int = 0,
+    /** The parts of the running songs that are done, as songs. */
+    val progressSum: Float = 0f,
+    val bytesPerSecond: Long = 0L,
 ) {
     val active: Int get() = running + queued
-    val finished: Int get() = saved + issues
-
-    fun countFor(filter: DownloadFilter, total: Int): Int = when (filter) {
-        DownloadFilter.ALL -> total
-        DownloadFilter.ACTIVE -> active + paused
-        DownloadFilter.SAVED -> saved
-        DownloadFilter.ISSUES -> issues
-    }
+    val remaining: Int get() = active + paused
+    val attention: Int get() = failed + waitingForFolder
+    val finished: Int get() = saved + stopped + attention
+    val allWaitForWifi: Boolean get() = active > 0 && waitingForWifi == active
 
     companion object {
         fun of(items: List<DownloadItem>): DownloadCounts {
@@ -60,40 +85,51 @@ internal data class DownloadCounts(
             var waitingForWifi = 0
             var paused = 0
             var saved = 0
+            var stopped = 0
             var failed = 0
-            var issues = 0
+            var waitingForFolder = 0
             var progressSum = 0f
-            var indeterminate = false
+            var bytesPerSecond = 0L
             items.forEach { item ->
                 if (item.waitsForWifi) waitingForWifi++
                 when (val state = item.state) {
                     is DownloadState.Running -> {
                         running++
                         progressSum += state.progress.coerceIn(0f, 1f)
-                        if (state.totalBytes == null) indeterminate = true
+                        bytesPerSecond += state.bytesPerSecond.coerceAtLeast(0L)
                     }
                     DownloadState.Queued -> queued++
                     DownloadState.Paused -> paused++
                     is DownloadState.Completed -> saved++
-                    is DownloadState.Failed -> {
-                        failed++
-                        issues++
-                    }
-                    is DownloadState.WaitingForPermission, DownloadState.Cancelled -> issues++
+                    is DownloadState.Failed -> failed++
+                    is DownloadState.WaitingForPermission -> waitingForFolder++
+                    DownloadState.Cancelled -> stopped++
                 }
             }
-            val active = running + queued
             return DownloadCounts(
                 running = running,
                 queued = queued,
                 waitingForWifi = waitingForWifi,
                 paused = paused,
                 saved = saved,
+                stopped = stopped,
                 failed = failed,
-                issues = issues,
-                overallProgress = if (active == 0) 0f else progressSum / active,
-                anyIndeterminate = indeterminate || (running == 0 && queued > 0),
+                waitingForFolder = waitingForFolder,
+                progressSum = progressSum,
+                bytesPerSecond = bytesPerSecond,
             )
         }
     }
 }
+
+/**
+ * How far a batch is. [batchSize] is the most songs that were left at once, so a finished song moves the bar
+ * forward instead of leaving the average.
+ */
+internal fun batchProgress(counts: DownloadCounts, batchSize: Int): Float {
+    val size = maxOf(batchSize, counts.remaining)
+    if (size == 0) return 0f
+    return ((size - counts.remaining + counts.progressSum) / size).coerceIn(0f, 1f)
+}
+
+internal fun songs(count: Int): String = if (count == 1) "1 song" else "$count songs"

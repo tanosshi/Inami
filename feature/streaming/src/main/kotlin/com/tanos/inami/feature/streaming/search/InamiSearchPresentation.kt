@@ -10,7 +10,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,7 +24,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
@@ -79,6 +77,8 @@ import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.partShape
+import com.tanos.inami.feature.streaming.download.DownloadStatusRow
+import com.tanos.inami.feature.streaming.download.DownloadSummary
 import com.tanos.inami.model.CornerPart
 import com.tanos.inami.provider.ProviderIds
 import kotlin.math.floor
@@ -103,13 +103,15 @@ fun InamiSearchPresentation(
     query: String,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
-    onOpenDownloads: (() -> Unit)?,
+    onOpenDownloads: () -> Unit,
     /** Names the song playing around the phone; null in builds that can't. */
     onIdentifySong: (() -> Unit)? = null,
     filters: List<SearchFilter>,
     modifier: Modifier = Modifier,
     activityStatus: String? = null,
     downloadActivityStatus: String? = null,
+    /** Shown while the field is empty, as the way to the downloads. */
+    downloadSummary: DownloadSummary? = null,
     activeFilter: SearchFilter? = null,
     /** Shown first, as soon as it is one of [filters]. */
     startFilter: SearchFilter = SearchFilter.All,
@@ -180,29 +182,18 @@ fun InamiSearchPresentation(
                 }
             }
         }}
-        onOpenDownloads != null || onIdentifySong != null -> {{
-            Row {
-                onIdentifySong?.let { identify ->
-                    InamiTooltip("Identify a song") {
-                        IconButton(
-                            onClick = {
-                                haptic.quickClick()
-                                keyboard?.hide()
-                                focusManager.clearFocus()
-                                identify()
-                            },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(Icons.Filled.Mic, contentDescription = "Identify a song")
-                        }
-                    }
-                }
-                onOpenDownloads?.let { open ->
-                    InamiTooltip("Open downloads") {
-                        IconButton(onClick = open, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Download, contentDescription = "Open downloads")
-                        }
-                    }
+        onIdentifySong != null -> {{
+            InamiTooltip("Identify a song") {
+                IconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        keyboard?.hide()
+                        focusManager.clearFocus()
+                        onIdentifySong()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Filled.Mic, contentDescription = "Identify a song")
                 }
             }
         }}
@@ -256,7 +247,16 @@ fun InamiSearchPresentation(
             },
         )
         activityStatus?.let { ActionStatusText(it) }
-        downloadActivityStatus?.let { ActionStatusText(it) }
+        DownloadStatusRow(
+            summary = downloadSummary.takeIf { query.isEmpty() },
+            onClick = {
+                keyboard?.hide()
+                focusManager.clearFocus()
+                onOpenDownloads()
+            },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        downloadActivityStatus?.takeIf { query.isNotEmpty() }?.let { ActionStatusText(it) }
         InamiTabPager(
             state = pagerState,
             key = { page -> filters.getOrNull(page) ?: page },

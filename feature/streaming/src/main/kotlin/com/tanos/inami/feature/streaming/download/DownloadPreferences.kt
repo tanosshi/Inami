@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
@@ -16,6 +18,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -29,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,15 +40,42 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.MAX_CONCURRENT_DOWNLOADS
 import com.tanos.inami.model.MIN_CONCURRENT_DOWNLOADS
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun DownloadPreferences(
+internal fun DownloadOptionsSheet(
+    state: DownloadsUiState,
+    onWifiOnlyChange: (Boolean) -> Unit,
+    onMaxConcurrentChange: (Int) -> Unit,
+    onFormatChange: (DownloadFormat) -> Unit,
+    onChooseFolder: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text(
+                "Download options",
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                modifier = Modifier.padding(start = 8.dp, bottom = 16.dp).semantics { heading() },
+            )
+            DownloadPreferences(state, onWifiOnlyChange, onMaxConcurrentChange, onFormatChange, onChooseFolder)
+        }
+    }
+}
+
+@Composable
+private fun DownloadPreferences(
     state: DownloadsUiState,
     onWifiOnlyChange: (Boolean) -> Unit,
     onMaxConcurrentChange: (Int) -> Unit,
@@ -53,10 +84,12 @@ internal fun DownloadPreferences(
 ) {
     val haptic = LocalHapticController.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val rowColor = MaterialTheme.colorScheme.surfaceContainerHigh
     Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
         SegmentedListItem(
             index = 0,
             count = ROWS,
+            containerColor = rowColor,
             enabled = state.loaded,
             onClick = { haptic.toggleSwitch(); onWifiOnlyChange(!state.wifiOnly) },
         ) {
@@ -77,7 +110,7 @@ internal fun DownloadPreferences(
                 enabled = state.loaded,
             )
         }
-        SegmentedListItem(index = 1, count = ROWS, enabled = state.loaded) {
+        SegmentedListItem(index = 1, count = ROWS, containerColor = rowColor, enabled = state.loaded) {
             RowIcon(Icons.Rounded.Layers)
             RowText(
                 title = "Concurrent downloads",
@@ -91,7 +124,7 @@ internal fun DownloadPreferences(
                 onChange = { haptic.microDialPrecision(); onMaxConcurrentChange(it) },
             )
         }
-        SegmentedListItem(index = 2, count = ROWS, enabled = state.loaded) {
+        SegmentedListItem(index = 2, count = ROWS, containerColor = rowColor, enabled = state.loaded) {
             RowIcon(Icons.Rounded.AudioFile)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 RowText(
@@ -116,6 +149,7 @@ internal fun DownloadPreferences(
         SegmentedListItem(
             index = 3,
             count = ROWS,
+            containerColor = rowColor,
             enabled = state.loaded,
             onClick = { haptic.quickClick(); onChooseFolder() },
             onClickLabel = "Choose download folder",

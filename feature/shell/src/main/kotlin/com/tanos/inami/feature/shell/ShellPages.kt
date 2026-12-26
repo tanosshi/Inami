@@ -75,6 +75,7 @@ internal class ShellPages {
     var showDeviceCapabilities by subpage()
     var showRecyclingBin by subpage()
     var returnToSettingsAfterDownloads by flag()
+    var returnToSearchAfterDownloads by flag()
     var headGesturesTarget by mutableStateOf<String?>(null)
 
     /** A page inside a tab is opening below the pages above it, which leave once it is drawn. */
@@ -115,6 +116,7 @@ internal class ShellPages {
         returnToPlayerLook = false
         showPlayerLookModes = false
         returnToSettingsAfterDownloads = false
+        returnToSearchAfterDownloads = false
         subpages.forEach { it.value = false }
     }
 
