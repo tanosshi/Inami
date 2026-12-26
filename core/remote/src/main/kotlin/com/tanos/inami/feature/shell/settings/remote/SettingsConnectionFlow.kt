@@ -12,9 +12,10 @@ fun SettingsConnectionFlow(
     initialDevice: InamiDevice?,
     onDone: () -> Unit,
     modifier: Modifier,
+    mode: RemoteSessionMode = RemoteSessionMode.CONTROL,
 ) {
     val scope = rememberCoroutineScope()
-    val flow = remember(sessionManager, scope) { RemoteConnectFlow(sessionManager, scope) }
+    val flow = remember(sessionManager, scope, mode) { RemoteConnectFlow(sessionManager, scope, mode) }
     val screen by flow.screen.collectAsStateWithLifecycle()
     val devices by sessionManager.knownDevices.collectAsStateWithLifecycle()
     val retryEnabled by sessionManager.reconnectAutomatically.collectAsStateWithLifecycle()

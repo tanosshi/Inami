@@ -4,6 +4,7 @@ import com.tanos.inami.remote.session.DefaultInamiSessionManager
 import com.tanos.inami.remote.session.InamiDevice
 import com.tanos.inami.remote.session.InamiSession
 import com.tanos.inami.remote.session.InamiSessionManager
+import com.tanos.inami.remote.session.RemoteSessionMode
 import com.tanos.inami.remote.session.RemoteTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +94,7 @@ fun adoptedGoal(session: InamiSession): ConnectionGoal? {
 class RemoteConnectFlow(
     private val sessionManager: InamiSessionManager,
     private val scope: CoroutineScope,
+    private val mode: RemoteSessionMode = RemoteSessionMode.CONTROL,
 ) {
     private data class State(
         val goal: ConnectionGoal?,
@@ -124,11 +126,11 @@ class RemoteConnectFlow(
     }
 
     fun connect(device: InamiDevice) {
-        start(ConnectionGoal.Device(device.id, device.displayName)) { sessionManager.connect(device.id) }
+        start(ConnectionGoal.Device(device.id, device.displayName)) { sessionManager.connect(device.id, mode) }
     }
 
     fun connect(target: RemoteTarget) {
-        start(ConnectionGoal.Manual(target)) { sessionManager.connect(target) }
+        start(ConnectionGoal.Manual(target)) { sessionManager.connect(target, mode) }
     }
 
     /** Leaves the attempt and returns to this device (FOCUS §59: Cancel). */

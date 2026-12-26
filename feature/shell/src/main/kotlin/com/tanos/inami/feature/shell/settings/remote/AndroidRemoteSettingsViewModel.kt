@@ -80,6 +80,20 @@ class AndroidRemoteSettingsViewModel @Inject constructor(
         host().updateSettings(settings)
     }
 
+    /** A car is only useful to a phone while it can be reached, so it shares on every start and behind the map too. */
+    fun shareAlways(enabled: Boolean) {
+        viewModelScope.launch {
+            val host = host()
+            host.updateSettings(
+                host.settingsStore.settings.value.copy(
+                    enabled = enabled,
+                    startAutomatically = enabled,
+                    keepAvailableInBackground = enabled,
+                ),
+            )
+        }
+    }
+
     override suspend fun approvePairing(requestId: String): Boolean {
         val host = host()
         val code = host.pendingPairing.value?.takeIf { it.challenge.requestId == requestId }?.challenge?.code ?: return false

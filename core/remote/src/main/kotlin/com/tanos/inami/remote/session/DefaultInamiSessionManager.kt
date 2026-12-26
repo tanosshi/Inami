@@ -225,7 +225,7 @@ class DefaultInamiSessionManager(
                 // Selecting and restoring happen under the same lock hold, re-checked after every suspension.
                 if (userSelected) return@exclusive
                 val release = teardown()
-                launchRemote(newSessionScope(), last, credential, nearbyDevice(last.id)?.target, transportFactory(), release)
+                launchRemote(newSessionScope(), last, credential, nearbyDevice(last.id)?.target, transportFactory(), release, registry.value.lastMode)
             }
         }
     }
@@ -317,17 +317,18 @@ class DefaultInamiSessionManager(
         }
     }
 
-    override suspend fun connect(target: RemoteTarget) {
+    override suspend fun connect(target: RemoteTarget, mode: RemoteSessionMode) {
         userSelected = true
         exclusive {
-            requestedMode = RemoteSessionMode.CONTROL
+            requestedMode = mode
             val known = registry.value.devices.firstOrNull { it.paired && it.lastTarget == target }
             val current = session.value
-            if (known != null && current is InamiSession.Remote && current.device.id == known.id && current.isInProgress()) return@exclusive
+            if (known != null && current is InamiSession.Remote && current.device.id == known.id && current.mode == mode &&
+                current.isInProgress()) return@exclusive
             val credential = known?.let { credentials.load(it.id) }
             val release = teardown()
             if (known != null && credential != null) {
-                launchRemote(newSessionScope(), known, credential, target, transportFactory(), release)
+                launchRemote(newSessionScope(), known, credential, target, transportFactory(), release, mode)
             } else {
                 // A manual address may belong to any device: the host reports the ID when it approves.
                 launchPairing(target, hint = null, release)
@@ -540,7 +541,9 @@ class DefaultInamiSessionManager(
         afterPublish()
         startCollectors(runtime)
         work.launch { firstConnect(runtime, credential, preferred) }
-        if (registry.value.lastDeviceId != device.id) updateRegistry { it.copy(lastDeviceId = device.id) }
+        if (registry.value.lastDeviceId != device.id || registry.value.lastMode != mode) {
+            updateRegistry { it.copy(lastDeviceId = device.id, lastMode = mode) }
+        }
     }
 
     private fun startCollectors(runtime: RemoteRuntime) {
@@ -975,7 +978,7 @@ class DefaultInamiSessionManager(
         others: Map<String, Boolean>,
     ): List<InamiDevice> {
         val activeDevice = (current as? InamiSession.Remote)?.device
-        val foundById = found.filter { it.id != local.key.installationId }.associateBy { it.id }
+        val foundById = found.filter { it.id != local.key.installationId && it.id != client.id }.associateBy { it.id }
         val devices = known.devices.map { device ->
             val announced = foundById[device.id]
             val status = when {

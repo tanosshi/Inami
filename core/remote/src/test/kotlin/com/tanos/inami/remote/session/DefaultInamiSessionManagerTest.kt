@@ -95,7 +95,7 @@ class DefaultInamiSessionManagerTest {
     private val managers = mutableListOf<DefaultInamiSessionManager>()
 
     /** Every call any local service receives; switching targets must not touch them at all. */
-    private val localCalls = Collections.synchronizedList(mutableListOf<String>())
+    private val localCalls: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
     private val localPlayerState = kotlinx.coroutines.flow.MutableStateFlow(com.tanos.inami.model.PlaybackState())
     private val localPositionState = kotlinx.coroutines.flow.MutableStateFlow(com.tanos.inami.model.PlaybackPositionState())
     /** Arguments of the local player's `setQueueAt`: items, start index and position. */
@@ -617,6 +617,30 @@ class DefaultInamiSessionManagerTest {
         delay(100)
         assertTrue(restored.activeSession.value is InamiSession.RemoteConnected)
         assertNoPause()
+    }
+
+    @Test
+    fun aDeviceThatSharesItselfIsNotNearbyToItself() = runBlocking<Unit> {
+        val manager = manager(discovery = FixedDiscovery(MutableStateFlow(listOf(
+            DiscoveredRemoteDevice("this-pc", "Desk", "WINDOWS", TARGET_A),
+            DiscoveredRemoteDevice(deviceId, "Galaxy", "ANDROID", TARGET_B),
+        ))))
+        assertEquals(listOf(deviceId), manager.knownDevices.await { it.isNotEmpty() }.map { it.id })
+    }
+
+    @Test
+    fun startupPlaysHereAgainWhenThatIsHowTheDeviceWasUsed() = runBlocking<Unit> {
+        val first = manager()
+        first.connect(TARGET_A, RemoteSessionMode.PLAY_HERE)
+        first.awaitSession<InamiSession.Pairing>()
+        onHost { host.approvePairing(host.pendingPairingIds().single()) }
+        assertEquals(RemoteSessionMode.PLAY_HERE, first.awaitSession<InamiSession.RemoteConnected>().mode)
+        first.close()
+
+        val restored = manager()
+        restored.start()
+        assertEquals(RemoteSessionMode.PLAY_HERE, restored.awaitSession<InamiSession.RemoteConnected>().mode)
+        restored.close()
     }
 
     @Test

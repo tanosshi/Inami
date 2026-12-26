@@ -27,7 +27,12 @@ import kotlinx.coroutines.launch
 internal enum class HomeStartOption { ALLOW_ACCESS, CHOOSE_FOLDER, FIND_ONLINE, RELAX }
 
 /** The ways out of an empty library. What someone said they want Inami for comes first. */
-internal fun homeStartOptions(goals: Set<UserGoal>, audioAllowed: Boolean, canFindOnline: Boolean): List<HomeStartOption> {
+internal fun homeStartOptions(
+    goals: Set<UserGoal>,
+    audioAllowed: Boolean,
+    canFindOnline: Boolean,
+    inCar: Boolean = false,
+): List<HomeStartOption> {
     val local = if (audioAllowed) {
         listOf(HomeStartOption.CHOOSE_FOLDER)
     } else {
@@ -36,7 +41,7 @@ internal fun homeStartOptions(goals: Set<UserGoal>, audioAllowed: Boolean, canFi
     return listOf(
         localGoals to local,
         onlineGoals to listOf(HomeStartOption.FIND_ONLINE).filter { canFindOnline },
-        setOf(UserGoal.RELAX) to listOf(HomeStartOption.RELAX),
+        setOf(UserGoal.RELAX) to listOf(HomeStartOption.RELAX).filterNot { inCar },
     ).sortedByDescending { (wanted, _) -> wanted.any(goals::contains) }.flatMap { it.second }
 }
 

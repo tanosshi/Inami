@@ -184,7 +184,9 @@ class MainActivity : ComponentActivity() {
             controller.refreshPairingNotification()
         }
         LaunchedEffect(settings.enabled) {
+            // A car has no notification shade to approve from; there the request shows inside Inami.
             if (settings.enabled && !permissionHandled && Build.VERSION.SDK_INT >= 33 &&
+                !packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 permissionHandled = true
                 val firstExplanation = withContext(Dispatchers.IO) {

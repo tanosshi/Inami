@@ -18,7 +18,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import com.tanos.inami.feature.shell.settings.SettingsCategory
+import com.tanos.inami.feature.shell.setup.CarSetup
 import com.tanos.inami.feature.shell.setup.SetupFlow
+import com.tanos.inami.feature.shell.setup.rememberIsCar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -110,6 +112,13 @@ fun InamiAppContent(
                     },
                     label = "setupHandoff",
                 ) { setupCompleted ->
+                    if (!setupCompleted && rememberIsCar()) {
+                        CarSetup(
+                            onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
+                            modifier = modifier.fillMaxSize(),
+                        )
+                        return@AnimatedContent
+                    }
                     if (!setupCompleted) {
                         SetupFlow(
                             onExplore = { openAfterSetup = ACTION_OPEN_ROUTE_PREFIX + keyId(SettingsCategoryDetail(SettingsCategory.EXPLORE)) },

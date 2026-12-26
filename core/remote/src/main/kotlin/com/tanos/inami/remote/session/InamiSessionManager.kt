@@ -37,7 +37,7 @@ interface InamiSessionManager {
     suspend fun connect(deviceId: String, mode: RemoteSessionMode = RemoteSessionMode.CONTROL)
 
     /** Manual connection to a validated host/port (FOCUS §57, §92). */
-    suspend fun connect(target: RemoteTarget)
+    suspend fun connect(target: RemoteTarget, mode: RemoteSessionMode = RemoteSessionMode.CONTROL)
 
     /** Leaves the remote session and returns to the local backend. Keeps credentials and cache. */
     suspend fun disconnectRemote()

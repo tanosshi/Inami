@@ -37,6 +37,13 @@ class HomeStartTest {
     }
 
     @Test
+    fun `a car offers music only`() {
+        val options = homeStartOptions(setOf(UserGoal.RELAX), audioAllowed = true, canFindOnline = true, inCar = true)
+        assertEquals(listOf(HomeStartOption.CHOOSE_FOLDER, HomeStartOption.FIND_ONLINE), options)
+        assertEquals("There are no songs in this car yet.", homeStartDetail(ScanState.Idle, allowed = true, folderFailed = false, inCar = true))
+    }
+
+    @Test
     fun `the sentence says what is going on`() {
         assertEquals("45 of 320 songs", homeStartDetail(ScanState.Scanning(45, 320), allowed = true, folderFailed = true))
         assertNull(homeStartDetail(ScanState.Idle, allowed = false, folderFailed = false))

@@ -51,6 +51,7 @@ class FileRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
         return RemoteDeviceRegistry(
             devices = devices,
             lastDeviceId = stored.lastDeviceId?.takeIf { it in ids },
+            lastMode = RemoteSessionMode.entries.firstOrNull { it.name == stored.lastMode } ?: RemoteSessionMode.CONTROL,
             capabilities = stored.devices.filter { it.id in ids }.mapNotNull { entry -> entry.capabilities?.let { entry.id to it } }.toMap(),
             hostKeys = stored.devices.filter { it.id in ids }.mapNotNull { entry -> entry.identityKey?.let { entry.id to it } }.toMap(),
             protocolVersions = stored.devices.filter { it.id in ids }
@@ -80,6 +81,7 @@ class FileRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
                 )
             },
             lastDeviceId = registry.lastDeviceId,
+            lastMode = registry.lastMode.name,
         )
         val directory = file.toAbsolutePath().parent
         Files.createDirectories(directory)
@@ -134,6 +136,7 @@ class FileRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
         val version: Int = VERSION,
         val devices: List<StoredDevice> = emptyList(),
         val lastDeviceId: String? = null,
+        val lastMode: String? = null,
     )
 
     @Serializable

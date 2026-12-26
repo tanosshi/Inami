@@ -201,6 +201,13 @@ internal class SetupViewModel @Inject constructor(
 
     private fun List<String>.toGoals(): Set<UserGoal> = UserGoal.entries.filterTo(LinkedHashSet()) { it.name in this }
 
+    /** A car asks for music access on its one page and never about goals; its Home starts with only the music. */
+    fun completeCar() {
+        libraryPageSeen = true
+        if (goals.value.isEmpty()) pick(setOf(UserGoal.MY_MUSIC))
+        complete()
+    }
+
     /** Finishing and skipping both keep everything chosen so far; only the remaining steps are left at defaults. */
     fun complete() {
         if (page.value == SetupPage.ENRICHER) fillIns.finish()

@@ -164,4 +164,25 @@
     <string name="setup_couldnt_load_the_sources">The sources aren\'t answering right now.</string>
     <string name="setup_what_a_source_gets">What a source gets</string>
     <string name="setup_title_artist_and_ip_address">Song title, artist and your IP address</string>
+    <string name="setup_car_title">Music for the road</string>
+    <string name="setup_car_subtitle">Pick where the music comes from. You can change this later in Settings › Remote.</string>
+    <string name="setup_car_start">Start listening</string>
+    <string name="setup_car_phone">Play from your phone</string>
+    <string name="setup_car_phone_detail">Your phone\'s library on the car\'s speakers</string>
+    <string name="setup_car_phone_connected">Playing from %1$s</string>
+    <string name="setup_car_share">Remote into this car</string>
+    <string name="setup_car_share_detail">Pick songs here from a phone</string>
+    <string name="setup_car_share_on">Phones can find this car</string>
+    <string name="setup_car_local">Music in this car</string>
+    <string name="setup_car_local_detail">Songs stored in the car itself</string>
+    <string name="setup_car_local_none">Allowed, no songs here yet</string>
+    <string name="setup_car_local_declined">Not allowed. Tap to open the car\'s app settings</string>
+    <string name="setup_car_share_how">On a phone on the same Wi-Fi, open Inami and pick this car from the devices.</string>
+    <string name="setup_car_share_address">Not in the list? Enter this address on the phone</string>
+    <string name="setup_car_share_starting">Getting ready</string>
+    <string name="setup_car_share_failed">This car couldn\'t be shared</string>
+    <string name="setup_car_share_stop">Stop sharing</string>
+    <string name="setup_car_share_no_network">Connect the car to Wi-Fi or a phone\'s hotspot first.</string>
+    <string name="setup_car_paired">%1$s can control this car</string>
+    <string name="setup_car_try_again">Try again</string>
 </resources>

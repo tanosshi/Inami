@@ -62,6 +62,7 @@ import com.tanos.inami.feature.player.ambience.RelaxingSoundsRow
 import com.tanos.inami.feature.shell.AudioAccess
 import com.tanos.inami.feature.shell.rememberAudioAccess
 import com.tanos.inami.feature.shell.settings.songinfo.grouped
+import com.tanos.inami.feature.shell.setup.rememberIsCar
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 
@@ -98,18 +99,21 @@ internal fun HomeStart(
         }
     }
     val canFindOnline = LocalProviders.current.supports(ProviderCapability.SEARCH)
-    val options = remember(goals, access.allowed, canFindOnline) { homeStartOptions(goals, access.allowed, canFindOnline) }
+    val inCar = rememberIsCar()
+    val options = remember(goals, access.allowed, canFindOnline, inCar) {
+        homeStartOptions(goals, access.allowed, canFindOnline, inCar)
+    }
     var soundsOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        HomeStartStatus(scan, access.allowed, folderFailed)
+        HomeStartStatus(scan, access.allowed, folderFailed, inCar)
         Column(
             modifier = Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth().padding(top = 24.dp),
             verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
         ) {
             options.forEachIndexed { index, option ->
                 HomeStartRow(
-                    text = option.text(access),
+                    text = option.text(access, inCar),
                     index = index,
                     count = options.size,
                     onClick = {
@@ -153,7 +157,7 @@ internal fun HomeStart(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HomeStartStatus(scan: ScanState, allowed: Boolean, folderFailed: Boolean) {
+private fun HomeStartStatus(scan: ScanState, allowed: Boolean, folderFailed: Boolean, inCar: Boolean) {
     val motion = InamiMotion.current
     val scanning = scan is ScanState.Scanning
     Column(
@@ -188,7 +192,7 @@ private fun HomeStartStatus(scan: ScanState, allowed: Boolean, folderFailed: Boo
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 16.dp),
         )
-        homeStartDetail(scan, allowed, folderFailed)?.let { detail ->
+        homeStartDetail(scan, allowed, folderFailed, inCar)?.let { detail ->
             Text(
                 detail,
                 style = MaterialTheme.typography.bodyMedium,
@@ -204,24 +208,24 @@ private fun HomeStartStatus(scan: ScanState, allowed: Boolean, folderFailed: Boo
     }
 }
 
-internal fun homeStartDetail(scan: ScanState, allowed: Boolean, folderFailed: Boolean): String? = when {
+internal fun homeStartDetail(scan: ScanState, allowed: Boolean, folderFailed: Boolean, inCar: Boolean = false): String? = when {
     scan is ScanState.Scanning -> if (scan.total > 0) "${scan.scanned.grouped()} of ${scan.total.grouped()} songs" else null
     folderFailed -> "That folder couldn't be opened. Choose it again or pick another one."
     scan is ScanState.Error -> "Your music couldn't be read. Try scanning again."
-    allowed -> "There are no songs on this phone yet."
+    allowed -> if (inCar) "There are no songs in this car yet." else "There are no songs on this phone yet."
     else -> null
 }
 
 private class StartText(val icon: ImageVector, val title: String, val detail: String)
 
-private fun HomeStartOption.text(access: AudioAccess): StartText = when (this) {
+private fun HomeStartOption.text(access: AudioAccess, inCar: Boolean): StartText = when (this) {
     HomeStartOption.ALLOW_ACCESS -> StartText(
         Icons.Rounded.LibraryMusic,
         "Allow access to your music",
         if (access.declined) {
             "You declined before, so this opens Android's settings. Turn on “Music and audio” there."
         } else {
-            "Android needs your OK before Inami can find the songs on this phone."
+            "Android needs your OK before Inami can find the songs ${if (inCar) "in this car" else "on this phone"}."
         },
     )
     HomeStartOption.CHOOSE_FOLDER -> StartText(

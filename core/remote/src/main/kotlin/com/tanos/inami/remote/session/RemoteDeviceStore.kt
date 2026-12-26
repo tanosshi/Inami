@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 data class RemoteDeviceRegistry(
     val devices: List<InamiDevice> = emptyList(),
     val lastDeviceId: String? = null,
+    /** How [lastDeviceId] was used, so a restart keeps playing here instead of turning into a remote control. */
+    val lastMode: RemoteSessionMode = RemoteSessionMode.CONTROL,
     val capabilities: Map<String, RemoteCapabilities> = emptyMap(),
     val hostKeys: Map<String, String> = emptyMap(),
     /** Protocol version each device reported when this device last connected to it. */

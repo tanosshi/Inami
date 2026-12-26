@@ -222,7 +222,7 @@ class RemoteConnectFlowTest {
 
         override suspend fun connect(deviceId: String, mode: RemoteSessionMode) = call("connect:$deviceId")
 
-        override suspend fun connect(target: RemoteTarget) = call("connectTarget:${target.authority}")
+        override suspend fun connect(target: RemoteTarget, mode: RemoteSessionMode) = call("connectTarget:${target.authority}")
 
         override suspend fun disconnectRemote() = call("disconnect")
 
