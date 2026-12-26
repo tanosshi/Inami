@@ -108,6 +108,18 @@ class AiMusicFilterTest {
         assertFalse(hides("Someone Else", "Humble"))
     }
 
+    @Test
+    fun `an explicit song is found without its artist or with a misspelt one`() {
+        val filter = AiMusicFilter(emptyList(), hidesExplicit = true)
+        filter.learnExplicit(listOf(track("Nicki Minaj", videoId = "explicit").copy(title = "Super Freaky Girl", explicit = true)))
+        fun hides(artist: String?, title: String) = filter.hides(track(artist).copy(title = title))
+        assertTrue(hides(null, "Super Freaky Girl"))
+        assertTrue(hides("Unknown artist", "Super Freaky Girl"))
+        assertTrue(hides("Nikki Minaj", "Super Freaky Girl (Romza Bootleg)"))
+        assertFalse(hides("Mia Love", "Super Freaky Girl"))
+        assertFalse(hides(null, "Freaky Girl"))
+    }
+
     private fun track(artist: String?, vararg channels: String, videoId: String = "$artist ${channels.toList()}") = RemoteTrack(
         sourceId = videoId,
         sourceUrl = "https://music.youtube.com/watch?v=$videoId",

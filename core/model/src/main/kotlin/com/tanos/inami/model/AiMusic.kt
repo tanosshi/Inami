@@ -95,11 +95,14 @@ class AiMusicFilter(artists: Collection<AiArtist>, val hidesExplicit: Boolean = 
     private fun isExplicitSong(title: String, credit: String?): Boolean {
         if (explicitSongs.isEmpty()) return false
         val names = namesIn(credit).toSet()
+        val uncredited = names.isEmpty() || names.all { it in UNKNOWN_ARTISTS }
         val words = " ${comparable(title)} "
         val core = coreTitle(title)
         return explicitSongs.any { (artist, songs) ->
             (artist in names || artist.length >= MIN_NAME_IN_TITLE && " $artist " in words) &&
-                songs.any { song -> song == core || song.length >= MIN_SONG_IN_TITLE && " $song " in words }
+                songs.any { song -> song == core || song.length >= MIN_SONG_IN_TITLE && " $song " in words } ||
+                // "Nikki Minaj" on an upload is Nicki Minaj.
+                core in songs && (uncredited || names.any { searchWordsMatch(it, artist) })
         }
     }
 
@@ -138,6 +141,7 @@ class AiMusicFilter(artists: Collection<AiArtist>, val hidesExplicit: Boolean = 
         /** Shorter ones turn up inside of other titles and names by chance. */
         private const val MIN_NAME_IN_TITLE = 3
         private const val MIN_SONG_IN_TITLE = 3
+        private val UNKNOWN_ARTISTS = setOf("unknown", "unknown artist")
 
         private fun coreTitle(title: String): String = comparable(title.replace(TITLE_EXTRAS, ""))
 

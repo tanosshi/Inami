@@ -267,11 +267,17 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 
     /** Search rows don't say which songs are explicit, so with those hidden YouTube Music's own answer is asked too. */
-    private suspend fun learnExplicitSongs(filter: AiMusicFilter, query: String) {
-        if (!filter.hidesExplicit) return
-        val songs = withTimeoutOrNull(EXPLICIT_LOOKUP_TIMEOUT_MS) { youtubeMusic.get().catalogSongs(query) }
-        songs?.onSuccess(filter::learnExplicit)
-        if (songs?.isSuccess != true) Log.w(TAG, "Couldn't ask which songs are explicit: ${songs?.exceptionOrNull()}")
+    private suspend fun learnExplicitSongs(filter: AiMusicFilter, query: String): Boolean {
+        if (!filter.hidesExplicit) return true
+        repeat(EXPLICIT_LOOKUP_TRIES) {
+            val songs = withTimeoutOrNull(EXPLICIT_LOOKUP_TIMEOUT_MS) { youtubeMusic.get().catalogSongs(query) }
+            if (songs?.isSuccess == true) {
+                filter.learnExplicit(songs.getOrThrow())
+                return true
+            }
+            Log.w(TAG, "Couldn't ask which songs are explicit: ${songs?.exceptionOrNull() ?: "no answer in time"}")
+        }
+        return false
     }
 
     private val searchOrder: List<StreamExtractor> by lazy {
@@ -324,6 +330,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val resultsMap = ConcurrentHashMap<StreamSource, List<RemoteTrack>>()
         var lastError: Throwable? = null
         val hidAiMusic = AtomicBoolean(false)
+        val explicitSongsKnown = AtomicBoolean(false)
         val withCovers = settings.improveStreamedAlbumCovers && !settings.networking.isOffline
         val streamCovers = ConcurrentHashMap<String, CoverMatch>()
         val coverRequests: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -362,9 +369,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
                         }
                     }
                 }
+                // Every source waits for this, or an explicit song shows until the answer is in.
+                val explicitSongs = launch { explicitSongsKnown.set(learnExplicitSongs(aiMusic, query)) }
                 if (enabledStreamSources.isNotEmpty()) {
                     val activeExtractors = searchOrder.filter { it.backend in enabledStreamSources }
-                    val explicitSongs = launch { learnExplicitSongs(aiMusic, query) }
                     activeExtractors.forEach { extractor ->
                         launch {
                             if (sourceHealth.status(SEARCH_AREA, extractor.backend.searchLabel()) == SourceHealthStatus.SLOWED) {
@@ -450,6 +458,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                 StreamSource.SOULSEEK.searchLabel(),
                             ) == SourceHealthStatus.SLOWED
                             delay(SOULSEEK_SEARCH_SETTLE_MS + if (soulseekSlowed) SEARCH_SLOWED_HEAD_START_MS else 0L)
+                            explicitSongs.join()
                             val soulseekLimit = limit.coerceAtLeast(SOULSEEK_SEARCH_LIMIT)
                             val verified = ConcurrentHashMap<String, CoverMatch>()
                             val parsed = ConcurrentHashMap<String, SoulseekTrackInfo>()
@@ -542,7 +551,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 final.forEachIndexed { i, t -> SearchTrace.record("FINAL", i + 1, t.title, t.artist, t.durationMs, t.backend, t.namedByCatalog) }
             }
             // A failed backend makes the merge partial; caching it would hide that source until a manual refresh.
-            if (lastError == null) putSearch(cacheKey, final)
+            // Without the explicit marks the list may hold songs that belong hidden, so the next search asks again.
+            if (lastError == null && explicitSongsKnown.get()) putSearch(cacheKey, final)
             send(InamiResult.Success(final))
         }
     }.flowOn(ioDispatcher)
@@ -1468,6 +1478,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val SEARCH_SLOWED_HEAD_START_MS = 1_000L
         const val SEARCH_BACKEND_TIMEOUT_MS = 14_000L
         const val EXPLICIT_LOOKUP_TIMEOUT_MS = 6_000L
+        const val EXPLICIT_LOOKUP_TRIES = 2
         const val SUGGESTION_TIMEOUT_MS = 3_000L
         const val MIN_SUGGESTION_QUERY = 2
         const val ARTIST_SEARCH_TIMEOUT_MS = 8_000L
