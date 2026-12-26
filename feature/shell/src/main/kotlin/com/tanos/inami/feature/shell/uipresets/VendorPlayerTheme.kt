@@ -28,7 +28,7 @@ private fun AppSettings.withVendorPlayerTheme(): AppSettings {
     }
     return copy(
         themePresetId = preset,
-        themeMode = ThemeMode.DARK,
+        themeMode = if (uiPreset == UiPreset.CLASSIC) ThemeMode.DARK else themeMode,
         useDynamicColor = false,
         customSeedColor = null,
         amoledDark = false,

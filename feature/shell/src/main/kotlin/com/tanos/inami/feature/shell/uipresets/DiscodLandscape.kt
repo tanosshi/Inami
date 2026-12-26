@@ -32,7 +32,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -50,10 +49,6 @@ private val ControlsMaxHeight = 460.dp
 
 /** What the left half shows; the controls on the right stay where they are. */
 internal enum class DiscodPane { COVER, LYRICS, QUEUE }
-
-/** The cover's colour comes in from below upright, and from behind the controls on its side. */
-internal fun discodGradient(landscape: Boolean, vararg stops: Pair<Float, Color>): Brush =
-    if (landscape) Brush.horizontalGradient(*stops) else Brush.verticalGradient(*stops)
 
 @Composable
 internal fun DiscodLandscapeLayout(
@@ -109,7 +104,7 @@ internal fun DiscodLandscapeLayout(
                     }
                     DiscodPane.LYRICS -> EmbeddedLyricsPanel(
                         modifier = Modifier.fillMaxSize().padding(start = 20.dp, end = 4.dp),
-                        textColor = Color.White,
+                        textColor = discodInk(),
                         accentColor = MaterialTheme.colorScheme.primary,
                         containerColor = Color.Transparent,
                         presetAlignment = LyricsAlignment.CENTER,
@@ -145,7 +140,7 @@ internal fun DiscodLandscapeLayout(
 @Composable
 internal fun DiscodQueuePanel(state: PlayerUiState, viewModel: PlayerViewModel, modifier: Modifier = Modifier) {
     val saveState by viewModel.queueSaveState.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
+    CompositionLocalProvider(LocalContentColor provides discodInk()) {
         Box(modifier) {
             QueuePanel(
                 state = state,

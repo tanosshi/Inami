@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
@@ -36,7 +35,7 @@ import com.tanos.inami.feature.shell.uipresets.ClassicPlayerSheetContent
 import com.tanos.inami.feature.shell.uipresets.DiscodPlayerSheetContent
 import com.tanos.inami.feature.shell.uipresets.VendorPlayerTheme
 import com.tanos.inami.feature.shell.uipresets.YtmCommentsUi
-import com.tanos.inami.feature.shell.uipresets.rememberArtworkTint
+import com.tanos.inami.feature.shell.uipresets.rememberCoverColors
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.ClassicPlayerColors
@@ -197,10 +196,9 @@ private fun ClassicPreviewSheet(settings: AppSettings, state: PlayerUiState, pal
 
 @Composable
 private fun DiscodPreviewSheet(settings: AppSettings, state: PlayerUiState) {
-    val tint = rememberArtworkTint(state.currentSong?.artworkUri, MaterialTheme.colorScheme.surface)
     DiscodPlayerSheetContent(
         state = state,
-        tintColor = tint,
+        coverColors = rememberCoverColors(state.currentSong?.artworkUri),
         isLyricsAvailable = settings.playerShowLyrics,
         onClose = {},
         onToggleLike = {},

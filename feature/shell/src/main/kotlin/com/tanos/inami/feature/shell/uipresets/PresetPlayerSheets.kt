@@ -3,10 +3,10 @@ package com.tanos.inami.feature.shell.uipresets
 import com.tanos.inami.designsystem.component.ReportScrub
 import com.tanos.inami.feature.player.style.playerArtistLink
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
@@ -31,9 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.alpha
-import com.tanos.inami.designsystem.artworkBlur
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -65,10 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,7 +75,6 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.HERO_ARTWORK_REQUEST_PX
 import com.tanos.inami.designsystem.component.SongSwipeContainer
@@ -116,7 +109,7 @@ import com.tanos.inami.designsystem.component.holdAction
 import com.tanos.inami.feature.player.HOLD_SHUFFLE_LABEL
 
 
-
+private const val DisabledInkAlpha = 0.38f
 
 @Composable
 internal fun PresetQueueSheet(state: PlayerUiState, viewModel: PlayerViewModel, onDismiss: () -> Unit) {
@@ -159,15 +152,14 @@ fun DiscodPlayerSheet(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
-    val song = state.currentSong
-    val tint = rememberArtworkTint(song?.artworkUri, MaterialTheme.colorScheme.surface)
+    val coverColors = rememberCoverColors(state.currentSong?.artworkUri)
     val isLyricsAvailable = rememberLyricsAvailable()
 
     ProvidePlayerSeekData(viewModel) {
         DiscodPlayerSheetContent(
             state = state,
             findingDownloadSources = findingDownloadSources,
-            tintColor = tint,
+            coverColors = coverColors,
             isLyricsAvailable = isLyricsAvailable && showLyrics,
             onClose = onClose,
             onToggleLike = viewModel::toggleLike,
@@ -203,7 +195,7 @@ fun DiscodPlayerSheet(
 fun DiscodPlayerSheetContent(
     state: PlayerUiState,
     findingDownloadSources: Boolean = false,
-    tintColor: Color,
+    coverColors: CoverColors?,
     isLyricsAvailable: Boolean,
     onClose: () -> Unit,
     onToggleLike: () -> Unit,
@@ -254,7 +246,7 @@ fun DiscodPlayerSheetContent(
         label = "discodTitleTopPadding",
     )
 
-    val gradientBottom = lerp(tintColor, Color.Black, 0.58f)
+    val ink = discodInk()
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
@@ -274,37 +266,7 @@ fun DiscodPlayerSheetContent(
             lyricsExpanded = false
             queueExpanded = false
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                discodGradient(landscape, 0.0f to Color.Black, 0.48f to Color.Black, 1.0f to gradientBottom),
-            ),
-        )
-        AsyncImage(
-            model = song?.artworkUri,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.22f
-                    scaleY = 1.22f
-                }
-                .artworkBlur(92.dp)
-                .alpha(0.36f),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    discodGradient(
-                        landscape,
-                        0.0f to Color.Black,
-                        (if (landscape) 0.2f else 0.48f) to Color.Black,
-                        0.64f to Color.Black.copy(alpha = 0.72f),
-                        1.0f to Color.Black.copy(alpha = 0.38f),
-                    ),
-                ),
-        )
+        DiscodBackdrop(song?.artworkUri, coverColors, landscape)
         val closeButton: @Composable () -> Unit = {
             IconButton(
                 onClick = { haptic.sectionClose(); onClose() },
@@ -313,7 +275,7 @@ fun DiscodPlayerSheetContent(
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "Close",
-                    tint = Color.White
+                    tint = ink
                 )
             }
         }
@@ -326,7 +288,7 @@ fun DiscodPlayerSheetContent(
                     Icon(
                         imageVector = Icons.Rounded.Lyrics,
                         contentDescription = "Lyrics",
-                        tint = if (lyricsExpanded) MaterialTheme.colorScheme.primary else Color.White,
+                        tint = if (lyricsExpanded) MaterialTheme.colorScheme.primary else ink,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -338,7 +300,7 @@ fun DiscodPlayerSheetContent(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = "Volume",
-                        tint = Color.White,
+                        tint = ink,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -351,7 +313,7 @@ fun DiscodPlayerSheetContent(
                 Icon(
                     imageVector = Icons.Rounded.Equalizer,
                     contentDescription = "Equalizer",
-                    tint = Color.White,
+                    tint = ink,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -369,7 +331,7 @@ fun DiscodPlayerSheetContent(
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "More",
-                        tint = Color.White
+                        tint = ink
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -445,7 +407,7 @@ fun DiscodPlayerSheetContent(
                         MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp)
                     },
                     fontWeight = FontWeight.Normal,
-                    color = Color.White,
+                    color = ink,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -454,7 +416,7 @@ fun DiscodPlayerSheetContent(
                 Text(
                     text = song?.artist.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = ink.copy(alpha = 0.9f),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -476,7 +438,7 @@ fun DiscodPlayerSheetContent(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = "Queue",
-                            tint = if (landscape && queueExpanded) MaterialTheme.colorScheme.primary else Color.White,
+                            tint = if (landscape && queueExpanded) MaterialTheme.colorScheme.primary else ink,
                         )
                     }
                 } else if (showLyrics && isLyricsAvailable) {
@@ -484,7 +446,7 @@ fun DiscodPlayerSheetContent(
                         Icon(
                             imageVector = Icons.Rounded.Lyrics,
                             contentDescription = "Lyrics",
-                            tint = Color.White
+                            tint = ink
                         )
                     }
                 } else {
@@ -497,26 +459,27 @@ fun DiscodPlayerSheetContent(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.White,
+                                color = ink,
                             )
                         } else {
                             Icon(
                                 imageVector = if (state.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = "Favourite",
-                                tint = Color.White,
+                                tint = ink,
                             )
                         }
                     }
                 }
                 val policy = LocalBackendUiPolicy.current
+                val canAddToPlaylist = song != null && policy.playlistEditing
                 IconButton(
                     onClick = { haptic.quickClick(); playlistOpen = true },
-                    enabled = song != null && policy.playlistEditing,
+                    enabled = canAddToPlaylist,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
                         contentDescription = "Add to playlist",
-                        tint = Color.White,
+                        tint = if (canAddToPlaylist) ink else ink.copy(alpha = DisabledInkAlpha),
                     )
                 }
             }
@@ -525,9 +488,9 @@ fun DiscodPlayerSheetContent(
             PresetSeekBar(
                 state = state,
                 onSeekFraction = onSeekFraction,
-                activeColor = Color.White,
-                inactiveColor = Color.White.copy(alpha = 0.35f),
-                labelColor = Color.White,
+                activeColor = ink,
+                inactiveColor = ink.copy(alpha = 0.35f),
+                labelColor = ink,
                 style = progressBarStyle,
                 stateStyles = progressBarStateStyles,
                 fluid = fluidProgressEnabled,
@@ -558,7 +521,7 @@ fun DiscodPlayerSheetContent(
                         Icon(
                             imageVector = if (state.shuffleEnabled) Icons.Rounded.ShuffleOn else Icons.Rounded.Shuffle,
                             contentDescription = "Shuffle",
-                            tint = Color.White
+                            tint = ink
                         )
                     }
                 } else {
@@ -568,18 +531,18 @@ fun DiscodPlayerSheetContent(
                     Icon(
                         painter = painterResource(R.drawable.symbol_skip_previous_fill),
                         contentDescription = "Previous",
-                        tint = Color.White,
+                        tint = if (state.hasPrevious) ink else ink.copy(alpha = DisabledInkAlpha),
                         modifier = Modifier.size(26.dp),
                     )
                 }
                 IconButton(onClick = { haptic.raindropSplashClean(); onPlayPause() }, modifier = Modifier.size(48.dp)) {
-                    DiscodPlayIcon(state = state, size = 34.dp, tint = Color.White)
+                    DiscodPlayIcon(state = state, size = 34.dp, tint = ink)
                 }
                 IconButton(onClick = { haptic.raindropSplashClean(); onSkipToNext() }, enabled = state.hasNext) {
                     Icon(
                         painter = painterResource(R.drawable.symbol_skip_next_fill),
                         contentDescription = "Next",
-                        tint = Color.White,
+                        tint = if (state.hasNext) ink else ink.copy(alpha = DisabledInkAlpha),
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -593,7 +556,7 @@ fun DiscodPlayerSheetContent(
                         Icon(
                             imageVector = repeatIcon,
                             contentDescription = "Repeat",
-                            tint = Color.White
+                            tint = ink
                         )
                     }
                 } else {
@@ -636,7 +599,7 @@ fun DiscodPlayerSheetContent(
                                 text = song?.title ?: "Nothing is playing",
                                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                color = ink,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -645,7 +608,7 @@ fun DiscodPlayerSheetContent(
                                 text = song?.artist.orEmpty(),
                                 modifier = Modifier.playerArtistLink(song?.artist.orEmpty()),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.7f),
+                                color = ink.copy(alpha = 0.7f),
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -655,7 +618,7 @@ fun DiscodPlayerSheetContent(
                             Icon(
                                 imageVector = Icons.Rounded.Lyrics,
                                 contentDescription = "Hide lyrics",
-                                tint = Color.White,
+                                tint = ink,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -679,7 +642,7 @@ fun DiscodPlayerSheetContent(
                         if (expanded) {
                             EmbeddedLyricsPanel(
                                 modifier = Modifier.fillMaxSize(),
-                                textColor = Color.White,
+                                textColor = ink,
                                 accentColor = MaterialTheme.colorScheme.primary,
                                 containerColor = Color.Transparent,
                             )
@@ -854,6 +817,7 @@ internal fun formatMs(ms: Long): String {
 
 
 @Preview(name = "Portrait", widthDp = 412, heightDp = 915)
+@Preview(name = "Portrait dark", widthDp = 412, heightDp = 915, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "Landscape", widthDp = 859, heightDp = 396)
 @Composable
 private fun DiscodPlayerSheetPreview() {
@@ -878,10 +842,10 @@ private fun DiscodPlayerSheetPreview() {
         isLiked = true
     )
 
-    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.DISCOD), darkTheme = true) {
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.DISCOD)) {
         DiscodPlayerSheetContent(
             state = sampleState,
-            tintColor = Color(0xFF2196F3), // Ultra Vibrant Blue
+            coverColors = CoverColors(tint = Color(0xFF2196F3), startGlow = Color(0xFFFFC83D), endGlow = Color(0xFFFFB3BE)),
             isLyricsAvailable = true,
             onClose = {},
             onToggleLike = {},
