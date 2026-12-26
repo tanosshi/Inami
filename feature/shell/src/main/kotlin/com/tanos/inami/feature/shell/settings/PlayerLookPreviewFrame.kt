@@ -142,6 +142,7 @@ internal fun PreviewFrame(
                         animationSpeed = settings.animationSpeed,
                         ambienceInPlayer = settings.ambienceInPlayer,
                         progressBarStateStyles = settings.progressBarStateStyles,
+                        showHiddenButtons = outline in ButtonSections,
                     )
                 }
             } else {
@@ -226,6 +227,8 @@ internal fun PreviewFrame(
         }
     }
 }
+
+private val ButtonSections = setOf(PlayerLookSection.CONTROLS, PlayerLookSection.BOTTOM, PlayerLookSection.ACTIONS)
 
 private fun PlayerLookSection.target(): PlayerPreviewTarget? = when (this) {
     PlayerLookSection.TOP_BAR -> PlayerPreviewTarget.TOP_BAR

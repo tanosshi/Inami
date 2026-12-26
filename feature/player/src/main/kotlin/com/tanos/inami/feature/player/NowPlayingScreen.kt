@@ -12,6 +12,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalWindowInfo
+import com.tanos.inami.feature.player.expressive.quietly
 import com.tanos.inami.feature.player.style.LocalGlassBackdrop
 import com.tanos.inami.feature.player.style.LocalPlayerTint
 import com.tanos.inami.feature.player.style.PlayerTint
@@ -476,7 +477,7 @@ fun NowPlayingScreen(
         val shownTopActions = if (topActions.size <= actionSlots) topActions else topActions.take((actionSlots - 1).coerceAtLeast(0))
         val moreTopActions = topActions.drop(shownTopActions.size)
         val topActionsRow: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.quietly(), verticalAlignment = Alignment.CenterVertically) {
                 shownTopActions.forEach { actionButton(it) }
                 if (moreTopActions.isNotEmpty()) {
                     TopActionsMoreButton(moreTopActions, state, showLyrics, actionClick)

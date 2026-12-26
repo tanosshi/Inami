@@ -21,6 +21,7 @@ enum class ExpressiveOption {
     TEXT_SIZE,
     BAR_COUNT,
     TOUCH_SEEK,
+    HIDE_BUTTONS,
 }
 
 /**
@@ -88,10 +89,53 @@ enum class ExpressiveLayout(
         ),
         setOf(ExpressiveOption.SIDE, ExpressiveOption.BAR_COUNT),
     ),
+    TRAIL(StandardSections, setOf(ExpressiveOption.SHAPE, ExpressiveOption.SIDE, ExpressiveOption.PICTURE_SIZE)),
+    DOTS(
+        listOf(
+            ExpressiveSection.DETAILS,
+            ExpressiveSection.PICTURE,
+            ExpressiveSection.PROGRESS,
+            ExpressiveSection.CONTROLS,
+            ExpressiveSection.ACTIONS,
+        ),
+        setOf(ExpressiveOption.SHAPE, ExpressiveOption.SIDE, ExpressiveOption.BAR_COUNT),
+    ),
+    DIAL(
+        listOf(
+            ExpressiveSection.PICTURE,
+            ExpressiveSection.DETAILS,
+            ExpressiveSection.ACTIONS,
+            ExpressiveSection.CONTROLS,
+        ),
+        setOf(ExpressiveOption.SIDE, ExpressiveOption.PICTURE_SIZE),
+    ),
+    SPLIT(
+        listOf(
+            ExpressiveSection.PICTURE,
+            ExpressiveSection.DETAILS,
+            ExpressiveSection.ACTIONS,
+            ExpressiveSection.CONTROLS,
+        ),
+        setOf(ExpressiveOption.SIDE, ExpressiveOption.PICTURE_SIZE),
+    ),
+    ONE_LINE(
+        StandardSections,
+        setOf(
+            ExpressiveOption.SHAPE,
+            ExpressiveOption.SIDE,
+            ExpressiveOption.PICTURE_SIZE,
+            ExpressiveOption.TEXT_SIZE,
+            ExpressiveOption.HIDE_BUTTONS,
+        ),
+    ),
     ;
 
     /** Seeking happens on the picture itself instead of on a bar in the chosen style. */
-    val seeksOnPicture: Boolean get() = this == RING || this == TIDE || this == SIDE_BAR || this == SOUND_BARS
+    val seeksOnPicture: Boolean
+        get() = when (this) {
+            RING, TIDE, SIDE_BAR, SOUND_BARS, TRAIL, DOTS, DIAL, ONE_LINE -> true
+            else -> false
+        }
 }
 
 private val StandardSections = listOf(
@@ -141,6 +185,8 @@ data class ExpressiveStyle(
     val controlSizePercent: Int = 100,
     val barCount: Int = DEFAULT_SOUND_BARS,
     val touchSeek: Boolean = true,
+    /** The page shows no buttons until it is held. */
+    val hideButtons: Boolean = true,
 ) {
     /** Every section the layout has exactly once, moved ones first in their order. */
     val sections: List<ExpressiveSection>

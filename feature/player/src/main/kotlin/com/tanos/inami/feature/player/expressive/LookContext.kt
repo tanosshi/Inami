@@ -28,6 +28,7 @@ import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.OutputDevicePosition
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerTitleSize
 import com.tanos.inami.model.QualityBadgePosition
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -73,6 +74,14 @@ internal class LookContext(
     fun controlHeight(designed: Dp): Dp = (designed * controlScale).coerceAtLeast(MinTouch)
 
     fun at(position: PlayerActionPosition): List<PlayerCustomAction> = model.at(position)
+
+    /** What the Text size and Title size settings make of a layout's huge type. */
+    val hugePercent: Int
+        get() = style.textSizePercent * when (model.style.titleSize) {
+            PlayerTitleSize.COMPACT -> 85
+            PlayerTitleSize.REGULAR -> 100
+            PlayerTitleSize.LARGE -> 115
+        } / 100
 
     val besideTitle: List<PlayerCustomAction>
         get() = at(PlayerActionPosition.TRACK_INFO_START) + at(PlayerActionPosition.TRACK_INFO)

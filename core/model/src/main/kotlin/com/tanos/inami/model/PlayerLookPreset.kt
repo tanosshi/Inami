@@ -19,6 +19,11 @@ enum class PlayerLookPreset(
     ARCH("Arch", "Cover in an arch with a floating toolbar"),
     SIDE_BAR("Side bar", "Tall cover with an upright seek bar beside it"),
     SOUND_BARS("Sound bars", "The song drawn as tall bars you can tap"),
+    TRAIL("Trail", "The song as a winding path your cover walks along"),
+    DOTS("Dots", "The page fills with little shapes as the song plays"),
+    DIAL("Dial", "A half dial at the bottom edge for exact seeking"),
+    SPLIT("Split", "The whole lower half plays and pauses"),
+    ONE_LINE("One line", "Title, one line and space; tap to play, hold for buttons"),
     GLASS("Glass", "Poster cover over a flowing artwork glow, liquid-glass controls"),
     FROSTED("Frosted", "Edge-to-edge cover over its own frosted blur"),
     SPOTLIGHT("Spotlight", "Cover continuing into its colours, with a lossless tag"),
@@ -35,6 +40,7 @@ enum class PlayerLookPreset(
             LYRICS_FIRST -> settings.materialLook(classic = false)
             COOKIE, BLOCKS, HEADLINE, BIG_BUTTON, RING, TIDE,
             QUEUE_DECK, CAROUSEL, LOUD_LYRICS, ARCH, SIDE_BAR, SOUND_BARS,
+            TRAIL, DOTS, DIAL, SPLIT, ONE_LINE,
             -> settings.expressiveLook(ExpressiveLayout.valueOf(name))
             GLASS -> settings.copy(
                 uiPreset = UiPreset.DEFAULT,

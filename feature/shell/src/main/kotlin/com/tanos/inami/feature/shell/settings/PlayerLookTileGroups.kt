@@ -26,6 +26,7 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.ClassicPlayerColors
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.ExpressiveLayout
 import com.tanos.inami.model.ExpressiveOption
 import com.tanos.inami.model.ExpressiveShape
 import com.tanos.inami.model.ExpressiveStyle
@@ -247,7 +248,11 @@ internal fun styleGroups(
     }
     val seek = TileGroup(
         label = stringResource(R.string.settings_seek_bar),
-        note = if (look.playerStyle.expressive.layout.seeksOnPicture) stringResource(R.string.settings_shown_with_lyrics) else null,
+        note = when {
+            look.playerStyle.expressive.layout == ExpressiveLayout.DIAL -> stringResource(R.string.settings_the_dial_replaces_it)
+            look.playerStyle.expressive.layout.seeksOnPicture -> stringResource(R.string.settings_shown_with_lyrics)
+            else -> null
+        },
         scroll = true,
         options = SeekBarOrder.map { bar ->
             TileSpec(

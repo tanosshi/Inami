@@ -1943,4 +1943,12 @@
     <string name="settings_rotation_part_round">A round shape looks the same from every side, so only the cover can turn</string>
     <string name="settings_rotation_part_tall">This look\'s cover is too tall for a turning shape, so only the cover can turn</string>
     <string name="settings_rotation_part_other_shape">Use another shape</string>
+    <string name="settings_hide_the_buttons">Hide the buttons</string>
+    <string name="settings_hide_the_buttons_hint">Hold the page to bring them up for a moment</string>
+    <string name="settings_number_of_dots">Number of dots</string>
+    <string name="settings_hold_the_page_for_the_buttons">Tap the page to play or pause, swipe to skip, hold for the buttons.</string>
+    <string name="settings_tap_the_page_to_play">Tap the page to play or pause, swipe to skip, hold for the song menu.</string>
+    <string name="settings_tap_the_upper_half_for_lyrics">Tap the cover half for lyrics. The coloured half plays and pauses.</string>
+    <string name="settings_this_layout_seeks_on_its_dial">This layout seeks on its dial, so the seek bar isn\'t shown.</string>
+    <string name="settings_the_dial_replaces_it">The dial replaces it</string>
 </resources>

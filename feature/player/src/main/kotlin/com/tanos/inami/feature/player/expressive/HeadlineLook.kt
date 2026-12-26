@@ -34,7 +34,6 @@ import com.tanos.inami.feature.player.reportPlayerRegion
 import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
-import com.tanos.inami.model.PlayerTitleSize
 import com.tanos.inami.model.QualityBadgePosition
 
 /** The title set as large as it fits, with the cover standing between its words like a letter. */
@@ -57,12 +56,7 @@ internal fun HeadlinePicture(modifier: Modifier) {
         }
     }
     val base = MaterialTheme.typography.displayLargeEmphasized
-    val percent = style.textSizePercent * when (look.model.style.titleSize) {
-        PlayerTitleSize.COMPACT -> 85
-        PlayerTitleSize.REGULAR -> 100
-        PlayerTitleSize.LARGE -> 115
-    } / 100
-    val sizes = remember(percent) { hugeSizes(HeadlineSize, percent) }
+    val sizes = remember(look.hugePercent) { hugeSizes(HeadlineSize, look.hugePercent) }
     BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
         val fitted = rememberFittingStyle(text, base, sizes, constraints) { size ->
             AnnotatedString.Range(coverPlaceholder(size), coverAt, coverAt + CoverStandIn.length)

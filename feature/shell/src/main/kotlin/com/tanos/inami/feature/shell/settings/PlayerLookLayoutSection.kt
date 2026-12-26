@@ -37,6 +37,7 @@ import com.tanos.inami.designsystem.component.ReorderHandle
 import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.feature.player.expressive.DotsPerBar
 import com.tanos.inami.feature.player.expressive.expressiveShapeSample
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.EXPRESSIVE_CONTROL_RANGE
@@ -110,6 +111,16 @@ internal fun LayoutSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
         }
     }
     LookGroup {
+        if (style.has(ExpressiveOption.HIDE_BUTTONS)) {
+            LookSwitch(
+                title = stringResource(R.string.settings_hide_the_buttons),
+                supporting = stringResource(R.string.settings_hide_the_buttons_hint),
+                checked = style.hideButtons,
+                onCheckedChange = { on -> commit { it.copy(hideButtons = on) } },
+                modified = style.hideButtons != defaults.hideButtons,
+                onReset = { commit { it.copy(hideButtons = defaults.hideButtons) } },
+            )
+        }
         if (style.has(ExpressiveOption.PICTURE_SIZE)) {
             LookSlider(
                 title = if (style.layout == ExpressiveLayout.BIG_BUTTON) {
@@ -137,12 +148,13 @@ internal fun LayoutSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
             )
         }
         if (style.has(ExpressiveOption.BAR_COUNT)) {
+            val dots = style.layout == ExpressiveLayout.DOTS
             LookSlider(
-                title = stringResource(R.string.settings_number_of_bars),
+                title = stringResource(if (dots) R.string.settings_number_of_dots else R.string.settings_number_of_bars),
                 value = style.barCount,
                 range = SOUND_BARS_RANGE,
                 defaultValue = defaults.barCount,
-                valueLabel = { "$it" },
+                valueLabel = { "${if (dots) it * DotsPerBar else it}" },
                 onPreview = { v -> draft { it.copy(barCount = v) } },
                 onCommit = { v -> commit { it.copy(barCount = v) } },
             )
@@ -163,6 +175,9 @@ internal fun LayoutSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
                 ExpressiveLayout.BLOCKS, ExpressiveLayout.HEADLINE, ExpressiveLayout.SIDE_BAR -> R.string.settings_buttons_beside_the_title_become_tiles
                 ExpressiveLayout.SOUND_BARS -> R.string.settings_buttons_beside_the_title_sit_between
                 ExpressiveLayout.ARCH -> R.string.settings_the_first_two_bottom_buttons_join
+                ExpressiveLayout.ONE_LINE ->
+                    if (style.hideButtons) R.string.settings_hold_the_page_for_the_buttons else R.string.settings_tap_the_page_to_play
+                ExpressiveLayout.SPLIT -> R.string.settings_tap_the_upper_half_for_lyrics
                 else -> R.string.settings_every_button_can_move_or_go
             },
         ),
@@ -234,6 +249,7 @@ internal fun ToneArt(layout: ExpressiveLayout, tone: ExpressiveTone) {
         ExpressiveTone.AUTO -> when (layout) {
             ExpressiveLayout.HEADLINE -> colors.primaryContainer to colors.primary
             ExpressiveLayout.LOUD_LYRICS -> colors.tertiaryContainer to colors.tertiary
+            ExpressiveLayout.ONE_LINE -> colors.secondaryContainer to colors.secondary
             else -> colors.surface to colors.primary
         }
         ExpressiveTone.NEUTRAL -> colors.surface to colors.primary
@@ -282,13 +298,18 @@ private fun ExpressiveSection.label(layout: ExpressiveLayout): String = when (th
         ExpressiveLayout.QUEUE_DECK -> "Song card"
         ExpressiveLayout.LOUD_LYRICS -> "Lyrics"
         ExpressiveLayout.SOUND_BARS -> "Bars"
+        ExpressiveLayout.TRAIL -> "Path"
+        ExpressiveLayout.DOTS -> "Dots"
+        ExpressiveLayout.ONE_LINE -> "Cover and big title"
         else -> "Cover"
     }
-    ExpressiveSection.DETAILS -> if (layout == ExpressiveLayout.HEADLINE) "Artist" else "Title and artist"
-    ExpressiveSection.PROGRESS -> if (layout.seeksOnPicture) "Times" else "Seek bar"
+    ExpressiveSection.DETAILS -> if (layout == ExpressiveLayout.HEADLINE || layout == ExpressiveLayout.ONE_LINE) "Artist" else "Title and artist"
+    ExpressiveSection.PROGRESS -> if (layout.seeksOnPicture && layout != ExpressiveLayout.ONE_LINE) "Times" else "Seek bar"
     ExpressiveSection.CONTROLS -> when (layout) {
         ExpressiveLayout.LOUD_LYRICS -> "Song card"
         ExpressiveLayout.BIG_BUTTON -> "Skip buttons"
+        ExpressiveLayout.DIAL -> "Dial and controls"
+        ExpressiveLayout.SPLIT -> "Seek bar and controls"
         else -> "Controls"
     }
     ExpressiveSection.UP_NEXT -> "Up next"

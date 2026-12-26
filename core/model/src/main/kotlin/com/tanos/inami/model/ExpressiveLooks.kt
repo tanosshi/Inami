@@ -30,7 +30,7 @@ internal fun AppSettings.expressiveLook(layout: ExpressiveLayout): AppSettings {
         playerShufflePosition = placement.shuffle,
         playerRepeatPosition = placement.repeat,
         playerCommentsPosition = if (playerCommentButtonEnabled) BOTTOM else HIDDEN,
-        playerCenterTrackInfo = layout == ExpressiveLayout.COOKIE || layout == ExpressiveLayout.ARCH,
+        playerCenterTrackInfo = layout == ExpressiveLayout.COOKIE || layout == ExpressiveLayout.ARCH || layout == ExpressiveLayout.DIAL,
         playerShowOneLineLyric = false,
         playerOneLineLyricsFontScalePercent = DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
         playerShowSectionSeparator = false,
@@ -51,15 +51,22 @@ internal fun AppSettings.expressiveLook(layout: ExpressiveLayout): AppSettings {
 }
 
 private val ExpressiveLayout.plainActionRow: Boolean
-    get() = this == ExpressiveLayout.BIG_BUTTON || this == ExpressiveLayout.TIDE || this == ExpressiveLayout.CAROUSEL
+    get() = when (this) {
+        ExpressiveLayout.BIG_BUTTON, ExpressiveLayout.TIDE, ExpressiveLayout.CAROUSEL,
+        ExpressiveLayout.TRAIL, ExpressiveLayout.DIAL, ExpressiveLayout.ONE_LINE,
+        -> true
+        else -> false
+    }
 
 private fun ExpressiveLayout.placement(): Placement = when (this) {
     ExpressiveLayout.BLOCKS ->
         Placement(like = TRACK_INFO, queue = TRACK_INFO, repeat = BOTTOM, sleepTimer = BOTTOM)
     ExpressiveLayout.HEADLINE ->
         Placement(like = TRACK_INFO, queue = TRACK_INFO, lyrics = BOTTOM, repeat = BOTTOM)
-    ExpressiveLayout.BIG_BUTTON -> Placement(repeat = BOTTOM)
-    ExpressiveLayout.RING, ExpressiveLayout.CAROUSEL, ExpressiveLayout.SOUND_BARS ->
+    ExpressiveLayout.BIG_BUTTON, ExpressiveLayout.DIAL, ExpressiveLayout.ONE_LINE -> Placement(repeat = BOTTOM)
+    ExpressiveLayout.RING, ExpressiveLayout.CAROUSEL, ExpressiveLayout.SOUND_BARS,
+    ExpressiveLayout.TRAIL, ExpressiveLayout.DOTS, ExpressiveLayout.SPLIT,
+    ->
         Placement(like = TRACK_INFO, repeat = BOTTOM)
     ExpressiveLayout.QUEUE_DECK -> Placement(queue = HIDDEN, repeat = BOTTOM)
     ExpressiveLayout.LOUD_LYRICS -> Placement(like = TRACK_INFO, repeat = BOTTOM)

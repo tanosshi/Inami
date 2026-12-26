@@ -141,7 +141,7 @@ internal fun ArchToolbar() {
 }
 
 /** Gives the content the page's own margins back on both sides. */
-private fun Modifier.pastTheEdges(edge: Dp): Modifier = layout { measurable, constraints ->
+internal fun Modifier.pastTheEdges(edge: Dp): Modifier = layout { measurable, constraints ->
     val extra = edge.roundToPx()
     val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra * 2, maxWidth = constraints.maxWidth + extra * 2))
     layout(placeable.width - extra * 2, placeable.height) { placeable.place(-extra, 0) }

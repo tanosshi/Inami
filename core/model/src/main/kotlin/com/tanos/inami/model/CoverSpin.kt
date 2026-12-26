@@ -36,7 +36,7 @@ val PlayerStyle.coverShapeLimit: CoverShapeLimit?
             ExpressiveLayout.NONE -> coverShape == PlayerCoverShape.CIRCLE
             ExpressiveLayout.BLOCKS, ExpressiveLayout.CAROUSEL, ExpressiveLayout.ARCH, ExpressiveLayout.SIDE_BAR -> return CoverShapeLimit.TALL
             ExpressiveLayout.RING -> expressive.shape == ExpressiveShape.AUTO || expressive.shape == ExpressiveShape.CIRCLE
-            ExpressiveLayout.COOKIE, ExpressiveLayout.HEADLINE -> expressive.shape == ExpressiveShape.CIRCLE
+            ExpressiveLayout.COOKIE, ExpressiveLayout.HEADLINE, ExpressiveLayout.TRAIL, ExpressiveLayout.ONE_LINE -> expressive.shape == ExpressiveShape.CIRCLE
             else -> false
         }
         return if (round) CoverShapeLimit.ROUND else null

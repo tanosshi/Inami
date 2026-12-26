@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.ExpressiveLayout
 import com.tanos.inami.model.PlainPlayerLayout
 import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerActionPosition
@@ -24,7 +25,15 @@ internal fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Uni
     val style = look.playerStyle
     LookGroup {
         if (style.expressive.layout.seeksOnPicture) {
-            LookNote(stringResource(R.string.settings_this_layout_seeks_on_its_picture))
+            LookNote(
+                stringResource(
+                    if (style.expressive.layout == ExpressiveLayout.DIAL) {
+                        R.string.settings_this_layout_seeks_on_its_dial
+                    } else {
+                        R.string.settings_this_layout_seeks_on_its_picture
+                    },
+                ),
+            )
         }
         LookLink(
             title = stringResource(R.string.settings_seek_bar_style),

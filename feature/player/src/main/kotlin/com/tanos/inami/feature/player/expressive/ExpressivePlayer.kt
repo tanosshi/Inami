@@ -71,13 +71,17 @@ internal fun ExpressivePlayer(
         val look = LookContext(model, callbacks, slots, seek, playing, swipe, fit * style.controlSizePercent / 100f, wide)
         CompositionLocalProvider(LocalLookColors provides colors, LocalLook provides look) {
             InkOn(colors.page, accent = colors.barColor) {
-                val swipeAnywhere = if (fullPageSwipe) {
+                val swipeAnywhere = if (fullPageSwipe || style.layout == ExpressiveLayout.ONE_LINE) {
                     Modifier.lookGestures(model, callbacks, swipe, tapShowsLyrics = false, overButtons = true, upwards = look.upOpensQueue)
                 } else {
                     Modifier
                 }
                 val page: @Composable () -> Unit = { LookPage(swipeAnywhere) }
-                if (style.layout == ExpressiveLayout.TIDE && !model.showLyrics) TidePage(page) else page()
+                when {
+                    style.layout == ExpressiveLayout.TIDE && !model.showLyrics -> TidePage(page)
+                    style.layout == ExpressiveLayout.ONE_LINE -> OneLinePage(page)
+                    else -> page()
+                }
             }
         }
     }
@@ -86,7 +90,7 @@ internal fun ExpressivePlayer(
 @Composable
 private fun LookPage(modifier: Modifier) {
     val look = LocalLook.current
-    val edge = if (look.style.layout == ExpressiveLayout.BLOCKS || look.style.layout == ExpressiveLayout.QUEUE_DECK) 16.dp else 24.dp
+    val edge = if (look.style.layout == ExpressiveLayout.BLOCKS || look.style.layout == ExpressiveLayout.QUEUE_DECK) 16.dp else PageEdge
     Column(modifier.fillMaxSize()) {
         Box(Modifier.tideInk()) { look.slots.topBar() }
         val body = Modifier
@@ -157,7 +161,11 @@ private fun ColumnScope.LookSection(section: ExpressiveSection) {
                 ExpressiveLayout.BIG_BUTTON -> CoverAndTitle(88.dp, 20.dp, TitleStep.MEDIUM)
                 ExpressiveLayout.SOUND_BARS -> CoverAndTitle(72.dp, 36.dp, TitleStep.LARGE, showActions = false)
                 ExpressiveLayout.SIDE_BAR -> SideBarDetails()
-                ExpressiveLayout.CAROUSEL, ExpressiveLayout.ARCH -> LookDetails(TitleStep.DISPLAY)
+                ExpressiveLayout.DOTS -> CoverAndTitle(80.dp, 24.dp, TitleStep.LARGE)
+                ExpressiveLayout.DIAL -> DialDetails()
+                ExpressiveLayout.ONE_LINE -> if (lyrics) LookDetails(TitleStep.MEDIUM) else OneLineArtist()
+                ExpressiveLayout.SPLIT -> LookDetails(TitleStep.HUGE)
+                ExpressiveLayout.CAROUSEL, ExpressiveLayout.ARCH, ExpressiveLayout.TRAIL -> LookDetails(TitleStep.DISPLAY)
                 ExpressiveLayout.COOKIE -> LookDetails(TitleStep.LARGE)
                 else -> LookDetails(TitleStep.MEDIUM)
             }
@@ -167,7 +175,8 @@ private fun ColumnScope.LookSection(section: ExpressiveSection) {
                 layout == ExpressiveLayout.BLOCKS -> BlocksProgress()
                 layout == ExpressiveLayout.HEADLINE -> HeadlineProgress()
                 lyrics -> LookProgress()
-                layout == ExpressiveLayout.RING -> RingTimes()
+                layout == ExpressiveLayout.RING || layout == ExpressiveLayout.TRAIL || layout == ExpressiveLayout.DOTS -> RingTimes()
+                layout == ExpressiveLayout.ONE_LINE -> OneLineProgress()
                 layout == ExpressiveLayout.SOUND_BARS -> BarTimes()
                 else -> LookProgress()
             }
@@ -177,7 +186,14 @@ private fun ColumnScope.LookSection(section: ExpressiveSection) {
             val barMissing = (layout == ExpressiveLayout.TIDE && (lyrics || !look.style.touchSeek)) ||
                 (layout == ExpressiveLayout.SIDE_BAR && lyrics)
             if (barMissing) Box(gap.tideInk()) { LookProgress() }
-            Box(gap) { LookControls() }
+            // The colour of these two runs on to the edge of the screen, as long as nothing else stands below.
+            val bleeds = !look.wide && !look.model.style.showVolumeSlider && look.lastSection == section
+            when (layout) {
+                ExpressiveLayout.DIAL -> Box(gap) { DialControls(bleeds) }
+                ExpressiveLayout.SPLIT ->
+                    SplitControls(if (look.wide) gap else gap.weight(1f), bleeds)
+                else -> Box(gap.quietly()) { LookControls() }
+            }
             if (look.model.style.showVolumeSlider) {
                 Box(gap.tideInk().reportPlayerRegion(PlayerPreviewTarget.VOLUME)) { PlayerVolumeBar() }
             }
@@ -191,7 +207,7 @@ private fun ColumnScope.LookSection(section: ExpressiveSection) {
                     color = LocalContentColor.current.copy(alpha = SeparatorInk),
                 )
             }
-            Box(gap) { if (layout == ExpressiveLayout.BLOCKS) BlocksActions(actions) else LookActions(actions = actions) }
+            Box(gap.quietly()) { if (layout == ExpressiveLayout.BLOCKS) BlocksActions(actions) else LookActions(actions = actions) }
         }
     }
 }
@@ -202,6 +218,10 @@ private fun LookContext.actionsLeftOver() = when (style.layout) {
     ExpressiveLayout.HEADLINE -> at(PlayerActionPosition.BOTTOM) + headlineTiles.drop(HeadlineTiles)
     else -> at(PlayerActionPosition.BOTTOM)
 }
+
+/** The lowest section that has anything to show. */
+private val LookContext.lastSection: ExpressiveSection?
+    get() = style.sections.lastOrNull { it != ExpressiveSection.ACTIONS || hasActionRow(actionsLeftOver()) }
 
 private fun LookContext.hasActionRow(actions: List<*>): Boolean = actions.isNotEmpty() || !onlyActions()
 
@@ -242,8 +262,8 @@ private fun LookPicture(modifier: Modifier) {
         callbacks = look.callbacks,
         swipe = look.swipe,
         tapShowsLyrics = when (look.style.layout) {
-            ExpressiveLayout.ARCH -> true
-            ExpressiveLayout.BIG_BUTTON -> false
+            ExpressiveLayout.ARCH, ExpressiveLayout.SPLIT -> true
+            ExpressiveLayout.BIG_BUTTON, ExpressiveLayout.ONE_LINE -> false
             else -> look.model.artworkTapShowsLyrics
         },
         overButtons = look.style.layout == ExpressiveLayout.BIG_BUTTON,
@@ -262,6 +282,11 @@ private fun LookPicture(modifier: Modifier) {
         ExpressiveLayout.ARCH -> ArchPicture(swiped)
         ExpressiveLayout.SIDE_BAR -> SideBarPicture(swiped)
         ExpressiveLayout.SOUND_BARS -> SoundBarsPicture(modifier)
+        ExpressiveLayout.TRAIL -> TrailPicture(swiped)
+        ExpressiveLayout.DOTS -> DotsPicture(modifier)
+        ExpressiveLayout.DIAL -> DialPicture(swiped)
+        ExpressiveLayout.SPLIT -> SplitPicture(swiped)
+        ExpressiveLayout.ONE_LINE -> OneLinePicture(swiped)
     }
 }
 
@@ -275,6 +300,9 @@ private fun LookControls() {
         ExpressiveLayout.ARCH -> ArchToolbar()
         ExpressiveLayout.SOUND_BARS -> SoundBarsControls()
         ExpressiveLayout.TIDE -> TideControls()
+        ExpressiveLayout.ONE_LINE -> LookTransport(if (look.style.hideButtons && !look.model.showLyrics) OneLineTransport else CookieTransport)
+        ExpressiveLayout.TRAIL -> LookTransport(TrailTransport)
+        ExpressiveLayout.DOTS -> LookTransport(DotsTransport)
         ExpressiveLayout.BLOCKS -> LookTransport(BlocksTransport)
         ExpressiveLayout.RING -> LookTransport(RingTransport)
         ExpressiveLayout.CAROUSEL -> LookTransport(CarouselTransport)
@@ -288,8 +316,12 @@ private val BlocksTransport = TransportDesign(152.dp, 96f, 172f, playPlaying = 4
 private val RingTransport = TransportDesign(84.dp, 84f, 180f, playPlaying = 28.dp, playPaused = 42.dp, sidePlaying = 42.dp, sidePaused = 42.dp)
 private val CarouselTransport = TransportDesign(96.dp, 84f, 180f, playPlaying = 28.dp, playPaused = 48.dp)
 private val SideBarTransport = TransportDesign(84.dp, 84f, 184f, playPlaying = 28.dp, playPaused = 42.dp)
+private val OneLineTransport = TransportDesign(80.dp, 100f, 148f, playPlaying = 24.dp, playPaused = 40.dp, sidePlaying = 40.dp)
+private val TrailTransport = TransportDesign(104.dp, 100f, 148f, playPlaying = 28.dp, playPaused = 52.dp, sidePlaying = 50.dp)
+private val DotsTransport = TransportDesign(132.dp, 100f, 148f, playPlaying = 28.dp, playPaused = 66.dp, sidePlaying = 50.dp)
 private val LyricsTransport = TransportDesign(96.dp, 100f, 148f, playPlaying = 48.dp, playPaused = 28.dp)
 
+internal val PageEdge = 24.dp
 private val DesignHeight = 860.dp
 
 /** The lowest screen on its side that shows a layout's controls at full size. */
@@ -297,6 +329,7 @@ private fun wideDesignHeight(layout: ExpressiveLayout): Dp = when (layout) {
     ExpressiveLayout.HEADLINE -> 680.dp
     ExpressiveLayout.SOUND_BARS -> 690.dp
     ExpressiveLayout.BLOCKS -> 540.dp
+    ExpressiveLayout.DIAL, ExpressiveLayout.SPLIT -> 540.dp
     else -> 440.dp
 }
 

@@ -40,6 +40,7 @@ private val ExpressiveStyle.resolvedShape: ExpressiveShape
         layout == ExpressiveLayout.BIG_BUTTON -> ExpressiveShape.SCALLOP
         layout == ExpressiveLayout.RING -> ExpressiveShape.CIRCLE
         layout == ExpressiveLayout.HEADLINE -> ExpressiveShape.SQUARE
+        layout == ExpressiveLayout.ONE_LINE -> ExpressiveShape.CLOVER
         else -> ExpressiveShape.COOKIE
     }
 
@@ -55,6 +56,8 @@ private fun ExpressiveShape.turning(): TurningShape = when (this) {
     ExpressiveShape.CIRCLE -> TurningShape(MaterialShapes.Circle, 0f)
     ExpressiveShape.SQUARE -> TurningShape(roundedSquare(PlayingSquareCorner), 0f)
 }
+
+internal fun ExpressiveShape.polygon(): RoundedPolygon = turning().polygon
 
 private class MorphedShape(private val morph: Morph, private val progress: Float, private val degrees: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {

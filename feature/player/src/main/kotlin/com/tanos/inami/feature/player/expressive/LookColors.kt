@@ -40,6 +40,10 @@ internal data class LookColors(
     val barColor: Color get() = if (plainPage) accent.container else page.ink
 }
 
+/** Marks the one point that matters, apart from the accent it stands on. */
+internal val LookColors.pointer: Color
+    get() = if (selected.container == accent.container) highlight.container else selected.container
+
 internal val LocalLookColors = staticCompositionLocalOf<LookColors> { error("No look colours") }
 
 private val ExpressiveStyle.resolvedTone: ExpressiveTone
@@ -47,6 +51,7 @@ private val ExpressiveStyle.resolvedTone: ExpressiveTone
         tone != ExpressiveTone.AUTO -> tone
         layout == ExpressiveLayout.HEADLINE -> ExpressiveTone.PRIMARY
         layout == ExpressiveLayout.LOUD_LYRICS -> ExpressiveTone.TERTIARY
+        layout == ExpressiveLayout.ONE_LINE -> ExpressiveTone.SECONDARY
         else -> ExpressiveTone.NEUTRAL
     }
 

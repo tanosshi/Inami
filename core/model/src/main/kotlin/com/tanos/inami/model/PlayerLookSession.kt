@@ -84,6 +84,7 @@ enum class PlayerLookField(val area: PlayerLookArea, val read: (PlayerLookSnapsh
     EXPRESSIVE_TEXT_SIZE(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.textSizePercent }),
     EXPRESSIVE_CONTROL_SIZE(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.controlSizePercent }),
     EXPRESSIVE_BARS(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.barCount }),
+    EXPRESSIVE_HIDE_BUTTONS(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.hideButtons }),
     EXPRESSIVE_TOUCH_SEEK(PlayerLookArea.LAYOUT, { it.playerStyle.expressive.touchSeek }),
 
     DEFAULT_PLAYER_LAYOUT(PlayerLookArea.COVER, { it.defaultPlayerLayout }),

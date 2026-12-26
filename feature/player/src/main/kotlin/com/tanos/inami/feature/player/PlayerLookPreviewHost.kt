@@ -34,6 +34,7 @@ import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.lyrics.LoudLines
 import com.tanos.inami.feature.player.expressive.LocalPlayerQueueActions
+import com.tanos.inami.feature.player.expressive.LocalQuietButtonsShown
 import com.tanos.inami.feature.player.expressive.PlayerQueueActions
 import com.tanos.inami.feature.player.style.LocalOutputDeviceOnlyWithDevices
 import com.tanos.inami.feature.player.style.LocalOutputOpener
@@ -128,6 +129,8 @@ fun PlayerLookPreviewHost(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     ambienceInPlayer: Boolean = true,
     progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
+    /** For editing the buttons of a look that keeps them hidden. */
+    showHiddenButtons: Boolean = false,
 ) {
     val track = remember(song) {
         Song(
@@ -198,6 +201,7 @@ fun PlayerLookPreviewHost(
         LocalOutputOpener provides { position -> onTarget(position.previewTarget()) },
         LocalPlaybackWaveform provides waveform,
         LocalPlayerQueueActions provides queueActions,
+        LocalQuietButtonsShown provides showHiddenButtons,
     ) {
         Box(modifier) {
         NowPlayingScreen(
