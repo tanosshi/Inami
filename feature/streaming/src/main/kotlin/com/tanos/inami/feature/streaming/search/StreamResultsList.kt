@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -67,6 +66,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.PlaylistArtworkFallback
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
@@ -483,17 +483,12 @@ private fun PlaylistLinkRow(
                 Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                     when {
                         artwork == null -> LoadingIndicator(modifier = Modifier.size(36.dp))
-                        artwork.isNotEmpty() -> ArtworkImage(
-                            model = artwork,
+                        else -> ArtworkImage(
+                            model = artwork.takeIf(String::isNotEmpty),
                             contentDescription = null,
                             modifier = Modifier.size(52.dp),
                             shape = InamiArtworkShapes.compact,
-                        )
-                        else -> Icon(
-                            imageVector = Icons.Filled.PlaylistPlay,
-                            contentDescription = null,
-                            modifier = Modifier.size(36.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                            fallbackIcon = { PlaylistArtworkFallback() },
                         )
                     }
                 }
@@ -526,23 +521,13 @@ private fun OnlinePlaylistSearchRow(
             Text(playlist.trackCount?.let { countOf(it, "song") } ?: "YouTube Music playlist")
         },
         leadingContent = {
-            if (playlist.thumbnailUrl != null) {
-                ArtworkImage(
-                    model = playlist.thumbnailUrl,
-                    contentDescription = null,
-                    modifier = Modifier.size(52.dp),
-                    shape = InamiArtworkShapes.compact,
-                )
-            } else {
-                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.PlaylistPlay,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+            ArtworkImage(
+                model = playlist.thumbnailUrl,
+                contentDescription = null,
+                modifier = Modifier.size(52.dp),
+                shape = InamiArtworkShapes.compact,
+                fallbackIcon = { PlaylistArtworkFallback() },
+            )
         },
     )
 }

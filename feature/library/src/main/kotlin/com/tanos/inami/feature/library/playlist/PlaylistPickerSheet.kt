@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -38,6 +37,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.PlaylistArtworkFallback
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.model.Playlist
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -169,21 +169,13 @@ fun PlaylistPickerSheet(
                                 }
                             },
                             leadingContent = {
-                                if (item.artworkUri != null) {
-                                    ArtworkImage(
-                                        model = item.artworkUri,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(48.dp),
-                                        shape = InamiArtworkShapes.compact,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Filled.PlaylistPlay,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(32.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
+                                ArtworkImage(
+                                    model = item.artworkUri,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp),
+                                    shape = InamiArtworkShapes.compact,
+                                    fallbackIcon = { PlaylistArtworkFallback() },
+                                )
                             },
                             modifier = Modifier.clickable { haptic.quickClick(); onSelect(item) },
                         )

@@ -48,6 +48,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.PlaylistArtworkFallback
 import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
@@ -150,7 +151,7 @@ private fun AccountCard(
                                     contentDescription = null,
                                     modifier = Modifier.size(76.dp),
                                     shape = InamiArtworkShapes.tile,
-                                    fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
+                                    fallbackIcon = { PlaylistArtworkFallback(iconSize = 32.dp) },
                                 )
                                 Text(
                                     playlist.title,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +25,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
@@ -138,7 +141,8 @@ fun ArtworkImage(
     }
 }
 
-private fun Any.isOnline(): Boolean = this is String && (startsWith("http", ignoreCase = true) || startsWith("//"))
+private fun Any.isOnline(): Boolean = this is String &&
+    (startsWith("http", ignoreCase = true) || startsWith("//") || startsWith("inami-server:"))
 
 /** Stands in for a cover that waits: each song keeps its own of three colours, so a list stays easy to scan. */
 @Composable
@@ -191,16 +195,26 @@ private const val DEFAULT_ARTWORK_SIZE_PX = 192
 
 const val HERO_ARTWORK_REQUEST_PX = 1024
 
+/** The tile a playlist without a cover gets, so its row lines up with the ones that have covers. */
 @Composable
-fun DefaultArtworkFallback(modifier: Modifier = Modifier) {
+fun PlaylistArtworkFallback(iconSize: Dp = 24.dp) {
+    DefaultArtworkFallback(icon = Icons.AutoMirrored.Rounded.QueueMusic, iconSize = iconSize)
+}
+
+@Composable
+fun DefaultArtworkFallback(
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Filled.MusicNote,
+    iconSize: Dp = 32.dp,
+) {
     Box(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Filled.MusicNote,
+            imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(iconSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

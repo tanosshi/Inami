@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.SyncAlt
@@ -73,6 +72,7 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.PlaylistArtworkFallback
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
@@ -324,7 +324,7 @@ private fun HeroCover(model: Any?) {
         contentDescription = null,
         modifier = Modifier.size(88.dp),
         shape = InamiArtworkShapes.hero,
-        fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
+        fallbackIcon = { PlaylistArtworkFallback() },
     )
 }
 
@@ -581,7 +581,7 @@ private fun PartnerRow(index: Int, count: Int, partner: YouTubeMusicPlaylist, en
             contentDescription = null,
             modifier = Modifier.size(48.dp),
             shape = InamiArtworkShapes.thumbnail,
-            fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
+            fallbackIcon = { PlaylistArtworkFallback() },
         )
         Column(Modifier.weight(1f)) {
             Text(partner.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)

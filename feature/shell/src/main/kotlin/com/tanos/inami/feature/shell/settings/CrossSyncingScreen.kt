@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +70,7 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.PlaylistArtworkFallback
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
@@ -347,7 +347,7 @@ private fun SyncedPlaylistRow(
             contentDescription = null,
             modifier = Modifier.size(56.dp),
             shape = InamiArtworkShapes.thumbnail,
-            fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
+            fallbackIcon = { PlaylistArtworkFallback() },
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -428,7 +428,7 @@ private fun PlaylistPickSheet(playlists: List<Playlist>, onDismiss: () -> Unit, 
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
                         shape = InamiArtworkShapes.thumbnail,
-                        fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
+                        fallbackIcon = { PlaylistArtworkFallback() },
                     )
                     Column(Modifier.weight(1f)) {
                         Text(playlist.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
