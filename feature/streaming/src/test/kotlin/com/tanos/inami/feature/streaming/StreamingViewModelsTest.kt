@@ -540,6 +540,65 @@ class StreamingViewModelsTest {
     }
 
     @Test
+    fun `only the search key puts a query in the YouTube search history`() = runTest {
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+            every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+        }
+        val music = mockk<MusicRepository> {
+            stubIdleLibrary()
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns MutableStateFlow(AppSettings(streamingEnabled = true))
+        }
+        val soulseek = soulseekControllerMock {
+            every { status } returns MutableStateFlow(null)
+        }
+        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true) {
+            coEvery { searchPlaylists(any(), any()) } returns Result.success(emptyList())
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            Optional.of(soulseek),
+            mockk(relaxed = true),
+            youtubeMusic,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
+        )
+        val collection = viewModel.uiState.launchIn(backgroundScope)
+        listOf("qu", "quer", "query").forEach { typed ->
+            viewModel.onQueryChange(typed)
+            advanceUntilIdle()
+        }
+        coVerify(exactly = 1) { youtubeMusic.searchPlaylists("query", any()) }
+        coVerify(exactly = 0) { youtubeMusic.recordSearch(any()) }
+
+        repeat(2) {
+            viewModel.submitTypedQuery()
+            advanceUntilIdle()
+        }
+        coVerify(exactly = 1) { youtubeMusic.recordSearch(any()) }
+        coVerify(exactly = 1) { youtubeMusic.recordSearch("query") }
+        collection.cancel()
+    }
+
+    @Test
     fun `disabled online recommendations never start radio`() = runTest {
         val track = track().copy(sourceId = "j1DnOm0DdQU")
         val seedSpec = MediaItemSpec(

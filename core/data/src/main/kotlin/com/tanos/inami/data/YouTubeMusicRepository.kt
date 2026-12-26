@@ -58,7 +58,10 @@ interface YouTubeMusicRepository : PlaylistAccount {
     suspend fun onStreamingEngineState(enabled: Boolean)
     suspend fun searchTrack(query: String): Result<RemoteTrack?> = searchTracks(query).map { it.firstOrNull() }
 
-    /** What a search lists, best first: catalogue songs, or with [videos] the uploads that never became one. */
+    /**
+     * What a search lists, best first: catalogue songs, or with [videos] the uploads that never became one.
+     * Needs a linked account but asks signed out, so lookups stay out of its search history.
+     */
     suspend fun searchTracks(query: String, videos: Boolean = false): Result<List<RemoteTrack>>
 
     suspend fun trackArtist(videoId: String): String? = null
@@ -76,8 +79,13 @@ interface YouTubeMusicRepository : PlaylistAccount {
         limit: Int = 25,
     ): RecommendationProviderResult =
         RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
+    /** Asks signed out: it runs while the person is still typing. */
     suspend fun searchPlaylists(query: String, limit: Int = 8): Result<List<YouTubeMusicPlaylist>> =
         Result.success(emptyList())
+
+    /** Searches as the linked account, which puts [query] in its search history. Only for a search the person submitted. */
+    suspend fun recordSearch(query: String) = Unit
+
     /** YouTube Music's song search as anyone sees it, with the explicit mark other searches lack. Needs no account. */
     suspend fun catalogSongs(query: String): Result<List<RemoteTrack>> = Result.success(emptyList())
 

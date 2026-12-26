@@ -15,6 +15,7 @@ import com.tanos.inami.network.resolver.streamFailureMessage
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SongWithMatchedLyrics
 import com.tanos.inami.data.internal.RemoteTrackLanguageFilter
+import com.tanos.inami.data.internal.ParsedSearchQuery
 import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.PlayStatsRepository
@@ -181,12 +182,9 @@ class SearchViewModel @Inject constructor(
                 flowOf(SearchPhase.Idle)
             } else {
                 val parsed = parseSearchQuery(q)
-                // Never send `language:` (or its value) to remote providers — lyric language is post-filtered.
                 val metadataFilters = parsed.filters.filterKeys { it != SearchField.LANGUAGE }
                 val languageCode = parsed.language
-                val remoteQuery = parsed.text.ifBlank {
-                    metadataFilters.values.joinToString(" ")
-                }
+                val remoteQuery = parsed.remoteText()
                 val trackResults: Flow<InamiResult<List<RemoteTrack>>> =
                     if (providers.tracksEnabled) {
                         streamingRepository.search(remoteQuery, TRACK_RESULT_LIMIT).mapLatest { result ->
@@ -654,6 +652,24 @@ class SearchViewModel @Inject constructor(
         searchHistoryRepository.record(suggestion)
     }
 
+    private var recordJob: Job? = null
+    private var recordedQuery: String? = null
+
+    /** The search key was pressed. Only this puts a query in the linked YouTube account's search history. */
+    fun submitTypedQuery() {
+        submitQuery()
+        val typed = query.value.trim()
+        if (typed.length < MIN_QUERY_LENGTH || typed == recordedQuery || searchPlaylistLinkOf(typed) != null) return
+        val text = parseSearchQuery(typed).remoteText()
+        if (text.isBlank()) return
+        recordJob?.cancel()
+        recordJob = viewModelScope.launch {
+            if (!remoteSearchProviders.first().youtubeMusicEnabled) return@launch
+            recordedQuery = typed
+            youtubeMusicRepository.recordSearch(text)
+        }
+    }
+
     fun submitQuery() {
         pickedSuggestion.value = query.value.trim()
         searchHistoryRepository.record(query.value)
@@ -1047,6 +1063,10 @@ class SearchViewModel @Inject constructor(
         val favoriteSongIds: Set<Long>,
     )
 }
+
+/** What online sources are asked for. `language:` never goes out, lyric language is filtered afterwards. */
+private fun ParsedSearchQuery.remoteText(): String =
+    text.ifBlank { filters.filterKeys { it != SearchField.LANGUAGE }.values.joinToString(" ") }
 
 internal fun RemoteTrack.matchesFilters(filters: Map<SearchField, String>): Boolean =
     filters.all { (field, value) ->

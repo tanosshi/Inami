@@ -492,8 +492,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
 
     override suspend fun searchTracks(query: String, videos: Boolean): Result<List<RemoteTrack>> = withContext(ioDispatcher) {
         runCatchingCancellable {
-            val cookies = savedCookies() ?: error("YouTube Music is not linked.")
-            val root = postInnertube(cookies, "search", buildSearchBody(query, videos), "innertube_search")
+            savedCookies() ?: error("YouTube Music is not linked.")
+            val root = postInnertube("", "search", buildSearchBody(query, videos), "innertube_search")
             YouTubeMusicParser.parseTracks(root).also { tracks ->
                 Log.i(TAG, "searchTracks: videos=$videos found ${tracks.size}, first ${tracks.take(3).map { it.sourceId }}")
             }
@@ -654,6 +654,14 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun recordSearch(query: String): Unit = withContext(ioDispatcher) {
+        val cookies = savedCookies()?.takeIf { it.isNotBlank() }
+        if (cookies == null || query.isBlank()) return@withContext
+        runCatchingCancellable {
+            postInnertube(cookies, "search", buildJsonObject { put("query", query.trim()) }, "innertube_submitted_search")
+        }.onFailure { Log.w(TAG, "recordSearch: failed: ${it.logSummary()}") }
+    }
+
     override suspend fun searchPlaylists(
         query: String,
         limit: Int,
@@ -661,7 +669,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         if (query.isBlank() || limit <= 0) return@withContext Result.success(emptyList())
         try {
             val root = postInnertube(
-                cookies = savedCookies().orEmpty(),
+                cookies = "",
                 endpoint = "search",
                 payload = buildPlaylistSearchBody(query.trim()),
                 transport = "innertube_playlist_search",

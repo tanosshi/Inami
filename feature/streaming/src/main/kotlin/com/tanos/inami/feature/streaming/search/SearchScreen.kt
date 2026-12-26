@@ -153,7 +153,7 @@ fun SearchScreen(
             downloadedTitles = downloadedTitles,
             onQueryChange = searchViewModel::onQueryChange,
             onClearQuery = searchViewModel::clearQuery,
-            onSubmit = searchViewModel::submitQuery,
+            onSubmit = searchViewModel::submitTypedQuery,
             suggestions = suggestions,
             onSuggestion = searchViewModel::applySuggestion,
             onRemoveRecentSearch = searchViewModel::removeRecentSearch,
