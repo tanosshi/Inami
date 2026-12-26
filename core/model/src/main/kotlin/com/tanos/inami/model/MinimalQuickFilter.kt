@@ -35,8 +35,14 @@ fun String.withoutUploadLabels(): String {
 
 private fun String.cleanTitle(): String = withoutUploadLabels().withoutReleaseSuffix()
 
-fun String.isUnknownArtistName(): Boolean =
-    trim().equals("<unknown>", ignoreCase = true)
+/** Every name a missing artist tag was ever stored or shown as; [excludeUnknownArtistSql] is the same rule in SQL. */
+private val unknownArtistNames = setOf("<unknown>", "unknown artist")
+
+fun String.isUnknownArtistName(): Boolean = trim().lowercase() in unknownArtistNames
+
+/** SQL condition that keeps the rows whose [column] names a real artist. */
+fun excludeUnknownArtistSql(column: String): String =
+    "LOWER(TRIM($column)) NOT IN (${unknownArtistNames.joinToString { "'$it'" }})"
 
 private fun String.withoutMatchingArtistPrefix(artist: String?): String {
     val separator = artistTitleSeparator.find(this) ?: return this

@@ -48,6 +48,7 @@ import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.NotificationSmallIcon
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
+import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerStyle
@@ -57,6 +58,8 @@ import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.SavedPlayerLook
+import com.tanos.inami.model.SongGapRange
+import com.tanos.inami.model.SoundShape
 import com.tanos.inami.model.SongTransition
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamingFallbackSettings
@@ -339,7 +342,18 @@ internal class SettingsDataStore(
 
         fun setNormalizationMode(mode: NormalizationMode) { prefs[Keys.NORMALIZATION] = mode.name }
         fun setPreAmpDb(db: Float) { prefs[Keys.PRE_AMP_DB] = db }
+        fun setFadeOnPause(enabled: Boolean) { prefs[Keys.FADE_ON_PAUSE] = enabled }
+        fun setPlayOnHeadphones(enabled: Boolean) { prefs[Keys.PLAY_ON_HEADPHONES] = enabled }
+        fun setPlayAlongsideApps(enabled: Boolean) { prefs[Keys.PLAY_ALONGSIDE_APPS] = enabled }
+        fun setSoundShape(shape: SoundShape) { prefs[Keys.SOUND_SHAPE] = settingsJson.encodeToString(shape.sanitized()) }
+        fun setSongGapSeconds(seconds: Int) { prefs[Keys.SONG_GAP_SECONDS] = seconds.coerceIn(SongGapRange) }
+        fun setHideExplicitSongs(enabled: Boolean) { prefs[Keys.HIDE_EXPLICIT_SONGS] = enabled }
         fun setSkipSilence(enabled: Boolean) { prefs[Keys.SKIP_SILENCE] = enabled }
+        fun setPlaybackRate(rate: PlaybackRate) {
+            prefs[Keys.PLAYBACK_SPEED] = rate.speed
+            prefs[Keys.PLAYBACK_PITCH_SEMITONES] = rate.semitones
+            prefs[Keys.SPEED_PITCH_LINKED] = rate.linked
+        }
         fun setAutomaticSleepTimerEnabled(enabled: Boolean) {
             prefs[Keys.AUTO_SLEEP_TIMER_ENABLED] = enabled
         }
@@ -775,7 +789,15 @@ internal class SettingsDataStore(
         val LAUNCHER_NAME = stringPreferencesKey("launcher_name")
         val NORMALIZATION = stringPreferencesKey("normalization_mode")
         val PRE_AMP_DB = floatPreferencesKey("pre_amp_db")
+        val FADE_ON_PAUSE = booleanPreferencesKey("fade_on_pause")
+        val PLAY_ON_HEADPHONES = booleanPreferencesKey("play_on_headphones")
+        val PLAY_ALONGSIDE_APPS = booleanPreferencesKey("play_alongside_apps")
+        val SOUND_SHAPE = stringPreferencesKey("sound_shape")
+        val SONG_GAP_SECONDS = intPreferencesKey("song_gap_seconds")
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+        val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
+        val PLAYBACK_PITCH_SEMITONES = intPreferencesKey("playback_pitch_semitones")
+        val SPEED_PITCH_LINKED = booleanPreferencesKey("speed_pitch_linked")
         val AUTO_SLEEP_TIMER_ENABLED = booleanPreferencesKey("auto_sleep_timer_enabled")
         val AUTO_SLEEP_TIMER_SCHEDULE = stringPreferencesKey("auto_sleep_timer_schedule")
         val AUTO_SLEEP_TIMER_BEDTIME_MINUTES =
@@ -898,6 +920,7 @@ internal class SettingsDataStore(
         val FRESH_MIX_SUGGESTIONS = booleanPreferencesKey("fresh_mix_suggestions")
         val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val YOUTUBE_DNS = stringPreferencesKey("youtube_dns")
+        val HIDE_EXPLICIT_SONGS = booleanPreferencesKey("hide_explicit_songs")
         val AI_MUSIC = stringPreferencesKey("ai_music")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val ENSURE_YOUTUBE_MUSIC_RESULTS = booleanPreferencesKey("ensure_youtube_music_results")
@@ -1033,7 +1056,19 @@ internal class SettingsDataStore(
                 ?: defaults.enabledTabs,
             normalizationMode = enumOrDefault(this[Keys.NORMALIZATION], defaults.normalizationMode),
             preAmpDb = this[Keys.PRE_AMP_DB] ?: defaults.preAmpDb,
+            fadeOnPause = this[Keys.FADE_ON_PAUSE] ?: defaults.fadeOnPause,
+            playOnHeadphones = this[Keys.PLAY_ON_HEADPHONES] ?: defaults.playOnHeadphones,
+            playAlongsideApps = this[Keys.PLAY_ALONGSIDE_APPS] ?: defaults.playAlongsideApps,
+            soundShape = this[Keys.SOUND_SHAPE]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<SoundShape>(encoded).sanitized() }.getOrNull() }
+                ?: defaults.soundShape,
+            songGapSeconds = (this[Keys.SONG_GAP_SECONDS] ?: defaults.songGapSeconds).coerceIn(SongGapRange),
             skipSilence = this[Keys.SKIP_SILENCE] ?: defaults.skipSilence,
+            playbackRate = PlaybackRate.of(
+                this[Keys.PLAYBACK_SPEED],
+                this[Keys.PLAYBACK_PITCH_SEMITONES],
+                this[Keys.SPEED_PITCH_LINKED],
+            ),
             automaticSleepTimerEnabled = this[Keys.AUTO_SLEEP_TIMER_ENABLED]
                 ?: defaults.automaticSleepTimerEnabled,
             automaticSleepTimerSchedule = enumOrDefault(
@@ -1250,6 +1285,7 @@ internal class SettingsDataStore(
             lastFmRecommendationImprovementEnabled = this[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT]
                 ?: defaults.lastFmRecommendationImprovementEnabled,
             youTubeDns = enumOrDefault(this[Keys.YOUTUBE_DNS], defaults.youTubeDns),
+            hideExplicitSongs = this[Keys.HIDE_EXPLICIT_SONGS] ?: defaults.hideExplicitSongs,
             aiMusic = this[Keys.AI_MUSIC]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.AiMusicSettings>(encoded) }.getOrNull() }
                 ?: defaults.aiMusic,

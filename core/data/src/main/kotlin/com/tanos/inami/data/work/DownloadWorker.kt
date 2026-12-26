@@ -408,21 +408,6 @@ internal class DownloadWorker @AssistedInject constructor(
         KEY_BYTES_PER_SECOND to transfer.bytesPerSecond,
     )
 
-    private fun failureKind(reason: String): DownloadFailureKind {
-        val normalized = reason.lowercase()
-        return when {
-            "requested format" !in normalized && UNAVAILABLE_SOURCE_HINTS.any(normalized::contains) ->
-                DownloadFailureKind.SOURCE_UNAVAILABLE
-            listOf("no space", "enospc", "disk full", "storage full").any(normalized::contains) ->
-                DownloadFailureKind.STORAGE_FULL
-            listOf("permission", "access denied", "eacces", "securityexception").any(normalized::contains) ->
-                DownloadFailureKind.DESTINATION_PERMISSION
-            listOf("timeout", "network", "connection", "dns", "http").any(normalized::contains) ->
-                DownloadFailureKind.NETWORK
-            else -> DownloadFailureKind.PROCESSING
-        }
-    }
-
     private fun mediaScan(uri: String) {
         // SAF document URIs are scanned by the system; trigger a scan for the underlying path when
         runCatching {
@@ -441,9 +426,8 @@ internal class DownloadWorker @AssistedInject constructor(
     ): Result {
         // A cancelled yt-dlp process ends in an error; it is still the user's cancel, not a failure.
         if (downloadId in cancellations) return cancelled()
-        val shownReason = if (kind == DownloadFailureKind.SOURCE_UNAVAILABLE) UNAVAILABLE_SOURCE_REASON else reason
-        val safeReason = ProviderDiagnostics.redact(shownReason).take(MAX_FAILURE_LENGTH)
-        Log.e(TAG, "Download $id failed: $safeReason")
+        Log.e(TAG, "Download $id failed: ${ProviderDiagnostics.redact(reason).take(MAX_FAILURE_LENGTH)}")
+        val safeReason = ProviderDiagnostics.redact(shownFailure(reason, kind)).take(MAX_FAILURE_LENGTH)
         telemetry.record("download", "failed:${kind.name}")
         // Reported as success with a failure payload: a FAILED request would also fail every download queued
         // behind it in the same lane, and those would show no reason at all.
@@ -505,15 +489,46 @@ internal class DownloadWorker @AssistedInject constructor(
         private const val UNKNOWN_TOTAL_BYTES = -1L
         private const val MAX_PROGRESS_LINE_LENGTH = 240
         private const val MAX_FAILURE_LENGTH = 500
-        private const val UNAVAILABLE_SOURCE_REASON = "This YouTube upload is unavailable: removed, private or blocked in your region."
-        private val UNAVAILABLE_SOURCE_HINTS = listOf(
-            "video unavailable",
-            "video is not available",
-            "private video",
-            "has been removed",
-            "has been terminated",
-            "available in your country",
-        )
-
     }
+}
+
+private val SIGN_IN_CHECK_HINTS = listOf("not a bot", "sign in to confirm", "po token")
+private val UNAVAILABLE_SOURCE_HINTS = listOf(
+    "video unavailable",
+    "video is not available",
+    "private video",
+    "has been removed",
+    "has been terminated",
+    "available in your country",
+)
+private val TOOL_OUTPUT = Regex("""(ERROR|WARNING):|Traceback|yt-dlp|YoutubeDL""")
+
+internal fun failureKind(reason: String): DownloadFailureKind {
+    val normalized = reason.lowercase()
+    return when {
+        // The answer carries links, so it has to be recognised before the "http" of a lost connection.
+        SIGN_IN_CHECK_HINTS.any(normalized::contains) -> DownloadFailureKind.SIGN_IN_CHECK
+        "requested format" !in normalized && UNAVAILABLE_SOURCE_HINTS.any(normalized::contains) ->
+            DownloadFailureKind.SOURCE_UNAVAILABLE
+        listOf("no space", "enospc", "disk full", "storage full").any(normalized::contains) ->
+            DownloadFailureKind.STORAGE_FULL
+        listOf("permission", "access denied", "eacces", "securityexception").any(normalized::contains) ->
+            DownloadFailureKind.DESTINATION_PERMISSION
+        listOf("timeout", "network", "connection", "dns", "http", "address associated", "resolve host").any(normalized::contains) ->
+            DownloadFailureKind.NETWORK
+        else -> DownloadFailureKind.PROCESSING
+    }
+}
+
+/** What the user reads. The downloader's own output only goes to the log. */
+internal fun shownFailure(reason: String, kind: DownloadFailureKind): String = when {
+    kind == DownloadFailureKind.SOURCE_UNAVAILABLE ->
+        "This YouTube upload is unavailable: removed, private or blocked in your region."
+    kind == DownloadFailureKind.SIGN_IN_CHECK ->
+        "YouTube asked for a sign-in check. Try again later, or connect your YouTube account in Settings › Accounts & sources."
+    !TOOL_OUTPUT.containsMatchIn(reason) -> reason
+    kind == DownloadFailureKind.NETWORK -> "The connection dropped. Check it and try again."
+    kind == DownloadFailureKind.STORAGE_FULL -> "Your storage is full. Free some space and try again."
+    kind == DownloadFailureKind.DESTINATION_PERMISSION -> "Inami can't write to the download folder. Choose it again."
+    else -> "This song couldn't be downloaded. Try again, or pick another version."
 }

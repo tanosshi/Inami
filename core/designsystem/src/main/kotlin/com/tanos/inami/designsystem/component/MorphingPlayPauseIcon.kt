@@ -5,10 +5,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -25,42 +24,33 @@ fun MorphingPlayPauseIcon(
         label = "playPauseMorph",
     )
     val color = LocalContentColor.current
-    val density = LocalDensity.current
+    val path = remember { Path() }
 
     Canvas(
         modifier = modifier.semantics {
             contentDescription = if (isPlaying) "Pause" else "Play"
         },
     ) {
-        fun Path.moveTo(point: Offset) = moveTo(point.x, point.y)
-        fun Path.lineTo(point: Offset) = lineTo(point.x, point.y)
-        fun point(playX: Float, playY: Float, pauseX: Float, pauseY: Float): Offset = Offset(
-            x = with(density) { (playX + (pauseX - playX) * progress).dp.toPx() },
-            y = with(density) { (playY + (pauseY - playY) * progress).dp.toPx() },
-        )
-
-        val topHalf = Path().apply {
-            moveTo(point(9f, 6f, 8f, 6f))
-            lineTo(point(21f, 13f, 13f, 6f))
-            lineTo(point(9f, 13f, 13f, 20f))
-            lineTo(point(9f, 13f, 8f, 20f))
-            close()
-        }
-        val bottomHalf = Path().apply {
-            moveTo(point(9f, 13f, 17f, 6f))
-            lineTo(point(21f, 13f, 22f, 6f))
-            lineTo(point(9f, 20f, 22f, 20f))
-            lineTo(point(9f, 13f, 17f, 20f))
-            close()
+        val left = (size.width - 30.dp.toPx()) / 2f
+        val top = (size.height - 26.dp.toPx()) / 2f
+        fun corner(playX: Float, playY: Float, pauseX: Float, pauseY: Float, first: Boolean = false) {
+            val x = left + (playX + (pauseX - playX) * progress).dp.toPx()
+            val y = top + (playY + (pauseY - playY) * progress).dp.toPx()
+            if (first) path.moveTo(x, y) else path.lineTo(x, y)
         }
 
-        val origin = Offset(
-            (size.width - with(density) { 30.dp.toPx() }) / 2f,
-            (size.height - with(density) { 26.dp.toPx() }) / 2f,
-        )
-        topHalf.translate(origin)
-        bottomHalf.translate(origin)
-        drawPath(topHalf, color)
-        drawPath(bottomHalf, color)
+        // One path, and halves that overlap: two separately smoothed edges on the same line leave a hairline.
+        path.reset()
+        corner(9f, 6f, 8f, 6f, first = true)
+        corner(21f, 13f, 13f, 6f)
+        corner(9f, 13f, 13f, 20f)
+        corner(9f, 13f, 8f, 20f)
+        path.close()
+        corner(9f, 12.5f, 17f, 6f, first = true)
+        corner(21f, 13f, 22f, 6f)
+        corner(9f, 20f, 22f, 20f)
+        corner(9f, 13f, 17f, 20f)
+        path.close()
+        drawPath(path, color)
     }
 }

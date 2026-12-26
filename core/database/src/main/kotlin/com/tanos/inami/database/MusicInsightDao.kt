@@ -23,6 +23,18 @@ data class InsightTotalsRow(
     val artists: Int,
 )
 
+data class HistoryExportRow(
+    val id: Long,
+    val playedAtSec: Long,
+    val title: String?,
+    val artist: String?,
+    val album: String?,
+    val msPlayed: Long,
+    val durationMs: Long?,
+    val completed: Boolean,
+    val sourceUrl: String?,
+)
+
 data class InsightDiscoveryRow(val songs: Int, val msPlayed: Long)
 
 data class InsightDayRow(val day: String, val msPlayed: Long, val plays: Int)
@@ -64,6 +76,15 @@ interface MusicInsightDao {
 
     @Query("SELECT COALESCE(MAX(id), 0) FROM play_events")
     fun observeLatestEventId(): Flow<Long>
+
+    /** Every listen in the order it was recorded, one page at a time. */
+    @Query(
+        "SELECT p.id AS id, p.playedAtSec AS playedAtSec, COALESCE(s.title, p.title) AS title, " +
+            "COALESCE(s.artist, p.artist) AS artist, s.album AS album, p.msPlayed AS msPlayed, " +
+            "COALESCE(s.durationMs, p.durationMs) AS durationMs, p.completed AS completed, p.sourceUrl AS sourceUrl " +
+            "FROM play_events p LEFT JOIN songs s ON s.id = p.songId WHERE p.id > :afterId ORDER BY p.id LIMIT :limit",
+    )
+    suspend fun historyAfter(afterId: Long, limit: Int): List<HistoryExportRow>
 
     @Query("SELECT MIN(playedAtSec) FROM play_events")
     suspend fun firstPlaySec(): Long?

@@ -2,11 +2,14 @@ package com.tanos.inami.playback.audio
 
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import com.tanos.inami.externalaudio.Dsd
+import com.tanos.inami.playback.queue.MediaItemMapper
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +24,8 @@ data class SourceStage(
     val bitsPerSample: Int? = null,
     val bitrate: Int? = null,
     val dsdRateHz: Int? = null,
+    /** The song this describes. Around a crossfade the app already shows another one. */
+    val songId: Long? = null,
 )
 
 data class DecoderStage(
@@ -35,8 +40,9 @@ data class DspStage(
     val normalization: Boolean = false,
     val equalizer: Boolean = false,
     val peakGuard: Boolean = false,
+    val soundShape: Boolean = false,
 ) {
-    val transparent: Boolean get() = gainDb == 0f && !normalization && !equalizer && !peakGuard
+    val transparent: Boolean get() = gainDb == 0f && !normalization && !equalizer && !peakGuard && !soundShape
 }
 
 data class MixerStage(
@@ -84,26 +90,42 @@ class AudioPipelineMonitor @Inject constructor() {
     @Volatile private var clippedSamples = 0L
 
     val analyticsListener: AnalyticsListener = object : AnalyticsListener {
+        /** The decoder starts on the next song while the end of the current one still plays. */
+        private var upcoming: SourceStage? = null
+
         override fun onAudioInputFormatChanged(
             eventTime: AnalyticsListener.EventTime,
             format: Format,
             decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
         ) {
-            mutableSnapshot.update {
-                it.copy(
-                    source = SourceStage(
-                        codec = codecLabel(format),
-                        dsdRateHz = format.sampleRate.takeIf { format.sampleMimeType == Dsd.MIME_TYPE },
-                        sampleRateHz = format.sampleRate.takeIf { rate -> rate > 0 },
-                        channelCount = format.channelCount.takeIf { count -> count > 0 },
-                        bitsPerSample = if (format.sampleMimeType == Dsd.MIME_TYPE) 1 else bitsFor(format.pcmEncoding),
-                        bitrate = (format.averageBitrate.takeIf { rate -> rate > 0 } ?: format.bitrate)
-                            .takeIf { rate -> rate > 0 },
-                    ),
-                )
-            }
+            val source = SourceStage(
+                codec = codecLabel(format),
+                dsdRateHz = format.sampleRate.takeIf { format.sampleMimeType == Dsd.MIME_TYPE },
+                sampleRateHz = format.sampleRate.takeIf { rate -> rate > 0 },
+                channelCount = format.channelCount.takeIf { count -> count > 0 },
+                bitsPerSample = if (format.sampleMimeType == Dsd.MIME_TYPE) 1 else bitsFor(format.pcmEncoding),
+                bitrate = (format.averageBitrate.takeIf { rate -> rate > 0 } ?: format.bitrate)
+                    .takeIf { rate -> rate > 0 },
+                songId = eventTime.songId(),
+            )
+            val readsAhead = eventTime.mediaPeriodId != null && eventTime.currentMediaPeriodId != null &&
+                eventTime.mediaPeriodId != eventTime.currentMediaPeriodId
+            if (readsAhead) upcoming = source else show(source)
+        }
+
+        override fun onMediaItemTransition(eventTime: AnalyticsListener.EventTime, mediaItem: MediaItem?, reason: Int) {
+            upcoming?.let(::show)
+        }
+
+        private fun show(source: SourceStage) {
+            upcoming = null
+            mutableSnapshot.update { it.copy(source = source) }
             clippedSamples = 0
         }
+
+        private fun AnalyticsListener.EventTime.songId(): Long? =
+            if (windowIndex !in 0 until timeline.windowCount) null
+            else MediaItemMapper.songIdOf(timeline.getWindow(windowIndex, Timeline.Window()).mediaItem.mediaId)
 
         override fun onAudioDecoderInitialized(
             eventTime: AnalyticsListener.EventTime,

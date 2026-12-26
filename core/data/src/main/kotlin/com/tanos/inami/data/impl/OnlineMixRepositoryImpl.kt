@@ -19,6 +19,7 @@ import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.model.OnlineMixKind
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.isUnknownArtistName
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -106,7 +107,7 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
     /** The seed song first, then the rest of the session, without repeats. */
     private fun sessionOf(request: OnlineMixRequest): List<OnlineMixSeed> =
         (listOf(OnlineMixSeed(request.seedTitle, request.seedArtist)) + request.sessionSeeds)
-            .filter { it.title.isNotBlank() && it.artist.isNotBlank() && !it.artist.equals(UNKNOWN_ARTIST, ignoreCase = true) }
+            .filter { it.title.isNotBlank() && it.artist.isNotBlank() && !it.artist.isUnknownArtistName() }
             .distinctBy { identityKey(it.artist, it.title) }
             .take(MAX_SESSION_SEEDS)
 
@@ -164,7 +165,7 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
 
     private suspend fun underplayed(request: OnlineMixRequest, session: List<OnlineMixSeed>, random: Random): List<Idea> {
         val artists = (session.map(OnlineMixSeed::artist) + request.seedArtist + playStatsDao.topArtists(TOP_ARTISTS).first().map { it.name })
-            .filter { it.isNotBlank() && !it.equals(UNKNOWN_ARTIST, ignoreCase = true) }
+            .filter { it.isNotBlank() && !it.isUnknownArtistName() }
             .distinctBy { it.lowercase() }
         if (artists.isEmpty()) return emptyList()
         // Artists of this session first: a favourite from another mood would break it.
@@ -244,7 +245,6 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
     }
 
     private companion object {
-        const val UNKNOWN_ARTIST = "<unknown>"
         const val SIMILAR_LIMIT = 40
         const val SIMILAR_ARTIST_LIMIT = 8
         const val CLOSE_ARTISTS = 4

@@ -24,6 +24,8 @@ data class NetworkingSettings(
     /** Holds back what [saver] lists while [savingData]. */
     val dataSaver: Boolean = false,
     val saver: DataSaverChoices = DataSaverChoices(),
+    /** Online songs always play in their smaller size, saving data or not. */
+    val smallStreams: Boolean = false,
     /** Live device connectivity, never stored. */
     @Transient val connected: Boolean = true,
     @Transient val metered: Boolean = false,
@@ -34,6 +36,8 @@ data class NetworkingSettings(
     val savingData: Boolean get() = dataSaver && (metered || saver.always)
 
     fun holdsBack(topic: SaverTopic): Boolean = savingData && saver.holds(topic)
+
+    val playsSmallStreams: Boolean get() = smallStreams || holdsBack(SaverTopic.STREAMS)
 
     val preloadsOnlineSongs: Boolean get() = onlineSongPreloadingEnabled && !holdsBack(SaverTopic.PRELOADING)
     val fetchesCommentsAhead: Boolean get() = automaticCommentFetchEnabled && !holdsBack(SaverTopic.COMMENTS) && !isOffline
@@ -123,6 +127,13 @@ data class AppSettings(
     val normalizationMode: NormalizationMode = NormalizationMode.OFF,
     val preAmpDb: Float = 0f,
     val skipSilence: Boolean = false,
+    val playbackRate: PlaybackRate = PlaybackRate(),
+    val soundShape: SoundShape = SoundShape(),
+    val fadeOnPause: Boolean = false,
+    val playOnHeadphones: Boolean = false,
+    val playAlongsideApps: Boolean = false,
+    /** Silence between songs without gapless or crossfade; 0 keeps the short pause that was always there. */
+    val songGapSeconds: Int = 0,
     val sleepTimerFadeOut: Boolean = true,
     val automaticSleepTimerEnabled: Boolean = false,
     val automaticSleepTimerSchedule: AutomaticSleepTimerSchedule = AutomaticSleepTimerSchedule.MIDNIGHT,
@@ -239,6 +250,8 @@ data class AppSettings(
     val ensureYouTubeMusicResults: Boolean = true,
     val youTubeDns: DnsService = DnsService.PHONE,
     val aiMusic: AiMusicSettings = AiMusicSettings(),
+    /** Leaves songs YouTube Music marks as explicit out of search, radio and suggestions. */
+    val hideExplicitSongs: Boolean = false,
     val youtubeMusicAutoDownloadPlaylists: Boolean = false,
     val youtubeMusicAutoDownloadLiked: Boolean = false,
     val newPipeResolveAmount: Int = 4,
@@ -278,7 +291,7 @@ data class AppSettings(
 
     /** Peers send whole, often lossless files, so none are streamed while data is saved. */
     val streamsFromPeers: Boolean
-        get() = soulseekStreamingActive && !networking.holdsBack(SaverTopic.STREAMS)
+        get() = soulseekStreamingActive && !networking.playsSmallStreams
 
     val soulseekEnabled: Boolean
         get() = soulseekSearchEnabled || soulseekStreamingEnabled
@@ -551,6 +564,8 @@ enum class NotificationPlayerAction {
     NEXT,
     AUTOPLAY,
     AMBIENCE,
+    SEEK_BACK,
+    SEEK_FORWARD,
 }
 
 val DEFAULT_NOTIFICATION_PLAYER_ACTIONS: List<NotificationPlayerAction> = listOf(
@@ -564,6 +579,25 @@ fun normalizeNotificationPlayerActions(
     actions: List<NotificationPlayerAction>,
 ): List<NotificationPlayerAction> = actions.distinct().take(4).ifEmpty {
     listOf(NotificationPlayerAction.AUTOPLAY)
+}
+
+private val NOTIFICATION_BUTTON_ORDER = listOf(
+    NotificationPlayerAction.SHUFFLE,
+    NotificationPlayerAction.SEEK_BACK,
+    NotificationPlayerAction.PREVIOUS,
+    NotificationPlayerAction.NEXT,
+    NotificationPlayerAction.SEEK_FORWARD,
+    NotificationPlayerAction.AUTOPLAY,
+    NotificationPlayerAction.AMBIENCE,
+    NotificationPlayerAction.STOP,
+)
+
+/** Puts a new button where people expect it, so "Back 10 s" lands before "Next" without moving it by hand. */
+fun List<NotificationPlayerAction>.withNotificationAction(action: NotificationPlayerAction): List<NotificationPlayerAction> {
+    if (action in this) return this
+    val rank = NOTIFICATION_BUTTON_ORDER.indexOf(action)
+    val before = indexOfFirst { NOTIFICATION_BUTTON_ORDER.indexOf(it) > rank }
+    return toMutableList().apply { add(if (before < 0) size else before, action) }
 }
 
 const val DEFAULT_MAX_CONCURRENT_DOWNLOADS = 4

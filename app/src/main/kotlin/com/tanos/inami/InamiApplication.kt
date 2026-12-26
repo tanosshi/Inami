@@ -19,6 +19,7 @@ import coil3.memory.MemoryCache
 import coil3.toBitmap
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.ambience.AmbienceShortcuts
+import com.tanos.inami.feature.shell.LauncherShortcuts
 import com.tanos.inami.data.internal.ChosenHostsTracker
 import com.tanos.inami.data.metadata.ArtworkDiskCache
 import com.tanos.inami.data.metadata.DataSaverImageInterceptor
@@ -248,7 +249,10 @@ class InamiApplication : Application(), Configuration.Provider {
                     runStartupTask("Home screen widgets") { widgetSync.get().start() }
                 }
                 launch {
-                    runStartupTask("Ambience shortcut") { ambienceShortcuts.get().offerFirst() }
+                    runStartupTask("Launcher shortcuts") {
+                        LauncherShortcuts.publish(this@InamiApplication, MainActivity::class.java)
+                        ambienceShortcuts.get().offerFirst()
+                    }
                 }
                 launch {
                     runStartupTask("Image disk cache") {

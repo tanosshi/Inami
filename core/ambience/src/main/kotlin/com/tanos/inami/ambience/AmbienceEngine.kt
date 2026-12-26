@@ -159,9 +159,16 @@ internal class AmbienceEngine @Inject constructor(
     private val musicListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _musicPlaying.value = isPlaying
+            if (isPlaying && _state.value.isOn) playedOverMusic = true
             reconcile()
         }
     }
+
+    private var playedOverMusic = false
+
+    /** The music that played over this Ambience and is paused now. Headphone buttons belong to it, not to Ambience. */
+    val pausedMusic: Player?
+        get() = musicPlayer?.takeIf { playedOverMusic && !it.isPlaying && it.mediaItemCount > 0 }
 
     init {
         scope.launch {
@@ -204,6 +211,7 @@ internal class AmbienceEngine @Inject constructor(
         afterFade = null
         signals.start(watchScreenOff = _settings.value.stopWhenLocked)
         val wasPaused = _state.value.status == AmbienceStatus.PAUSED
+        if (_musicPlaying.value) playedOverMusic = true
         _state.update { it.copy(sound = target, status = AmbienceStatus.PLAYING, holdReason = null) }
         val deck = decks[activeDeck]
         if (wasPaused && loadedSound == target && deck != null && deck.clip >= 0) {
@@ -236,6 +244,7 @@ internal class AmbienceEngine @Inject constructor(
     private fun stop(fadeMs: Long) {
         val current = _state.value
         if (current.status == AmbienceStatus.STOPPED) return
+        playedOverMusic = false
         timerJob?.cancel()
         releaseJob?.cancel()
         signals.stop()

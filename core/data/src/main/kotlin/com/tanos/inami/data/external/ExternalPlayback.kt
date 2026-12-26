@@ -337,7 +337,7 @@ class ExternalPlayback @Inject constructor(
     }
 }
 
-internal fun rankExternalSearch(songs: List<Song>, request: ExternalPlayRequest.Search): List<Song> {
+fun rankExternalSearch(songs: List<Song>, request: ExternalPlayRequest.Search): List<Song> {
     fun String.norm() = lowercase().filter(Char::isLetterOrDigit)
     val artist = request.artist?.norm()?.takeIf { it.isNotEmpty() }
     val album = request.album?.norm()?.takeIf { it.isNotEmpty() }

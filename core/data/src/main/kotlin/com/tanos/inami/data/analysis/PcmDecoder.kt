@@ -137,16 +137,17 @@ class PcmDecoder @Inject constructor(
      * Decodes several windows of one file through a single extractor and decoder, seeking through them in ascending
      * order so a density window that starts before the last tempo window never costs a jump back. [onFormat] runs once,
      * before the first samples, and never when nothing decodes. Throws [UnsupportedAudioException] for files no decoder
-     * here can read, and [DecodeException] for everything else.
+     * here can read, and [DecodeException] for everything else. Everything runs on [dispatcher], samples included.
      */
     suspend fun decodeRanges(
         uri: Uri,
         ranges: List<Range>,
         demuxer: AudioDemuxer.Kind = AudioDemuxer.Kind.PLATFORM,
+        dispatcher: CoroutineDispatcher = ioDispatcher,
         onFormat: (PcmFormat) -> Unit = {},
         onRangeStart: (rangeIndex: Int, timeUs: Long) -> Unit = { _, _ -> },
         onSamples: (rangeIndex: Int, samples: ShortArray, count: Int) -> Unit,
-    ): Unit = withContext(ioDispatcher) {
+    ): Unit = withContext(dispatcher) {
         if (ranges.isEmpty()) return@withContext
         val ordered = ranges.withIndex().sortedBy { it.value.startUs }
         val descriptor = try {

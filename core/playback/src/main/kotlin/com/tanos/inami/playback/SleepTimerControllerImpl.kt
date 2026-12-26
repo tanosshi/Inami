@@ -80,7 +80,8 @@ class SleepTimerControllerImpl @Inject constructor(
         val active = player ?: return false
         if (!active.isPlaying || active.repeatMode == Player.REPEAT_MODE_ONE) return false
         val duration = active.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: return false
-        return (duration - active.currentPosition) in 1L..FINISH_SONG_WITHIN_MS
+        val leftMs = ((duration - active.currentPosition) / active.playbackParameters.speed).toLong()
+        return leftMs in 1L..FINISH_SONG_WITHIN_MS
     }
 
     override fun startEndOfTrack() {
@@ -129,7 +130,9 @@ class SleepTimerControllerImpl @Inject constructor(
 
     val endOfTrackListener: Player.Listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (pauseAtEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+            // With "repeat one" the end of a song is a repeat, not an automatic step to another one.
+            val songEnded = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (pauseAtEndOfTrack && songEnded) {
                 player?.pause()
                 pauseAtEndOfTrack = false
                 _state.value = SleepTimerState.Inactive

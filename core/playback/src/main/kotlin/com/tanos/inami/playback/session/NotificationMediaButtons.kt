@@ -17,7 +17,7 @@ internal object NotificationMediaButtons {
         ambienceOn: Boolean = false,
     ): List<CommandButton> {
         val normalized = normalizeNotificationPlayerActions(actions)
-        val slots = slotsFor(normalized.size)
+        val slots = slotsFor(normalized)
         return normalized.mapIndexed { index, action ->
             action.toButton(
                 slot = slots[index],
@@ -29,14 +29,23 @@ internal object NotificationMediaButtons {
         }
     }
 
-    internal fun slotsFor(count: Int): List<Int> = when (count.coerceIn(1, 4)) {
+    internal fun slotsFor(actions: List<NotificationPlayerAction>): List<Int> = when (actions.size.coerceIn(1, 4)) {
         1 -> listOf(CommandButton.SLOT_CENTRAL)
         2 -> listOf(CommandButton.SLOT_BACK, CommandButton.SLOT_FORWARD)
-        3 -> listOf(
-            CommandButton.SLOT_BACK_SECONDARY,
-            CommandButton.SLOT_BACK,
-            CommandButton.SLOT_FORWARD,
-        )
+        3 -> if (actions[1] == NotificationPlayerAction.NEXT || actions[1] == NotificationPlayerAction.SEEK_FORWARD) {
+            // Next stays right of play when the extra button is the last one.
+            listOf(
+                CommandButton.SLOT_BACK,
+                CommandButton.SLOT_FORWARD,
+                CommandButton.SLOT_FORWARD_SECONDARY,
+            )
+        } else {
+            listOf(
+                CommandButton.SLOT_BACK_SECONDARY,
+                CommandButton.SLOT_BACK,
+                CommandButton.SLOT_FORWARD,
+            )
+        }
         else -> listOf(
             CommandButton.SLOT_BACK_SECONDARY,
             CommandButton.SLOT_BACK,
@@ -84,12 +93,18 @@ internal object NotificationMediaButtons {
             )
                 .setDisplayName(
                     when (repeatMode) {
-                        Player.REPEAT_MODE_ONE -> "Autoplay loop one"
-                        Player.REPEAT_MODE_ALL -> "Autoplay on"
-                        else -> "Autoplay off"
+                        Player.REPEAT_MODE_ONE -> "Repeat one"
+                        Player.REPEAT_MODE_ALL -> "Repeat all"
+                        else -> "Repeat off"
                     },
                 )
                 .setSessionCommand(InamiCommands.CYCLE_AUTOPLAY)
+            NotificationPlayerAction.SEEK_BACK -> CommandButton.Builder(CommandButton.ICON_SKIP_BACK_10)
+                .setDisplayName("Back 10 seconds")
+                .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+            NotificationPlayerAction.SEEK_FORWARD -> CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_10)
+                .setDisplayName("Forward 10 seconds")
+                .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
             NotificationPlayerAction.AMBIENCE -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(
                     if (ambienceOn) R.drawable.ic_notification_ambience_on else R.drawable.ic_notification_ambience_off,

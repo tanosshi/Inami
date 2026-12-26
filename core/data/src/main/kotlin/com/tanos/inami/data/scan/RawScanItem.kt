@@ -43,6 +43,6 @@ internal data class RawScanItem(
         albumGainDb = albumGainDb,
         bitrate = bitrate,
         sampleRate = sampleRate,
-        mimeType = mimeType ?: "",
+        mimeType = audioMimeType(displayName, mimeType) ?: "",
     )
 }

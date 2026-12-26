@@ -111,7 +111,7 @@ internal class MediaStoreScanner @Inject constructor(
                 val contentUri = ContentUris.withAppendedId(collection, id)
                 val albumId = cursor.getLong(albumIdCol)
                 val artworkUri = ContentUris.withAppendedId(ALBUM_ART_BASE, albumId).toString()
-                val album = cursor.getString(albumCol).orEmpty().ifBlank { UNKNOWN_ALBUM }
+                val album = cursor.getString(albumCol).knownTagOr(UNKNOWN_ALBUM)
                 val rawTrack = cursor.getInt(trackCol)
                 val trackNumber = if (rawTrack > 1000) rawTrack % 1000 else rawTrack
 
@@ -119,7 +119,7 @@ internal class MediaStoreScanner @Inject constructor(
                     id = id,
                     displayName = cursor.getString(displayNameCol).orEmpty(),
                     title = cursor.getString(titleCol).orEmpty().ifBlank { "Unknown" },
-                    artist = cursor.getString(artistCol).orEmpty().ifBlank { "Unknown Artist" },
+                    artist = cursor.getString(artistCol).knownTagOr("Unknown Artist"),
                     album = album,
                     durationMs = cursor.getLong(durationCol),
                     trackNumber = trackNumber,
@@ -158,6 +158,10 @@ internal class MediaStoreScanner @Inject constructor(
                 }
         }
     }
+
+    /** MediaStore writes a missing tag as [MediaStore.UNKNOWN_STRING], not as an empty one. */
+    private fun String?.knownTagOr(fallback: String): String =
+        orEmpty().takeUnless { it.isBlank() || it == MediaStore.UNKNOWN_STRING } ?: fallback
 
     private fun folderName(relativePath: String?, absolutePath: String?): String? =
         relativePath?.trimEnd('/')?.substringAfterLast('/')?.takeIf(String::isNotEmpty)

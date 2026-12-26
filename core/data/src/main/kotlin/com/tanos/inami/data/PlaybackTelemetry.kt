@@ -10,6 +10,7 @@ import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Scrobble
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.isUnknownArtistName
 import com.tanos.inami.model.onlineSongId
 import com.tanos.inami.model.onlineTrackKey
 import kotlinx.coroutines.CoroutineDispatcher
@@ -299,7 +300,7 @@ class PlaybackTelemetry @Inject constructor(
     }
 
     private fun isScrobblable(song: Song): Boolean =
-        song.title.isNotBlank() && song.artist.isNotBlank() && !song.artist.equals("<unknown>", ignoreCase = true) &&
+        song.title.isNotBlank() && song.artist.isNotBlank() && !song.artist.isUnknownArtistName() &&
             (song.durationMs <= 0L || song.durationMs >= MIN_THRESHOLD_MS) && song.source != SongSource.REMOTE &&
             !FakeLibrary.isFake(song.sourceUri)
 
@@ -318,7 +319,7 @@ class PlaybackTelemetry @Inject constructor(
     private fun Song.toScrobble(startedAtSec: Long, observedDurationMs: Long): Scrobble = Scrobble(
         track = title,
         artist = artist,
-        album = album.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) },
+        album = album.takeUnless { it.isBlank() || it.equals("<unknown>", ignoreCase = true) || it.equals("Unknown Album", ignoreCase = true) },
         durationSec = (durationOf(this, observedDurationMs) / 1000L).toInt().takeIf { it > 0 },
         timestampSec = startedAtSec,
     )

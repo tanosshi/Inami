@@ -1,5 +1,7 @@
 package com.tanos.inami.playback.audio
 
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -30,8 +32,10 @@ internal interface OutputRatePolicy {
  * resolution PCM and, with float output enabled, carries it to the output untouched.
  *
  * For speakers and Bluetooth the stream can then be resampled with libsoxr to the rate the output's
- * mixer runs at, so Android's own resampler never touches it. Speed changes need the mixer path, so
- * resampling stands aside while one is active.
+ * mixer runs at, so Android's own resampler never touches it.
+ *
+ * [delegate] changes speed and pitch for 16-bit PCM only and silently ignores them for anything deeper, so
+ * while either is off normal the stream is narrowed to 16 bits with dither and resampling stands aside.
  *
  * Long silence is left out before all of that, see [SilenceSkipper]. [delegate] never hears about it and
  * keeps its own clock.
@@ -43,6 +47,7 @@ internal class DspAudioSink(
     private val ratePolicy: OutputRatePolicy? = null,
     private val reporter: PipelineReporter? = null,
     private val routeSignature: (() -> Long)? = null,
+    private val pauseFade: PauseFade? = null,
 ) : ForwardingAudioSink(delegate) {
     private val levelMeter = PlayheadLevelMeter()
     private var processingEnabled = false
@@ -63,13 +68,23 @@ internal class DspAudioSink(
 
     private val silence = SilenceSkipper()
     private var listener: AudioSink.Listener? = null
-    private var speedChanged = false
+    private var requestedParameters = PlaybackParameters.DEFAULT
+    private var parametersPending = false
+    private var stretchOutput: ByteBuffer = EMPTY
+    private val stretchQuantizer = PcmSampleQuantizer()
     private var configured: Configured? = null
     private var appliedRouteSignature = 0L
+
+    private var playerVolume = 1f
+    private var volumeRamp: VolumeRamp? = null
+    private var fadingToPause = false
 
     private var streamOffsetUs = C.TIME_UNSET
     private var flushedSinceStreamChange = true
     private var streamBoundaryPending = false
+
+    /** True while speed or pitch is off normal, so what leaves here is no longer the file's own samples. */
+    val isStretching: Boolean get() = requestedParameters != PlaybackParameters.DEFAULT
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         configured = Configured(inputFormat, specifiedBufferSize, outputChannels?.copyOf())
@@ -90,7 +105,7 @@ internal class DspAudioSink(
             channelCount = format.channelCount
             sourceRateHz = format.sampleRate
             silence.configure(inputFormat.pcmEncoding, inputFormat.channelCount, inputFormat.sampleRate)
-            delegateFormat = configureResampler(inputFormat) ?: inputFormat
+            delegateFormat = configureResampler(inputFormat) ?: configureStretch(inputFormat) ?: inputFormat
         } else {
             silence.endOfStream()
             releaseConverter()
@@ -107,6 +122,9 @@ internal class DspAudioSink(
             channelCount = inputFormat.channelCount.takeIf { it > 0 },
         )
         super.configure(delegateFormat, specifiedBufferSize, outputChannels)
+        // The delegate falls back to normal speed whenever it meets a format it cannot stretch.
+        if (super.getPlaybackParameters() != requestedParameters) super.setPlaybackParameters(requestedParameters)
+        parametersPending = false
     }
 
     override fun handleBuffer(
@@ -115,7 +133,7 @@ internal class DspAudioSink(
         encodedAccessUnitCount: Int,
     ): Boolean {
         // Never halfway through a buffer: the delegate insists on getting that one again.
-        if (pendingOutput == null && rerouteIfNeeded()) return false
+        if (pendingOutput == null && reconfigureIfNeeded()) return false
         if (!processingEnabled) {
             return super.handleBuffer(buffer, silence.sinkTimeUs(presentationTimeUs), encodedAccessUnitCount)
         }
@@ -137,7 +155,8 @@ internal class DspAudioSink(
             }
             val frames = processed.remaining() / (pcmBytesPerSample(processedEncoding) * channelCount)
             lastBufferEndUs = pendingTimeUs + frames * C.MICROS_PER_SECOND / sourceRateHz
-            pendingOutput = converter?.let { resample(it, processed, frames) } ?: processed
+            pendingOutput = converter?.let { resample(it, processed, frames) }
+                ?: if (isStretching) narrowTo16Bit(processed, frames) else processed
         }
         val output = pendingOutput ?: return true
         val handled = super.handleBuffer(output, pendingTimeUs, encodedAccessUnitCount)
@@ -203,8 +222,63 @@ internal class DspAudioSink(
     override fun getSkipSilenceEnabled(): Boolean = silence.enabled
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
-        speedChanged = playbackParameters.speed != 1f || playbackParameters.pitch != 1f
-        super.setPlaybackParameters(playbackParameters)
+        val wasStretching = isStretching
+        requestedParameters = playbackParameters
+        if (configured != null && processingEnabled && (isStretching != wasStretching || parametersPending)) {
+            // Stretched and normal sound reach the delegate in different formats; [reconfigureIfNeeded] switches over.
+            parametersPending = true
+        } else {
+            super.setPlaybackParameters(playbackParameters)
+        }
+    }
+
+    override fun getPlaybackParameters(): PlaybackParameters =
+        if (configured == null || processingEnabled) requestedParameters else super.getPlaybackParameters()
+
+    override fun play() {
+        val softly = pauseFade?.take() == true
+        if (fadingToPause) {
+            // The delegate is still playing its way down.
+            fadingToPause = false
+            volumeRamp?.run { if (softly) rampTo(1f) else { stop(); jumpTo(1f) } }
+            return
+        }
+        val ramp = if (softly) rampOnThisThread() else null
+        if (ramp != null) {
+            ramp.jumpTo(0f)
+            super.play()
+            ramp.rampTo(1f)
+        } else {
+            volumeRamp?.run { stop(); jumpTo(1f) }
+            super.play()
+        }
+    }
+
+    /** The player shows the pause at once; the sound follows within a quarter of a second. */
+    override fun pause() {
+        if (fadingToPause) return
+        val ramp = if (pauseFade?.take() == true) rampOnThisThread() else null
+        if (ramp == null) {
+            volumeRamp?.stop()
+            super.pause()
+            return
+        }
+        fadingToPause = true
+        ramp.rampTo(0f) {
+            fadingToPause = false
+            super.pause()
+        }
+    }
+
+    override fun setVolume(volume: Float) {
+        playerVolume = volume
+        super.setVolume(volume * (volumeRamp?.factor ?: 1f))
+    }
+
+    private fun rampOnThisThread(): VolumeRamp? = volumeRamp ?: Looper.myLooper()?.let { looper ->
+        val handler = Handler(looper)
+        VolumeRamp(handler::postDelayed, handler::removeCallbacks) { factor -> super.setVolume(playerVolume * factor) }
+            .also { volumeRamp = it }
     }
 
     override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
@@ -216,6 +290,7 @@ internal class DspAudioSink(
     }
 
     override fun flush() {
+        if (fadingToPause) volumeRamp?.finish()
         flushedSinceStreamChange = true
         streamBoundaryPending = false
         clearPending()
@@ -228,6 +303,7 @@ internal class DspAudioSink(
     }
 
     override fun reset() {
+        if (fadingToPause) volumeRamp?.finish()
         flushedSinceStreamChange = true
         streamBoundaryPending = false
         streamOffsetUs = C.TIME_UNSET
@@ -247,7 +323,7 @@ internal class DspAudioSink(
     private fun configureResampler(inputFormat: Format): Format? {
         val policy = ratePolicy
         val target = policy
-            ?.takeUnless { speedChanged }
+            ?.takeUnless { isStretching }
             ?.targetRateHz(inputFormat)
             ?.takeIf { it > 0 && it != sourceRateHz }
         if (policy == null || target == null) {
@@ -269,6 +345,27 @@ internal class DspAudioSink(
             .setEncoderDelay((inputFormat.encoderDelay * ratio).roundToInt())
             .setEncoderPadding((inputFormat.encoderPadding * ratio).roundToInt())
             .build()
+    }
+
+    private fun configureStretch(inputFormat: Format): Format? {
+        if (!isStretching || inputFormat.pcmEncoding == C.ENCODING_PCM_16BIT) return null
+        stretchQuantizer.configure(channelCount)
+        return inputFormat.buildUpon().setPcmEncoding(C.ENCODING_PCM_16BIT).build()
+    }
+
+    private fun narrowTo16Bit(processed: ByteBuffer, frames: Int): ByteBuffer {
+        if (processedEncoding == C.ENCODING_PCM_16BIT) return processed
+        stretchOutput = ensureCapacity(stretchOutput, frames * channelCount * PCM_16_BYTES)
+        stretchOutput.clear()
+        processed.order(ByteOrder.LITTLE_ENDIAN)
+        repeat(frames) {
+            for (channel in 0 until channelCount) {
+                val sample = processed.readNormalizedSample(processedEncoding)
+                stretchQuantizer.write(stretchOutput, sample, C.ENCODING_PCM_16BIT, channel)
+            }
+        }
+        stretchOutput.flip()
+        return stretchOutput
     }
 
     private fun process(input: ByteBuffer): ByteBuffer {
@@ -348,12 +445,12 @@ internal class DspAudioSink(
         pendingInput = null
     }
 
-    private fun rerouteIfNeeded(): Boolean {
-        val signature = routeSignature ?: return false
+    private fun reconfigureIfNeeded(): Boolean {
         val current = configured ?: return false
-        val target = signature()
-        if (target == appliedRouteSignature) return false
+        val target = routeSignature?.invoke() ?: appliedRouteSignature
+        if (target == appliedRouteSignature && !parametersPending) return false
         appliedRouteSignature = target
+        parametersPending = false
         return try {
             configure(current.format, current.bufferSize, current.channels)
             true
@@ -400,6 +497,7 @@ internal class DspAudioSink(
     companion object {
         const val DOP_ENCODING_MARKER = -0x0D0D
         private const val FLOAT_BYTES = 4
+        private const val PCM_16_BYTES = 2
         private const val RESAMPLER_SLACK_FRAMES = 512
         private val EMPTY: ByteBuffer = ByteBuffer.allocateDirect(0)
     }

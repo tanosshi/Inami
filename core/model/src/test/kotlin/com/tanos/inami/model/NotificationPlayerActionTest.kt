@@ -33,4 +33,20 @@ class NotificationPlayerActionTest {
             normalizeNotificationPlayerActions(NotificationPlayerAction.entries),
         )
     }
+
+    @Test
+    fun `a new button lands where people expect it`() {
+        val buttons = listOf(NotificationPlayerAction.PREVIOUS, NotificationPlayerAction.NEXT)
+            .withNotificationAction(NotificationPlayerAction.SEEK_BACK)
+            .withNotificationAction(NotificationPlayerAction.SEEK_FORWARD)
+        assertEquals(
+            listOf(
+                NotificationPlayerAction.SEEK_BACK,
+                NotificationPlayerAction.PREVIOUS,
+                NotificationPlayerAction.NEXT,
+                NotificationPlayerAction.SEEK_FORWARD,
+            ),
+            buttons,
+        )
+    }
 }

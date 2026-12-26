@@ -98,6 +98,7 @@ object YouTubeMusicParser {
                 durationMs = durationText.toDurationMs(),
                 thumbnailUrl = renderer.findThumbnail(),
                 backend = StreamSource.NEWPIPE,
+                explicit = "MUSIC_EXPLICIT_BADGE" in renderer.findStrings("iconType"),
                 youtubeInfo = YouTubeMusicResultInfo(
                     // Official catalog audio; anything else is a video whose title may name the act.
                     resultType = "song".takeIf { renderer.findFirstString("musicVideoType") == "MUSIC_VIDEO_TYPE_ATV" },
@@ -166,7 +167,7 @@ object YouTubeMusicParser {
                 } else {
                     RecommendationContentType.UNKNOWN
                 },
-                explicit = null,
+                explicit = track.explicit,
                 playability = RecommendationPlayability.UNKNOWN,
                 channelIds = track.youtubeInfo?.channelIds.orEmpty(),
             )

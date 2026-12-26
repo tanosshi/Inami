@@ -61,7 +61,7 @@ internal class SongRadio(
             val existingIds = (0 until player.mediaItemCount)
                 .mapTo(hashSetOf()) { player.getMediaItemAt(it).mediaId }
             val additions = items
-                .filter { it.remoteId !in existingIds && aiMusicBlocklist.filter.value?.blocks(it) != true }
+                .filter { it.remoteId !in existingIds && aiMusicBlocklist.filter.value?.hides(it) != true }
                 .mapNotNull { it.applyMinimalQuickFilter(preferences.minimalQuickFilterEnabled) }
                 .map { MediaItemMapper.fromSpec(it.toPendingSpec()) }
             if (additions.isNotEmpty()) {

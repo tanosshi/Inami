@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -107,6 +108,14 @@ internal class CrossfadeController(
             stopTicker()
             stopOverlap(restorePrimaryVolume = true)
         }
+    }
+
+    /** A song that is fading in keeps pace with the one it replaces. */
+    fun onPlaybackParametersChanged(parameters: PlaybackParameters) {
+        val overlap = secondary ?: return
+        if (overlap.playbackParameters == parameters) return
+        overlap.playbackParameters = parameters
+        if (fading) announceTarget(overlap)
     }
 
     fun onPrimaryTransition(mediaItem: MediaItem?, reason: Int) {
@@ -245,8 +254,11 @@ internal class CrossfadeController(
         }
 
         val remainingMs = (trackDurationMs - primary.currentPosition).coerceAtLeast(0L)
-        val shaped = shapedPlan(nextIndex, trackDurationMs, remainingMs)
-        val startRemainingMs = shaped?.startRemainingMs ?: durationMs
+        // Everything up to here is song time. A fade lasts as long as set, however fast the song runs through it.
+        val speed = primary.playbackParameters.speed
+        val fadeSongMs = (durationMs * speed).toLong()
+        val shaped = shapedPlan(nextIndex, trackDurationMs, remainingMs, fadeSongMs)
+        val startRemainingMs = shaped?.startRemainingMs ?: fadeSongMs
         if (CrossfadeTrigger.shouldPreload(remainingMs, startRemainingMs)) {
             prime(nextIndex, shaped?.incomingStartMs ?: 0L)
         } else {
@@ -254,7 +266,7 @@ internal class CrossfadeController(
         }
 
         if (primedIndex == nextIndex && canBeginFade(remainingMs, startRemainingMs)) {
-            beginFade(remainingMs, shaped?.fadeMs ?: durationMs)
+            beginFade((remainingMs / speed).toLong(), ((shaped?.fadeMs ?: fadeSongMs) / speed).toLong())
         }
     }
 
@@ -262,14 +274,14 @@ internal class CrossfadeController(
      * The shaped plan for the current pair, decided the first time it is asked for. A plan whose fade should already
      * have started by the time the data is there is dropped for good, and the fixed crossfade runs instead.
      */
-    private fun shapedPlan(nextIndex: Int, trackDurationMs: Long, remainingMs: Long): CrossfadePlan? {
+    private fun shapedPlan(nextIndex: Int, trackDurationMs: Long, remainingMs: Long, fadeSongMs: Long): CrossfadePlan? {
         val current = primary.currentMediaItem ?: return null
         val next = runCatching { primary.getMediaItemAt(nextIndex) }.getOrNull() ?: return null
-        val key = "${current.mediaId}>${next.mediaId}@$durationMs"
+        val key = "${current.mediaId}>${next.mediaId}@$fadeSongMs"
         if (key == planKey) return plan
-        val candidate = runCatching { planFor(current, next, trackDurationMs, durationMs) }.getOrNull()
+        val candidate = runCatching { planFor(current, next, trackDurationMs, fadeSongMs) }.getOrNull()
         val decided = candidate?.takeIf { remainingMs > it.startRemainingMs }
-        if (candidate == null && remainingMs > durationMs + PLAN_DECISION_LEAD_MS) {
+        if (candidate == null && remainingMs > fadeSongMs + PLAN_DECISION_LEAD_MS) {
             return null
         }
         planKey = key
@@ -302,6 +314,7 @@ internal class CrossfadeController(
             overlap.volume = 0f
             // Both players have to pass over the same silence, or the handoff finds them at different places.
             overlap.skipSilenceEnabled = primary.skipSilenceEnabled
+            overlap.playbackParameters = primary.playbackParameters
             overlap.setMediaItem(item, startPositionMs)
             overlap.prepare()
             overlap.playWhenReady = false
@@ -349,6 +362,7 @@ internal class CrossfadeController(
                 positionMs = overlap.currentPosition.coerceAtLeast(0L),
                 sampledAtElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                 durationMs = overlap.duration.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0L) ?: 0L,
+                speed = overlap.playbackParameters.speed,
             ),
         )
     }
@@ -385,10 +399,13 @@ internal class CrossfadeController(
             overlap.volume = primaryBaseVolume
             seekPrimaryForHandoff(
                 targetIndex,
-                (overlap.currentPosition.coerceAtLeast(0L) + cachedSeekLeadMs),
+                overlap.currentPosition.coerceAtLeast(0L) + seekLeadSongMs(),
             )
         }
     }
+
+    /** How far the song moves on while the primary is still busy seeking. */
+    private fun seekLeadSongMs(): Long = (cachedSeekLeadMs * primary.playbackParameters.speed).toLong()
 
     private fun promoteTargetWhilePaused() {
         val overlap = secondary ?: run {
@@ -406,7 +423,7 @@ internal class CrossfadeController(
         primary.volume = 0f
         seekPrimaryForHandoff(
             targetIndex,
-            (overlap.currentPosition.coerceAtLeast(0L) + cachedSeekLeadMs),
+            overlap.currentPosition.coerceAtLeast(0L) + seekLeadSongMs(),
         )
     }
 
@@ -423,7 +440,7 @@ internal class CrossfadeController(
         handoffRampMode = CrossfadeHandoffRampMode.NONE
         handoffStableTicks = 0
         handoffPrimaryAdvanceTicks = 0
-        handoffSeekBiasMs = cachedSeekLeadMs
+        handoffSeekBiasMs = seekLeadSongMs()
         handoffSeekIssuedAtMs = 0L
         handoffPrimaryOutputStarted = !handoffTransitionRequested
         if (!handoffTransitionRequested) {

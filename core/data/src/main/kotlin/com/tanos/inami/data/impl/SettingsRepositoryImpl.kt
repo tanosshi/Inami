@@ -50,6 +50,7 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.SaverTopic
 import com.tanos.inami.model.SongTransition
+import com.tanos.inami.model.SoundShape
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.TabIndicatorStyle
@@ -210,7 +211,14 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setNormalizationMode(mode: NormalizationMode) = store.edit { it.setNormalizationMode(mode) }
     override suspend fun setPreAmpDb(db: Float) = store.edit { it.setPreAmpDb(db) }
+    override suspend fun setFadeOnPause(enabled: Boolean) = store.edit { it.setFadeOnPause(enabled) }
+    override suspend fun setPlayOnHeadphones(enabled: Boolean) = store.edit { it.setPlayOnHeadphones(enabled) }
+    override suspend fun setPlayAlongsideApps(enabled: Boolean) = store.edit { it.setPlayAlongsideApps(enabled) }
+    override suspend fun setSongGapSeconds(seconds: Int) = store.edit { it.setSongGapSeconds(seconds) }
+    override suspend fun setSoundShape(shape: SoundShape) = store.edit { it.setSoundShape(shape) }
+    override suspend fun setHideExplicitSongs(enabled: Boolean) = store.edit { it.setHideExplicitSongs(enabled) }
     override suspend fun setSkipSilence(enabled: Boolean) = store.edit { it.setSkipSilence(enabled) }
+    override suspend fun setPlaybackRate(rate: com.tanos.inami.model.PlaybackRate) = store.edit { it.setPlaybackRate(rate) }
     override suspend fun setAutomaticSleepTimerEnabled(enabled: Boolean) =
         store.edit { it.setAutomaticSleepTimerEnabled(enabled) }
     override suspend fun setAutomaticSleepTimer(schedule: AutomaticSleepTimerSchedule?) = store.edit {

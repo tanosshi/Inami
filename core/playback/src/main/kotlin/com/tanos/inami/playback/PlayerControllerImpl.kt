@@ -71,6 +71,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -101,6 +102,7 @@ class PlayerControllerImpl @Inject constructor(
     distributionFeatures: DistributionFeatures,
     adaptiveRepository: AdaptiveRepository,
     private val aiMusicBlocklist: AiMusicBlocklist,
+    trackGap: TrackGap,
 ) : PlayerController {
 
     private val session = PlayerSession(context, appScope + mainDispatcher)
@@ -145,7 +147,7 @@ class PlayerControllerImpl @Inject constructor(
         onPickAdded = { player -> songDetails.polishUpcoming(player) },
         queueForm = { spec -> peerStreams.awaitingPeer(spec, keepPeer = false) },
     )
-    private val publisher = PlaybackStatePublisher(context, session, preferences, songRadio, onlineMixer, onTick = ::onTick)
+    private val publisher = PlaybackStatePublisher(context, session, preferences, songRadio, onlineMixer, trackGap, onTick = ::onTick)
 
     override val state: StateFlow<PlaybackState> = session.state.asStateFlow()
     override val positionState: StateFlow<PlaybackPositionState> = publisher.position.asStateFlow()
@@ -205,6 +207,10 @@ class PlayerControllerImpl @Inject constructor(
         }
         favoritesRepository.observeFavorites()
             .onEach { ids -> session.state.value = session.state.value.copy(favoriteSongIds = ids) }
+            .launchIn(scope)
+        trackGap.waiting
+            .drop(1)
+            .onEach { session.controller?.let(publisher::publish) }
             .launchIn(scope)
         smartShuffleReadiness.preparing
             .onEach { preparing -> session.state.value = session.state.value.copy(smartQueuePreparing = preparing) }

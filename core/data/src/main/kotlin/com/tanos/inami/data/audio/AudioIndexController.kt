@@ -5,6 +5,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.countOf
 import com.tanos.inami.data.analysis.AudioIndexProbe
 import com.tanos.inami.data.analysis.LoudnessProbe
 import com.tanos.inami.data.work.AudioIndexWorker
@@ -132,5 +133,5 @@ data class AudioIndexStatus(
     /** True only when a pass is in flight *and* songs are behind it: a queued no-op is not worth a row or a bar. */
     val passActive: Boolean get() = isWorking && remaining > 0
 
-    val queuedLabel: String get() = "$remaining songs to measure"
+    val queuedLabel: String get() = "${countOf(remaining, "song")} to measure"
 }

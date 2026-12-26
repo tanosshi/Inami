@@ -1,6 +1,7 @@
 package com.tanos.inami.data.work
 
 import org.junit.Assert.assertTrue
+import com.tanos.inami.model.DownloadFailureKind
 import com.tanos.inami.model.MetadataEnricherOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -29,6 +30,17 @@ class DownloadWorkerProgressTest {
         assertEquals(TWELVE_POINT_FIVE_MIB, transfer.bytesReceived)
         assertNull(transfer.totalBytes)
         assertEquals(512L * 1_024L, transfer.bytesPerSecond)
+    }
+
+    @Test
+    fun `the sign-in check is named and never shown as raw output`() {
+        val output = "WARNING: [youtube] No title found\nERROR: [youtube] abc: Sign in to confirm you’re not a bot. See https://example.com"
+        val kind = failureKind(output)
+        assertEquals(DownloadFailureKind.SIGN_IN_CHECK, kind)
+        assertTrue("ERROR" !in shownFailure(output, kind))
+        assertEquals(DownloadFailureKind.NETWORK, failureKind("ERROR: HTTP Error 503"))
+        assertTrue("ERROR" !in shownFailure("ERROR: HTTP Error 503", DownloadFailureKind.NETWORK))
+        assertEquals("Not enough space", shownFailure("Not enough space", DownloadFailureKind.STORAGE_FULL))
     }
 
     @Test

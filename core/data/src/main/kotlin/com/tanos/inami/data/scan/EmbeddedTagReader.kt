@@ -69,7 +69,7 @@ internal class EmbeddedTagReader @Inject constructor(
                 artworkUri = if (artworkUsable) item.artworkUri else extractEmbeddedArt(retriever, item.sourceUri),
                 bitrate = bitrate ?: item.bitrate,
                 sampleRate = sampleRate ?: item.sampleRate,
-                mimeType = mimeType ?: item.mimeType,
+                mimeType = audioMimeType(item.displayName, mimeType ?: item.mimeType),
             )
         } catch (_: Exception) {
             if (artworkUsable) item else item.copy(artworkUri = null)

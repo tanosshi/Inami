@@ -5,6 +5,7 @@ import com.tanos.inami.model.LastFmKeyCheck
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -98,10 +99,12 @@ class LastFmGuardTest {
         assertEquals(LastFmKeyCheck.Saved(scrobblesOnly = true), LastFmKeyValidator(client(null)).check(credentials))
         pro = true
         assertEquals(LastFmKeyCheck.Saved(scrobblesOnly = false), LastFmKeyValidator(client(null)).check(credentials))
-        val dropping = client(null).newBuilder().addInterceptor { chain ->
+        // First in line: the fake server behind it answers without passing anything on.
+        val losing = Interceptor { chain ->
             if (chain.request().url.queryParameter("method") != "auth.getToken") throw IOException("lost")
             chain.proceed(chain.request())
-        }.build()
+        }
+        val dropping = client(null).newBuilder().apply { interceptors().add(0, losing) }.build()
         assertEquals(LastFmKeyCheck.Saved(scrobblesOnly = null), LastFmKeyValidator(dropping).check(credentials))
     }
 

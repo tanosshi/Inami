@@ -1,6 +1,10 @@
 package com.tanos.inami.playback.session
 
 import androidx.media3.session.CommandButton
+import com.tanos.inami.model.NotificationPlayerAction.AUTOPLAY
+import com.tanos.inami.model.NotificationPlayerAction.NEXT
+import com.tanos.inami.model.NotificationPlayerAction.PREVIOUS
+import com.tanos.inami.model.NotificationPlayerAction.SHUFFLE
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,7 +18,7 @@ class NotificationMediaButtonsTest {
                 CommandButton.SLOT_FORWARD,
                 CommandButton.SLOT_FORWARD_SECONDARY,
             ),
-            NotificationMediaButtons.slotsFor(4),
+            NotificationMediaButtons.slotsFor(listOf(SHUFFLE, PREVIOUS, NEXT, AUTOPLAY)),
         )
     }
 
@@ -26,7 +30,19 @@ class NotificationMediaButtonsTest {
                 CommandButton.SLOT_BACK,
                 CommandButton.SLOT_FORWARD,
             ),
-            NotificationMediaButtons.slotsFor(3),
+            NotificationMediaButtons.slotsFor(listOf(SHUFFLE, PREVIOUS, NEXT)),
+        )
+    }
+
+    @Test
+    fun `next stays right of play when the extra button comes last`() {
+        assertEquals(
+            listOf(
+                CommandButton.SLOT_BACK,
+                CommandButton.SLOT_FORWARD,
+                CommandButton.SLOT_FORWARD_SECONDARY,
+            ),
+            NotificationMediaButtons.slotsFor(listOf(PREVIOUS, NEXT, AUTOPLAY)),
         )
     }
 

@@ -3,6 +3,7 @@ package com.tanos.inami.remote.cache
 import androidx.paging.PagingSource
 import androidx.room.RoomRawQuery
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.excludeUnknownArtistSql
 import com.tanos.inami.remote.protocol.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.encodeToString
@@ -190,7 +191,7 @@ class RoomRemoteCacheStore(override val dao: RemoteCacheDao) : RemoteCacheStore 
         if (query.duplicatesOnly) quickFilters += "EXISTS (SELECT 1 FROM remote_songs d WHERE d.remoteDeviceId = s.remoteDeviceId AND d.cacheId <> s.cacheId AND TRIM(d.title) = TRIM(s.title) AND TRIM(d.artist) = TRIM(s.artist) AND TRIM(d.album) = TRIM(s.album))"
         query.addedSinceMs?.let { quickFilters += "s.dateAddedMs >= ?"; args += it }
         if (quickFilters.isNotEmpty()) filters += quickFilters.joinToString(if (query.matchAnyFilter) " OR " else " AND ", "(", ")")
-        if (query.excludeUnknownArtist) filters += "(s.artist IS NULL OR TRIM(s.artist) <> '<unknown>')"
+        if (query.excludeUnknownArtist) filters += "(s.artist IS NULL OR ${excludeUnknownArtistSql("s.artist")})"
         val order = when (query.sort) {
             SortOrder.TITLE_ASC -> "s.title ASC"
             SortOrder.TITLE_DESC -> "s.title DESC"

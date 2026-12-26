@@ -2,6 +2,9 @@ package com.tanos.inami.playback
 
 import com.tanos.inami.data.ProcessingBypass
 import kotlinx.coroutines.flow.first
+import android.provider.MediaStore
+import com.tanos.inami.data.external.ExternalPlayRequest
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
 import com.tanos.inami.data.AmbienceToggle
 import com.tanos.inami.data.PlayStatsRepository
@@ -15,6 +18,7 @@ import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -36,10 +40,14 @@ import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.DEFAULT_NOTIFICATION_PLAYER_ACTIONS
 import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.PlaybackRate
+import com.tanos.inami.model.SoundShape
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.playback.audio.GainAudioProcessor
+import com.tanos.inami.playback.audio.PauseFade
 import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.audio.LoudnessEnhancerController
+import com.tanos.inami.playback.audio.SoundShapeRuntime
 import com.tanos.inami.playback.audio.SystemAudioEffectsBridge
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
@@ -47,6 +55,7 @@ import com.tanos.inami.data.analysis.LoudnessProbe
 import com.tanos.inami.data.analysis.SongAnalysisRepository
 import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.queue.PlaybackQueuePersistence
+import com.tanos.inami.playback.session.CarLibrary
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
 import com.tanos.inami.playback.session.NotificationMediaButtons
 import com.tanos.inami.playback.session.smallIconRes
@@ -88,12 +97,15 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var externalAudioManager: ExternalAudioManager
     @Inject lateinit var externalAudioOutputCoordinator: ExternalAudioOutputCoordinator
     @Inject lateinit var processingBypass: ProcessingBypass
+    @Inject lateinit var soundShapeRuntime: SoundShapeRuntime
     @Inject lateinit var outputRouteMonitor: AndroidOutputRouteMonitor
     @Inject lateinit var equalizerRuntime: EqualizerRuntime
     @Inject lateinit var playStatsRepository: PlayStatsRepository
     @Inject lateinit var musicRepository: MusicRepository
+    @Inject lateinit var carLibrary: CarLibrary
     @Inject lateinit var sessionListeners: Set<@JvmSuppressWildcards PlaybackSessionListener>
     @Inject lateinit var localController: Lazy<PlayerControllerImpl>
+    @Inject lateinit var trackGap: TrackGap
     @Inject lateinit var queuePersistence: PlaybackQueuePersistence
     @Inject lateinit var ambienceToggle: AmbienceToggle
     @Inject lateinit var telemetryRepository: TelemetryRepository
@@ -121,8 +133,9 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private val loudnessEnhancer = LoudnessEnhancerController()
     private var systemAudioEffects: SystemAudioEffectsBridge? = null
     private var becomingNoisy: BecomingNoisyReceiver? = null
+    private var pauseFade: PauseFade? = null
+    private var playOnHeadphones: PlayOnHeadphones? = null
     private var gaplessPlaybackConfig = GaplessPlaybackConfig()
-    private var resumeAfterGapJob: Job? = null
     private var externalAudioSettings = ExternalAudioSettings()
     private var smartShuffleController: SmartShuffleController? = null
     private var queueRestoreJob: Job? = null
@@ -145,10 +158,24 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         exo.addListener(playerListener)
         queuePersistence.attach(exo, serviceScope)
-        sleepTimer.attach(exo)
+        sleepTimer.attach(CrossfadeAwarePlayer(exo, beforePlayPause = { play -> if (!play) trackGap.cancel() }, skipPastFadeTarget = { null }))
 
-        val callback = InamiLibrarySessionCallback(handler = this, ownPackage = packageName)
-        val sessionPlayer = CrossfadeAwarePlayer(exo) { crossfade?.skipPastFadeTargetIndex() }
+        val callback = InamiLibrarySessionCallback(
+            handler = this,
+            ownPackage = packageName,
+            library = carLibrary,
+            scope = serviceScope,
+        )
+        val pauseFade = built.pauseFade.also { this.pauseFade = it }
+        val sessionPlayer = CrossfadeAwarePlayer(
+            player = exo,
+            // The song that is fading in has its own sound and would stop at once.
+            beforePlayPause = { play ->
+                if (!play) trackGap.cancel()
+                if (crossfade?.isAdvancing != true) pauseFade.request()
+            },
+            skipPastFadeTarget = { crossfade?.skipPastFadeTargetIndex() },
+        )
         session = MediaLibrarySession.Builder(this, SessionArtworkPlayer(sessionPlayer), callback)
             .setId(SESSION_ID)
             .setSessionActivity(buildSessionActivityIntent())
@@ -157,6 +184,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .build()
 
         becomingNoisy = BecomingNoisyReceiver(this) {
+            trackGap.cancel()
+            pauseFade.cancelRequest()
             sleepTimer.cancel()
         }.also { it.register() }
 
@@ -297,6 +326,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         queuePersistence.saveNow()
+        if (trackGap.waiting.value) return
         val p = player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
             stopSelf()
@@ -315,9 +345,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         smartShuffleController?.release()
         smartShuffleController = null
         playbackAnalysis.release()
+        trackGap.cancel()
         serviceScope.cancel()
         becomingNoisy?.unregister()
         becomingNoisy = null
+        playOnHeadphones?.setEnabled(false)
+        playOnHeadphones = null
         autoSleep?.release()
         autoSleep = null
         sleepTimer.release()
@@ -400,6 +433,38 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             MediaSession.MediaItemsWithStartPosition(songs.map(MediaItemMapper::fromSong), 0, C.TIME_UNSET)
         }
 
+    override fun requestedQueue(item: MediaItem): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+        serviceScope.future {
+            startPlaybackGraph()
+            val spoken = item.requestMetadata.searchQuery
+            if (spoken == null) {
+                val (items, index) = requireNotNull(carLibrary.queueFor(item.mediaId)) { "Not in the library any more" }
+                return@future MediaSession.MediaItemsWithStartPosition(items, index, C.TIME_UNSET)
+            }
+            if (spoken.isBlank()) {
+                // "Play music": go on with what is there.
+                val exo = player
+                if (exo == null || exo.mediaItemCount == 0) return@future resumptionQueue(isForPlayback = true).await()
+                return@future MediaSession.MediaItemsWithStartPosition(
+                    List(exo.mediaItemCount, exo::getMediaItemAt),
+                    exo.currentMediaItemIndex,
+                    exo.currentPosition,
+                )
+            }
+            val extras = item.requestMetadata.extras
+            val songs = carLibrary.search(
+                ExternalPlayRequest.Search(
+                    query = spoken,
+                    focus = extras?.getString(MediaStore.EXTRA_MEDIA_FOCUS),
+                    artist = extras?.getString(MediaStore.EXTRA_MEDIA_ARTIST),
+                    album = extras?.getString(MediaStore.EXTRA_MEDIA_ALBUM),
+                    title = extras?.getString(MediaStore.EXTRA_MEDIA_TITLE),
+                ),
+            )
+            check(songs.isNotEmpty()) { "Nothing in the library matches" }
+            MediaSession.MediaItemsWithStartPosition(songs.map(MediaItemMapper::fromSong), 0, C.TIME_UNSET)
+        }
+
     // The next controller seek is exact so a skipped part never cuts into music; scrubbing keeps faster keyframe seeks.
     override fun onExactNextSeek() {
         val current = player ?: return
@@ -452,16 +517,22 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         combine(settingsRepository.observeSettings(), processingBypass.active) { settings, bypass ->
             AudioProcessingConfig(
                 skipSilence = settings.skipSilence && !bypass,
+                fadeOnPause = settings.fadeOnPause && !bypass,
+                rate = if (bypass) PlaybackRate() else settings.playbackRate,
                 normalizationMode = if (bypass) NormalizationMode.OFF else settings.normalizationMode,
                 preAmpDb = if (bypass) 0f else settings.preAmpDb,
+                shape = if (bypass) SoundShape() else settings.soundShape,
                 bitPerfectBypass = bypass,
             )
         }
             .distinctUntilChanged()
             .onEach { config ->
                 player.setSkipSilenceEnabled(config.skipSilence)
+                pauseFade?.enabled = config.fadeOnPause
+                player.playbackParameters = PlaybackParameters(config.rate.speed, config.rate.pitch)
                 normalizationMode = config.normalizationMode
                 preAmpDb = config.preAmpDb
+                soundShapeRuntime.shape = config.shape
                 equalizerRuntime.setBitPerfectForcedBypass(config.bitPerfectBypass)
                 loudnessEnhancer.setEnabled(
                     config.normalizationMode != NormalizationMode.OFF || config.preAmpDb != 0f,
@@ -477,6 +548,31 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 smartShuffleEnabled = enabled
                 smartShuffleController?.setEnabled(enabled)
                 updateNotificationButtons(player)
+            }
+            .launchIn(serviceScope)
+
+        settingsRepository.observeSettings()
+            .map { it.playAlongsideApps }
+            .distinctUntilChanged()
+            // Without audio focus no other app pauses or lowers Inami, and Inami does not pause them.
+            .onEach { alongside -> player.setAudioAttributes(MusicAudioAttributes, !alongside) }
+            .launchIn(serviceScope)
+
+        settingsRepository.observeSettings()
+            .map { it.playOnHeadphones }
+            .distinctUntilChanged()
+            .onEach { enabled ->
+                if (enabled && playOnHeadphones == null) {
+                    playOnHeadphones = PlayOnHeadphones(
+                        context = this,
+                        isPaused = { player.mediaItemCount > 0 && !player.playWhenReady },
+                        play = {
+                            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                            player.play()
+                        },
+                    )
+                }
+                playOnHeadphones?.setEnabled(enabled)
             }
             .launchIn(serviceScope)
 
@@ -504,6 +600,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     private val playerListener = object : Player.Listener {
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            crossfade?.onPlaybackParametersChanged(playbackParameters)
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             crossfade?.onPrimaryTransition(mediaItem, reason)
             planNormalization()
@@ -520,6 +620,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 newPositionMs = newPosition.positionMs,
                 reason = reason,
             )
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && trackGap.waiting.value) player?.play()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -527,28 +628,33 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             crossfade?.onPrimaryPlayWhenReadyChanged(playWhenReady)
             handleExternalAudioPlayWhenReady(playWhenReady)
             if (!shouldResumeAfterTrackGap(playWhenReady, reason, player?.playbackState, gaplessPlaybackConfig)) {
-                if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-                    resumeAfterGapJob?.cancel()
+                when {
+                    playWhenReady -> trackGap.onPlaying(serviceScope)
+                    reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> trackGap.cancel()
                 }
                 return
             }
-            resumeAfterGapJob?.cancel()
+            if (sleepTimer.state.value is SleepTimerState.EndOfTrack) {
+                sleepTimer.cancel()
+                return
+            }
             Log.i(
                 GAPLESS_PLAYBACK_TAG,
-                "player=primary event=nonGaplessPauseScheduled delayMs=$NON_GAPLESS_TRACK_GAP_MS " +
+                "player=primary event=nonGaplessPauseScheduled delayMs=${gaplessPlaybackConfig.gapMs} " +
                     "index=${player?.currentMediaItemIndex}",
             )
-            resumeAfterGapJob = serviceScope.launch {
-                delay(NON_GAPLESS_TRACK_GAP_MS)
-                val current = player ?: return@launch
+            trackGap.start(serviceScope, gaplessPlaybackConfig.gapMs) {
+                val current = player ?: return@start
                 if (
-                    shouldResumeAfterTrackGap(
+                    !shouldResumeAfterTrackGap(
                         current.playWhenReady,
                         reason,
                         current.playbackState,
                         gaplessPlaybackConfig,
                     )
                 ) {
+                    trackGap.cancel()
+                } else {
                     Log.i(
                         GAPLESS_PLAYBACK_TAG,
                         "player=primary event=nonGaplessResume index=${current.currentMediaItemIndex}",
@@ -665,6 +771,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                     gaplessEnabled = it.gaplessPlaybackEnabled,
                     crossfadeEnabled = it.crossfadeEnabled &&
                         it.externalAudio.mode == ExternalAudioMode.ANDROID_AUDIO,
+                    gapMs = maxOf(it.songGapSeconds * 1_000L, NON_GAPLESS_TRACK_GAP_MS),
                 )
             }
             .distinctUntilChanged()
@@ -677,7 +784,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                         "crossfadeEnabled=${config.crossfadeEnabled} " +
                         "pauseAtEnd=${config.pauseAtEndOfMediaItems}",
                 )
-                if (!config.pauseAtEndOfMediaItems) resumeAfterGapJob?.cancel()
+                if (!config.pauseAtEndOfMediaItems && trackGap.waiting.value) player.play()
             }
             .launchIn(serviceScope)
     }
@@ -700,6 +807,9 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private data class AudioProcessingConfig(
         val skipSilence: Boolean,
+        val fadeOnPause: Boolean,
+        val rate: PlaybackRate,
+        val shape: SoundShape,
         val normalizationMode: NormalizationMode,
         val preAmpDb: Float,
         val bitPerfectBypass: Boolean,
@@ -782,6 +892,7 @@ internal const val NON_GAPLESS_TRACK_GAP_MS = 200L
 internal data class GaplessPlaybackConfig(
     val gaplessEnabled: Boolean = true,
     val crossfadeEnabled: Boolean = false,
+    val gapMs: Long = NON_GAPLESS_TRACK_GAP_MS,
 ) {
     val pauseAtEndOfMediaItems: Boolean
         get() = !gaplessEnabled && !crossfadeEnabled

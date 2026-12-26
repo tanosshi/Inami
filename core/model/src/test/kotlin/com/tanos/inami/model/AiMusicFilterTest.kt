@@ -62,6 +62,52 @@ class AiMusicFilterTest {
         assertNotEquals(AiMusicFilter(one).fingerprint, filter.fingerprint)
     }
 
+    @Test
+    fun `explicit songs are hidden but still play`() {
+        val filter = AiMusicFilter(emptyList(), hidesExplicit = true)
+        val marked = track("Eminem", videoId = VIDEO).copy(title = "Kill You", explicit = true)
+        val upload = track("eminem", videoId = "upload").copy(title = "KILL YOU")
+        assertTrue(filter.hides(marked))
+        assertFalse(filter.blocks(marked))
+        assertFalse(filter.hides(upload))
+        filter.learnExplicit(listOf(marked))
+        assertTrue(filter.hides(upload))
+        assertTrue(filter.hides(marked.copy(explicit = false)))
+        assertTrue(filter.hides(track("Someone").copy(title = "Song (Explicit)")))
+        assertFalse(filter.hides(track("Someone").copy(title = "Explicit")))
+        assertFalse(AiMusicFilter.Empty.hides(marked))
+        assertNotEquals(AiMusicFilter.Empty.fingerprint, filter.fingerprint)
+    }
+
+    @Test
+    fun `a clean version of an explicit song stays`() {
+        val filter = AiMusicFilter(emptyList(), hidesExplicit = true)
+        val explicit = track("Eminem", videoId = "explicit").copy(title = "Stan", explicit = true)
+        val clean = track("Eminem", videoId = "clean").copy(title = "Stan")
+        filter.learnExplicit(listOf(explicit, clean))
+        assertTrue(filter.hides(explicit.copy(explicit = false)))
+        assertFalse(filter.hides(clean))
+        assertFalse(filter.hides(track("Eminem", videoId = "edit").copy(title = "Stan (Radio Edit)")))
+    }
+
+    @Test
+    fun `other videos of an explicit song are hidden with it`() {
+        val filter = AiMusicFilter(emptyList(), hidesExplicit = true)
+        filter.learnExplicit(
+            listOf(
+                track("Cardi B, Megan Thee Stallion", videoId = "wap").copy(title = "WAP (feat. Megan Thee Stallion)", explicit = true),
+                track("Kendrick Lamar", videoId = "humble").copy(title = "HUMBLE.", explicit = true),
+                track("Kendrick Lamar", videoId = "i").copy(title = "i", explicit = true),
+            ),
+        )
+        fun hides(artist: String, title: String) = filter.hides(track(artist).copy(title = title))
+        assertTrue(hides("Vietsub", "WAP - Cardi B ft. Megan Thee Stallion | Lyrics Video (E)"))
+        assertTrue(hides("Kendrick Lamar", "DNA./HUMBLE."))
+        assertFalse(hides("Kendrick Lamar", "All the Stars (i)"))
+        assertFalse(hides("Megan Thee Stallion", "Savage"))
+        assertFalse(hides("Someone Else", "Humble"))
+    }
+
     private fun track(artist: String?, vararg channels: String, videoId: String = "$artist ${channels.toList()}") = RemoteTrack(
         sourceId = videoId,
         sourceUrl = "https://music.youtube.com/watch?v=$videoId",

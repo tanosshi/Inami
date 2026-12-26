@@ -25,6 +25,7 @@ import com.tanos.inami.model.RecapStory
 import com.tanos.inami.model.RecapYearOverYear
 import com.tanos.inami.model.YearRecap
 import com.tanos.inami.model.YearRecapSong
+import com.tanos.inami.model.isUnknownArtistName
 import com.tanos.inami.model.recapKey
 import java.time.LocalDate
 import java.time.ZoneId
@@ -313,7 +314,7 @@ class RecapStoryBuilder(
         return RecapArtwork(songs = songs, artists = artists, albums = albums, songFallbacks = fallbacks)
     }
 
-    private fun String.isRealName(): Boolean = isNotBlank() && !trim().equals("<unknown>", ignoreCase = true)
+    private fun String.isRealName(): Boolean = isNotBlank() && !isUnknownArtistName()
 
     private fun RecapSongStatEntity.toRecapSong() = YearRecapSong(
         songId = songId,

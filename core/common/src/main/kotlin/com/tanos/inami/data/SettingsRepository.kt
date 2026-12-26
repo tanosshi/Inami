@@ -19,6 +19,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.CornerSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.SongTransition
+import com.tanos.inami.model.SoundShape
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.DownloadFormat
@@ -122,6 +123,13 @@ interface SettingsRepository {
     suspend fun setNormalizationMode(mode: NormalizationMode)
     suspend fun setPreAmpDb(db: Float)
     suspend fun setSkipSilence(enabled: Boolean)
+    suspend fun setHideExplicitSongs(enabled: Boolean) = Unit
+    suspend fun setFadeOnPause(enabled: Boolean) = Unit
+    suspend fun setPlayOnHeadphones(enabled: Boolean) = Unit
+    suspend fun setPlayAlongsideApps(enabled: Boolean) = Unit
+    suspend fun setSongGapSeconds(seconds: Int) = Unit
+    suspend fun setSoundShape(shape: SoundShape) = Unit
+    suspend fun setPlaybackRate(rate: com.tanos.inami.model.PlaybackRate)
     suspend fun setAutomaticSleepTimerEnabled(enabled: Boolean)
 
     /** Null switches it off and keeps the schedule for the next time. */

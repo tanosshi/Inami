@@ -59,11 +59,13 @@ internal object SettingsBackupKeys {
         add(player, Kind.STRING_SET, "like_actions")
 
         val playback = BackupSettingsGroup.PLAYBACK
-        add(playback, Kind.STRING, "normalization_mode", "auto_sleep_timer_schedule", "equalizer_settings", "external_audio_settings", "sponsor_block", "ambience")
-        add(playback, Kind.BOOLEAN, "skip_silence", "auto_sleep_timer_enabled", "gapless_playback_enabled", "smart_shuffle_enabled",
+        add(playback, Kind.STRING, "normalization_mode", "auto_sleep_timer_schedule", "equalizer_settings", "external_audio_settings", "sponsor_block", "ambience",
+            "sound_shape")
+        add(playback, Kind.BOOLEAN, "skip_silence", "speed_pitch_linked", "fade_on_pause", "play_on_headphones", "play_alongside_apps",
+            "auto_sleep_timer_enabled", "gapless_playback_enabled", "smart_shuffle_enabled",
             "crossfade_enabled", "volume_normalization_enabled", "autoplay_similar_songs", "fresh_mix_suggestions")
-        add(playback, Kind.FLOAT, "pre_amp_db")
-        add(playback, Kind.INT, "auto_sleep_timer_bedtime_minutes", "crossfade_duration_ms")
+        add(playback, Kind.FLOAT, "pre_amp_db", "playback_speed")
+        add(playback, Kind.INT, "auto_sleep_timer_bedtime_minutes", "crossfade_duration_ms", "playback_pitch_semitones", "song_gap_seconds")
         add(playback, Kind.STRING_SET, "auto_sleep_timer_inactivity_checks")
 
         val library = BackupSettingsGroup.LIBRARY
@@ -94,7 +96,7 @@ internal object SettingsBackupKeys {
         val services = BackupSettingsGroup.SERVICES
         add(services, Kind.STRING, "networking_settings", "streaming_fallback_settings", "soulseek_username",
             "soulseek_hidden_uploaders", "lastfm_preferences", "youtube_dns", "ai_music")
-        add(services, Kind.BOOLEAN, "soulseek_search_enabled", "soulseek_streaming_enabled", "soundcloud_search_enabled",
+        add(services, Kind.BOOLEAN, "hide_explicit_songs", "soulseek_search_enabled", "soulseek_streaming_enabled", "soundcloud_search_enabled",
             "streaming_enabled",
             "lastfm_recommendation_improvement", "strict_youtube_search_enabled", "ensure_youtube_music_results",
             "show_extra_search_information", "deezer_artist_search_enabled",

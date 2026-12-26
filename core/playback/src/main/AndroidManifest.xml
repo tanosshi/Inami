@@ -36,6 +36,17 @@
             </intent-filter>
         </service>
 
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- Covers for the car screen. Exported because the car reads them from its own process; addresses are
+             random names for covers the library listed. -->
+        <provider
+            android:name=".session.CarCoverProvider"
+            android:authorities="${applicationId}.carcovers"
+            android:exported="true" />
+
         <!-- Media-button / headset hardware-key routing (plan/01 "Better headset support").
              Declared explicitly for robustness; Media3 routes MEDIA_BUTTON intents to the
              session through this receiver. -->

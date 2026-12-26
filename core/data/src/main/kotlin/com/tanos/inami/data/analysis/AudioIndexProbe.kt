@@ -1,9 +1,11 @@
 package com.tanos.inami.data.analysis
 
 import android.net.Uri
-import com.tanos.inami.common.Dispatcher
-import com.tanos.inami.common.InamiDispatcher
-import kotlinx.coroutines.CoroutineDispatcher
+import android.os.Process
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import javax.inject.Inject
@@ -17,7 +19,6 @@ import javax.inject.Singleton
 @Singleton
 class AudioIndexProbe @Inject constructor(
     private val decoder: PcmDecoder,
-    @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) {
     data class Measurement(
         val durationMs: Long,
@@ -33,7 +34,21 @@ class AudioIndexProbe @Inject constructor(
         val loudnessDbfs: Double,
     )
 
-    suspend fun measure(uri: Uri, durationMs: Long): Measurement? = withContext(defaultDispatcher) {
+    /**
+     * Its own threads, because a full library keeps every slot busy for minutes: on the shared pool the songs held up
+     * the lists on screen. The priority yields to the interface but stays above Android's background group, which would
+     * confine the work to the slowest cores.
+     */
+    private val measureDispatcher = ThreadPoolExecutor(
+        MEASURE_THREADS, MEASURE_THREADS, IDLE_THREAD_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue(),
+    ) { task ->
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE)
+            task.run()
+        }, "audio-index")
+    }.apply { allowCoreThreadTimeOut(true) }.asCoroutineDispatcher()
+
+    suspend fun measure(uri: Uri, durationMs: Long): Measurement? = withContext(measureDispatcher) {
         val knownMs = durationMs.takeIf { it > 0L } ?: (decoder.durationUs(uri) / 1_000)
         if (knownMs < MIN_DURATION_MS) return@withContext null
         val first = measureWindows(uri, knownMs, AudioDemuxer.Kind.PLATFORM)
@@ -79,6 +94,7 @@ class AudioIndexProbe @Inject constructor(
                 uri = uri,
                 ranges = ranges,
                 demuxer = demuxer,
+                dispatcher = measureDispatcher,
                 onFormat = { format ->
                     reportedDurationMs = format.durationUs / 1_000
                     sampleRate = format.sampleRate
@@ -311,6 +327,8 @@ class AudioIndexProbe @Inject constructor(
     }
 
     companion object {
+        private const val MEASURE_THREADS = 4
+        private const val IDLE_THREAD_SECONDS = 10L
         const val MIN_DURATION_MS = 2_000L
         const val TEMPO_SPAN_MS = 24_000L
         const val DENSITY_SPAN_MS = 1_000L

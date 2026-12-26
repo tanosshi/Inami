@@ -12,9 +12,12 @@ import android.os.Build
 import android.os.IBinder
 import android.text.format.DateFormat
 import android.util.Log
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaStyleNotificationHelper
 import dagger.hilt.android.AndroidEntryPoint
@@ -171,8 +174,25 @@ class AmbienceService : Service() {
         return session ?: MediaSession.Builder(this, player)
             .setId(SESSION_ID)
             .setSessionActivity(AmbienceIntents.quickPanel(this))
+            .setCallback(HeadphoneButtons())
             .build()
             .also { session = it }
+    }
+
+    /** Android sends headphone buttons to the session that plays, which is Ambience as soon as the song is paused. */
+    private inner class HeadphoneButtons : MediaSession.Callback {
+        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+            val music = engine.pausedMusic ?: return false
+            val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
+            val action: Player.() -> Unit = when (key.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> Player::play
+                KeyEvent.KEYCODE_MEDIA_NEXT -> Player::seekToNext
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> Player::seekToPrevious
+                else -> return false
+            }
+            if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) music.action()
+            return true
+        }
     }
 
     private fun releaseSession() {

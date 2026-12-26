@@ -1,22 +1,32 @@
 package com.tanos.inami.playback.session
 
 import android.os.Bundle
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.tanos.inami.playback.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
 
 @UnstableApi
 class InamiLibrarySessionCallback(
     private val handler: Handler,
     private val ownPackage: String,
-) : androidx.media3.session.MediaLibraryService.MediaLibrarySession.Callback {
+    private val library: CarLibrary,
+    private val scope: CoroutineScope,
+) : MediaLibrarySession.Callback {
 
     interface Handler {
         fun onSleepStart(durationMs: Long, fadeOut: Boolean)
@@ -33,6 +43,8 @@ class InamiLibrarySessionCallback(
          * [isForPlayback] is false when the system only wants metadata for its resumption card.
          */
         fun resumptionQueue(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition>
+        /** The songs behind an item another app named by its library address or by what the user said. */
+        fun requestedQueue(item: MediaItem): ListenableFuture<MediaSession.MediaItemsWithStartPosition>
         fun onControllerConnected(session: MediaSession, controller: MediaSession.ControllerInfo)
 
         /** A control used from outside the app's own UI ([source]: notification, auto, headset or another app). */
@@ -80,6 +92,75 @@ class InamiLibrarySessionCallback(
         Player.COMMAND_SEEK_TO_MEDIA_ITEM -> "queueJump"
         Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS -> "setQueue"
         else -> null
+    }
+
+    override fun onGetLibraryRoot(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+        LibraryResult.ofItem(library.root, LibraryParams.Builder().setExtras(library.rootExtras).build()),
+    )
+
+    override fun onGetItem(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        mediaId: String,
+    ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
+        library.item(mediaId)?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+    }
+
+    override fun onGetChildren(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        parentId: String,
+        page: Int,
+        pageSize: Int,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+        val node = CarNode.parse(parentId) ?: return@future LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+        LibraryResult.ofItemList(library.children(node).page(page, pageSize), params)
+    }
+
+    override fun onSearch(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<Void>> {
+        scope.launch {
+            session.notifySearchResultChanged(browser, query, library.songs(CarNode.Search(query)).size, params)
+        }
+        return Futures.immediateFuture(LibraryResult.ofVoid(params))
+    }
+
+    override fun onGetSearchResult(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        page: Int,
+        pageSize: Int,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+        LibraryResult.ofItemList(library.children(CarNode.Search(query)).page(page, pageSize), params)
+    }
+
+    /** The app hands over complete items; a car or an assistant only names what it wants. */
+    override fun onSetMediaItems(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: List<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long,
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        val asked = mediaItems.singleOrNull()?.takeIf { it.localConfiguration == null }
+            ?: return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+        return handler.requestedQueue(asked)
+    }
+
+    private fun List<MediaItem>.page(page: Int, size: Int): List<MediaItem> {
+        val from = page.toLong() * size
+        return if (from >= this.size) emptyList() else subList(from.toInt(), minOf(from + size, this.size.toLong()).toInt())
     }
 
     override fun onPlaybackResumption(

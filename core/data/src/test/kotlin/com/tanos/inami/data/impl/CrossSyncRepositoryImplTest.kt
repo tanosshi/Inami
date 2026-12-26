@@ -33,9 +33,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -106,7 +107,8 @@ class CrossSyncRepositoryImplTest {
 
     @After
     fun tearDown() {
-        scope.cancel()
+        // The pusher may be inside a transaction, which fails loudly once the database is closed under it.
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         db.close()
     }
 

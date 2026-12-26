@@ -25,6 +25,8 @@ data class RemoteTrack(
     val viewCount: Long = 0L,
     /** Title and artist come from a music catalog; later cleanup passes must leave them as they are. */
     val namedByCatalog: Boolean = false,
+    /** Marked explicit by YouTube Music; false also means nobody said. */
+    val explicit: Boolean = false,
 )
 
 @Serializable
@@ -79,7 +81,30 @@ data class StreamResult(
 )
 
 /** One source or stage that could not open a song, kept so the failure dialog can list every attempt. */
-data class StreamFailure(val source: String, val reason: String)
+data class StreamFailure(val source: String, val reason: String) {
+    /** One line for people. [reason] can be pages of tool output and belongs under the technical details. */
+    val shortReason: String
+        get() {
+            val text = reason.lowercase()
+            return when {
+                OFFLINE_WORDS.any(text::contains) -> "No connection"
+                SIGN_IN_WORDS.any(text::contains) -> "Asked for a sign-in check"
+                "timeout" in text || "timed out" in text -> "Took too long to answer"
+                GONE_WORDS.any(text::contains) -> "Not available there"
+                else -> reason.lineSequence().firstOrNull(String::isNotBlank).orEmpty().trim().let { line ->
+                    if (line.length > MAX_SHORT_REASON || TOOL_WORDS.any(line::contains)) "Couldn't open this song" else line
+                }
+            }
+        }
+
+    private companion object {
+        const val MAX_SHORT_REASON = 90
+        val OFFLINE_WORDS = listOf("no address associated", "unable to resolve host", "unknownhost", "network is unreachable")
+        val SIGN_IN_WORDS = listOf("not a bot", "sign in to confirm", "login_required")
+        val GONE_WORDS = listOf("video unavailable", "private video", "has been removed", "not available in your")
+        val TOOL_WORDS = listOf("WARNING:", "ERROR:", "Exception", "Traceback")
+    }
+}
 
 class StreamFailuresException(
     val failures: List<StreamFailure>,
@@ -136,6 +161,7 @@ enum class DownloadFailureKind {
     DESTINATION_EXISTS,
     PROCESSING,
     SOURCE_UNAVAILABLE,
+    SIGN_IN_CHECK,
     UNKNOWN,
 }
 

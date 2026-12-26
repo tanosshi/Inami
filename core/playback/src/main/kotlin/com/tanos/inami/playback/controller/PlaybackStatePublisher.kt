@@ -13,6 +13,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.playback.CrossfadeTarget
 import com.tanos.inami.playback.SmartShuffleOnlineMixer
+import com.tanos.inami.playback.TrackGap
 import com.tanos.inami.playback.crossfadeTarget
 import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.resolveDisplayedCrossfadeTarget
@@ -33,6 +34,7 @@ internal class PlaybackStatePublisher(
     private val preferences: PlayerPreferences,
     private val songRadio: SongRadio,
     private val onlineMixer: SmartShuffleOnlineMixer,
+    private val trackGap: TrackGap,
     private val onTick: (Player) -> Unit,
 ) {
     private val scope = session.scope
@@ -140,7 +142,7 @@ internal class PlaybackStatePublisher(
             mixedInSongIds = onlineMixer.mixedInSongIds,
             onlineRadioShuffle = songRadio.isOnlineRadioActive(player),
             onlineRadioOnHold = songRadio.isOnlineRadioAvailable(),
-            isPlaying = player.isPlaying,
+            isPlaying = player.isPlaying || trackGap.waiting.value,
             isBuffering = isBufferingNow,
             isBufferingIndicatorVisible = publishedBuffering,
             positionMs = fadeTarget?.positionAt(SystemClock.elapsedRealtime()) ?: player.currentPosition.coerceAtLeast(0L),

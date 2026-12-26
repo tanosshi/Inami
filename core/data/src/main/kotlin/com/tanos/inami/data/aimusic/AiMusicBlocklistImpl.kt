@@ -64,9 +64,9 @@ internal class AiMusicBlocklistImpl @Inject constructor(
     init {
         scope.launch(ioDispatcher) {
             settingsRepository.observeSettings()
-                .map { it.aiMusic.activeLists to it.networking.isOffline }
+                .map { Triple(it.aiMusic.activeLists, it.networking.isOffline, it.hideExplicitSongs) }
                 .distinctUntilChanged()
-                .collectLatest { (active, offline) -> use(active, offline) }
+                .collectLatest { (active, offline, hideExplicit) -> use(active, offline, hideExplicit) }
         }
     }
 
@@ -75,11 +75,11 @@ internal class AiMusicBlocklistImpl @Inject constructor(
     }
 
     /** Blocks with the copies already on the phone first; downloads replace them as they arrive. */
-    private suspend fun use(active: Set<AiMusicList>, offline: Boolean) {
+    private suspend fun use(active: Set<AiMusicList>, offline: Boolean, hideExplicit: Boolean) {
         AiMusicList.entries.filter { it !in active }.forEach { file(it).delete() }
         val loaded = active.associateWithTo(HashMap()) { saved(it) }
         _lists.value = loaded.mapValues { (list, artists) -> artists.toState(list) }
-        _filter.value = loaded.toFilter()
+        _filter.value = loaded.toFilter(hideExplicit)
         if (offline) return
         val lock = Mutex()
         coroutineScope {
@@ -88,7 +88,7 @@ internal class AiMusicBlocklistImpl @Inject constructor(
                     keepFresh(list) { artists ->
                         lock.withLock {
                             loaded[list] = artists
-                            _filter.value = loaded.toFilter()
+                            _filter.value = loaded.toFilter(hideExplicit)
                         }
                     }
                 }
@@ -159,9 +159,9 @@ internal class AiMusicBlocklistImpl @Inject constructor(
         updatedAtMs = if (this == null || list.bundled) null else file(list).lastModified(),
     )
 
-    private fun Map<AiMusicList, List<AiArtist>?>.toFilter(): AiMusicFilter {
+    private fun Map<AiMusicList, List<AiArtist>?>.toFilter(hideExplicit: Boolean): AiMusicFilter {
         val artists = values.filterNotNull().flatten()
-        return if (artists.isEmpty()) AiMusicFilter.Empty else AiMusicFilter(artists)
+        return if (artists.isEmpty() && !hideExplicit) AiMusicFilter.Empty else AiMusicFilter(artists, hideExplicit)
     }
 
     private fun setPhase(list: AiMusicList, phase: AiMusicListPhase) {

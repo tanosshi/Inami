@@ -38,7 +38,7 @@ class MusicRepositoryPagingTest {
         ).toSqlQuery().sql
 
         assertTrue(sql.contains("songs.id IN (7, 11) OR NOT EXISTS"))
-        assertTrue(sql.contains("TRIM(songs.artist) COLLATE NOCASE <> '<unknown>'"))
+        assertTrue(sql.contains("LOWER(TRIM(songs.artist)) NOT IN ('<unknown>', 'unknown artist')"))
         assertTrue(sql.contains("ORDER BY playCount DESC, songs.sortTitle ASC, songs.id ASC"))
         assertFalse(sql.contains("LIMIT"))
     }

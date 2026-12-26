@@ -4,6 +4,7 @@ import androidx.room.RoomRawQuery
 import com.tanos.inami.database.ListeningHabitsSql
 import com.tanos.inami.database.roomRawQuery
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.excludeUnknownArtistSql
 
 /**
  * The SQL behind one song screen, shared by every local backend so Tracks, Favourites, album, artist,
@@ -16,7 +17,7 @@ fun SongPagingRequest.toSqlQuery(folderUri: String? = null, limit: Int? = null, 
     val conditions = buildList {
         add("songs.isDeleted = 0")
         add("songs.isUnavailable = 0")
-        if (excludeUnknownArtist) add("TRIM(songs.artist) COLLATE NOCASE <> '<unknown>'")
+        if (excludeUnknownArtist) add(excludeUnknownArtistSql("songs.artist"))
         albumId?.let { add("songs.albumId = ?"); arguments += it }
         artistId?.let { add("songs.artistId = ?"); arguments += it }
         genreId?.let {

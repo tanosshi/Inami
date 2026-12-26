@@ -6,6 +6,7 @@ import com.tanos.inami.model.ArtistRelease
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RecommendationFailure
 import com.tanos.inami.model.RecommendationProviderResult
+import com.tanos.inami.model.YOUTUBE_LIBRARY_SONGS_ID
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +78,9 @@ interface YouTubeMusicRepository : PlaylistAccount {
         RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
     suspend fun searchPlaylists(query: String, limit: Int = 8): Result<List<YouTubeMusicPlaylist>> =
         Result.success(emptyList())
+    /** YouTube Music's song search as anyone sees it, with the explicit mark other searches lack. Needs no account. */
+    suspend fun catalogSongs(query: String): Result<List<RemoteTrack>> = Result.success(emptyList())
+
     /** Every album, EP and single of [artistName]; null when the catalog has no such artist. Needs no account. */
     suspend fun artistDiscography(artistName: String): Result<ArtistDiscography?> = Result.success(null)
 
@@ -113,5 +117,5 @@ suspend fun YouTubeMusicRepository.findRecording(title: String, artist: String, 
 fun YouTubeMusicLibrary.canOnlyFollow(remotePlaylistId: String): Boolean {
     val id = remotePlaylistId.removePrefix("VL")
     val own = playlists.firstOrNull { it.id.removePrefix("VL") == id } ?: return true
-    return !own.canEdit || own.isLikedSongs || id == "LM" || id.startsWith("RD") || id.startsWith("OLAK")
+    return !own.canEdit || own.isLikedSongs || id == "LM" || id == YOUTUBE_LIBRARY_SONGS_ID || id.startsWith("RD") || id.startsWith("OLAK")
 }

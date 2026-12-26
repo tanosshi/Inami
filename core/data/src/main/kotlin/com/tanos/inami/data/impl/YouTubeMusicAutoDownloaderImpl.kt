@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.countOf
 import com.tanos.inami.database.cameFromOnline
 import com.tanos.inami.data.DownloadFolderAccess
 import com.tanos.inami.common.ApplicationScope
@@ -22,6 +23,7 @@ import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.isLibrarySongs
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -146,7 +148,7 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
             return
         }
         val copied = playlistDao.onlineCopies().mapTo(HashSet()) { it.remotePlaylistId.withoutBrowsePrefix() }
-        val selected = library.playlists.filter { it.scope in scopes && it.id.withoutBrowsePrefix() !in copied }
+        val selected = library.playlists.filter { !it.isLibrarySongs && it.scope in scopes && it.id.withoutBrowsePrefix() !in copied }
         if (selected.isEmpty()) {
             _messages.tryEmit(
                 if (scopes == setOf(AutoDownloadScope.LIKED)) "No Liked songs playlist was found."
@@ -190,9 +192,9 @@ internal class YouTubeMusicAutoDownloaderImpl @Inject constructor(
         }
         _messages.tryEmit(
             buildString {
-                append("Queued $queued downloads; $matched songs already on this device.")
-                if (failed > 0) append(" $failed playlists couldn't be loaded.")
-                if (paused > 0) append(" $paused downloads waiting: ${pausedReason.orEmpty()}")
+                append("Queued ${countOf(queued, "download")}; ${countOf(matched, "song")} already on this device.")
+                if (failed > 0) append(" ${countOf(failed, "playlist")} couldn't be loaded.")
+                if (paused > 0) append(" ${countOf(paused, "download")} waiting: ${pausedReason.orEmpty()}")
             },
         )
     }

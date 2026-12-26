@@ -324,9 +324,9 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         val aiMusic = aiMusicBlocklist.current()
         val candidates = withContext(Dispatchers.Default) {
             // Cleaning can move the act from the title into the credit, so the credit is checked before and after.
-            page.candidates.filterNot(aiMusic::blocks)
+            page.candidates.filterNot(aiMusic::hides)
                 .cleanedBy { rows -> streamingRepository.cleanOnlineRows(rows, OnlineRowPurpose.DISCOVERY) }
-                .filterNot(aiMusic::blocks)
+                .filterNot(aiMusic::hides)
         }
         return copy(page = page.copy(candidates = candidates))
     }
@@ -457,7 +457,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
                     val raw = related.related(
                         fallbackUrl,
                         limit.coerceIn(1, MAX_RADIO_PAGE_SIZE),
-                    ).filterNot(aiMusicBlocklist.current()::blocks).mapIndexed { index, track -> track.toRecommendationCandidate(index) }
+                    ).filterNot(aiMusicBlocklist.current()::hides).mapIndexed { index, track -> track.toRecommendationCandidate(index) }
                     val prepared = prepareRadioCandidatesWithDiagnostics(
                         seed = seed,
                         candidates = raw,
@@ -604,7 +604,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             ?: return null
         return try {
             val raw = (relatedTracks ?: return null).related(seedUrl, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
-                .filterNot(aiMusicBlocklist.current()::blocks)
+                .filterNot(aiMusicBlocklist.current()::hides)
                 .mapIndexed { index, track -> track.toRecommendationCandidate(index) }
             val candidates = prepareRadioCandidates(
                 seed = seed,
@@ -753,6 +753,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             source = RecommendationSource.NEWPIPE_RELATED,
             providerRank = index,
             contentType = RecommendationContentType.UNKNOWN,
+            explicit = explicit,
             playability = RecommendationPlayability.UNKNOWN,
             channelIds = youtubeInfo?.channelIds.orEmpty(),
         )

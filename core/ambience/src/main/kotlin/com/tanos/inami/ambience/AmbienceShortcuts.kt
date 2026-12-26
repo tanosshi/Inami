@@ -50,13 +50,15 @@ class AmbienceShortcuts @Inject constructor(
             .setLongLabel("${sound.label} ambience")
             .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_ambience))
             .setIntent(AmbienceIntents.playSoundIntent(context, sound))
-            .setRank(rank)
+            .setRank(FIRST_RANK + rank)
             .build()
 
     private fun idOf(sound: AmbienceSound) = ID_PREFIX + sound.name
 
     private companion object {
         const val ID_PREFIX = "ambience_"
-        const val MAX_SHORTCUTS = 4
+        /** Launchers show four; search and shuffle come first. */
+        const val MAX_SHORTCUTS = 2
+        const val FIRST_RANK = 2
     }
 }

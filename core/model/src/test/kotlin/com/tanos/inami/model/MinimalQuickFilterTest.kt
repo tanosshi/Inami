@@ -2,6 +2,8 @@ package com.tanos.inami.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class MinimalQuickFilterTest {
@@ -98,5 +100,12 @@ class MinimalQuickFilterTest {
     @Test
     fun `a title that is only a label is kept`() {
         assertEquals("Official Video", "Official Video".withoutUploadLabels())
+    }
+
+    @Test
+    fun `every stored form of a missing artist counts as unknown`() {
+        listOf("<unknown>", " Unknown Artist ", "UNKNOWN ARTIST").forEach { assertTrue(it, it.isUnknownArtistName()) }
+        listOf("Unknown Mortal Orchestra", "The Unknown Artists", "").forEach { assertFalse(it, it.isUnknownArtistName()) }
+        assertEquals("LOWER(TRIM(songs.artist)) NOT IN ('<unknown>', 'unknown artist')", excludeUnknownArtistSql("songs.artist"))
     }
 }

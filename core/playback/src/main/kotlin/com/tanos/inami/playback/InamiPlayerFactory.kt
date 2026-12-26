@@ -29,12 +29,15 @@ import com.tanos.inami.playback.audio.dsd.DsdAudioRenderer
 import com.tanos.inami.playback.audio.dsd.DsdOutputMode
 import com.tanos.inami.playback.audio.dsd.DsdOutputPolicy
 import com.tanos.inami.externalaudio.Dsd
+import com.tanos.inami.playback.audio.PauseFade
 import com.tanos.inami.playback.audio.PipelineReporter
 import com.tanos.inami.playback.audio.DspAudioSink
 import com.tanos.inami.playback.audio.FloatPeakGuard
 import com.tanos.inami.playback.audio.ImmersiveAudioRenderer
 import com.tanos.inami.playback.audio.OutputRatePolicy
 import com.tanos.inami.playback.audio.GainAudioProcessor
+import com.tanos.inami.playback.audio.SoundShapeProcessor
+import com.tanos.inami.playback.audio.SoundShapeRuntime
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerAnalyzer
 import com.tanos.inami.playback.audio.equalizer.EqualizerPlaybackBridge
@@ -56,6 +59,9 @@ import javax.inject.Singleton
 import kotlin.math.log10
 
 private const val PLAYBACK_TAG = "InamiPlayback"
+
+/** What the notification's skip buttons say on them. */
+private const val SEEK_STEP_MS = 10_000L
 
 internal data class PlaybackBufferProfile(
     val minBufferMs: Int,
@@ -85,11 +91,12 @@ private fun MediaItem?.needsNetwork(): Boolean {
 }
 
 @UnstableApi
-class InamiPlayer(
+class InamiPlayer internal constructor(
     val exoPlayer: ExoPlayer,
     val gainProcessor: GainAudioProcessor,
     val volumeNormalizer: VolumeNormalizationProcessor,
     val equalizerProcessor: ParametricEqualizerAudioProcessor,
+    internal val pauseFade: PauseFade,
 )
 
 @UnstableApi
@@ -106,6 +113,7 @@ class InamiPlayerFactory @Inject constructor(
     private val androidUsbDriver: AndroidUsbDriver,
     private val outputRouteMonitor: AndroidOutputRouteMonitor,
     private val pipelineMonitor: AudioPipelineMonitor,
+    private val soundShape: SoundShapeRuntime,
     private val streamMediaCache: StreamMediaCache,
 ) {
     private val mediaSourceFactory by lazy {
@@ -149,6 +157,7 @@ class InamiPlayerFactory @Inject constructor(
         gain: GainAudioProcessor,
         normalizer: VolumeNormalizationProcessor,
         equalizer: ParametricEqualizerAudioProcessor,
+        shaper: SoundShapeProcessor,
         peakGuard: FloatPeakGuard,
     ) = object : PipelineReporter {
         override val levelsObserved: Boolean get() = pipelineMonitor.levelsObserved
@@ -160,6 +169,7 @@ class InamiPlayerFactory @Inject constructor(
                 gainDb = if (gain.isTransparent) 0f else (20 * log10(gain.currentFactor.toDouble())).toFloat(),
                 normalization = !normalizer.isTransparent,
                 equalizer = !equalizer.isTransparent,
+                soundShape = !shaper.isTransparent,
                 peakGuard = !peakGuard.isTransparent,
             ),
         )
@@ -206,10 +216,13 @@ class InamiPlayerFactory @Inject constructor(
             analyzer = equalizerAnalyzer,
             captureAnalyzer = handleAudioFocus,
         )
+        val shaper = SoundShapeProcessor { soundShape.shape }
         val peakGuard = FloatPeakGuard {
             externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio.floatLossyDecoding
         }
 
+        val pauseFade = PauseFade()
+        var sink: DspAudioSink? = null
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
@@ -231,20 +244,23 @@ class InamiPlayerFactory @Inject constructor(
                                 gainProcessor.isTransparent &&
                                     volumeNormalizer.isTransparent &&
                                     equalizerProcessor.isTransparent &&
-                                    peakGuard.isTransparent
+                                    shaper.isTransparent &&
+                                    peakGuard.isTransparent &&
+                                    sink?.isStretching != true
                             },
                         ),
                     )
                     .build(),
-                processors = listOf(gainProcessor, volumeNormalizer, equalizerProcessor, peakGuard),
+                processors = listOf(gainProcessor, volumeNormalizer, equalizerProcessor, shaper, peakGuard),
                 ratePolicy = mixerRatePolicy(reportPath = handleAudioFocus),
                 routeSignature = externalAudioOutputCoordinator::routeSignature,
+                pauseFade = pauseFade,
                 reporter = if (handleAudioFocus) {
-                    pipelineReporter(gainProcessor, volumeNormalizer, equalizerProcessor, peakGuard)
+                    pipelineReporter(gainProcessor, volumeNormalizer, equalizerProcessor, shaper, peakGuard)
                 } else {
                     null
                 },
-            )
+            ).also { sink = it }
 
             override fun buildAudioRenderers(
                 context: Context,
@@ -323,6 +339,8 @@ class InamiPlayerFactory @Inject constructor(
             .setAudioAttributes(MusicAudioAttributes, handleAudioFocus)
             .setHandleAudioBecomingNoisy(handleAudioFocus)
             .setSkipSilenceEnabled(false)
+            .setSeekBackIncrementMs(SEEK_STEP_MS)
+            .setSeekForwardIncrementMs(SEEK_STEP_MS)
             // Raised to a network lock by [applyPlaybackWakeMode] only while a streaming item is queued.
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setPauseAtEndOfMediaItems(false) // gapless: never pause between adjacent items
@@ -377,6 +395,6 @@ class InamiPlayerFactory @Inject constructor(
             }
         })
 
-        return InamiPlayer(exoPlayer, gainProcessor, volumeNormalizer, equalizerProcessor)
+        return InamiPlayer(exoPlayer, gainProcessor, volumeNormalizer, equalizerProcessor, pauseFade)
     }
 }

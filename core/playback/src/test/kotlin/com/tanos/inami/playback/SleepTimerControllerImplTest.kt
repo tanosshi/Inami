@@ -131,6 +131,21 @@ class SleepTimerControllerImplTest {
         assertEquals(1, player.pauses)
     }
 
+    @Test
+    fun endOfTrack_stopsARepeatedSongToo() = runTest {
+        val timer = controller(StandardTestDispatcher(testScheduler))
+        val player = StubPlayer(durationMs = 200_000, positionMs = 100_000)
+        timer.attach(player.proxy)
+
+        timer.startEndOfTrack()
+        timer.endOfTrackListener.onMediaItemTransition(null, androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
+        assertEquals(0, player.pauses)
+        timer.endOfTrackListener.onMediaItemTransition(null, androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+
+        assertEquals(SleepTimerState.Inactive, timer.state.value)
+        assertEquals(1, player.pauses)
+    }
+
     private class StubPlayer(private val durationMs: Long, private val positionMs: Long) {
         var pauses = 0
         val proxy: androidx.media3.common.Player = java.lang.reflect.Proxy.newProxyInstance(
@@ -142,6 +157,7 @@ class SleepTimerControllerImplTest {
                 "getDuration" -> durationMs
                 "getCurrentPosition" -> positionMs
                 "getRepeatMode" -> androidx.media3.common.Player.REPEAT_MODE_OFF
+                "getPlaybackParameters" -> androidx.media3.common.PlaybackParameters.DEFAULT
                 "pause" -> { pauses++; null }
                 else -> when (method.returnType) {
                     java.lang.Boolean.TYPE -> false

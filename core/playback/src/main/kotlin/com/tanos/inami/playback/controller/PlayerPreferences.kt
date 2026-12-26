@@ -4,7 +4,6 @@ import androidx.media3.common.Player
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.OnlineMixSettings
-import com.tanos.inami.model.SaverTopic
 
 /** The settings the player acts on, kept ready so playback never waits for the settings store. */
 internal class PlayerPreferences {
@@ -43,7 +42,7 @@ internal class PlayerPreferences {
         smartShuffleEnabled = settings.smartShuffleEnabled
         onlineSongPreloadingEnabled = settings.networking.preloadsOnlineSongs
         offlineMode = settings.networking.isOffline
-        prefersStreamedCopy = settings.networking.holdsBack(SaverTopic.STREAMS)
+        prefersStreamedCopy = settings.networking.playsSmallStreams
         soulseekStreaming = settings.streamsFromPeers
         skipUnplayableStreams = settings.streamingFallbacks.skipUnplayable
         autoplaySimilarSongs = settings.autoplaySimilarSongs

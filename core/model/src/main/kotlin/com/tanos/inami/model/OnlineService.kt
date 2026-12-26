@@ -21,6 +21,11 @@ val OnlineService.likedSongsId: String
         OnlineService.SPOTIFY -> SpotifyIds.LIKED_SONGS
     }
 
+/** The Songs tab of a YouTube Music library, which the service itself doesn't count as a playlist. */
+const val YOUTUBE_LIBRARY_SONGS_ID = "LIBRARY_SONGS"
+
+val YouTubeMusicPlaylist.isLibrarySongs: Boolean get() = id == YOUTUBE_LIBRARY_SONGS_ID
+
 object SpotifyIds {
     const val LIKED_SONGS = "spotify:collection:tracks"
     private const val TRACK_URI = "spotify:track:"

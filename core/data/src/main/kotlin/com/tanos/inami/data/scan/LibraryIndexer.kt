@@ -3,6 +3,7 @@ package com.tanos.inami.data.scan
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import com.tanos.inami.model.DuplicateRules
 
 import android.net.Uri
@@ -430,7 +431,9 @@ internal class LibraryIndexer @Inject constructor(
         mediaUri != item.sourceUri ||
             dateModifiedSec != item.dateModifiedSec ||
             sizeBytes != item.sizeBytes ||
-            (artist == UNKNOWN_ARTIST && durationMs <= 0L)
+            (artist == UNKNOWN_ARTIST && durationMs <= 0L) ||
+            // Stored by versions that kept MediaStore's placeholder for a missing tag.
+            artist == MediaStore.UNKNOWN_STRING || album == MediaStore.UNKNOWN_STRING
 
     private fun SongEntity.hasUnresolvableArtwork(): Boolean =
         artworkUri != null && !embeddedTagReader.isUsableArtwork(artworkUri)
