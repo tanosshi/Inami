@@ -63,6 +63,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.component.ReorderState
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.Color
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -107,9 +110,56 @@ fun QueueSheet(
     onSaveQueue: ((String) -> Unit)? = null,
     onQueueSaveFailureSeen: () -> Unit = {},
 ) {
+    val reorder = rememberReorderState()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetGesturesEnabled = reorder.draggingIndex == null,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        QueuePanel(
+            state = state,
+            onPlayIndex = onPlayIndex,
+            onMove = onMove,
+            onRemove = onRemove,
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
+            onRetry = onRetry,
+            onRetryRadio = onRetryRadio,
+            onKeepPlaying = onKeepPlaying,
+            onToggleShuffle = onToggleShuffle,
+            onHoldShuffle = onHoldShuffle,
+            onCycleRepeat = onCycleRepeat,
+            saveState = saveState,
+            onSaveQueue = onSaveQueue,
+            onQueueSaveFailureSeen = onQueueSaveFailureSeen,
+            reorder = reorder,
+        )
+    }
+}
+
+/** The queue without a sheet around it. [fillHeight] is for a panel with a height of its own, beside the player. */
+@Composable
+fun QueuePanel(
+    state: PlayerUiState,
+    onPlayIndex: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
+    onRetryRadio: () -> Unit = {},
+    onKeepPlaying: () -> Unit = {},
+    onToggleShuffle: (() -> Unit)? = null,
+    onHoldShuffle: () -> Unit = {},
+    onCycleRepeat: (() -> Unit)? = null,
+    saveState: QueueSaveState = QueueSaveState.Idle,
+    onSaveQueue: ((String) -> Unit)? = null,
+    onQueueSaveFailureSeen: () -> Unit = {},
+    reorder: ReorderState = rememberReorderState(),
+    fillHeight: Boolean = false,
+    rowColor: Color = MaterialTheme.colorScheme.surface,
+) {
     val haptic = LocalHapticController.current
     val queue = state.queue
-    val reorder = rememberReorderState()
     var showSaveDialog by remember { mutableStateOf(false) }
     val savePlan = remember(queue) { planQueueSave(queue) }
     val queueIds = remember(queue) { queue.map(Song::id) }
@@ -126,174 +176,170 @@ fun QueueSheet(
             },
         )
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        sheetGesturesEnabled = reorder.draggingIndex == null,
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+    Column(modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            QueueSheetHeading(
+                title = state.radioTitle ?: "Playing queue",
+                countLabel = "${queue.size} ${if (queue.size == 1) "song" else "songs"}",
+                status = listOfNotNull(state.radioSubtitle, savedAs?.let { "Saved as $it" })
+                    .joinToString(" · ")
+                    .ifEmpty { null },
+                isBuilding = state.isRadioBuilding,
+                modifier = Modifier.weight(1f),
+            )
+            if (onSaveQueue != null && queue.isNotEmpty()) {
+                QueueSaveButton(
+                    saved = savedAs != null,
+                    enabled = savePlan.savable > 0 && saveState != QueueSaveState.Saving && !state.smartQueuePreparing,
+                    onClick = { showSaveDialog = true },
+                )
+            }
+            if (onToggleShuffle != null) {
+                androidx.compose.material3.FilledTonalIconToggleButton(
+                    checked = state.shuffleEnabled,
+                    onCheckedChange = { haptic.toggleSwitch(); onToggleShuffle() },
+                    modifier = Modifier.holdAction(
+                        HOLD_SHUFFLE_LABEL,
+                        state.holdForRadio {
+                            haptic.successPulse()
+                            onHoldShuffle()
+                        },
+                    ),
+                    shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
+                ) {
+                    androidx.compose.material3.Icon(
+                        if (state.onlineRadioShuffle) {
+                            androidx.compose.material.icons.Icons.Filled.Radio
+                        } else {
+                            androidx.compose.material.icons.Icons.Filled.Shuffle
+                        },
+                        contentDescription = when {
+                            state.onlineRadioShuffle -> "Online radio shuffle on"
+                            state.shuffleEnabled -> "Shuffle on"
+                            else -> "Shuffle off"
+                        },
+                    )
+                }
+            }
+            if (onCycleRepeat != null) {
+                androidx.compose.material3.FilledTonalIconToggleButton(
+                    checked = state.repeatMode != com.tanos.inami.model.RepeatMode.OFF,
+                    onCheckedChange = { haptic.toggleSwitch(); onCycleRepeat() },
+                    shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
+                ) {
+                    androidx.compose.material3.Icon(
+                        if (state.repeatMode == com.tanos.inami.model.RepeatMode.ONE) {
+                            androidx.compose.material.icons.Icons.Filled.RepeatOne
+                        } else {
+                            androidx.compose.material.icons.Icons.Filled.Repeat
+                        },
+                        contentDescription = when (state.repeatMode) {
+                            com.tanos.inami.model.RepeatMode.OFF -> "Repeat off"
+                            com.tanos.inami.model.RepeatMode.ALL -> "Repeat all"
+                            com.tanos.inami.model.RepeatMode.ONE -> "Repeat one"
+                        },
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = state.canRetryRadio,
+            enter = expandVertically(InamiMotion.current.spatial()) + fadeIn(InamiMotion.current.effects()),
+            exit = shrinkVertically(InamiMotion.current.spatial()) + fadeOut(InamiMotion.current.effects()),
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                QueueSheetHeading(
-                    title = state.radioTitle ?: "Playing queue",
-                    countLabel = "${queue.size} ${if (queue.size == 1) "song" else "songs"}",
-                    status = listOfNotNull(state.radioSubtitle, savedAs?.let { "Saved as $it" })
-                        .joinToString(" · ")
-                        .ifEmpty { null },
-                    isBuilding = state.isRadioBuilding,
-                    modifier = Modifier.weight(1f),
+                FilledTonalButton(
+                    onClick = { haptic.quickClick(); onRetryRadio() },
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.SmallContentPadding,
+                    modifier = Modifier.heightIn(min = ButtonDefaults.MinHeight),
+                ) { Text("Retry") }
+                TextButton(
+                    onClick = { haptic.quickClick(); onKeepPlaying() },
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.SmallContentPadding,
+                ) { Text("Keep playing") }
+            }
+        }
+        if (state.smartQueuePreparing) {
+            QueuePreparingState(Modifier.fillMaxWidth())
+            return@Column
+        }
+        if (queue.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "The queue is empty",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (onSaveQueue != null && queue.isNotEmpty()) {
-                    QueueSaveButton(
-                        saved = savedAs != null,
-                        enabled = savePlan.savable > 0 && saveState != QueueSaveState.Saving && !state.smartQueuePreparing,
-                        onClick = { showSaveDialog = true },
-                    )
-                }
-                if (onToggleShuffle != null) {
-                    androidx.compose.material3.FilledTonalIconToggleButton(
-                        checked = state.shuffleEnabled,
-                        onCheckedChange = { haptic.toggleSwitch(); onToggleShuffle() },
-                        modifier = Modifier.holdAction(
-                            HOLD_SHUFFLE_LABEL,
-                            state.holdForRadio {
-                                haptic.successPulse()
-                                onHoldShuffle()
-                            },
-                        ),
-                        shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
-                    ) {
-                        androidx.compose.material3.Icon(
-                            if (state.onlineRadioShuffle) {
-                                androidx.compose.material.icons.Icons.Filled.Radio
-                            } else {
-                                androidx.compose.material.icons.Icons.Filled.Shuffle
-                            },
-                            contentDescription = when {
-                                state.onlineRadioShuffle -> "Online radio shuffle on"
-                                state.shuffleEnabled -> "Shuffle on"
-                                else -> "Shuffle off"
-                            },
-                        )
-                    }
-                }
-                if (onCycleRepeat != null) {
-                    androidx.compose.material3.FilledTonalIconToggleButton(
-                        checked = state.repeatMode != com.tanos.inami.model.RepeatMode.OFF,
-                        onCheckedChange = { haptic.toggleSwitch(); onCycleRepeat() },
-                        shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
-                    ) {
-                        androidx.compose.material3.Icon(
-                            if (state.repeatMode == com.tanos.inami.model.RepeatMode.ONE) {
-                                androidx.compose.material.icons.Icons.Filled.RepeatOne
-                            } else {
-                                androidx.compose.material.icons.Icons.Filled.Repeat
-                            },
-                            contentDescription = when (state.repeatMode) {
-                                com.tanos.inami.model.RepeatMode.OFF -> "Repeat off"
-                                com.tanos.inami.model.RepeatMode.ALL -> "Repeat all"
-                                com.tanos.inami.model.RepeatMode.ONE -> "Repeat one"
-                            },
-                        )
-                    }
-                }
             }
-            AnimatedVisibility(
-                visible = state.canRetryRadio,
-                enter = expandVertically(InamiMotion.current.spatial()) + fadeIn(InamiMotion.current.effects()),
-                exit = shrinkVertically(InamiMotion.current.spatial()) + fadeOut(InamiMotion.current.effects()),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = { haptic.quickClick(); onRetryRadio() },
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.SmallContentPadding,
-                        modifier = Modifier.heightIn(min = ButtonDefaults.MinHeight),
-                    ) { Text("Retry") }
-                    TextButton(
-                        onClick = { haptic.quickClick(); onKeepPlaying() },
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.SmallContentPadding,
-                    ) { Text("Keep playing") }
-                }
+            return@Column
+        }
+        val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
+        val shuffleOn = state.playback.shuffleEnabled
+        // Whole queue in the order it plays (shuffle-aware), so already-played songs stay visible. A snapshot that
+        // is not a complete permutation (the queue and the timeline briefly disagree) never replaces the order on
+        // screen: falling back to raw indices for one frame re-keys every row and looks like the queue scrambling.
+        val playOrder = state.playback.playOrder
+        val liveOrder = remember(playOrder, queue.size) {
+            playOrder.takeIf { order ->
+                order.size == queue.size &&
+                    order.toSet().size == queue.size &&
+                    order.all { it in queue.indices }
             }
-            if (state.smartQueuePreparing) {
-                QueuePreparingState(Modifier.fillMaxWidth())
-                return@Column
+        }
+        var lastValidOrder by remember { mutableStateOf<List<Int>?>(null) }
+        SideEffect { if (liveOrder != null && liveOrder !== lastValidOrder) lastValidOrder = liveOrder }
+        val order = liveOrder
+            ?: lastValidOrder?.takeIf { it.size == queue.size }
+            ?: queue.indices.toList()
+        val currentPosition = order.indexOf(state.currentIndex)
+        val listState = rememberLazyListState(
+            initialFirstVisibleItemIndex = (currentPosition - 1).coerceAtLeast(0),
+        )
+        LaunchedEffect(currentPosition) {
+            if (currentPosition >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == currentPosition }) {
+                listState.animateScrollToItem((currentPosition - 1).coerceAtLeast(0))
             }
-            if (queue.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        "The queue is empty",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                return@Column
-            }
-
-            val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
-            val shuffleOn = state.playback.shuffleEnabled
-            // Whole queue in the order it plays (shuffle-aware), so already-played songs stay visible. A snapshot that
-            // is not a complete permutation (the queue and the timeline briefly disagree) never replaces the order on
-            // screen: falling back to raw indices for one frame re-keys every row and looks like the queue scrambling.
-            val playOrder = state.playback.playOrder
-            val liveOrder = remember(playOrder, queue.size) {
-                playOrder.takeIf { order ->
-                    order.size == queue.size &&
-                        order.toSet().size == queue.size &&
-                        order.all { it in queue.indices }
-                }
-            }
-            var lastValidOrder by remember { mutableStateOf<List<Int>?>(null) }
-            SideEffect { if (liveOrder != null && liveOrder !== lastValidOrder) lastValidOrder = liveOrder }
-            val order = liveOrder
-                ?: lastValidOrder?.takeIf { it.size == queue.size }
-                ?: queue.indices.toList()
-            val currentPosition = order.indexOf(state.currentIndex)
-            val listState = rememberLazyListState(
-                initialFirstVisibleItemIndex = (currentPosition - 1).coerceAtLeast(0),
-            )
-            LaunchedEffect(currentPosition) {
-                if (currentPosition >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == currentPosition }) {
-                    listState.animateScrollToItem((currentPosition - 1).coerceAtLeast(0))
-                }
-            }
-
-            LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                itemsIndexed(order, key = { _, actual -> actual }) { pos, actual ->
-                    QueueSheetRow(
-                        song = queue[actual],
-                        isCurrent = actual == state.currentIndex,
-                        isPlayed = currentPosition >= 0 && pos < currentPosition,
-                        isPlaying = state.isPlaying,
-                        mixedIn = queue[actual].id in state.playback.mixedInSongIds,
-                        failure = if (actual == state.currentIndex) {
-                            state.playback.playbackError?.let(PlaybackErrorSummary::from)
-                        } else {
-                            null
-                        },
-                        onRetry = onRetry,
-                        onClick = { onPlayIndex(actual) },
-                        onRemove = { onRemove(actual) },
-                        // New Smart Shuffle picks fade in and the rows below make room, instead of jumping.
-                        modifier = Modifier
-                            .animateItem(placementSpec = if (reorder.draggingIndex == null) queuePlacementSpring() else null)
-                            .reorderableRow(reorder, actual),
-                        dragHandle = {
-                            if (!shuffleOn) {
-                                ReorderHandle(reorder, actual, queue.size, rowHeightPx, onMove)
-                            }
-                        },
-                    )
-                }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = 520.dp)),
+        ) {
+            itemsIndexed(order, key = { _, actual -> actual }) { pos, actual ->
+                QueueSheetRow(
+                    song = queue[actual],
+                    isCurrent = actual == state.currentIndex,
+                    isPlayed = currentPosition >= 0 && pos < currentPosition,
+                    isPlaying = state.isPlaying,
+                    mixedIn = queue[actual].id in state.playback.mixedInSongIds,
+                    failure = if (actual == state.currentIndex) {
+                        state.playback.playbackError?.let(PlaybackErrorSummary::from)
+                    } else {
+                        null
+                    },
+                    onRetry = onRetry,
+                    onClick = { onPlayIndex(actual) },
+                    onRemove = { onRemove(actual) },
+                    // A see-through row would show the ones it is dragged across.
+                    containerColor = if (reorder.draggingIndex == actual) rowColor.compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh) else rowColor,
+                    // New Smart Shuffle picks fade in and the rows below make room, instead of jumping.
+                    modifier = Modifier
+                        .animateItem(placementSpec = if (reorder.draggingIndex == null) queuePlacementSpring() else null)
+                        .reorderableRow(reorder, actual),
+                    dragHandle = {
+                        if (!shuffleOn) {
+                            ReorderHandle(reorder, actual, queue.size, rowHeightPx, onMove)
+                        }
+                    },
+                )
             }
         }
     }
@@ -390,6 +436,7 @@ internal fun QueueSheetRow(
     mixedIn: Boolean = false,
     failure: PlaybackErrorSummary? = null,
     onRetry: () -> Unit = {},
+    containerColor: Color = MaterialTheme.colorScheme.surface,
 ) {
     val haptic = LocalHapticController.current
     val colors = MaterialTheme.colorScheme
@@ -399,7 +446,7 @@ internal fun QueueSheetRow(
         label = "queueArtist",
     )
     Surface(
-        color = colors.surface,
+        color = containerColor,
         contentColor = colors.onSurface,
         modifier = modifier
             .fillMaxWidth()

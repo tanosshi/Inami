@@ -7,6 +7,14 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -185,6 +193,7 @@ fun DiscodPlayerSheet(
             showSleepTimer = showSleepTimer,
             shrinkCoverOnPause = shrinkCoverOnPause,
             onOpenQueue = { showQueueSheet = true },
+            queuePanel = { panelModifier -> DiscodQueuePanel(state, viewModel, panelModifier) },
         )
     }
     if (showQueueSheet) PresetQueueSheet(state, viewModel) { showQueueSheet = false }
@@ -220,10 +229,12 @@ fun DiscodPlayerSheetContent(
     showSleepTimer: Boolean = true,
     shrinkCoverOnPause: Boolean = true,
     onOpenQueue: () -> Unit = {},
+    queuePanel: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
+    var queueExpanded by rememberSaveable { mutableStateOf(false) }
     var playlistOpen by rememberSaveable { mutableStateOf(false) }
     val coverIsShrunk = shrinkCoverOnPause && !state.isPlaying
     val motion = InamiMotion.current
@@ -245,17 +256,29 @@ fun DiscodPlayerSheetContent(
 
     val gradientBottom = lerp(tintColor, Color.Black, 0.58f)
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0.0f to Color.Black,
-                    0.48f to Color.Black,
-                    1.0f to gradientBottom,
-                ),
-            )
-    ) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val landscape = maxWidth > maxHeight
+        val openQueue: () -> Unit = {
+            if (landscape && queuePanel != null) {
+                queueExpanded = !queueExpanded
+                lyricsExpanded = false
+            } else {
+                onOpenQueue()
+            }
+        }
+        val toggleLyrics: () -> Unit = {
+            lyricsExpanded = !lyricsExpanded
+            queueExpanded = false
+        }
+        BackHandler(enabled = lyricsExpanded || (landscape && queueExpanded)) {
+            lyricsExpanded = false
+            queueExpanded = false
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                discodGradient(landscape, 0.0f to Color.Black, 0.48f to Color.Black, 1.0f to gradientBottom),
+            ),
+        )
         AsyncImage(
             model = song?.artworkUri,
             contentDescription = null,
@@ -273,23 +296,16 @@ fun DiscodPlayerSheetContent(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
+                    discodGradient(
+                        landscape,
                         0.0f to Color.Black,
-                        0.48f to Color.Black,
+                        (if (landscape) 0.2f else 0.48f) to Color.Black,
                         0.64f to Color.Black.copy(alpha = 0.72f),
                         1.0f to Color.Black.copy(alpha = 0.38f),
                     ),
                 ),
         )
-        Column(
-            modifier = Modifier
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 49.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val closeButton: @Composable () -> Unit = {
             IconButton(
                 onClick = { haptic.sectionClose(); onClose() },
                 modifier = Modifier.padding(start = 10.dp),
@@ -300,126 +316,105 @@ fun DiscodPlayerSheetContent(
                     tint = Color.White
                 )
             }
-            if (lyricsExpanded) {
-                Column(
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+        }
+        val tools: @Composable RowScope.() -> Unit = {
+            if (landscape && showQueue && isLyricsAvailable) {
+                IconButton(
+                    onClick = { haptic.quickClick(); toggleLyrics() },
+                    modifier = Modifier.semantics { selected = lyricsExpanded },
                 ) {
-                    Text(
-                        text = song?.title ?: "Nothing is playing",
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = song?.artist.orEmpty(),
-                        modifier = Modifier.playerArtistLink(song?.artist.orEmpty()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = { haptic.quickClick(); lyricsExpanded = false }) {
                     Icon(
                         imageVector = Icons.Rounded.Lyrics,
-                        contentDescription = "Hide lyrics",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
+                        contentDescription = "Lyrics",
+                        tint = if (lyricsExpanded) MaterialTheme.colorScheme.primary else Color.White,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
-            } else {
-                Spacer(Modifier.weight(1f))
-                var volumeOpen by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { haptic.quickClick(); volumeOpen = true }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = "Volume",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    if (volumeOpen) {
-                        DiscodVolumePopup(onDismiss = { volumeOpen = false })
-                    }
-                }
                 Spacer(Modifier.width(12.dp))
-                IconButton(onClick = { haptic.sectionOpen(); onOpenEqualizer() }, modifier = Modifier.size(48.dp)) {
+            }
+            var volumeOpen by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { haptic.quickClick(); volumeOpen = true }) {
                     Icon(
-                        imageVector = Icons.Rounded.Equalizer,
-                        contentDescription = "Equalizer",
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = "Volume",
                         tint = Color.White,
                         modifier = Modifier.size(24.dp),
                     )
                 }
-                Spacer(Modifier.width(6.dp))
-                var menuOpen by remember { mutableStateOf(false) }
-                var ambienceOpen by remember { mutableStateOf(false) }
-                var speedOpen by remember { mutableStateOf(false) }
-                if (speedOpen) SpeedPitchSheet(onDismiss = { speedOpen = false })
-                if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
-                Box {
-                    IconButton(
-                        onClick = { haptic.quickClick(); menuOpen = true },
-                        modifier = Modifier.padding(end = 10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "More",
-                            tint = Color.White
+                if (volumeOpen) {
+                    DiscodVolumePopup(onDismiss = { volumeOpen = false })
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            IconButton(onClick = { haptic.sectionOpen(); onOpenEqualizer() }, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Equalizer,
+                    contentDescription = "Equalizer",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            var menuOpen by remember { mutableStateOf(false) }
+            var ambienceOpen by remember { mutableStateOf(false) }
+            var speedOpen by remember { mutableStateOf(false) }
+            if (speedOpen) SpeedPitchSheet(onDismiss = { speedOpen = false })
+            if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
+            Box {
+                IconButton(
+                    onClick = { haptic.quickClick(); menuOpen = true },
+                    modifier = Modifier.padding(end = 10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "More",
+                        tint = Color.White
+                    )
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (isLyricsAvailable) {
+                        DropdownMenuItem(
+                            text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
+                            onClick = { haptic.quickClick(); menuOpen = false; toggleLyrics() },
                         )
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        if (isLyricsAvailable) {
-                            DropdownMenuItem(
-                                text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
-                                onClick = { haptic.quickClick(); menuOpen = false; lyricsExpanded = !lyricsExpanded },
-                            )
-                        }
-                        if (showQueue) {
-                            DropdownMenuItem(
-                                text = { Text("Up next") },
-                                onClick = { haptic.quickClick(); menuOpen = false; onOpenQueue() },
-                            )
-                        }
+                    if (showQueue) {
                         DropdownMenuItem(
-                            text = { Text("Speed and pitch") },
-                            onClick = { haptic.quickClick(); menuOpen = false; speedOpen = true },
+                            text = { Text("Up next") },
+                            onClick = { haptic.quickClick(); menuOpen = false; openQueue() },
                         )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Speed and pitch") },
+                        onClick = { haptic.quickClick(); menuOpen = false; speedOpen = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Ambience") },
+                        onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },
+                    )
+                    if (showSleepTimer) {
                         DropdownMenuItem(
-                            text = { Text("Ambience") },
-                            onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },
+                            text = {
+                                Text(
+                                    if (state.sleepTimerActive) "Cancel sleep timer" else "Sleep at end of track",
+                                )
+                            },
+                            onClick = {
+                                haptic.quickClick()
+                                menuOpen = false
+                                if (state.sleepTimerActive) {
+                                    onCancelSleepTimer()
+                                } else {
+                                    onStartSleepTimerEndOfTrack()
+                                }
+                            },
                         )
-                        if (showSleepTimer) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (state.sleepTimerActive) "Cancel sleep timer" else "Sleep at end of track",
-                                    )
-                                },
-                                onClick = {
-                                    haptic.quickClick()
-                                    menuOpen = false
-                                    if (state.sleepTimerActive) {
-                                        onCancelSleepTimer()
-                                    } else {
-                                        onStartSleepTimerEndOfTrack()
-                                    }
-                                },
-                            )
-                        }
                     }
                 }
             }
         }
-
-        if (!lyricsExpanded) {
-            Spacer(Modifier.height(coverTopOffset))
+        val cover: @Composable (Modifier) -> Unit = { coverModifier ->
             SongSwipeContainer(
                 nextSong = state.playback.visualNextSong(),
                 previousSong = state.playback.visualPreviousSong(),
@@ -427,10 +422,7 @@ fun DiscodPlayerSheetContent(
                 onCommit = { direction ->
                     if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
                 },
-                modifier = Modifier
-                    .fillMaxWidth(coverFraction)
-                    .widthIn(max = 380.dp)
-                    .aspectRatio(1f),
+                modifier = coverModifier,
                 previewContent = { preview -> PresetCoverSwipePreview(preview, RoundedCornerShape(26.dp)) },
             ) { song ->
                 ArtworkImage(
@@ -442,63 +434,53 @@ fun DiscodPlayerSheetContent(
                     requestSizePx = HERO_ARTWORK_REQUEST_PX,
                 )
             }
-
-            Text(
-                text = song?.title ?: "Nothing is playing",
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
-                fontWeight = FontWeight.Normal,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = titleTopPadding),
-            )
-            Text(
-                text = song?.artist.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                color = Color.White.copy(alpha = 0.9f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp).playerArtistLink(song?.artist.orEmpty()),
-            )
         }
-
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            Crossfade(
-                targetState = lyricsExpanded,
-                animationSpec = motion.fastEffects(),
-                label = "discodLyrics",
-            ) { expanded ->
-                if (expanded) {
-                    EmbeddedLyricsPanel(
-                        modifier = Modifier.fillMaxSize(),
-                        textColor = Color.White,
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        containerColor = Color.Transparent,
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize())
-                }
+        val trackInfo: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = song?.title ?: "Nothing is playing",
+                    style = if (landscape) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp)
+                    },
+                    fontWeight = FontWeight.Normal,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+                Text(
+                    text = song?.artist.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    color = Color.White.copy(alpha = 0.9f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp).playerArtistLink(song?.artist.orEmpty()),
+                )
             }
         }
-
-        if (!lyricsExpanded) {
+        val actions: @Composable () -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showQueue) {
-                    IconButton(onClick = { haptic.sectionOpen(); onOpenQueue() }) {
+                    IconButton(
+                        onClick = { haptic.sectionOpen(); openQueue() },
+                        modifier = Modifier.semantics { if (landscape) selected = queueExpanded },
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = "Queue",
-                            tint = Color.White
+                            tint = if (landscape && queueExpanded) MaterialTheme.colorScheme.primary else Color.White,
                         )
                     }
                 } else if (showLyrics && isLyricsAvailable) {
-                    IconButton(onClick = { haptic.quickClick(); lyricsExpanded = !lyricsExpanded }) {
+                    IconButton(onClick = { haptic.quickClick(); toggleLyrics() }) {
                         Icon(
                             imageVector = Icons.Rounded.Lyrics,
                             contentDescription = "Lyrics",
@@ -539,92 +521,181 @@ fun DiscodPlayerSheetContent(
                 }
             }
         }
+        val seekBar: @Composable () -> Unit = {
+            PresetSeekBar(
+                state = state,
+                onSeekFraction = onSeekFraction,
+                activeColor = Color.White,
+                inactiveColor = Color.White.copy(alpha = 0.35f),
+                labelColor = Color.White,
+                style = progressBarStyle,
+                stateStyles = progressBarStateStyles,
+                fluid = fluidProgressEnabled,
+                canvasHeight = 30.dp,
+                roundedTrackWidth = 2.5.dp,
+                roundedThumbRadius = 7.dp,
+                progressOffsetY = 6.dp,
+                modifier = Modifier.padding(horizontal = 27.dp),
+            )
+        }
+        val transport: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showShuffle) {
+                    IconButton(
+                        onClick = { haptic.raindropSplashClean(); onToggleShuffle() },
+                        modifier = Modifier.holdAction(
+                            HOLD_SHUFFLE_LABEL,
+                            state.holdForRadio {
+                                haptic.successPulse()
+                                onHoldShuffle()
+                            },
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (state.shuffleEnabled) Icons.Rounded.ShuffleOn else Icons.Rounded.Shuffle,
+                            contentDescription = "Shuffle",
+                            tint = Color.White
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.size(48.dp))
+                }
+                IconButton(onClick = { haptic.raindropSplashClean(); onSkipToPrevious() }, enabled = state.hasPrevious) {
+                    Icon(
+                        painter = painterResource(R.drawable.symbol_skip_previous_fill),
+                        contentDescription = "Previous",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                IconButton(onClick = { haptic.raindropSplashClean(); onPlayPause() }, modifier = Modifier.size(48.dp)) {
+                    DiscodPlayIcon(state = state, size = 34.dp, tint = Color.White)
+                }
+                IconButton(onClick = { haptic.raindropSplashClean(); onSkipToNext() }, enabled = state.hasNext) {
+                    Icon(
+                        painter = painterResource(R.drawable.symbol_skip_next_fill),
+                        contentDescription = "Next",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                if (showRepeat) {
+                    val repeatIcon = when (state.repeatMode) {
+                        RepeatMode.OFF -> Icons.Rounded.Repeat
+                        RepeatMode.ALL -> Icons.Rounded.RepeatOn
+                        RepeatMode.ONE -> Icons.Rounded.RepeatOne
+                    }
+                    IconButton(onClick = { haptic.raindropSplashClean(); onCycleRepeatMode() }) {
+                        Icon(
+                            imageVector = repeatIcon,
+                            contentDescription = "Repeat",
+                            tint = Color.White
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.size(48.dp))
+                }
+            }
+        }
 
-        PresetSeekBar(
-            state = state,
-            onSeekFraction = onSeekFraction,
-            activeColor = Color.White,
-            inactiveColor = Color.White.copy(alpha = 0.35f),
-            labelColor = Color.White,
-            style = progressBarStyle,
-            stateStyles = progressBarStateStyles,
-            fluid = fluidProgressEnabled,
-            canvasHeight = 30.dp,
-            roundedTrackWidth = 2.5.dp,
-            roundedThumbRadius = 7.dp,
-            progressOffsetY = 6.dp,
-            modifier = Modifier.padding(horizontal = 27.dp),
-        )
-
-        Spacer(Modifier.height(17.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 56.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showShuffle) {
-                IconButton(
-                    onClick = { haptic.raindropSplashClean(); onToggleShuffle() },
-                    modifier = Modifier.holdAction(
-                        HOLD_SHUFFLE_LABEL,
-                        state.holdForRadio {
-                            haptic.successPulse()
-                            onHoldShuffle()
-                        },
-                    ),
+        if (landscape) {
+            DiscodLandscapeLayout(
+                pane = when {
+                    queueExpanded && showQueue && queuePanel != null -> DiscodPane.QUEUE
+                    lyricsExpanded && isLyricsAvailable -> DiscodPane.LYRICS
+                    else -> DiscodPane.COVER
+                },
+                coverShrunk = coverIsShrunk,
+                closeButton = closeButton,
+                tools = tools,
+                cover = cover,
+                queue = { panelModifier -> queuePanel?.invoke(panelModifier) },
+                trackInfo = trackInfo,
+                actions = actions,
+                seekBar = seekBar,
+                transport = transport,
+            )
+        } else {
+            val statusBar = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = maxOf(49.dp, statusBar + 8.dp), bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = if (state.shuffleEnabled) Icons.Rounded.ShuffleOn else Icons.Rounded.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = Color.White
-                    )
+                    closeButton()
+                    if (lyricsExpanded) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = song?.title ?: "Nothing is playing",
+                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = song?.artist.orEmpty(),
+                                modifier = Modifier.playerArtistLink(song?.artist.orEmpty()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.7f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = { haptic.quickClick(); lyricsExpanded = false }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lyrics,
+                                contentDescription = "Hide lyrics",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                        tools()
+                    }
                 }
-            } else {
-                Spacer(Modifier.size(48.dp))
-            }
-            IconButton(onClick = { haptic.raindropSplashClean(); onSkipToPrevious() }, enabled = state.hasPrevious) {
-                Icon(
-                    painter = painterResource(R.drawable.symbol_skip_previous_fill),
-                    contentDescription = "Previous",
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-            IconButton(onClick = { haptic.raindropSplashClean(); onPlayPause() }, modifier = Modifier.size(48.dp)) {
-                DiscodPlayIcon(state = state, size = 34.dp, tint = Color.White)
-            }
-            IconButton(onClick = { haptic.raindropSplashClean(); onSkipToNext() }, enabled = state.hasNext) {
-                Icon(
-                    painter = painterResource(R.drawable.symbol_skip_next_fill),
-                    contentDescription = "Next",
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-            if (showRepeat) {
-                val repeatIcon = when (state.repeatMode) {
-                    RepeatMode.OFF -> Icons.Rounded.Repeat
-                    RepeatMode.ALL -> Icons.Rounded.RepeatOn
-                    RepeatMode.ONE -> Icons.Rounded.RepeatOne
+                if (!lyricsExpanded) {
+                    Spacer(Modifier.height(coverTopOffset))
+                    cover(Modifier.fillMaxWidth(coverFraction).widthIn(max = 380.dp).aspectRatio(1f))
+                    Spacer(Modifier.height(titleTopPadding))
+                    trackInfo()
                 }
-                IconButton(onClick = { haptic.raindropSplashClean(); onCycleRepeatMode() }) {
-                    Icon(
-                        imageVector = repeatIcon,
-                        contentDescription = "Repeat",
-                        tint = Color.White
-                    )
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    Crossfade(
+                        targetState = lyricsExpanded,
+                        animationSpec = motion.fastEffects(),
+                        label = "discodLyrics",
+                    ) { expanded ->
+                        if (expanded) {
+                            EmbeddedLyricsPanel(
+                                modifier = Modifier.fillMaxSize(),
+                                textColor = Color.White,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                containerColor = Color.Transparent,
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
                 }
-            } else {
-                Spacer(Modifier.size(48.dp))
+                if (!lyricsExpanded) actions()
+                seekBar()
+                Spacer(Modifier.height(17.dp))
+                transport()
+                Spacer(Modifier.navigationBarsPadding().height(56.dp))
             }
         }
     }
-}
 
     if (playlistOpen && song != null) {
         PresetPlaylistPicker(song = song, onDismiss = { playlistOpen = false })
@@ -782,7 +853,8 @@ internal fun formatMs(ms: Long): String {
 }
 
 
-@Preview
+@Preview(name = "Portrait", widthDp = 412, heightDp = 915)
+@Preview(name = "Landscape", widthDp = 859, heightDp = 396)
 @Composable
 private fun DiscodPlayerSheetPreview() {
     val sampleSong = Song(

@@ -1,7 +1,10 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -121,7 +124,8 @@ internal fun VendorPlayerPreview(
     val policy = remember { BackendUiPolicy() }
     VendorPlayerTheme(settings) {
         CompositionLocalProvider(LocalBackendUiPolicy provides policy) {
-            Box(modifier.clearAndSetSemantics { contentDescription = "${vendor.displayName()} player preview" }) {
+            // The frame is a small picture of the player, away from the bars around the real window.
+            Box(modifier.consumeWindowInsets(WindowInsets.safeDrawing).clearAndSetSemantics { contentDescription = "${vendor.displayName()} player preview" }) {
                 when (vendor) {
                     UiPreset.CLASSIC -> ClassicPreviewSheet(settings, state, palette)
                     UiPreset.DISCOD -> DiscodPreviewSheet(settings, state)
