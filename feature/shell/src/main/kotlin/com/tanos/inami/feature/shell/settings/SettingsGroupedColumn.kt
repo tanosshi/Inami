@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -146,8 +147,8 @@ internal class SettingsCardSurface(
     internal var openBottom by mutableFloatStateOf(1f)
 
     internal fun groupedShape(): Shape {
-        val top = lerp(innerCorner.value, outerCorner, openTop)
-        val bottom = lerp(innerCorner.value, outerCorner, openBottom)
+        val top = lerp(innerCorner.value, outerCorner, openTop).coerceAtLeast(0.dp)
+        val bottom = lerp(innerCorner.value, outerCorner, openBottom).coerceAtLeast(0.dp)
         return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     }
 }

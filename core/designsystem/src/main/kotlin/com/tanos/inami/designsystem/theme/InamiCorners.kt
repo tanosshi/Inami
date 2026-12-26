@@ -25,6 +25,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -221,12 +222,13 @@ fun groupInnerCorner(pressed: Boolean = false, standard: Dp = 6.dp, pressedStand
     return if (pressed) corners.pressedRow(pressedStandard) else corners.radius(CornerPart.GROUP_INNER, standard)
 }
 
-/** One row of a connected group. [inner] is the corner towards its neighbours. */
+/** One row of a connected group. [inner] is the corner towards its neighbours; a spring may carry it below zero. */
 @Composable
 @ReadOnlyComposable
 fun groupRowShape(first: Boolean, last: Boolean, inner: Dp = groupInnerCorner(), outer: Dp = groupOuterCorner()): RoundedCornerShape {
-    val top = if (first) outer else inner
-    val bottom = if (last) outer else inner
+    val between = inner.coerceAtLeast(0.dp)
+    val top = if (first) outer else between
+    val bottom = if (last) outer else between
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 

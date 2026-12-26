@@ -9,6 +9,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.theme.cardCorner
@@ -63,12 +64,12 @@ fun animateSelectionRunCorners(
 
 @Stable
 class SelectionRunCorners(private val top: State<Dp>, private val bottom: State<Dp>) {
-    fun shape(): Shape = RoundedCornerShape(
-        topStart = top.value,
-        topEnd = top.value,
-        bottomStart = bottom.value,
-        bottomEnd = bottom.value,
-    )
+    /** The spring swings past its target, which is below zero on the way to a square corner. */
+    fun shape(): Shape {
+        val above = top.value.coerceAtLeast(0.dp)
+        val below = bottom.value.coerceAtLeast(0.dp)
+        return RoundedCornerShape(topStart = above, topEnd = above, bottomStart = below, bottomEnd = below)
+    }
 }
 
 val SelectionOuterCorner: Dp

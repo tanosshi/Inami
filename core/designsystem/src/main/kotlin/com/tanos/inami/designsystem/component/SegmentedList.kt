@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.theme.groupInnerCorner
@@ -86,7 +87,7 @@ fun SegmentedListItem(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .graphicsLayer {
-                val inner = innerCorner.value
+                val inner = innerCorner.value.coerceAtLeast(0.dp)
                 val top = if (first) outerCorner else inner
                 val bottom = if (last) outerCorner else inner
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)

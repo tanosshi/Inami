@@ -61,16 +61,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.rectangle
 import com.tanos.inami.ambience.AmbienceHoldReason
 import com.tanos.inami.ambience.AmbienceState
 import com.tanos.inami.ambience.AmbienceStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.Slider
+import com.tanos.inami.designsystem.theme.cardCorner
+import com.tanos.inami.designsystem.theme.partCorner
 import com.tanos.inami.model.AmbienceSettings
 import com.tanos.inami.model.AmbienceSound
+import com.tanos.inami.model.CornerPart
 import java.util.Date
 
 fun AmbienceSound.icon(): ImageVector = when (this) {
@@ -172,7 +177,7 @@ internal fun AmbienceSoundTile(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         MorphingBadge(
-            from = MaterialShapes.Square,
+            from = restingTileShape(),
             to = MaterialShapes.Cookie9Sided,
             morphed = selected,
             spinning = playing,
@@ -201,7 +206,7 @@ fun AmbiencePlayButton(on: Boolean, enabled: Boolean, onClick: () -> Unit, modif
         label = "ambiencePlayContainer",
     )
     MorphingBadge(
-        from = MaterialShapes.Circle,
+        from = restingPlayShape(),
         to = MaterialShapes.Cookie9Sided,
         morphed = on,
         spinning = false,
@@ -260,6 +265,33 @@ fun AmbiencePercentSlider(
             modifier = Modifier.semantics { contentDescription = title },
         )
     }
+}
+
+/** Material's square, with corners that follow the app's cards. */
+@Composable
+private fun restingTileShape(): RoundedPolygon {
+    val scale = cardCorner(CornerPart.CARD.standard.dp) / CornerPart.CARD.standard.dp
+    return rememberRoundedSquare(SQUARE_ROUNDING * scale)
+}
+
+/** A circle while buttons are pills, otherwise a square with the corners of a button. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun restingPlayShape(): RoundedPolygon {
+    val scale = partCorner(CornerPart.BUTTON) / CornerPart.BUTTON.largest.dp
+    return if (scale >= 1f) MaterialShapes.Circle else rememberRoundedSquare(FULL_ROUNDING * scale)
+}
+
+/** [rounding] is the corner radius as a share of the side. */
+@Composable
+private fun rememberRoundedSquare(rounding: Float): RoundedPolygon = remember(rounding) {
+    RoundedPolygon.rectangle(
+        width = 1f,
+        height = 1f,
+        rounding = CornerRounding(rounding.coerceIn(0f, FULL_ROUNDING)),
+        centerX = 0.5f,
+        centerY = 0.5f,
+    )
 }
 
 @Composable
@@ -326,4 +358,6 @@ private class MorphShape(private val morph: Morph, private val progress: Float) 
 }
 
 private const val GRID_COLUMNS = 3
+private const val SQUARE_ROUNDING = 0.3f
+private const val FULL_ROUNDING = 0.5f
 private const val SPIN_PERIOD_MS = 14_000

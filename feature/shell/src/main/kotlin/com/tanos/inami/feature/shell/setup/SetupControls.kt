@@ -97,6 +97,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.Morph
@@ -349,7 +350,7 @@ internal fun pressMorphShape(corners: OuterCorners, interactionSource: Interacti
         animationSpec = motion.tuned(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
         label = "setupGroupInnerCorner",
     )
-    return groupShape(corners, inner)
+    return groupShape(corners, inner.coerceAtLeast(0.dp))
 }
 
 /**
