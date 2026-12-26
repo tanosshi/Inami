@@ -11,6 +11,7 @@ import coil3.toBitmap
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.common.MusicServerUris
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,7 +49,7 @@ class ArtworkColorRepository @Inject constructor(
     }
 
     /** A missing online cover may only be waiting for a connection, so it is asked for again. */
-    private fun String.isOnline(): Boolean = startsWith("http", ignoreCase = true)
+    private fun String.isOnline(): Boolean = startsWith("http", ignoreCase = true) || MusicServerUris.isServer(this)
 
     private suspend fun extractColor(artworkUri: String): Long? = withContext(dispatcher) {
         runCatching {

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.shell.settings.accounts.MusicServersTitle
 import com.tanos.inami.feature.shell.settings.backup.CREATE_BACKUP_TITLE
 import com.tanos.inami.feature.shell.settings.data.DATA_SAVER_TITLE
 import com.tanos.inami.feature.shell.settings.downloads.IMPORTED_PLAYLISTS_TITLE
@@ -717,6 +718,12 @@ private val namedSettingsEntries = listOf(
         SettingsCategory.LIBRARY,
         UsuallyPlayedNowTitle,
         "See whether time-of-day sorting has enough plays or Last.fm history, and how to get more.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.MUSIC_SERVERS,
+        SettingsCategory.PROVIDERS,
+        MusicServersTitle,
+        "Stream and save music from your own Navidrome, Jellyfin or Subsonic server.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.TAILDRIVE,

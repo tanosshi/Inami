@@ -75,6 +75,7 @@ import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.StreamSource
 
 private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, ConfirmForceDelete, EditInfo, Download }
 
@@ -520,8 +521,13 @@ private fun Song.detailRows(): List<Pair<String, String>> = buildList {
     if (sizeBytes > 0) add("File size" to formatBytes(sizeBytes))
     trackGainDb?.let { add("Track gain" to "${rounded(it)} dB") }
     albumGainDb?.let { add("Album gain" to "${rounded(it)} dB") }
-    streamSourceBackend?.let { add("Stream backend" to it.name) }
-    add("Path" to (streamSourceUrl ?: sourceUri))
+    if (streamSourceBackend == StreamSource.SERVER) {
+        // The song's address only means something inside the app.
+        add("Source" to com.tanos.inami.data.OwnNetwork.nameOf(streamSourceUrl))
+    } else {
+        streamSourceBackend?.let { add("Stream backend" to it.name) }
+        add("Path" to (streamSourceUrl ?: sourceUri))
+    }
 }
 
 private fun formatDuration(durationMs: Long): String {

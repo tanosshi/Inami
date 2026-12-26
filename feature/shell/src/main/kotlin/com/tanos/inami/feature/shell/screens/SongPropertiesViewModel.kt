@@ -716,9 +716,12 @@ private fun Song.sections(): List<PropertySection> = buildList {
     }
     val file = buildList {
         if (sizeBytes > 0) add(PropertyEntry("File size", formatBytes(sizeBytes)))
-        streamSourceBackend?.let { add(PropertyEntry("Stream backend", it.name)) }
+        val onServer = streamSourceBackend == StreamSource.SERVER
+        if (!onServer) streamSourceBackend?.let { add(PropertyEntry("Stream backend", it.name)) }
         val link = streamSourceUrl
         when {
+            // The song's address only means something inside the app.
+            onServer -> add(PropertyEntry("Library", com.tanos.inami.data.OwnNetwork.nameOf(link)))
             link != null -> add(PropertyEntry("Link", link, copyable = true))
             source == SongSource.REMOTE -> add(PropertyEntry("Library", "Another device"))
             else -> add(PropertyEntry("Path", sourceUri, copyable = true))

@@ -225,7 +225,8 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
     }
 
     private fun StreamFullPlay.toRemoteTrack(): RemoteTrack? {
-        val target = LibraryStreams.parse(mediaUri) ?: return null
+        // The stream cache holds songs from the web; the user's own server is as near as it gets.
+        val target = LibraryStreams.parse(mediaUri)?.takeUnless { LibraryStreams.isOwn(mediaUri) } ?: return null
         return RemoteTrack(
             sourceId = target.sourceUrl,
             sourceUrl = target.sourceUrl,

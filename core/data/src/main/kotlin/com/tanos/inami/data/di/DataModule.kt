@@ -88,7 +88,13 @@ import com.tanos.inami.data.onlinecopy.OnlineCopyRepositoryImpl
 
 import com.tanos.inami.data.TagEditRepository
 
+import com.tanos.inami.data.MusicServerRepository
+import com.tanos.inami.data.ServerLibraryRepository
 import com.tanos.inami.data.TaildriveRepository
+import com.tanos.inami.data.impl.MusicServerRepositoryImpl
+import com.tanos.inami.data.impl.ServerLibraryRepositoryImpl
+import com.tanos.inami.data.servers.MusicServerStore
+import com.tanos.inami.network.servers.MusicServerConnections
 
 import com.tanos.inami.data.impl.CommentsRepositoryImpl
 
@@ -429,6 +435,15 @@ internal interface DataModule {
     @Binds @Singleton
 
     fun bindTaildriveRepository(impl: TaildriveRepositoryImpl): TaildriveRepository
+
+    @Binds @Singleton
+    fun bindMusicServerRepository(impl: MusicServerRepositoryImpl): MusicServerRepository
+
+    @Binds @Singleton
+    fun bindServerLibraryRepository(impl: ServerLibraryRepositoryImpl): ServerLibraryRepository
+
+    @Binds @Singleton
+    fun bindMusicServerConnections(impl: MusicServerStore): MusicServerConnections
 
 
 

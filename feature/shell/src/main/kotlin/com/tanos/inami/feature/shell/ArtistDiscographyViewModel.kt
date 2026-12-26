@@ -403,12 +403,13 @@ private fun RemoteTrack.toLooseUi() = ArtistSongUi(
 )
 
 internal fun StreamSource.family(): StreamSource = when (this) {
-    StreamSource.SOUNDCLOUD, StreamSource.SOULSEEK -> this
+    StreamSource.SOUNDCLOUD, StreamSource.SOULSEEK, StreamSource.SERVER -> this
     else -> StreamSource.NEWPIPE
 }
 
 internal fun StreamSource.sourceLabel(): String = when (this) {
     StreamSource.SOUNDCLOUD -> "SoundCloud"
     StreamSource.SOULSEEK -> "Soulseek"
+    StreamSource.SERVER -> "Your server"
     else -> "YouTube"
 }

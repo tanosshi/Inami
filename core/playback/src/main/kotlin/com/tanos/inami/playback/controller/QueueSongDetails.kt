@@ -66,6 +66,7 @@ internal class QueueSongDetails(
         if (!player.playWhenReady || item == null || artworkJob != null ||
             MediaItemMapper.sourceOf(item) != SongSource.STREAM || MediaItemMapper.isPendingStream(item)) return
         if (MediaItemMapper.streamBackendOf(item) == StreamSource.SOULSEEK.name && item.mediaMetadata.artworkUri != null) return
+        if (MediaItemMapper.isOwnNetwork(item) && item.mediaMetadata.artworkUri != null) return
         if (LibraryStreams.isLibraryId(item.mediaId.toLongOrNull()) && item.mediaMetadata.artworkUri != null) return
         artworkJob = scope.launch {
             val song = item.toSong()

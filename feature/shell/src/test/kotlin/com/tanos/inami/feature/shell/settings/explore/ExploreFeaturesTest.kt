@@ -46,6 +46,7 @@ class ExploreFeaturesTest {
         listOf(
             "head gestures", "floating lyrics", "search by lyrics", "remote", "taildrive", "lossless", "duplicates",
             "sound playlists", "widget", "autoeq", "sponsorblock", "discord", "sleep",
+            "jellyfin", "subsonic",
         ).forEach { query ->
             assertTrue(query, exploreFeatures.any { feature -> "${feature.title} ${feature.sentence} ${feature.keywords}".contains(query, ignoreCase = true) })
         }

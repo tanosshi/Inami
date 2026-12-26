@@ -44,8 +44,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
@@ -136,9 +134,7 @@ class LastFmLibraryImporter @Inject internal constructor(
         }
         // A finished download lands as a device file; its online row then steps aside.
         scope.launch(ioDispatcher) {
-            indexer.scanState
-                .filterIsInstance<ScanState.Done>()
-                .filter { it.added > 0 }
+            indexer.added
                 .debounce(SETTLE_MS)
                 .collect { mutex.withLock { swapDownloaded() } }
         }
@@ -279,11 +275,11 @@ class LastFmLibraryImporter @Inject internal constructor(
             }.awaitAll().toMap()
         }
 
-    /** The library song that is a file on this device for this title and artist; online rows don't count. */
+    /** The song on this device or on the user's own server for this title and artist; other online rows don't count. */
     private suspend fun deviceCopyOf(title: String, artist: String): Song? {
         val hits = runCatching { musicRepository.search(TrackMatching.scrobbleTitle(title)).first() }.getOrDefault(emptyList())
         return hits.firstOrNull { song ->
-            song.source == SongSource.LOCAL &&
+            (song.source == SongSource.LOCAL || OwnNetwork.isOwn(song.sourceUri)) &&
                 (TrackMatching.score(title, artist, 0L, song.title, song.artist, song.durationMs) ?: 0f) >= LIBRARY_MATCH
         }
     }

@@ -8,6 +8,9 @@ enum class StreamSource {
     NEWPIPE,
     SOUNDCLOUD,
     SOULSEEK,
+
+    /** The user's own Subsonic or Jellyfin server. */
+    SERVER,
 }
 
 @Serializable

@@ -106,7 +106,10 @@ class PlaybackQueuePersistence @Inject constructor(
         // A song that already has its media loads paused, so its length and position are known and the bar
         // works before the first play. One still waiting for its stream source stays idle until it is played.
         val current = restored.items.getOrNull(restored.startIndex)
-        if (current != null && !MediaItemMapper.isPendingStream(current) && !MediaItemMapper.isPendingRemote(current)) {
+        // One on the user's own server stays idle too: opening the app must not wait for a server that may be off.
+        if (current != null && !MediaItemMapper.isPendingStream(current) && !MediaItemMapper.isPendingRemote(current) &&
+            !MediaItemMapper.isOwnNetwork(current)
+        ) {
             player.prepare()
         }
         return true
@@ -121,7 +124,9 @@ class PlaybackQueuePersistence @Inject constructor(
         queue.entries.forEachIndexed { index, entry ->
             val item = when (entry) {
                 is QueueEntry.Library -> songsById[entry.songId]?.let(MediaItemMapper::fromSong)
-                is QueueEntry.Online -> if (entry.spec.source == SongSource.STREAM && !streamingRepository.isAvailable) {
+                is QueueEntry.Online -> if (entry.spec.source == SongSource.STREAM && !streamingRepository.isAvailable &&
+                    !MediaItemMapper.isOwnNetwork(entry.spec.uri)
+                ) {
                     null
                 } else MediaItemMapper.fromSpec(entry.spec).let { item ->
                     val kept = if (entry.polished) MediaItemMapper.markPolished(item) else item

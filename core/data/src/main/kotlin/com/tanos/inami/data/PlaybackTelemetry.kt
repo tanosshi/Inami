@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import com.tanos.inami.common.diagnostics.FakeLibrary
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.MusicServerUris
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.LastFmPreferences
 import com.tanos.inami.model.PlayEvent
@@ -39,6 +40,7 @@ class PlaybackTelemetry @Inject constructor(
     private val telemetryRepository: Provider<TelemetryRepository>,
     private val loveSync: Provider<com.tanos.inami.data.scrobble.LastFmLoveSync>,
     private val streamedPlays: Provider<StreamedPlaysRepository>,
+    private val musicServers: Provider<MusicServerRepository>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
@@ -56,8 +58,10 @@ class PlaybackTelemetry @Inject constructor(
     )
 
     private var tracking: Tracking? = null
+    private var reports: CoroutineScope? = null
 
     fun attach(scope: CoroutineScope) {
+        reports = scope
         loveSync.get().attach(scope)
         scope.launch(ioDispatcher) {
             combine(
@@ -232,6 +236,11 @@ class PlaybackTelemetry @Inject constructor(
 
         if (completed && track.song.source == SongSource.STREAM && !TaildriveUris.isTaildrive(track.song.sourceUri)) {
             runCatching { streamedPlays.get().record(track.song, track.startedAtSec) }
+        }
+        val serverSong = (track.song.streamSourceUrl ?: track.song.sourceUri).takeIf(MusicServerUris::isServer)
+        if (completed && serverSong != null) {
+            // On its own: a server that doesn't answer must not hold up the statistics below.
+            reports?.launch(ioDispatcher) { musicServers.get().reportPlayed(serverSong, track.startedAtSec) }
         }
         runCatching { playStatsRepository.get().record(playEventFor(track.song, track.startedAtSec, playedMs, completed)) }
         scrobbleIfDue(track, snapshot)

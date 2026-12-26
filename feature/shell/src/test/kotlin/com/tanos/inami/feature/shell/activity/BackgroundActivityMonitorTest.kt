@@ -298,6 +298,9 @@ class BackgroundActivityMonitorTest {
             lastFmFavourites = mockk<com.tanos.inami.data.LastFmLibraryImporter> {
                 every { status } returns lastFmFavourites
             },
+            serverLibrary = mockk<com.tanos.inami.data.ServerLibraryRepository> {
+                every { observeAll() } returns MutableStateFlow(emptyMap())
+            },
             appScope = scope.backgroundScope,
         )
     }

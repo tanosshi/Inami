@@ -28,6 +28,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.isOutsideLibrary
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.common.MusicServerUris
 import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -344,11 +345,12 @@ fun SongActionsSheet(
 }
 
 private fun shareLink(context: Context, song: Song) {
-    val link = song.streamSourceUrl ?: return
+    // A song on the user's own server has no link that works for anyone else.
+    val link = song.streamSourceUrl?.takeUnless(MusicServerUris::isServer)
     runCatching {
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_TEXT, "${song.title} - ${song.artist}\n$link")
+            putExtra(android.content.Intent.EXTRA_TEXT, listOfNotNull("${song.title} - ${song.artist}", link).joinToString("\n"))
         }
         context.startActivity(android.content.Intent.createChooser(intent, song.title))
     }

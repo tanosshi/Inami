@@ -23,6 +23,10 @@ import com.tanos.inami.feature.shell.LauncherShortcuts
 import com.tanos.inami.data.internal.ChosenHostsTracker
 import com.tanos.inami.data.metadata.ArtworkDiskCache
 import com.tanos.inami.data.metadata.DataSaverImageInterceptor
+import com.tanos.inami.data.metadata.ServerCoverCalls
+import com.tanos.inami.data.metadata.ServerCoverInterceptor
+import com.tanos.inami.common.MusicServerUris
+import com.tanos.inami.network.servers.MusicServerHttp
 import com.tanos.inami.data.storage.CacheLimitKeeper
 import com.tanos.inami.data.storage.StorageWarmup
 import com.tanos.inami.network.http.ChosenHosts
@@ -84,6 +88,9 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var playbackTelemetry: Lazy<PlaybackTelemetry>
 
     @Inject
+    lateinit var musicServerHttp: Lazy<MusicServerHttp>
+
+    @Inject
     lateinit var discordPresence: Lazy<com.tanos.inami.data.DiscordPresenceRepository>
 
     @Inject
@@ -100,6 +107,9 @@ class InamiApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var lastFmLibraryImporter: Lazy<com.tanos.inami.data.LastFmLibraryImporter>
+
+    @Inject
+    lateinit var serverLibrary: Lazy<com.tanos.inami.data.ServerLibraryRepository>
 
     @Inject
     lateinit var duplicateMaintainer: Lazy<DuplicateMaintainer>
@@ -193,9 +203,17 @@ class InamiApplication : Application(), Configuration.Provider {
                     components {
                         add(DataSaverImageInterceptor(networkAccessPolicy))
                         add(RemoteArtworkInterceptor { activeBackend.get().services.value })
+                        add(ServerCoverInterceptor())
                         add(SizedThumbnailInterceptor())
                         add(com.tanos.inami.designsystem.artwork.PlaylistCollageFetcher.Factory())
-                        add(OkHttpNetworkFetcherFactory(callFactory = HttpClientProvider.originTaggedCallFactory(client, "image:app")))
+                        add(
+                            OkHttpNetworkFetcherFactory(
+                                callFactory = ServerCoverCalls(
+                                    servers = { musicServerHttp.get().client },
+                                    others = HttpClientProvider.originTaggedCallFactory(client, "image:app"),
+                                ),
+                            ),
+                        )
                     }
                     if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("app"))
                 }
@@ -209,6 +227,7 @@ class InamiApplication : Application(), Configuration.Provider {
         }
         // The media notification gets another device's covers through the same loader as the app's screens.
         SessionArtworkSchemes.register(RemoteUris.SCHEME, loader = ::sessionCover)
+        SessionArtworkSchemes.register(MusicServerUris.SCHEME, loader = ::sessionCover)
         // Online covers obey the data saver there too: one that is on the phone shows, a new one isn't fetched.
         listOf("https", "http").forEach { scheme ->
             SessionArtworkSchemes.register(scheme, applies = networkAccessPolicy::coversWait, loader = ::sessionCover)
@@ -306,6 +325,7 @@ class InamiApplication : Application(), Configuration.Provider {
                 launch {
                     runStartupTask("Last.fm warm-up") { lastFmWarmup.get().attach(applicationScope) }
                     runStartupTask("Last.fm library import") { lastFmLibraryImporter.get().attach(applicationScope) }
+                    runStartupTask("Music from your servers") { serverLibrary.get().start() }
                     runStartupTask("Duplicate upkeep") { duplicateMaintainer.get().attach(applicationScope) }
                     runStartupTask("YouTube Music downloads") { youtubeMusicAutoDownloader.get().start() }
                     runStartupTask("Genre cleanup") { genreCurator.get().attach(applicationScope) }

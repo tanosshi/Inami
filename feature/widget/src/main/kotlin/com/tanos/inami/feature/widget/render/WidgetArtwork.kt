@@ -68,7 +68,7 @@ class WidgetArtwork @Inject constructor(
     private fun failedLately(uri: String): Boolean = retryAt[uri]?.let { SystemClock.elapsedRealtime() < it } == true
 
     private fun markFailed(uri: String) {
-        val online = uri.startsWith("http", ignoreCase = true)
+        val online = uri.startsWith("http", ignoreCase = true) || com.tanos.inami.common.MusicServerUris.isServer(uri)
         retryAt.put(uri, if (online) SystemClock.elapsedRealtime() + ONLINE_RETRY_MS else Long.MAX_VALUE)
     }
 

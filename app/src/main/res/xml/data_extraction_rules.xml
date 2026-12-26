@@ -7,6 +7,7 @@
         <exclude domain="sharedpref" path="inami_remote_credentials.xml" />
         <exclude domain="sharedpref" path="lastfm_own_key.xml" />
         <exclude domain="sharedpref" path="lastfm_secure.xml" />
+        <exclude domain="sharedpref" path="music_servers_secure.xml" />
         <exclude domain="sharedpref" path="soulseek_secure.xml" />
         <exclude domain="sharedpref" path="spotify_account.xml" />
         <exclude domain="sharedpref" path="this_phone.xml" />
@@ -22,6 +23,7 @@
         <exclude domain="sharedpref" path="inami_remote_credentials.xml" />
         <exclude domain="sharedpref" path="lastfm_own_key.xml" />
         <exclude domain="sharedpref" path="lastfm_secure.xml" />
+        <exclude domain="sharedpref" path="music_servers_secure.xml" />
         <exclude domain="sharedpref" path="soulseek_secure.xml" />
         <exclude domain="sharedpref" path="spotify_account.xml" />
         <exclude domain="sharedpref" path="this_phone.xml" />

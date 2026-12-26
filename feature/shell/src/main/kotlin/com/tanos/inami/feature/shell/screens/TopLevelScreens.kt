@@ -47,6 +47,7 @@ import com.tanos.inami.feature.shell.nav.Search
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
 import com.tanos.inami.feature.shell.nav.SongProperties
+import com.tanos.inami.feature.shell.nav.MusicServers
 import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
@@ -147,6 +148,7 @@ fun FoldersScreen(
     onOpenProperties: (Long) -> Unit = {},
     onOpenFolderPicker: () -> Unit = {},
     onOpenTaildrive: (() -> Unit)? = null,
+    onOpenServers: (() -> Unit)? = null,
 ) {
     LibraryFoldersScreen(
         modifier = modifier,
@@ -156,6 +158,7 @@ fun FoldersScreen(
         onOpenProperties = onOpenProperties,
         onOpenFolderPicker = onOpenFolderPicker,
         onOpenTaildrive = onOpenTaildrive,
+        onOpenServers = onOpenServers,
     )
 }
 
@@ -275,6 +278,7 @@ fun TabPageContent(
             onOpenProperties = { id -> backStack.add(SongProperties(id)) },
             onOpenFolderPicker = { backStack.add(FolderPicker) },
             onOpenTaildrive = { backStack.add(TaildriveBrowser) },
+            onOpenServers = { backStack.add(MusicServers) },
         )
         Genres -> GenresScreen(
             onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },

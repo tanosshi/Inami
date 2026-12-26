@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HighQuality
@@ -73,6 +74,7 @@ internal fun ActivityKind.icon(): ImageVector = when (this) {
     ActivityKind.TRANSLATION -> Icons.Filled.Translate
     ActivityKind.LYRICS_INDEX -> Icons.Filled.Lyrics
     ActivityKind.LAST_FM -> Icons.Filled.GraphicEq
+    ActivityKind.SERVER_LIBRARY -> Icons.Filled.Dns
 }
 
 /** Each kind keeps one colour family everywhere it appears; problems always switch to the error family. */
@@ -90,7 +92,9 @@ internal fun ActivityTask.tint(): ActivityTint {
             ActivityTint(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary)
         ActivityKind.ENRICHMENT, ActivityKind.METADATA_APPLY, ActivityKind.TRANSLATION ->
             ActivityTint(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary)
-        ActivityKind.LIBRARY_SCAN, ActivityKind.LYRICS_INDEX, ActivityKind.PLAYLIST_RESOLVE, ActivityKind.LAST_FM ->
+        ActivityKind.LIBRARY_SCAN, ActivityKind.LYRICS_INDEX, ActivityKind.PLAYLIST_RESOLVE, ActivityKind.LAST_FM,
+        ActivityKind.SERVER_LIBRARY,
+        ->
             ActivityTint(scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary)
     }
 }

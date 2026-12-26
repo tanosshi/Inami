@@ -67,4 +67,5 @@ private fun ActivityKind.demoLabel(): String = when (this) {
     ActivityKind.TRANSLATION -> "translation"
     ActivityKind.LYRICS_INDEX -> "lyrics index"
     ActivityKind.LAST_FM -> "Last.fm"
+    ActivityKind.SERVER_LIBRARY -> "server library"
 }

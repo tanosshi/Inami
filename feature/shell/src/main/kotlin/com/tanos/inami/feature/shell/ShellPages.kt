@@ -18,6 +18,7 @@ import com.tanos.inami.feature.shell.nav.CornerEditor
 import com.tanos.inami.feature.shell.nav.MusicInsight
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import com.tanos.inami.feature.shell.nav.SongInfoPage
+import com.tanos.inami.feature.shell.nav.MusicServers
 import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -195,6 +196,7 @@ internal fun rememberSettingsLinks(
                 pages.showHeadGestures = true
             },
             taildrive = { openProviderRoute(TaildriveBrowser) },
+            musicServers = { openProviderRoute(MusicServers) },
             playlistSync = { openProviderRoute(PlaylistCrossSync(it)) },
             translationProgress = { openProviderRoute(TranslationProgress) },
             musicInsight = { openProviderRoute(MusicInsight) },

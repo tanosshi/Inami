@@ -13,13 +13,14 @@ internal class LocalWriteException(cause: IOException) : IOException(cause.messa
 internal class TaildriveSaveTree private constructor(
     private val context: Context,
     root: DocumentFile,
+    private val rootFolder: String,
 ) {
     private val rootDirectory = Directory(root)
     private val directories = HashMap<List<String>, Directory>()
 
     fun directory(segments: List<String>): Directory {
         directories[segments]?.let { return it }
-        val parent = if (segments.isEmpty()) rootDirectory.child(ROOT_FOLDER) else directory(segments.dropLast(1))
+        val parent = if (segments.isEmpty()) rootDirectory.child(rootFolder) else directory(segments.dropLast(1))
         val directory = if (segments.isEmpty()) parent else parent.child(TaildriveFiles.safeName(segments.last()))
         directories[segments] = directory
         return directory
@@ -76,11 +77,12 @@ internal class TaildriveSaveTree private constructor(
         private const val OCTET_STREAM = "application/octet-stream"
         private const val COPY_BUFFER_BYTES = 64 * 1024
 
-        fun open(context: Context, treeUri: String): TaildriveSaveTree {
+        /** [rootFolder] is the folder inside the download folder that everything goes into. */
+        fun open(context: Context, treeUri: String, rootFolder: String = ROOT_FOLDER): TaildriveSaveTree {
             val root = runCatching { DocumentFile.fromTreeUri(context, Uri.parse(treeUri)) }.getOrNull()
                 ?.takeIf { runCatching { it.canWrite() }.getOrDefault(false) }
                 ?: throw SaveFolderUnavailableException("Inami can no longer write to the download folder.")
-            return TaildriveSaveTree(context, root)
+            return TaildriveSaveTree(context, root, TaildriveFiles.safeName(rootFolder))
         }
     }
 }

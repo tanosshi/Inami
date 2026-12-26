@@ -1044,6 +1044,8 @@
     <string name="settings_lyrics_follow_the_song_not_the_video">Lyrics follow the song, not the video</string>
     <string name="settings_segment_data_by_sponsorblock_contributors">Segment data by SponsorBlock contributors (sponsor.ajay.app), shared under CC BY-NC-SA 4.0.</string>
     <string name="settings_licence">Licence</string>
+    <string name="settings_music_from_your_own_server">Music from your own server</string>
+    <string name="settings_sign_in_to_your_server_again">Sign in to your server again</string>
     <string name="settings_browse_taildrive">Browse Taildrive</string>
     <string name="settings_folders_your_other_devices_share">Folders your other devices share</string>
     <string name="settings_when_you_tap_a_song">When you tap a song</string>

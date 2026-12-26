@@ -28,6 +28,7 @@ internal class SettingsLinks(
     val deviceCapabilities: () -> Unit,
     val headGestures: (settingId: String?) -> Unit,
     val taildrive: () -> Unit,
+    val musicServers: () -> Unit,
     val playlistSync: (playlistId: Long) -> Unit,
     val translationProgress: () -> Unit,
     val musicInsight: () -> Unit,

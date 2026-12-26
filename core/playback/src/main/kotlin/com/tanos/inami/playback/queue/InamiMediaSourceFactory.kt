@@ -3,7 +3,9 @@ package com.tanos.inami.playback.queue
 import android.content.Context
 import android.net.Uri
 import androidx.media3.datasource.ResolvingDataSource
+import com.tanos.inami.common.MusicServerUris
 import com.tanos.inami.common.diagnostics.FakeLibrary
+import com.tanos.inami.network.servers.MusicServerHttp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -29,6 +31,7 @@ class InamiMediaSourceFactory(
     context: Context,
     private val okHttpClient: OkHttpClient,
     private val streamCache: Cache,
+    private val musicServerHttp: Lazy<MusicServerHttp>,
 ) : MediaSource.Factory {
 
     private val appContext = context.applicationContext
@@ -60,6 +63,16 @@ class InamiMediaSourceFactory(
                     .retryOnConnectionFailure(false),
             ).build(),
         )
+    }
+    // Cached under the song's own address, which stays the same when the server moves or the user signs in again.
+    private val serverSongFactory by lazy {
+        val http = ResolvingDataSource.Factory(OkHttpDataSource.Factory(musicServerHttp.value.client)) { spec ->
+            MusicServerHttp.mediaUrl(spec.uri.toString())?.let { spec.withUri(Uri.parse(it)) } ?: spec
+        }
+        CacheDataSource.Factory()
+            .setCache(streamCache)
+            .setUpstreamDataSourceFactory(http)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
     private val extractorsFactory = InamiExtractorsFactory()
 
@@ -105,6 +118,7 @@ class InamiMediaSourceFactory(
         // saved copies live in the Remote audio cache instead (I07).
         if (isUnresolvedRemote(mediaItem)) return UnresolvedRemoteDataSource.Factory
         if (isRemoteLan(mediaItem)) return remoteLanHttpFactory
+        if (MusicServerUris.isServer(mediaItem.localConfiguration?.uri?.toString())) return serverSongFactory
         if (!isStream) return localDataSourceFactory
         if (MediaItemMapper.isPendingStream(mediaItem)) return PendingStreamDataSource.Factory
         if (isLoopback(mediaItem)) return loopbackHttpFactory

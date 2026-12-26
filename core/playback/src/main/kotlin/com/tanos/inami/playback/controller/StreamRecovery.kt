@@ -132,7 +132,10 @@ internal class StreamRecovery(
             return@whenConnected
         }
         // A failed stream's URL is what failed: retrying asks for a new one instead of replaying the refused one.
-        if (it.playerError != null && current != null && MediaItemMapper.sourceOf(current) == SongSource.STREAM) {
+        // Songs from the user's own server or Taildrive have only the one address, so that is tried again.
+        if (it.playerError != null && current != null && MediaItemMapper.sourceOf(current) == SongSource.STREAM &&
+            !MediaItemMapper.isOwnNetwork(current)
+        ) {
             recoveringMediaId = null
             recoveries = 0
             streams.reloadCurrent()
@@ -163,7 +166,7 @@ internal class StreamRecovery(
 
     private fun needsNewAddress(error: PlaybackException): Boolean {
         val current = session.controller?.currentMediaItem ?: return false
-        if (MediaItemMapper.sourceOf(current) != SongSource.STREAM) return false
+        if (MediaItemMapper.sourceOf(current) != SongSource.STREAM || MediaItemMapper.isOwnNetwork(current)) return false
         if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) return true
         var cause: Throwable? = error
         while (cause != null) {

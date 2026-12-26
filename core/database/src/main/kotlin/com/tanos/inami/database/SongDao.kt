@@ -250,8 +250,15 @@ interface SongDao {
     @Query("UPDATE songs SET isUnavailable = 1 WHERE isDeleted = 0 AND mediaUri LIKE 'content://media/%'")
     suspend fun markMediaStoreSongsUnavailable(): Int
 
-    @Query("UPDATE songs SET isUnavailable = 0")
+    /** Undoes [markMediaStoreSongsUnavailable]. A song whose server was removed doesn't come back with the phone's files. */
+    @Query("UPDATE songs SET isUnavailable = 0 WHERE mediaUri NOT LIKE 'inami-stream:%'")
     suspend fun markAllAvailable(): Int
+
+    @Query(
+        "UPDATE songs SET isUnavailable = :unavailable " +
+            "WHERE mediaUri >= :uriLow AND mediaUri < :uriHigh AND isUnavailable <> :unavailable",
+    )
+    suspend fun setUnavailable(uriLow: String, uriHigh: String, unavailable: Boolean)
 
     @Query("SELECT * FROM songs WHERE mediaUri >= :uriLow AND mediaUri < :uriHigh")
     suspend fun getByUriRange(uriLow: String, uriHigh: String): List<SongEntity>

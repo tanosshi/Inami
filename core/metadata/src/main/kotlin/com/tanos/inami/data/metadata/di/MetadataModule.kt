@@ -3,6 +3,9 @@ package com.tanos.inami.data.metadata.di
 import com.tanos.inami.network.http.ProviderDns
 import com.tanos.inami.data.metadata.ArtworkDiskCache
 import com.tanos.inami.data.metadata.DataSaverImageInterceptor
+import com.tanos.inami.data.metadata.ServerCoverCalls
+import com.tanos.inami.data.metadata.ServerCoverInterceptor
+import com.tanos.inami.network.servers.MusicServerHttp
 import com.tanos.inami.network.comments.OnlineCommentSource
 import com.tanos.inami.network.http.NetworkAccessPolicy
 import dagger.multibindings.Multibinds
@@ -193,12 +196,21 @@ object MetadataModule {
         @MetadataHttpClient client: OkHttpClient,
         networkAccessPolicy: NetworkAccessPolicy,
         artworkDiskCache: ArtworkDiskCache,
+        musicServerHttp: dagger.Lazy<MusicServerHttp>,
     ): ImageLoader {
         val platformContext: PlatformContext = context
         return ImageLoader.Builder(platformContext)
             .components {
                 add(DataSaverImageInterceptor(networkAccessPolicy))
-                add(OkHttpNetworkFetcherFactory(callFactory = HttpClientProvider.originTaggedCallFactory(client, "image:metadata")))
+                add(ServerCoverInterceptor())
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = ServerCoverCalls(
+                            servers = { musicServerHttp.get().client },
+                            others = HttpClientProvider.originTaggedCallFactory(client, "image:metadata"),
+                        ),
+                    ),
+                )
             }
             .diskCache(artworkDiskCache)
             .memoryCache {

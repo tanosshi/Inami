@@ -20,9 +20,24 @@ object LibraryStreams {
     /** Above MediaStore ids and the Performance lab's fake rows (from 7e12); SAF ids are negative. */
     private const val ID_BASE = 8_000_000_000_000L
 
+    /** Songs on the user's own servers come by the ten thousand, so theirs is a wider range of its own. */
+    private const val OWN_ID_BASE = 9_000_000_000_000L
+    private const val OWN_ID_MASK = (1L shl 42) - 1
+
+    private const val OWN_PREFIX = "$SCHEME://SERVER/"
+
     data class Target(val backend: StreamSource, val sourceUrl: String)
 
     fun isStream(uri: String?): Boolean = uri != null && uri.startsWith(PREFIX)
+
+    /** A row whose song is on one of the user's own servers or Taildrive. */
+    fun isOwn(uri: String?): Boolean = uri != null && uri.startsWith(OWN_PREFIX)
+
+    /** Bounds for a range scan over the own rows whose address starts with [address]. */
+    fun ownRange(address: String = ""): Pair<String, String> {
+        val low = if (address.isEmpty()) OWN_PREFIX else uriOf(StreamSource.SERVER, address)
+        return low to low.dropLast(1) + (low.last() + 1)
+    }
 
     fun uriOf(backend: StreamSource, sourceUrl: String): String =
         "$PREFIX${backend.name}/${URLEncoder.encode(sourceUrl, Charsets.UTF_8.name())}"
@@ -30,7 +45,15 @@ object LibraryStreams {
     /** Keyed by the song ([songKey] = `onlineTrackKey`), not the upload, so a better pick keeps the same row. */
     fun idOf(songKey: String): Long = ID_BASE + (songKey.hashCode().toLong() and 0x7fffffffL)
 
-    fun isLibraryId(id: Long?): Boolean = id != null && id >= ID_BASE && id <= ID_BASE + 0x7fffffffL
+    /** Keyed by the song's address: the same title can be on a server more than once. */
+    fun ownIdOf(address: String): Long {
+        var hash = FNV_OFFSET
+        for (byte in address.toByteArray()) hash = (hash xor (byte.toLong() and 0xff)) * FNV_PRIME
+        return OWN_ID_BASE + ((hash xor (hash ushr 42)) and OWN_ID_MASK)
+    }
+
+    fun isLibraryId(id: Long?): Boolean =
+        id != null && (id in ID_BASE..ID_BASE + 0x7fffffffL || id in OWN_ID_BASE..OWN_ID_BASE + OWN_ID_MASK)
 
     fun parse(uri: String?): Target? {
         if (uri == null || !uri.startsWith(PREFIX)) return null
@@ -41,4 +64,7 @@ object LibraryStreams {
         val url = runCatching { URLDecoder.decode(rest.substring(slash + 1), Charsets.UTF_8.name()) }.getOrNull()
         return url?.takeIf(String::isNotBlank)?.let { Target(backend, it) }
     }
+
+    private const val FNV_OFFSET = -0x340d631b7bdddcdbL
+    private const val FNV_PRIME = 0x100000001b3L
 }

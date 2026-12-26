@@ -723,12 +723,21 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "discord activity status",
         "connect discord account",
     ),
+    SettingsSearchId.MUSIC_SERVERS to listOf(
+        "self hosted music server",
+        "navidrome airsonic gonic opensubsonic",
+        "connect to my home server",
+        "stream my own collection from my server",
+        "show server songs in my library",
+        "jellyfin sign in",
+    ),
     SettingsSearchId.TAILDRIVE to listOf(
         "tailscale drive webdav music share",
         "play music from my nas or computer",
         "network share remote folder streaming",
         "tailnet shared folder songs",
         "download music from another computer",
+        "show taildrive songs in my library",
     ),
     SettingsSearchId.CHECK_FOR_UPDATES to listOf(
         "app version number",

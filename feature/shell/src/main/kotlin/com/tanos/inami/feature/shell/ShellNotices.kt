@@ -9,6 +9,7 @@ import com.tanos.inami.feature.shell.activity.ActivityKind
 import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
 import com.tanos.inami.feature.shell.nav.HeadGestures
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
+import com.tanos.inami.feature.shell.nav.MusicServers
 import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.nav.SongInfoPage
@@ -59,6 +60,7 @@ internal fun ShellNotices(
                             ActivityKind.QUALITY_UPGRADE -> HigherQualitySongs
                             ActivityKind.LYRICS_INDEX -> SettingsCategoryDetail(SettingsCategory.LYRICS)
                             ActivityKind.LAST_FM -> SettingsCategoryDetail(SettingsCategory.LAST_FM)
+                            ActivityKind.SERVER_LIBRARY -> MusicServers
                             ActivityKind.METADATA_APPLY -> SongInfoPage(SongInfoDestination.FILES)
                             else -> SettingsCategoryDetail(SettingsCategory.METADATA)
                         },

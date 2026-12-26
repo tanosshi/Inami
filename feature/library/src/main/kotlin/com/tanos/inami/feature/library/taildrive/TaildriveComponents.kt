@@ -82,7 +82,13 @@ import com.tanos.inami.model.TaildrivePath
 import com.tanos.inami.model.TaildriveTransfer
 
 @Composable
-fun TaildriveButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FolderSourceButton(
+    label: String,
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val haptic = LocalHapticController.current
     val height = ButtonDefaults.ExtraSmallContainerHeight
     FilledTonalButton(
@@ -98,11 +104,11 @@ fun TaildriveButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         ),
         modifier = modifier
             .heightIn(min = height)
-            .semantics { contentDescription = "Open Taildrive, music shared over Tailscale" },
+            .semantics { contentDescription = description },
     ) {
-        Icon(Icons.Rounded.FolderShared, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
         Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
-        Text("Taildrive", style = ButtonDefaults.textStyleFor(height))
+        Text(label, style = ButtonDefaults.textStyleFor(height))
     }
 }
 

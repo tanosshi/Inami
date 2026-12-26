@@ -17,6 +17,8 @@ import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmImportStage
 import com.tanos.inami.data.LastFmImportStatus
 import com.tanos.inami.data.LastFmLibraryImporter
+import com.tanos.inami.data.ServerLibraryRepository
+import com.tanos.inami.model.ServerLibraryStatus
 import com.tanos.inami.data.LastFmWarmupState
 import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.data.LibraryUpgradePhase
@@ -50,6 +52,7 @@ import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -67,6 +70,7 @@ enum class ActivityKind {
     TRANSLATION,
     LYRICS_INDEX,
     LAST_FM,
+    SERVER_LIBRARY,
 }
 
 enum class ActivityPhase(val active: Boolean, val rank: Int) {
@@ -129,6 +133,7 @@ class BackgroundActivityMonitor @Inject constructor(
     private val lastFmWarmup: LastFmWarmup,
     private val lastFmHistory: LastFmHistoryRepository,
     private val lastFmFavourites: LastFmLibraryImporter,
+    private val serverLibrary: ServerLibraryRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
     private val soulseek = soulseekSlot.getOrNull()
@@ -169,6 +174,7 @@ class BackgroundActivityMonitor @Inject constructor(
                     val candidates = listOfNotNull(lastFmHistoryTask(history), lastFmFavouritesTask(favourites), lastFmTask(warmup))
                     candidates.firstOrNull { it.phase.active } ?: candidates.firstOrNull()
                 }.tracked(ActivityKind.LAST_FM),
+                serverLibrary.observeAll().map { serverLibraryTask(it.values) }.tracked(ActivityKind.SERVER_LIBRARY),
             ),
         ) { tasks -> tasks.filterNotNull() }
             .combine(demoTasks) { real, demo -> real + demo }
@@ -203,6 +209,7 @@ class BackgroundActivityMonitor @Inject constructor(
             ActivityKind.PLAYLIST_RESOLVE,
             ActivityKind.METADATA_APPLY,
             ActivityKind.LIBRARY_SCAN,
+            ActivityKind.SERVER_LIBRARY,
             -> Unit
             ActivityKind.LAST_FM -> appScope.launch {
                 historyUsername(lastFmHistory.importState.value)?.let { runCatching { lastFmHistory.cancelImport(it) } }
@@ -245,6 +252,9 @@ class BackgroundActivityMonitor @Inject constructor(
         when (task.kind) {
             ActivityKind.QUALITY_UPGRADE -> upgrades?.retryIssues()
             ActivityKind.ENRICHMENT -> metadataService.retryMisses()
+            ActivityKind.SERVER_LIBRARY -> appScope.launch {
+                serverLibrary.observeAll().first().filterValues { it.failure != null }.keys.forEach(serverLibrary::syncNow)
+            }
             else -> Unit
         }
     }
@@ -803,6 +813,41 @@ private fun lastFmFavouritesTask(status: LastFmImportStatus): ActivityTask? = wh
     else -> null
 }
 
+private fun serverLibraryTask(sources: Collection<ServerLibraryStatus>): ActivityTask? {
+    val active = sources.firstOrNull { it.running } ?: sources.firstOrNull { it.waiting }
+    val failed = sources.firstOrNull { it.failure != null }
+    val updated = sources.filter { it.enabled && it.lastRunAtMs != null }
+    return when {
+        active != null -> ActivityTask(
+            kind = ActivityKind.SERVER_LIBRARY,
+            phase = if (active.running) ActivityPhase.RUNNING else ActivityPhase.WAITING,
+            title = "Adding music from your servers",
+            detail = when {
+                !active.running -> "Starting"
+                active.checked <= 0 -> "Reading the list of songs"
+                active.total > 0 -> null
+                else -> "${active.checked} songs so far"
+            },
+            completed = if (active.total > 0) active.checked else 0,
+            total = active.total,
+        )
+        failed != null -> ActivityTask(
+            kind = ActivityKind.SERVER_LIBRARY,
+            phase = ActivityPhase.ATTENTION,
+            title = "Couldn't update music from your servers",
+            detail = failed.failure,
+            canRetry = true,
+        )
+        updated.isNotEmpty() -> ActivityTask(
+            kind = ActivityKind.SERVER_LIBRARY,
+            phase = ActivityPhase.DONE,
+            title = "Music from your servers added",
+            detail = updated.sumOf { it.songCount }.let { if (it == 1) "1 song in your library" else "$it songs in your library" },
+        )
+        else -> null
+    }
+}
+
 private fun lastFmTask(state: LastFmWarmupState): ActivityTask? = when (state) {
     LastFmWarmupState.Idle -> null
     is LastFmWarmupState.Running -> ActivityTask(
@@ -839,4 +884,6 @@ private fun demoSample(kind: ActivityKind): DemoSample = when (kind) {
     ActivityKind.TRANSLATION -> DemoSample("Translating lyrics", "Translated 40 songs", "3 translations failed")
     ActivityKind.LYRICS_INDEX -> DemoSample("Indexing lyrics", "Indexed lyrics for 40 songs", "Lyrics indexing failed")
     ActivityKind.LAST_FM -> DemoSample("Getting your Last.fm ready", "Last.fm is up to date", "Couldn't update Last.fm")
+    ActivityKind.SERVER_LIBRARY ->
+        DemoSample("Adding music from your servers", "Music from your servers added", "Couldn't update music from your servers")
 }

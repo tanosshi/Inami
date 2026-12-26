@@ -80,7 +80,13 @@ class StreamSongDownloader @Inject constructor(
         val settings = settingsRepository.observeSettings().first()
         telemetryRepository.record("download", "request:${settings.effectiveDownloadSource.name}")
         return try {
-            when (settings.effectiveDownloadSource) {
+            // A song on the user's own server is saved from there, whatever other songs are downloaded from.
+            val source = if (OwnNetwork.isOwn(song.streamSourceUrl)) {
+                StreamLikeDownloadSource.YOUTUBE_MUSIC
+            } else {
+                settings.effectiveDownloadSource
+            }
+            when (source) {
                 StreamLikeDownloadSource.SOULSEEK ->
                     if (health.missing(FeatureId.DOWNLOADS).first().isEmpty()) {
                         downloadFromSoulseek(song, settings)

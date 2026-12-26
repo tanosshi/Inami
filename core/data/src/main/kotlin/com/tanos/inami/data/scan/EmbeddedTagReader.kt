@@ -9,6 +9,7 @@ import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import java.io.File
 import java.io.FileInputStream
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,7 +38,11 @@ internal class EmbeddedTagReader @Inject constructor(
 
         val retriever = MediaMetadataRetriever()
         val tagged = try {
-            retriever.setDataSource(context, Uri.parse(item.sourceUri))
+            if (item.sourceUri.isWebAddress()) {
+                retriever.setDataSource(item.sourceUri, emptyMap())
+            } else {
+                retriever.setDataSource(context, Uri.parse(item.sourceUri))
+            }
             val title = retriever.string(MediaMetadataRetriever.METADATA_KEY_TITLE)
             val artist = retriever.string(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                 ?: retriever.string(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
@@ -161,7 +166,9 @@ internal class EmbeddedTagReader @Inject constructor(
     private fun saveArtwork(bytes: ByteArray, sourceUri: String): String? {
         return runCatching {
             val dir = File(context.filesDir, "embedded_artwork").apply { mkdirs() }
-            val file = File(dir, "art_${sourceUri.hashCode().toLong().absoluteValue}.jpg")
+            // Thousands of songs on another machine would each store a copy of their album's cover.
+            val name = if (sourceUri.isWebAddress()) UUID.nameUUIDFromBytes(bytes).toString() else "${sourceUri.hashCode().toLong().absoluteValue}"
+            val file = File(dir, "art_$name.jpg")
             if (!file.exists() || file.length() == 0L) file.writeBytes(bytes)
             Uri.fromFile(file).toString()
         }.getOrNull()
@@ -170,9 +177,11 @@ internal class EmbeddedTagReader @Inject constructor(
     private fun MediaMetadataRetriever.string(key: Int): String? =
         runCatching { extractMetadata(key) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
 
-    private companion object {
+    private fun String.isWebAddress(): Boolean = startsWith("http://") || startsWith("https://")
+
+    internal companion object {
         const val UNKNOWN_ARTIST = "Unknown Artist"
         const val UNKNOWN_ALBUM = "Unknown Album"
-        const val MEDIASTORE_ALBUM_ART = "content://media/external/audio/albumart/"
+        private const val MEDIASTORE_ALBUM_ART = "content://media/external/audio/albumart/"
     }
 }

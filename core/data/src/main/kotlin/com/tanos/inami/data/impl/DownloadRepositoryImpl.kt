@@ -24,9 +24,12 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.OwnNetwork
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.work.DownloadCancellations
+import com.tanos.inami.common.MusicServerUris
 import com.tanos.inami.data.work.DownloadWorker
+import com.tanos.inami.data.work.ServerDownloadWorker
 import com.tanos.inami.data.work.NetworkWorkPolicies
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFailureKind
@@ -421,8 +424,10 @@ internal class DownloadRepositoryImpl @Inject constructor(
     private suspend fun submit(downloadId: String, stored: StoredDownload, settings: AppSettings? = null) {
         val current = settings ?: settingsRepository.observeSettings().first()
         val work = buildWork(downloadId, stored, current.downloadOnWifiOnly)
-        val lane = nextDownloadLane(current.maxConcurrentDownloads)
-        workManager.beginUniqueWork(downloadQueueName(lane), ExistingWorkPolicy.APPEND_OR_REPLACE, work).enqueue()
+        // Saving a whole server takes hours; in a lane, every download behind it would wait that long.
+        val saves = MusicServerUris.parse(stored.sourceUrl)?.takeIf { it.part == MusicServerUris.Part.LIBRARY }
+        val queue = saves?.let { "$LIBRARY_QUEUE_PREFIX${it.serverId}" } ?: downloadQueueName(nextDownloadLane(current.maxConcurrentDownloads))
+        workManager.beginUniqueWork(queue, ExistingWorkPolicy.APPEND_OR_REPLACE, work).enqueue()
     }
 
     private fun buildWork(
@@ -431,7 +436,10 @@ internal class DownloadRepositoryImpl @Inject constructor(
         wifiOnly: Boolean,
         workId: UUID? = null,
         generation: Long = System.currentTimeMillis(),
-    ): OneTimeWorkRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
+    ): OneTimeWorkRequest = when {
+        OwnNetwork.isOwn(stored.sourceUrl) -> OneTimeWorkRequestBuilder<ServerDownloadWorker>()
+        else -> OneTimeWorkRequestBuilder<DownloadWorker>()
+    }
         .apply { if (workId != null) setId(workId) }
         .setConstraints(NetworkWorkPolicies.downloadConstraints(wifiOnly && !stored.onMobileData))
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
@@ -573,6 +581,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
         internal fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
 
         private const val TAG = "DownloadRepository"
+        private const val LIBRARY_QUEUE_PREFIX = "inami_download_library:"
         const val ALL_DOWNLOADS_TAG = "inami_download"
         const val DOWNLOAD_TAG_PREFIX = "inami_download_id:"
         const val DOWNLOAD_TITLE_TAG_PREFIX = "inami_download_title:"

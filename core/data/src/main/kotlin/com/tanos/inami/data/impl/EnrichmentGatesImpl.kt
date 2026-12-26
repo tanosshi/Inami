@@ -86,7 +86,7 @@ internal class EnrichmentSongSourceImpl @Inject constructor(
                 artist = song.artist,
                 album = song.album,
                 durationMs = song.durationMs,
-                sourceUrl = LibraryStreams.parse(song.mediaUri)?.sourceUrl,
+                sourceUrl = LibraryStreams.parse(song.mediaUri)?.sourceUrl?.takeUnless { LibraryStreams.isOwn(song.mediaUri) },
             ),
             kinds = planned.kinds,
         )

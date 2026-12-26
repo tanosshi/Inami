@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.queue
 
+import com.tanos.inami.data.OwnNetwork
 import com.tanos.inami.model.visibleTextOrNull
 import android.net.Uri
 import androidx.media3.common.MediaItem
@@ -44,7 +45,7 @@ object MediaItemMapper {
             .setExtras(
                 android.os.Bundle().apply {
                     putString(EXTRA_SOURCE, spec.source.name)
-                    putBoolean(EXTRA_PENDING_STREAM, spec.sourceUrl != null && spec.uri == spec.sourceUrl)
+                    putBoolean(EXTRA_PENDING_STREAM, spec.sourceUrl != null && spec.uri == spec.sourceUrl && !isOwnNetwork(spec.uri))
                     putBoolean(EXTRA_PENDING_REMOTE, spec.isUnresolvedRemote())
                     if (spec.metadataPolished) putBoolean(EXTRA_POLISHED, true)
                 },
@@ -148,6 +149,14 @@ object MediaItemMapper {
             ?: SongSource.LOCAL
 
     fun isStream(item: MediaItem): Boolean = sourceOf(item) == SongSource.STREAM
+
+    /**
+     * Songs from the user's own servers and Taildrive. Their address never expires and no online source stands behind
+     * them, so they play as they are, also in a build without a streaming engine.
+     */
+    fun isOwnNetwork(uri: String?): Boolean = OwnNetwork.isOwn(uri)
+
+    fun isOwnNetwork(item: MediaItem): Boolean = isOwnNetwork(item.localConfiguration?.uri?.toString())
 
     fun isPendingStream(item: MediaItem): Boolean =
         item.mediaMetadata.extras?.getBoolean(EXTRA_PENDING_STREAM, false) == true

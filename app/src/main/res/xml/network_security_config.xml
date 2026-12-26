@@ -9,4 +9,8 @@
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">lan.inami.internal</domain>
     </domain-config>
+    <!-- The user's own music servers inside their network, addressed as <host>.server.inami.internal (CleartextServerHost). -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">server.inami.internal</domain>
+    </domain-config>
 </network-security-config>

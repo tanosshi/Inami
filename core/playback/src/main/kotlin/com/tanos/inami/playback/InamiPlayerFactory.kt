@@ -87,7 +87,7 @@ internal fun playbackWakeMode(current: MediaItem?, next: MediaItem?): Int =
 private fun MediaItem?.needsNetwork(): Boolean {
     if (this == null) return false
     val uri = localConfiguration?.uri ?: return true
-    return uri.scheme == "http" || uri.scheme == "https"
+    return uri.scheme == "http" || uri.scheme == "https" || uri.scheme == com.tanos.inami.common.MusicServerUris.SCHEME
 }
 
 @UnstableApi
@@ -115,9 +115,10 @@ class InamiPlayerFactory @Inject constructor(
     private val pipelineMonitor: AudioPipelineMonitor,
     private val soundShape: SoundShapeRuntime,
     private val streamMediaCache: StreamMediaCache,
+    private val musicServerHttp: dagger.Lazy<com.tanos.inami.network.servers.MusicServerHttp>,
 ) {
     private val mediaSourceFactory by lazy {
-        InamiMediaSourceFactory(context, okHttpClient, streamMediaCache.cache)
+        InamiMediaSourceFactory(context, okHttpClient, streamMediaCache.cache, lazy(musicServerHttp::get))
     }
 
     private fun mixerRatePolicy(reportPath: Boolean) = object : OutputRatePolicy {

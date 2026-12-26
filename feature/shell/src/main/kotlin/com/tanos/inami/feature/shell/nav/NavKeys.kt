@@ -196,6 +196,9 @@ data object FolderPicker : NavKey
 data object TaildriveBrowser : NavKey
 
 @Serializable
+data object MusicServers : NavKey
+
+@Serializable
 data object Lyrics : NavKey
 
 @Serializable

@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -41,11 +42,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.userMessage
+import com.tanos.inami.data.ServerLibraryRepository
 import com.tanos.inami.data.TaildriveRepository
 import com.tanos.inami.data.TaildriveUris
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.feature.library.servers.ServerLibraryNote
+import com.tanos.inami.feature.library.servers.ServerLibrarySwitch
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.TaildrivePath
 import com.tanos.inami.model.TaildriveSettings
@@ -135,6 +139,13 @@ internal fun TaildriveSettings(
         subtitle = stringResource(R.string.settings_folders_your_other_devices_share),
         onClick = onOpenTaildrive,
     )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ServerLibrarySwitch(
+            sourceId = ServerLibraryRepository.TAILDRIVE,
+            icon = { SettingsRowIcon(title = "In your library", icon = Icons.Rounded.LibraryMusic) },
+        )
+        ServerLibraryNote()
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),

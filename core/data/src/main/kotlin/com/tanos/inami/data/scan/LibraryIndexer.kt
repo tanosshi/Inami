@@ -12,6 +12,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.common.diagnostics.FakeLibrary
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.data.OwnNetwork
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.internal.ReplayGainReader
 import com.tanos.inami.database.AlbumDao
@@ -25,7 +26,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
@@ -50,6 +55,11 @@ internal class LibraryIndexer @Inject constructor(
     val scanState = MutableStateFlow<ScanState>(ScanState.Idle)
 
     private val indexing = Mutex()
+
+    private val _added = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Files on this device joined the library, whether a scan was shown or quiet. */
+    val added: SharedFlow<Unit> = _added.asSharedFlow()
 
     private val shownScans = AtomicInteger(0)
 
@@ -208,6 +218,7 @@ internal class LibraryIndexer @Inject constructor(
 
         val done = ScanState.Done(added = added, updated = updated, removed = removedIds.size)
         publish(done, quiet)
+        if (added > 0) _added.tryEmit(Unit)
         PerfDiagnostics.event("scan") {
             "ms=${PerfDiagnostics.ms(System.nanoTime() - startNs)} items=${items.size} existing=${existing.size} " +
                 "added=$added updated=$updated removed=${removedIds.size} coverage=$removal quiet=$quiet"
@@ -221,49 +232,75 @@ internal class LibraryIndexer @Inject constructor(
      */
     suspend fun indexStreams(items: List<RawScanItem>): Unit = withContext(ioDispatcher) {
         if (items.isEmpty()) return@withContext
-        val prior = songDao.getByIds(items.map { it.id }).associateBy { it.id }
+        val prior = songsByIds(items.map { it.id }).associateBy { it.id }
         val changed = items.filter { item ->
             val old = prior[item.id] ?: return@filter true
             !old.isDeleted && (old.mediaUri != item.sourceUri || old.title != item.title ||
-                old.artist != item.artist || old.album != item.album || old.durationMs != item.durationMs)
+                old.artist != item.artist || old.album != item.album || old.durationMs != item.durationMs ||
+                (LibraryStreams.isOwn(item.sourceUri) && old.differsOnServer(item)))
         }
         if (changed.isEmpty()) return@withContext
         // A row from an older id scheme can hold the same upload; it steps aside for the new row and hands over
         // its playlist entries, since the media URI must stay unique.
-        val displaced = changed.mapNotNull { item ->
+        val displaced = changed.filterNot { LibraryStreams.isOwn(it.sourceUri) }.mapNotNull { item ->
             songDao.getByUri(item.sourceUri)?.takeIf { it.id != item.id }?.let { old ->
                 songDao.update(old.copy(mediaUri = "${old.mediaUri}#replaced-${old.id}"))
                 old.id to item.id
             }
         }
         val nowSec = System.currentTimeMillis() / 1_000
+        val catalog = catalogOf(changed)
         songDao.upsert(
             changed.map { item ->
                 val old = prior[item.id]
+                val artistId = catalog.artistOf(item)
                 item.toEntity().copy(
-                    artistId = old?.artistId,
-                    albumId = old?.albumId,
+                    artistId = artistId,
+                    albumId = catalog.albumOf(item),
                     artworkUri = item.artworkUri ?: old?.artworkUri,
                     dateAddedSec = old?.dateAddedSec ?: nowSec,
                 )
             },
         )
         displaced.forEach { (oldId, newId) -> replaceStream(streamId = oldId, localId = newId) }
-        indexCatalog(changed)
+        for (item in changed) {
+            val genres = splitGenres(item.genre)
+            if (genres.isNotEmpty()) linkGenres(item.id, genres)
+        }
     }
+
+    /** What an update of a server's songs can change besides the names. */
+    private fun SongEntity.differsOnServer(item: RawScanItem): Boolean =
+        (item.artworkUri != null && artworkUri != item.artworkUri) ||
+            (item.trackNumber > 0 && trackNumber != item.trackNumber) ||
+            sizeBytes != item.sizeBytes || dateModifiedSec != item.dateModifiedSec
 
     suspend fun songsByIds(ids: Collection<Long>): List<SongEntity> = withContext(ioDispatcher) {
         ids.chunked(STREAM_BIND_CHUNK).flatMap { songDao.getByIds(it) }
     }
 
+    /** Online rows from the web, such as Last.fm favourites; see [ownRows] for those on the user's own servers. */
     suspend fun streamRows(): List<SongEntity> = withContext(ioDispatcher) {
-        songDao.getByUriRange(LibraryStreams.URI_LOW, LibraryStreams.URI_HIGH)
+        val (ownLow, ownHigh) = LibraryStreams.ownRange()
+        songDao.getByUriRange(LibraryStreams.URI_LOW, ownLow) + songDao.getByUriRange(ownHigh, LibraryStreams.URI_HIGH)
+    }
+
+    /** Rows of songs on the user's own servers whose address starts with [address]. */
+    suspend fun ownRows(address: String = ""): List<SongEntity> = withContext(ioDispatcher) {
+        val (low, high) = LibraryStreams.ownRange(address)
+        songDao.getByUriRange(low, high)
+    }
+
+    /** Whether songs under [address] can play. The ones that can't leave the library lists and are marked in playlists. */
+    suspend fun setReachable(address: String, reachable: Boolean): Unit = withContext(ioDispatcher) {
+        val (low, high) = LibraryStreams.ownRange(address)
+        songDao.setUnavailable(low, high, unavailable = !reachable)
     }
 
     /** Removes online rows; with [keepPlaylisted] the ones the user put in a playlist stay. Returns the removed ids. */
     suspend fun removeStreams(ids: Collection<Long>, keepPlaylisted: Boolean): List<Long> = withContext(ioDispatcher) {
         if (ids.isEmpty()) return@withContext emptyList()
-        val kept = if (keepPlaylisted) songDao.playlistedIds(ids.toList()).toSet() else emptySet()
+        val kept = if (keepPlaylisted) ids.chunked(STREAM_BIND_CHUNK).flatMapTo(HashSet()) { songDao.playlistedIds(it) } else emptySet()
         val removed = ids.filter { it !in kept }
         removed.chunked(STREAM_BIND_CHUNK).forEach { songDao.deleteByIds(it) }
         removed
@@ -283,7 +320,14 @@ internal class LibraryIndexer @Inject constructor(
         return item.copy(trackGainDb = gains.trackGainDb, albumGainDb = gains.albumGainDb)
     }
 
-    private suspend fun indexCatalog(items: List<RawScanItem>) {
+    private class Catalog(private val artistIds: Map<String, Long>, private val albumIds: Map<Pair<String, Long?>, Long>) {
+        fun artistOf(item: RawScanItem): Long? = artistIds[item.artist.normalizedOrUnknown(UNKNOWN_ARTIST)]
+
+        fun albumOf(item: RawScanItem): Long? = albumIds[item.album.normalizedOrUnknown(UNKNOWN_ALBUM) to artistOf(item)]
+    }
+
+    /** Adds the artists and albums of [items] that are missing. */
+    private suspend fun catalogOf(items: List<RawScanItem>): Catalog {
         val artistNames = items.map { it.artist.normalizedOrUnknown(UNKNOWN_ARTIST) }.distinct()
         artistDao.insertArtists(artistNames.map { ArtistEntity(name = it) })
         val artistIdByName = HashMap<String, Long>(artistNames.size)
@@ -312,16 +356,20 @@ internal class LibraryIndexer @Inject constructor(
             val album = albumDao.getByNameAndArtist(albumName, artistId) ?: return@forEachIndexed
             albumIdByKey[albumName to artistId] = album.id
             val artwork = albumEntities[index].artworkUri
-            if (artwork != null && artwork != album.artworkUri && !embeddedTagReader.isUsableArtwork(album.artworkUri)) {
+            // A server gives a changed cover a new address, and the old one may stop working.
+            val isOutdated = OwnNetwork.isOwn(album.artworkUri) && OwnNetwork.isOwn(artwork)
+            if (artwork != null && artwork != album.artworkUri && (isOutdated || !embeddedTagReader.isUsableArtwork(album.artworkUri))) {
                 albumDao.updateArtwork(album.id, artwork)
             }
         }
+        return Catalog(artistIdByName, albumIdByKey)
+    }
 
+    private suspend fun indexCatalog(items: List<RawScanItem>) {
+        val catalog = catalogOf(items)
         for (item in items) {
-            val artistName = item.artist.normalizedOrUnknown(UNKNOWN_ARTIST)
-            val albumName = item.album.normalizedOrUnknown(UNKNOWN_ALBUM)
-            val artistId = artistIdByName[artistName]
-            val albumId = albumIdByKey[albumName to artistId]
+            val artistId = catalog.artistOf(item)
+            val albumId = catalog.albumOf(item)
 
             val row = songDao.getByUri(item.sourceUri) ?: continue
             if (row.artistId != artistId || row.albumId != albumId) {
@@ -494,10 +542,10 @@ internal class LibraryIndexer @Inject constructor(
         mimeType = mimeType.takeIf { it.isNotEmpty() },
     )
 
-    private fun String?.normalizedOrUnknown(fallback: String): String =
-        this?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
-
     private companion object {
+        fun String?.normalizedOrUnknown(fallback: String): String =
+            this?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
+
         const val MAX_PARALLEL_TAG_READS = 5
         const val STREAM_BIND_CHUNK = 500
         const val UNKNOWN_ARTIST = "Unknown Artist"

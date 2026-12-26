@@ -505,8 +505,11 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private suspend fun attachFetchedArtwork(songId: Long, artworkUrl: String?) {
         if (artworkUrl.isNullOrBlank()) return
         val row = songDao.getById(songId) ?: return
-        // An online library song starts with its upload's thumbnail, a stand-in the real cover replaces.
-        val standIn = row.artworkUri.takeIf { com.tanos.inami.common.LibraryStreams.isStream(row.mediaUri) }
+        // An online library song starts with its upload's thumbnail, a stand-in the real cover replaces. A song on the
+        // user's own server comes with its own cover, which stays.
+        val standIn = row.artworkUri.takeIf {
+            com.tanos.inami.common.LibraryStreams.isStream(row.mediaUri) && !com.tanos.inami.common.LibraryStreams.isOwn(row.mediaUri)
+        }
         if (row.artworkUri.isNullOrBlank() || standIn != null) {
             songDao.update(row.copy(artworkUri = artworkUrl))
         }

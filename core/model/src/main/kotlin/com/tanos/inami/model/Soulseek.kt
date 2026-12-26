@@ -69,13 +69,14 @@ object SoulseekPeerStream {
 
 val Song.streamOriginName: String?
     get() = when {
+        source == SongSource.STREAM && streamSourceBackend == StreamSource.SERVER -> "Your server"
         source != SongSource.STREAM || sourceUri == streamSourceUrl -> null
         SoulseekPeerStream.isPeerUri(sourceUri) -> "Soulseek"
         else -> when (streamSourceBackend) {
             StreamSource.NEWPIPE, StreamSource.YT_DLP -> "YouTube"
             StreamSource.SOUNDCLOUD -> "SoundCloud"
             StreamSource.SOULSEEK -> "Soulseek"
-            null -> null
+            StreamSource.SERVER, null -> null
         }
     }
 

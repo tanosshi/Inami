@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.BedtimeOff
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.FastForward
@@ -53,6 +54,7 @@ import com.tanos.inami.feature.shell.nav.LyricsAppearance
 import com.tanos.inami.feature.shell.nav.MusicInsight
 import com.tanos.inami.feature.shell.nav.PlayerLook
 import com.tanos.inami.feature.shell.nav.ProgressBarStyles
+import com.tanos.inami.feature.shell.nav.MusicServers
 import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.settings.AdaptiveSearchTitle
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -109,6 +111,7 @@ internal data class ExploreFacts(
     val discordOn: Boolean = false,
     val remoteOn: Boolean = false,
     val taildriveChosen: Boolean = false,
+    val serverAdded: Boolean = false,
     val adapts: Boolean = false,
     val widgets: Int = 0,
     val galaxyBudsSeen: Boolean = false,
@@ -326,6 +329,10 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
         feature(
             this, "Taildrive", "Music from your own computer, over Tailscale", Icons.Rounded.AccountTree, FeaturePlace.Page(TaildriveBrowser),
         ) { on(it.taildriveChosen) }
+        feature(
+            this, "Your own server", "Music from Navidrome, Jellyfin or another Subsonic server", Icons.Rounded.Dns,
+            FeaturePlace.Page(MusicServers),
+        ) { on(it.serverAdded) }
         feature(
             this, "Discord", "Friends see what you're listening to", Icons.Rounded.Forum, FeaturePlace.Setting(SettingsCategory.DISCORD),
         ) { on(it.discordOn) }

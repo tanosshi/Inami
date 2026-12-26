@@ -208,6 +208,7 @@ fun keyId(key: NavKey): String = when (key) {
     GenresDetail -> "genresDetail"
     FolderPicker -> "folderPicker"
     TaildriveBrowser -> "taildrive"
+    MusicServers -> "musicServers"
     Lyrics -> "lyrics"
     Streaming -> "streaming"
     is Comments -> "comments:${key.trackId ?: ""}"
@@ -343,6 +344,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "genresDetail" -> GenresDetail
     id == "folderPicker" -> FolderPicker
     id == "taildrive" -> TaildriveBrowser
+    id == "musicServers" -> MusicServers
     id == "lyrics" -> Lyrics
     id == "streaming" -> Streaming
     id.startsWith("comments:") -> Comments(id.removePrefix("comments:").toLongOrNull())

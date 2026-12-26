@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import android.content.Context
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
+import com.tanos.inami.common.MusicServerUris
 import com.tanos.inami.data.metadata.LIST_ARTWORK_PREFETCH_PX
 import com.tanos.inami.network.http.NetworkAccessPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -18,7 +19,7 @@ class ArtworkPrefetcher @Inject constructor(
     private val requested = Collections.synchronizedSet(LinkedHashSet<String>())
 
     fun prefetch(url: String?) {
-        val artwork = url?.takeIf { it.startsWith("http") } ?: return
+        val artwork = url?.takeIf { it.startsWith("http") || MusicServerUris.isServer(it) } ?: return
         if (networkAccessPolicy.coversWait || !requested.add(artwork)) return
         if (requested.size > REMEMBERED) synchronized(requested) { requested.remove(requested.first()) }
         SingletonImageLoader.get(context).enqueue(

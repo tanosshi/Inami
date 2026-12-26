@@ -31,6 +31,7 @@ import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.library.picker.SongPickerScreen
 import com.tanos.inami.feature.library.picker.SongPickerTarget
 import com.tanos.inami.feature.library.playlist.LikedSongsScreen
+import com.tanos.inami.feature.library.servers.MusicServersScreen
 import com.tanos.inami.feature.library.taildrive.TaildriveScreen
 import com.tanos.inami.feature.lyrics.LyricsRoute
 import com.tanos.inami.feature.profile.screen.CommentsScreen
@@ -280,6 +281,7 @@ fun InamiNavDisplay(
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
                     onOpenTaildrive = { backStack.add(TaildriveBrowser) },
+                    onOpenServers = { backStack.add(MusicServers) },
                 )
             }
             entry<Genres> {
@@ -499,6 +501,9 @@ fun InamiNavDisplay(
             }
             entry<FolderPicker> {
                 FolderPickerScreen(onNavigateUp = { onNavigateBack() })
+            }
+            entry<MusicServers> {
+                MusicServersScreen(onNavigateUp = { onNavigateBack() }, onOpenDownloads = onOpenDownloads)
             }
             entry<TaildriveBrowser> {
                 TaildriveScreen(onNavigateUp = { onNavigateBack() }, onOpenDownloads = onOpenDownloads)

@@ -9,6 +9,7 @@ import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.OwnNetwork
 import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.AiMusicBlockedException
@@ -884,7 +885,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     }
                 }
             }
-            StreamSource.SOULSEEK -> emptyList()
+            StreamSource.SOULSEEK, StreamSource.SERVER -> emptyList()
         }.filter { lane -> lane == ResolveLane.DIRECT || lane.backend in extractorByBackend }
         val allowed = lanes.filterNot { lane -> isRefused(track.sourceUrl, lane) }
         return allowed.ifEmpty { lanes }
@@ -1234,6 +1235,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         forceRefresh: Boolean,
     ): InamiResult<MediaItemSpec> {
+        track.onOwnServer()?.let { return InamiResult.Success(it) }
         aiMusicBlock(track)?.let { return it }
         val engine = peerEngineFor(track) ?: return resolveCatalogToSpec(track, forceRefresh)
         return coroutineScope {
@@ -1254,9 +1256,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 
     override suspend fun resolveToSpecForLater(track: RemoteTrack): InamiResult<MediaItemSpec> =
-        resolveCatalogToSpec(track, forceRefresh = false)
+        track.onOwnServer()?.let { InamiResult.Success(it) } ?: resolveCatalogToSpec(track, forceRefresh = false)
 
     override suspend fun preresolveToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> {
+        track.onOwnServer()?.let { return InamiResult.Success(it) }
         aiMusicBlock(track)?.let { return it }
         val engine = peerEngineFor(track) ?: return prefetchToSpec(track)
         val peer = openPeer(engine, track, ahead = true) ?: return prefetchToSpec(track)
@@ -1335,7 +1338,23 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 
     override suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
-        resolvePlayableToSpec(track, ResolveMode.PREFETCH, forceRefresh = false)
+        track.onOwnServer()?.let { InamiResult.Success(it) }
+            ?: resolvePlayableToSpec(track, ResolveMode.PREFETCH, forceRefresh = false)
+
+    /** A song on the user's own server has nothing to look up: its address is what plays. */
+    private fun RemoteTrack.onOwnServer(): MediaItemSpec? = if (!OwnNetwork.isOwn(sourceUrl)) null else MediaItemSpec(
+        id = sourceId,
+        uri = sourceUrl,
+        title = title,
+        artist = artist.orEmpty(),
+        album = album.orEmpty(),
+        artworkUri = thumbnailUrl,
+        source = SongSource.STREAM,
+        sourceUrl = sourceUrl,
+        sourceBackend = StreamSource.SERVER.name,
+        durationMs = durationMs,
+        metadataPolished = true,
+    )
 
     private suspend fun resolveWarmingSegments(
         track: RemoteTrack,

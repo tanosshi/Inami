@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings.accounts
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Sync
@@ -18,6 +19,7 @@ import com.tanos.inami.feature.shell.settings.DiscordLogo
 import com.tanos.inami.feature.shell.settings.DiscordSettingsViewModel
 import com.tanos.inami.feature.shell.settings.LastFmAccessViewModel
 import com.tanos.inami.feature.shell.settings.LastFmLogo
+import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.OnlineAccountActions
 import com.tanos.inami.feature.shell.settings.OpenDiscordSignInPages
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -42,6 +44,8 @@ import com.tanos.inami.provider.ui.ServiceStep
 import com.tanos.inami.provider.ui.ServiceTone
 
 /** Every service Inami can use, each with its state and the one thing left to do. A row opens all there is to that service. */
+internal const val MusicServersTitle = "Subsonic and Jellyfin"
+
 @Composable
 internal fun AccountsSettings(
     settings: AppSettings,
@@ -55,10 +59,12 @@ internal fun AccountsSettings(
     discord: DiscordSettingsViewModel = hiltViewModel(),
     lastFm: LastFmAccessViewModel = hiltViewModel(),
     taildrive: TaildriveSettingsViewModel = hiltViewModel(),
+    servers: MusicServersSettingsViewModel = hiltViewModel(),
 ) {
     val providers = LocalProviders.current
     val turnOnYouTube = rememberTurnOnYouTube(viewModel)
     val taildriveSettings by taildrive.settings.collectAsStateWithLifecycle()
+    val musicServers by servers.servers.collectAsStateWithLifecycle()
     val lastFmAccess by lastFm.access.collectAsStateWithLifecycle()
     val discordState by discord.state.collectAsStateWithLifecycle()
     val discordProblem by discord.problem.collectAsStateWithLifecycle()
@@ -93,6 +99,20 @@ internal fun AccountsSettings(
             onOpen = { onOpen(SettingsCategory.SPOTIFY) },
         )
     }
+    val savedServers = musicServers.orEmpty()
+    ServiceRow(
+        status = ServiceStatus(
+            title = MusicServersTitle,
+            icon = Icons.Rounded.Dns,
+            line = when {
+                savedServers.isEmpty() -> stringResource(R.string.settings_music_from_your_own_server)
+                savedServers.any { it.needsSignIn } -> stringResource(R.string.settings_sign_in_to_your_server_again)
+                else -> savedServers.joinToString { it.name }
+            },
+            tone = if (savedServers.any { !it.needsSignIn }) ServiceTone.ON else ServiceTone.OFF,
+        ),
+        onOpen = LocalSettingsLinks.current.musicServers,
+    )
     ServiceRow(
         status = ServiceStatus(
             title = SettingsCategory.TAILDRIVE.title,

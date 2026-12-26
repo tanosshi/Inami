@@ -317,11 +317,11 @@ class PlayerControllerImpl @Inject constructor(
         }
         if (streamingRepository.isAvailable) return items to startIndex
         val start = items.getOrNull(startIndex)
-        if (start?.source == SongSource.STREAM) {
+        if (start?.source == SongSource.STREAM && !MediaItemMapper.isOwnNetwork(start.uri)) {
             session.state.value = session.state.value.copy(playbackNotice = "“${start.title}” isn't in your library")
             return null
         }
-        val playable = items.filter { it.source != SongSource.STREAM }
+        val playable = items.filter { it.source != SongSource.STREAM || MediaItemMapper.isOwnNetwork(it.uri) }
         if (playable.isEmpty()) return null
         return playable to (start?.let(playable::indexOf) ?: 0).coerceAtLeast(0)
     }
@@ -395,7 +395,10 @@ class PlayerControllerImpl @Inject constructor(
         startIndex: Int,
         suggestionPlaylist: SuggestionPlaylist?,
     ) {
-        if (!streamingRepository.isAvailable) return setQueue(items, startIndex)
+        // Nothing has to be looked up for a song on the user's own server, so it starts like a library song.
+        if (!streamingRepository.isAvailable || MediaItemMapper.isOwnNetwork(items.getOrNull(startIndex)?.uri)) {
+            return setQueue(items, startIndex)
+        }
         freshMix.onNewQueue()
         recommendationRepository.get().clearSongRadio()
         streams.cancel()

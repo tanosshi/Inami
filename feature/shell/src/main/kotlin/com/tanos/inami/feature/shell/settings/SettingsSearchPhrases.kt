@@ -731,6 +731,12 @@ internal val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> =
         "song cover on discord status",
         "stop discord showing my music",
     ),
+    SettingsSearchId.MUSIC_SERVERS to listOf(
+        "add a subsonic server address",
+        "log in to navidrome",
+        "play songs from jellyfin",
+        "remove my music server",
+    ),
     SettingsSearchId.TAILDRIVE to listOf(
         "stream songs over vpn from home server",
         "save whole album folder from shared drive",
