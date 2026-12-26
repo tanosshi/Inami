@@ -191,6 +191,7 @@ fun keyId(key: NavKey): String = when (key) {
     CrossSyncing -> "crossSyncing"
     is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
     is SongProperties -> "songProps:${key.songId}"
+    is LyricsEditor -> "lyricsEditor:${key.songId}"
     is OnlineSongProperties -> listOf(
         key.title,
         key.artist.orEmpty(),
@@ -321,6 +322,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "crossSyncing" -> CrossSyncing
     id.startsWith("smartEditor:") -> SmartPlaylistEditor(id.removePrefix("smartEditor:").toLongOrNull())
     id.startsWith("songProps:") -> id.removePrefix("songProps:").toLongOrNull()?.let(::SongProperties)
+    id.startsWith("lyricsEditor:") -> id.removePrefix("lyricsEditor:").toLongOrNull()?.let(::LyricsEditor)
     id.startsWith("onlineSongProps:") -> id.removePrefix("onlineSongProps:").split('|').let { parts ->
         if (parts.size >= 5) {
             OnlineSongProperties(

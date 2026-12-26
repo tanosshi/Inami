@@ -44,6 +44,7 @@ import com.tanos.inami.feature.shell.SearchTrackOptionsSheet
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.shell.device.DeviceCapabilitiesRoute
 import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
+import com.tanos.inami.feature.shell.lyricseditor.LyricsEditorScreen
 import com.tanos.inami.feature.shell.screens.AlbumDetailScreen
 import com.tanos.inami.feature.shell.screens.AlbumsScreen
 import com.tanos.inami.feature.shell.screens.ArtistDetailScreen
@@ -314,6 +315,14 @@ fun InamiNavDisplay(
             }
             entry<SongProperties> { key ->
                 SongPropertiesScreen(
+                    songId = key.songId,
+                    onNavigateUp = { onNavigateBack() },
+                    onEditLyrics = { backStack.add(LyricsEditor(key.songId)) },
+                    contentPadding = contentPadding,
+                )
+            }
+            entry<LyricsEditor> { key ->
+                LyricsEditorScreen(
                     songId = key.songId,
                     onNavigateUp = { onNavigateBack() },
                     contentPadding = contentPadding,
@@ -784,7 +793,7 @@ private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
     is AccountLogin, MostPlayed, MusicInsight, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
     is SettingsCategoryDetail, is AlbumDetail, is ArtistDetail, is ArtistOnlineSongs, is ArtistLocalSongs,
     is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, LikedSongs, is SpotifyPlaylistOpen, is GenreDetail, is SongProperties,
-    is OnlineSongProperties,
+    is OnlineSongProperties, is LyricsEditor,
     -> true
     else -> false
 }

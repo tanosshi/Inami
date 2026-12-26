@@ -228,7 +228,7 @@ class LocalLyricsReader @Inject constructor(
         lyrics?.takeIf { it.isNotEmpty() }
     }.getOrNull()
 
-    private fun resolveFile(sourceUri: String): File? {
+    internal fun resolveFile(sourceUri: String): File? {
         val uri = runCatching { Uri.parse(sourceUri) }.getOrNull() ?: return null
         when (uri.scheme) {
             "file" -> uri.path?.let { return File(it).takeIf(File::exists) }

@@ -12,8 +12,10 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.userMessage
 import com.tanos.inami.data.FileWriteAccess
+import com.tanos.inami.data.LyricsEditRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.NoLyricsEdits
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SongLookup
 import com.tanos.inami.data.StreamingRepository
@@ -164,6 +166,13 @@ sealed interface SongPropertiesEvent {
     data class Saved(val text: String) : SongPropertiesEvent
 }
 
+/** What the Lyrics row says about a song on this phone. */
+enum class SongLyricsKind(val label: String) {
+    NONE("None yet. Look them up or write them."),
+    PLAIN("Not synced to the song"),
+    SYNCED("Synced to the song"),
+}
+
 data class SongPropertiesState(
     val loading: Boolean = true,
     val notFound: Boolean = false,
@@ -179,7 +188,18 @@ data class SongPropertiesState(
     val canChangeCover: Boolean = false,
     val editor: SongTagEditorState? = null,
     val storageAccess: FileWriteAccess? = null,
+    /** Null for songs whose lyrics can't be edited here. */
+    val lyrics: SongLyricsKind? = null,
+    val lyricsEdited: Boolean = false,
 )
+
+private val TimedLine = Regex("""^\s*\[\d{1,2}:\d{2}""", RegexOption.MULTILINE)
+
+private fun lyricsKind(lyrics: String?): SongLyricsKind = when {
+    lyrics.isNullOrBlank() -> SongLyricsKind.NONE
+    TimedLine.containsMatchIn(lyrics) -> SongLyricsKind.SYNCED
+    else -> SongLyricsKind.PLAIN
+}
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -191,6 +211,7 @@ class SongPropertiesViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val tagEditRepository: TagEditRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val lyricsEdits: LyricsEditRepository = NoLyricsEdits,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SongPropertiesState())
@@ -210,6 +231,9 @@ class SongPropertiesViewModel @Inject constructor(
     fun loadLocal(songId: Long) {
         if (loadedKey == songId) return
         loadedKey = songId
+        viewModelScope.launch {
+            lyricsEdits.observeEdited(songId).collect { edited -> _state.update { it.copy(lyricsEdited = edited) } }
+        }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             // Another device's song IDs can equal this phone's: its metadata cache must never answer for them.
@@ -235,6 +259,7 @@ class SongPropertiesViewModel @Inject constructor(
                             highlights = song.highlights(),
                             sections = song.sections(),
                             enrichedEntries = metadata?.let { result -> enrichedEntries(song, result) }.orEmpty(),
+                            lyrics = lyricsKind(metadata?.lyrics).takeIf { song.source != SongSource.REMOTE },
                             canEdit = song.source != SongSource.REMOTE,
                             canChangeCover = song.isFileBacked,
                         )

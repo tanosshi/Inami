@@ -11,6 +11,8 @@ import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LrcParser
+import com.tanos.inami.data.internal.LyricsOrigin
+import com.tanos.inami.data.internal.hasEditedLyrics
 import com.tanos.inami.data.internal.resolveTargetLanguage
 import com.tanos.inami.data.metadata.translation.LyricsTranslator
 import com.tanos.inami.data.metadata.translation.detectLyricsLanguage
@@ -112,7 +114,8 @@ internal class LyricsRepositoryImpl @Inject constructor(
         ) { entity, settings, song ->
             LrcParser.parse(
                 entity?.lyrics,
-                process = settings.processLyrics,
+                // Clean-up is for lyrics from elsewhere; what someone wrote themselves is shown as written.
+                process = settings.processLyrics && entity?.hasEditedLyrics != true,
                 title = song?.title ?: entity?.title,
                 artist = song?.artist ?: entity?.artist,
                 wordTiming = settings.wordSyncedLyrics,
@@ -287,6 +290,15 @@ internal class LyricsRepositoryImpl @Inject constructor(
             dropLyricsFromOlderMatcher()
             val lookUpOnline = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.LYRICS)
             val existing = dao.get(songId)
+            if (existing?.hasEditedLyrics == true) {
+                publishReport(
+                    songId,
+                    listOf(LyricsSourceAttempt(SOURCE_EDITED, matched = true, accuracyPercent = 100)),
+                    chosen = SOURCE_EDITED,
+                )
+                maybeAutoSaveTranslation(songId, title, artist, settings)
+                return@runCatching LrcParser.parse(existing.lyrics, process = false)
+            }
             val song = runCatching { musicRepository.getSong(songId) }.getOrNull()
             val localLyrics = localLyricsReader.read(
                 sourceUri = song?.sourceUri,
@@ -469,6 +481,8 @@ internal class LyricsRepositoryImpl @Inject constructor(
         provider: String? = null,
     ) {
         val current = dao.get(songId)
+        // The person may have saved their own version while this search was still running.
+        if (current?.hasEditedLyrics == true) return
         if (origin == LyricsOrigin.ONLINE && current?.lyricsOrigin == LyricsOrigin.LOCAL.name) {
             val currentLyrics = LrcParser.parse(current.lyrics)
             val replacement = LrcParser.parse(raw)
@@ -565,13 +579,12 @@ internal class LyricsRepositoryImpl @Inject constructor(
         null -> null
     }
 
-    private enum class LyricsOrigin { LOCAL, ONLINE }
-
     private class LyricsReplacedException : IllegalStateException("Lyrics changed while translating")
 
     private companion object {
         const val SOURCE_LOCAL_FILE = "Local file (.lrc/.txt)"
         const val SOURCE_EMBEDDED = "Embedded tags"
+        const val SOURCE_EDITED = "Edited by you"
         const val SOURCE_CACHE = "Cached lyrics"
         const val SOURCE_RECENT_MISS = "Online sources (nothing found recently, asked again later)"
         const val LYRICS_MISS_TTL_MS = 3L * 24 * 60 * 60_000L

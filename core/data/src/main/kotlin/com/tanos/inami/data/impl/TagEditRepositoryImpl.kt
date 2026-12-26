@@ -7,6 +7,7 @@ import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.TagEditRequest
 import com.tanos.inami.data.TagWriteResult
 import com.tanos.inami.data.internal.TagField
+import com.tanos.inami.data.internal.hasEditedLyrics
 import com.tanos.inami.data.isOnlineMediaUri
 import com.tanos.inami.data.metadata.LibraryMetadataApplier
 import com.tanos.inami.data.metadata.MetadataResult
@@ -63,7 +64,7 @@ internal class TagEditRepositoryImpl @Inject constructor(
                 album = request.newAlbum?.takeIf(String::isNotBlank) ?: previous.album ?: row.album,
                 genres = request.newGenre ?: previous.genres,
                 releaseDate = request.newYear?.takeIf { it > 0 }?.toString() ?: previous.releaseDate,
-                lyrics = request.newLyrics ?: previous.lyrics,
+                lyrics = request.newLyrics?.takeUnless { stored.hasEditedLyrics } ?: previous.lyrics,
             )
             if (request.userEdit && request.newGenre != null) genreDao.clearLinksForSong(row.id)
             metadataCacheDao.upsert(

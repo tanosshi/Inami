@@ -34,9 +34,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.MusicOff
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.AlertDialog
@@ -104,6 +106,7 @@ fun SongPropertiesScreen(
     onlineDurationMs: Long = 0L,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditLyrics: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: SongPropertiesViewModel = hiltViewModel(),
 ) {
@@ -249,6 +252,10 @@ fun SongPropertiesScreen(
                             haptic.quickClick()
                             viewModel.startEditing(enrichNow = true)
                         },
+                        onEditLyrics = {
+                            haptic.sectionOpen()
+                            onEditLyrics()
+                        },
                         onCopy = { label, value ->
                             haptic.quickClick()
                             copyToClipboard(context, label, value)
@@ -331,6 +338,7 @@ private fun SongPropertiesContent(
     bottomPadding: Dp,
     onEdit: () -> Unit,
     onEnrich: () -> Unit,
+    onEditLyrics: () -> Unit,
     onCopy: (label: String, value: String) -> Unit,
 ) {
     when {
@@ -352,6 +360,10 @@ private fun SongPropertiesContent(
                         modifier = Modifier.padding(top = 20.dp),
                     )
                 }
+            }
+            state.lyrics?.let { kind ->
+                item(key = "lyrics_header") { SegmentedListHeader("Lyrics") }
+                item(key = "lyrics") { LyricsRow(kind, state.lyricsEdited, onEditLyrics) }
             }
             state.sections.forEach { section -> propertySection(section, onCopy) }
             if (state.fetching) {
@@ -463,6 +475,34 @@ private fun HighlightChip(text: String) {
             text,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun LyricsRow(kind: SongLyricsKind, edited: Boolean, onEdit: () -> Unit) {
+    SegmentedListItem(
+        index = 0,
+        count = 1,
+        onClick = onEdit,
+        onClickLabel = if (kind == SongLyricsKind.NONE) "Write lyrics" else "Edit lyrics",
+    ) {
+        Icon(Icons.Outlined.Lyrics, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (kind == SongLyricsKind.NONE) "Add lyrics" else "Edit lyrics",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+            )
+            Text(
+                if (edited) "${kind.label} \u00B7 Your version" else kind.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

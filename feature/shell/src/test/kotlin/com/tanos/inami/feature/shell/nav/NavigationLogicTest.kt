@@ -55,6 +55,7 @@ class NavigationLogicTest {
             SmartPlaylistEditor(null),
             SmartPlaylistEditor(9),
             SongProperties(5),
+            LyricsEditor(5),
             OnlineSongProperties(
                 title = "Online | title",
                 artist = "Artist/name",

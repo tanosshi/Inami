@@ -513,6 +513,9 @@ internal interface DataModule {
 
     fun bindLyricsRepository(impl: LyricsRepositoryImpl): LyricsRepository
 
+    @Binds @Singleton
+    fun bindLyricsEditRepository(impl: com.tanos.inami.data.impl.LyricsEditRepositoryImpl): com.tanos.inami.data.LyricsEditRepository
+
 
 
     @Binds @Singleton

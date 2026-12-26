@@ -4,12 +4,12 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.LyricsLookup
+import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
-import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.data.scan.LocalLyricsReader
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.TimedLyricsRow
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.EnricherBehavior
@@ -182,5 +182,18 @@ class LyricsSyncedUpgradeTest {
         assertEquals(12, sample?.lines?.size)
         coEvery { dao.randomTimedLyrics(any(), any()) } returns emptyList()
         assertNull(repository.randomSyncedSample(minLines = 12))
+    }
+
+    @Test
+    fun `lyrics the person wrote are never looked up again or replaced`() = runTest {
+        val own = MetadataCacheEntity(songId = 1, lyrics = "[00:02.00]mine", lyricsOrigin = "EDITED")
+        val dao = mockk<MetadataCacheDao>(relaxed = true) { coEvery { get(1) } returns own }
+        val fetcher = onlineFetcher()
+
+        val result = repository(EnricherBehavior(), fetcher, StandardTestDispatcher(testScheduler), dao).load(1, "Song", "Artist", "Album")
+
+        assertEquals("mine", ((result as InamiResult.Success).data as Lyrics.Synced).lines.single().text)
+        coVerify(exactly = 0) { fetcher.lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.upsert(any()) }
     }
 }

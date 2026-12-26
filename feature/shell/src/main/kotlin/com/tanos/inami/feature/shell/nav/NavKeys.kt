@@ -151,6 +151,9 @@ data class SmartPlaylistEditor(val id: Long? = null) : NavKey
 data class SongProperties(val songId: Long) : NavKey
 
 @Serializable
+data class LyricsEditor(val songId: Long) : NavKey
+
+@Serializable
 data class OnlineSongProperties(
     val title: String,
     val artist: String? = null,

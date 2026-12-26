@@ -28,6 +28,8 @@ import com.tanos.inami.data.SongInfoState
 import com.tanos.inami.data.EnrichmentRunCodec
 import com.tanos.inami.data.EnrichmentRunSnapshot
 import com.tanos.inami.data.EnrichmentRunState
+import com.tanos.inami.data.internal.LyricsOrigin
+import com.tanos.inami.data.internal.hasEditedLyrics
 import com.tanos.inami.data.metadata.evenWhenSavingData
 import com.tanos.inami.data.newEnrichmentRun
 import com.tanos.inami.data.LyricsExportSummary
@@ -468,7 +470,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val ownLyrics = existing?.ownLyricsOver(kept.lyrics)
             if (ownLyrics != null) result = result.copy(lyrics = ownLyrics)
             val merged = com.tanos.inami.data.metadata.mergeEnrichedMetadata(songId, existing, result)
-                .let { if (ownLyrics != null) it.copy(lyricsOrigin = "LOCAL") else it }
+                .let { if (ownLyrics != null) it.copy(lyricsOrigin = existing.lyricsOrigin) else it }
                 // Nobody answered, so for the next automatic run this is still a new song.
                 .let { if (found.unanswered.containsAll(kinds)) it.copy(enriched = existing?.enriched == true) else it }
             dao.upsert(merged)
@@ -492,7 +494,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     /** The song's own lyrics, if they are better than [found]: those give way only to synced ones, and only if not synced. */
     private fun MetadataCacheEntity.ownLyricsOver(found: String?): String? {
-        val own = lyrics?.takeIf { lyricsOrigin == "LOCAL" && it.isNotBlank() } ?: return null
+        if (hasEditedLyrics) return lyrics
+        val own = lyrics?.takeIf { lyricsOrigin == LyricsOrigin.LOCAL.name && it.isNotBlank() } ?: return null
         return own.takeIf { LrcParser.parse(own) is Lyrics.Synced || LrcParser.parse(found) !is Lyrics.Synced }
     }
 
