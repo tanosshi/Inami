@@ -51,7 +51,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -161,6 +160,8 @@ fun YoutubeLyricsPanel(
     onToggleTranslate: () -> Unit = {},
     onTranslationErrorShown: () -> Unit = {},
     clock: LyricsPlaybackClock? = null,
+    onOpenQueue: (() -> Unit)? = null,
+    onOpenRelated: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticController.current
@@ -208,7 +209,7 @@ fun YoutubeLyricsPanel(
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            YoutubeTabs()
+            if (onOpenQueue != null || onOpenRelated != null) YoutubeTabs(onOpenQueue, onOpenRelated)
             Box(modifier = Modifier.weight(1f)) {
                 // Quick fade between the original and translated lyrics.
                 Crossfade(
@@ -429,12 +430,19 @@ private fun YoutubePlaybackGlyph(
 }
 
 @Composable
-fun YoutubeTabs(
+private fun YoutubeTabs(
+    onOpenQueue: (() -> Unit)?,
+    onOpenRelated: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    var selectedTabIndex by remember { mutableIntStateOf(1) }
     val haptic = LocalHapticController.current
-    val tabs = listOf("UP NEXT", "LYRICS", "RELATED")
+    // The other two open sheets over the lyrics, so Lyrics stays the selected tab.
+    val tabs = buildList<Pair<String, (() -> Unit)?>> {
+        onOpenQueue?.let { add("UP NEXT" to it) }
+        add("LYRICS" to null)
+        onOpenRelated?.let { add("RELATED" to it) }
+    }
+    val selectedTabIndex = if (onOpenQueue != null) 1 else 0
 
     TabRow(
         selectedTabIndex = selectedTabIndex,
@@ -464,12 +472,14 @@ fun YoutubeTabs(
             .height(79.dp)
             .padding(top = 2.dp, start = 16.dp, end = 16.dp),
     ) {
-        tabs.forEachIndexed { index, title ->
+        tabs.forEachIndexed { index, (title, open) ->
             Tab(
                 selected = selectedTabIndex == index,
                 onClick = {
-                    if (selectedTabIndex != index) haptic.pillTabSwitch()
-                    selectedTabIndex = index
+                    open?.let {
+                        haptic.sectionOpen()
+                        it()
+                    }
                 },
                 text = {
                     Text(

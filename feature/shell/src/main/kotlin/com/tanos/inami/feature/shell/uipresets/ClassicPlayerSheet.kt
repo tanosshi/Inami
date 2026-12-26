@@ -467,6 +467,8 @@ fun ClassicPlayerSheetContent(
                     onSeek = onLyricsSeek,
                     onLoad = onLyricsLoad,
                     clock = lyricsClock,
+                    onOpenQueue = onOpenQueue.takeIf { showQueue },
+                    onOpenRelated = onOpenRelated.takeIf { relatedEnabled && song != null },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -670,7 +672,8 @@ private fun ClassicPreview(style: ClassicPlayerStyle, playing: Boolean) {
     }
 }
 
-@Preview(widthDp = 412, heightDp = 915)
+@Preview(name = "Portrait", widthDp = 412, heightDp = 915)
+@Preview(name = "Landscape", widthDp = 859, heightDp = 396)
 @Composable
 private fun ClassicAlbumPausedPreview() = ClassicPreview(ClassicPlayerStyle(), playing = false)
 
