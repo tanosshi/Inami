@@ -1108,6 +1108,9 @@
     <string name="settings_deezer_artist_search">Deezer artist search</string>
     <string name="settings_hide_explicit">Hide explicit songs</string>
     <string name="settings_hide_explicit_help">Keeps songs YouTube Music marks as explicit out of search, radio and suggestions. Your library and playlists stay as they are.</string>
+    <string name="settings_song_recognition">Identify songs with Shazam</string>
+    <string name="settings_song_recognition_help">The microphone button in search names the song playing around you</string>
+    <string name="settings_song_recognition_agree">Agree</string>
     <string name="settings_ai_hide">Hide AI music</string>
     <string name="settings_ai_hide_description">Keeps artists on community lists of AI music out of search, radio and streaming</string>
     <string name="settings_ai_lists">Lists to use</string>

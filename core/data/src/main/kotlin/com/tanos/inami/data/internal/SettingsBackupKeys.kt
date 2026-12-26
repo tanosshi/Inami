@@ -106,7 +106,7 @@ internal object SettingsBackupKeys {
 
         add(null, Kind.STRING, "custom_metadata_providers", "download_tree_uri", "lyrics_index_snapshot", "custom_font", "installed_sources")
         add(null, Kind.INT, "metadata_backfill_version", "cover_cache_limit_mb", "stream_cache_limit_mb")
-        add(null, Kind.BOOLEAN, "setup_completed")
+        add(null, Kind.BOOLEAN, "setup_completed", "song_recognition_consent")
         add(null, Kind.LONG, "album_seed_argb", "activity_indicator_muted_until")
         add(null, Kind.STRING_SET, "saf_trees", "ignored_saf_trees", "debug_corrupted_song_ids")
     }

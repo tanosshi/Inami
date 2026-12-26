@@ -32,6 +32,8 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
+import com.tanos.inami.feature.streaming.recognition.SongRecognition
+import com.tanos.inami.feature.streaming.recognition.SongRecognitionViewModel
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
@@ -52,6 +54,7 @@ fun SearchScreen(
     trackOptionsSheet: (@Composable (RemoteTrackOptions) -> Unit)? = null,
     searchViewModel: SearchViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
+    recognitionViewModel: SongRecognitionViewModel = hiltViewModel(),
 ) {
     val haptic = LocalHapticController.current
     val state by searchViewModel.uiState.collectAsStateWithLifecycle()
@@ -131,6 +134,7 @@ fun SearchScreen(
         )
     }
 
+    val canIdentifySongs = LocalProviders.current.supports(ProviderCapability.RECOGNITION)
     val suggestions by searchViewModel.suggestions.collectAsStateWithLifecycle()
     Scaffold(
         modifier = modifier,
@@ -151,6 +155,7 @@ fun SearchScreen(
             onClearRecentSearches = searchViewModel::clearRecentSearches,
             onRefresh = searchViewModel::refresh,
             onOpenDownloads = onOpenDownloads,
+            onIdentifySong = recognitionViewModel::open.takeIf { canIdentifySongs },
             onPlay = searchViewModel::play,
             onPlayLocal = searchViewModel::playLocal,
             onEnqueue = searchViewModel::enqueue,
@@ -166,6 +171,14 @@ fun SearchScreen(
             },
             onOpenPlaylistLink = onOpenPlaylistLink,
             modifier = Modifier.fillMaxSize().padding(padding),
+        )
+    }
+    if (canIdentifySongs) {
+        SongRecognition(
+            viewModel = recognitionViewModel,
+            onPlayLocal = searchViewModel::playLocal,
+            onPlayOnline = searchViewModel::play,
+            onSearch = searchViewModel::applySuggestion,
         )
     }
     val sheet = trackOptionsSheet
@@ -207,6 +220,7 @@ private fun SearchScaffoldContent(
     onClearRecentSearches: () -> Unit,
     onRefresh: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onIdentifySong: (() -> Unit)? = null,
     onPlay: (RemoteTrack) -> Unit,
     onPlayLocal: (Song) -> Unit,
     onEnqueue: (RemoteTrack) -> Unit,
@@ -241,6 +255,7 @@ private fun SearchScaffoldContent(
         onQueryChange = onQueryChange,
         onClearQuery = onClearQuery,
         onOpenDownloads = onOpenDownloads,
+        onIdentifySong = onIdentifySong,
         onSubmit = onSubmit,
         suggestions = suggestions,
         onSuggestionClick = onSuggestion,

@@ -124,6 +124,7 @@ interface SettingsRepository {
     suspend fun setPreAmpDb(db: Float)
     suspend fun setSkipSilence(enabled: Boolean)
     suspend fun setHideExplicitSongs(enabled: Boolean) = Unit
+    suspend fun setSongRecognitionConsent(given: Boolean) = Unit
     suspend fun setFadeOnPause(enabled: Boolean) = Unit
     suspend fun setPlayOnHeadphones(enabled: Boolean) = Unit
     suspend fun setPlayAlongsideApps(enabled: Boolean) = Unit

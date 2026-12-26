@@ -627,6 +627,9 @@ class SettingsViewModel @Inject constructor(
     fun setHideExplicitSongs(enabled: Boolean) =
         launchUpdate { settingsRepository.setHideExplicitSongs(enabled) }
 
+    fun setSongRecognitionConsent(given: Boolean) =
+        launchUpdate { settingsRepository.setSongRecognitionConsent(given) }
+
     fun setSkipSilence(enabled: Boolean) =
         launchUpdate { settingsRepository.setSkipSilence(enabled) }
 

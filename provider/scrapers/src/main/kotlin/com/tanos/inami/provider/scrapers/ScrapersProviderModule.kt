@@ -31,9 +31,13 @@ import com.tanos.inami.data.metadata.sources.LastFmProfilePictureSource
 import com.tanos.inami.data.metadata.sources.ListenerCountSource
 import com.tanos.inami.data.metadata.sources.LyricsSource
 import com.tanos.inami.data.metadata.sources.TranslationSource
+import com.tanos.inami.data.recognition.SongRecognizer
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ProviderPlugin
+import com.tanos.inami.provider.scrapers.recognition.Microphone
+import com.tanos.inami.provider.scrapers.recognition.ShazamClient
+import com.tanos.inami.provider.scrapers.recognition.ShazamSongRecognizer
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -41,6 +45,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.ElementsIntoSet
 import dagger.multibindings.IntoSet
 import javax.inject.Singleton
+import okhttp3.OkHttpClient
 
 internal object ScrapersPlugin : ProviderPlugin {
     override val id = ProviderIds.SCRAPERS
@@ -50,6 +55,7 @@ internal object ScrapersPlugin : ProviderPlugin {
         ProviderCapability.TRANSLATION,
         ProviderCapability.ARTWORK,
         ProviderCapability.COMMENTS,
+        ProviderCapability.RECOGNITION,
     )
 }
 
@@ -99,6 +105,10 @@ internal object ScrapersProviderModule {
     @Provides
     @IntoSet
     fun provideBandcampArtistImages(): ArtistPageImageSource = BandcampArtistImages()
+
+    @Provides
+    @Singleton
+    fun provideSongRecognizer(client: OkHttpClient): SongRecognizer = ShazamSongRecognizer(Microphone(), ShazamClient(client))
 
     @Provides
     fun provideListenerCounts(): ListenerCountSource = SoundCloudFollowers()

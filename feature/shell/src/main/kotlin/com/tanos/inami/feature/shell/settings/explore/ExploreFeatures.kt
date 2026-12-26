@@ -243,6 +243,10 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
             setting(SettingsCategory.SOULSEEK, SettingsSearchId.SOULSEEK), requires = provider(ProviderIds.SOULSEEK),
         ) { it.of(FeatureId.SOULSEEK) }
         feature(
+            this, "Identify songs", "Search names the song playing around you", Icons.Rounded.Mic,
+            row(SettingsCategory.PROVIDERS, "Identify songs with Shazam"), requires = capability(ProviderCapability.RECOGNITION),
+        ) { on(it.settings.songRecognitionConsent) }
+        feature(
             this, "Download liked songs", "A tap on the heart keeps the song", Icons.Rounded.Favorite,
             setting(SettingsCategory.PLAYER, SettingsSearchId.LIKE_DOWNLOADS), requires = capability(ProviderCapability.DOWNLOAD),
         ) { it.of(FeatureId.LIKE_DOWNLOADS) }

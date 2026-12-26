@@ -15,6 +15,7 @@ enum class ProviderCapability {
     LYRICS,
     TRANSLATION,
     ARTWORK,
+    RECOGNITION,
 }
 
 /** An online source compiled into the full build. The play build has none. */

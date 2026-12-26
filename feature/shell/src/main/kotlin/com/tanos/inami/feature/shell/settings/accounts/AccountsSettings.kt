@@ -9,6 +9,9 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -36,6 +39,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.feature.streaming.recognition.RecognitionConsentDialog
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
@@ -158,6 +162,26 @@ internal fun AccountsSettings(
             checked = settings.showExtraSearchInformation,
             onCheckedChange = viewModel::setShowExtraSearchInformation,
         )
+        if (providers.supports(ProviderCapability.RECOGNITION)) {
+            var askConsent by rememberSaveable { mutableStateOf(false) }
+            SwitchRow(
+                title = stringResource(R.string.settings_song_recognition),
+                subtitle = stringResource(R.string.settings_song_recognition_help),
+                checked = settings.songRecognitionConsent,
+                onCheckedChange = { on -> if (on) askConsent = true else viewModel.setSongRecognitionConsent(false) },
+                optimistic = false,
+            )
+            if (askConsent) {
+                RecognitionConsentDialog(
+                    agreeLabel = stringResource(R.string.settings_song_recognition_agree),
+                    onAgree = {
+                        askConsent = false
+                        viewModel.setSongRecognitionConsent(true)
+                    },
+                    onDismiss = { askConsent = false },
+                )
+            }
+        }
     }
 
     SettingsSubheader(stringResource(R.string.settings_more))

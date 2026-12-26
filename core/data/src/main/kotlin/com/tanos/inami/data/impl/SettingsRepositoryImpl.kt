@@ -437,6 +437,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setDownloadOnWifiOnly(enabled: Boolean) = store.edit { it.setDownloadOnWifiOnly(enabled) }
     override suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
         store.edit { it.setStreamLikeDownloadSource(source) }
+    override suspend fun setSongRecognitionConsent(given: Boolean) = store.edit { it.setSongRecognitionConsent(given) }
     override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = store.edit { it.setLegalDisclaimerAccepted(accepted) }
     override suspend fun setSetupCompleted(completed: Boolean) = store.edit { it.setSetupCompleted(completed) }
 

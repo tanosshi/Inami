@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -102,6 +104,8 @@ fun InamiSearchPresentation(
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
     onOpenDownloads: (() -> Unit)?,
+    /** Names the song playing around the phone; null in builds that can't. */
+    onIdentifySong: (() -> Unit)? = null,
     filters: List<SearchFilter>,
     modifier: Modifier = Modifier,
     activityStatus: String? = null,
@@ -176,10 +180,29 @@ fun InamiSearchPresentation(
                 }
             }
         }}
-        onOpenDownloads != null -> {{
-            InamiTooltip("Open downloads") {
-                IconButton(onClick = onOpenDownloads, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Download, contentDescription = "Open downloads")
+        onOpenDownloads != null || onIdentifySong != null -> {{
+            Row {
+                onIdentifySong?.let { identify ->
+                    InamiTooltip("Identify a song") {
+                        IconButton(
+                            onClick = {
+                                haptic.quickClick()
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                                identify()
+                            },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Filled.Mic, contentDescription = "Identify a song")
+                        }
+                    }
+                }
+                onOpenDownloads?.let { open ->
+                    InamiTooltip("Open downloads") {
+                        IconButton(onClick = open, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Filled.Download, contentDescription = "Open downloads")
+                        }
+                    }
                 }
             }
         }}

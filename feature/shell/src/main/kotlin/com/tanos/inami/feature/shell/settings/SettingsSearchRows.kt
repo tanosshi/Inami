@@ -167,6 +167,10 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
         "explicit clean kids children swearing parental filter content", requires = needs(ProviderCapability.SEARCH),
     ),
     row(
+        SettingsCategory.PROVIDERS, "Identify songs with Shazam", "Names the song playing around you",
+        "song recognition music recognizer microphone listen what song is this permission", requires = needs(ProviderCapability.RECOGNITION),
+    ),
+    row(
         SettingsCategory.PROVIDERS, "Hide AI music", "Leave out artists on community lists of AI music",
         "ai generated artists blocklist block suno udio slop anti ai", "spotai surasshu blocked artists",
         requires = needs(ProviderCapability.SEARCH),

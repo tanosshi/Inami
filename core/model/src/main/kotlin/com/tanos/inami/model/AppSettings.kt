@@ -233,6 +233,8 @@ data class AppSettings(
     val maxConcurrentDownloads: Int = DEFAULT_MAX_CONCURRENT_DOWNLOADS,
     val downloadOnWifiOnly: Boolean = true,
     val legalDisclaimerAccepted: Boolean = false,
+    /** Agreed to send fingerprints of what the microphone hears to Shazam. */
+    val songRecognitionConsent: Boolean = false,
     val setupCompleted: Boolean = false,
     /** Empty until someone answered the question in setup. */
     val goals: Set<UserGoal> = emptySet(),

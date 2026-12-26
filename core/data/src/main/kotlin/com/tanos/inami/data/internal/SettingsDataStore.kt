@@ -620,6 +620,7 @@ internal class SettingsDataStore(
         fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) {
             prefs[Keys.STREAM_LIKE_DOWNLOAD_SOURCE] = source.name
         }
+        fun setSongRecognitionConsent(given: Boolean) { prefs[Keys.SONG_RECOGNITION_CONSENT] = given }
         fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
         fun setSetupCompleted(completed: Boolean) { prefs[Keys.SETUP_COMPLETED] = completed }
         fun setGoals(goals: Set<UserGoal>) { prefs[Keys.GOALS] = goals.mapTo(HashSet()) { it.name } }
@@ -906,6 +907,7 @@ internal class SettingsDataStore(
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
         val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
         val STREAM_LIKE_DOWNLOAD_SOURCE = stringPreferencesKey("stream_like_download_source")
+        val SONG_RECOGNITION_CONSENT = booleanPreferencesKey("song_recognition_consent")
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         val GOALS = stringSetPreferencesKey("goals")
@@ -1267,6 +1269,7 @@ internal class SettingsDataStore(
                 this[Keys.STREAM_LIKE_DOWNLOAD_SOURCE],
                 defaults.streamLikeDownloadSource,
             ),
+            songRecognitionConsent = this[Keys.SONG_RECOGNITION_CONSENT] ?: defaults.songRecognitionConsent,
             legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
             setupCompleted = this[Keys.SETUP_COMPLETED] ?: defaults.setupCompleted,
             goals = this[Keys.GOALS]

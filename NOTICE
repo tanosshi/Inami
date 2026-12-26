@@ -15,6 +15,8 @@ Code adapted from other projects
   the Frosted and Spotlight player looks, their backdrops and player glyphs.
 - GalaxyBudsClient (https://github.com/timschneeb/GalaxyBudsClient), GPL-3.0, by Tim Schneeberger:
   the Galaxy Buds message format and status decoding used by the head gestures.
+- Metrolist (https://github.com/MetrolistGroup/Metrolist), GPL-3.0, by the Metrolist group:
+  the audio fingerprint and the Shazam lookup used to identify songs in the full build.
 - Linux snd-usb-audio (https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/sound/usb),
   GPL-2.0-or-later, by the Linux sound developers: the USB DAC workarounds.
 - BgUtils (https://github.com/LuanRT/BgUtils), MIT, by LuanRT: the YouTube token generator in the full build

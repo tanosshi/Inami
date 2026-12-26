@@ -6,6 +6,7 @@ import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SoulseekStandingSource
 import com.tanos.inami.data.SoulseekStreamEngine
+import com.tanos.inami.data.recognition.SongRecognizer
 import com.tanos.inami.provider.ProviderPlugin
 import com.tanos.inami.provider.ProviderStartup
 import com.tanos.inami.provider.ui.ProviderUi
@@ -31,6 +32,9 @@ interface ProviderSlotsModule {
 
     @BindsOptionalOf
     fun qrCodeScanner(): QrCodeScanner
+
+    @BindsOptionalOf
+    fun songRecognizer(): SongRecognizer
 
     @BindsOptionalOf
     fun soulseekRepository(): SoulseekRepository
