@@ -1,5 +1,6 @@
 package com.tanos.inami.database.di
 
+import com.tanos.inami.database.HomeHighlightsDao
 import com.tanos.inami.database.SpotifySongMatchDao
 import android.content.Context
 import androidx.room.Room
@@ -71,6 +72,7 @@ object DatabaseModule {
     @Provides fun provideRecapInsightsDao(db: InamiDatabase): RecapInsightsDao = db.recapInsightsDao()
 
     @Provides fun provideMusicInsightDao(db: InamiDatabase): MusicInsightDao = db.musicInsightDao()
+    @Provides fun provideHomeHighlightsDao(db: InamiDatabase): HomeHighlightsDao = db.homeHighlightsDao()
 
     @Provides fun provideSmartShuffleDao(db: InamiDatabase): SmartShuffleDao = db.smartShuffleDao()
     @Provides fun provideListeningHabitsDao(db: InamiDatabase): ListeningHabitsDao = db.listeningHabitsDao()

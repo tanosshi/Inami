@@ -6,6 +6,7 @@ import com.tanos.inami.common.LocalBackend
 
 import com.tanos.inami.data.CommentsRepository
 import com.tanos.inami.data.AiMusicBlocklist
+import com.tanos.inami.data.HomeHighlightsRepository
 import com.tanos.inami.data.aimusic.AiMusicBlocklistImpl
 import com.tanos.inami.data.autoeq.AutoEqRepository
 import com.tanos.inami.data.autoeq.AutoEqRepositoryImpl
@@ -53,6 +54,7 @@ import com.tanos.inami.data.ListeningHabitsRepository
 
 import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.SoundPlaylistRepository
+import com.tanos.inami.data.impl.HomeHighlightsRepositoryImpl
 import com.tanos.inami.data.impl.SoundPlaylistRepositoryImpl
 
 import com.tanos.inami.data.OnlineMixRepository
@@ -348,6 +350,9 @@ internal interface DataModule {
     @Binds @Singleton
 
     fun bindListeningMemoriesRepository(impl: ListeningMemoriesRepositoryImpl): ListeningMemoriesRepository
+
+    @Binds @Singleton
+    fun bindHomeHighlightsRepository(impl: HomeHighlightsRepositoryImpl): HomeHighlightsRepository
 
 
 

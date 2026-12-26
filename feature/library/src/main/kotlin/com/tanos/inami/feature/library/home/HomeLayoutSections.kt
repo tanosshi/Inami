@@ -42,11 +42,17 @@ import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HearingDisabled
+import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.NewReleases
@@ -97,13 +103,20 @@ import com.tanos.inami.model.SongSource
 
 /** Whether a Home section has something to show with the data collected so far. */
 @Immutable
-data class HomeSectionAvailability(val ready: Boolean, val hint: String)
+data class HomeSectionAvailability(val ready: Boolean, val hint: String, val checking: Boolean = false)
+
+private fun UiState<*>?.availability(hint: String) = HomeSectionAvailability(
+    ready = this is UiState.Content,
+    hint = (this as? UiState.Error)?.message ?: hint,
+    checking = this is UiState.Loading,
+)
 
 fun homeSectionAvailability(
     section: HomeSection,
     state: HomeUiState,
     lastFm: LastFmHomeUiState?,
     memories: HomeMemoriesState? = null,
+    highlights: HomeHighlightsState? = null,
 ): HomeSectionAvailability = when (section) {
     HomeSection.SHORTCUTS, HomeSection.RELAXING_SOUNDS -> HomeSectionAvailability(true, "Always available")
     HomeSection.NEW_RELEASES -> HomeSectionAvailability(
@@ -114,6 +127,18 @@ fun homeSectionAvailability(
         memories?.onThisDay is UiState.Content,
         "What you play today comes back here on the same date next year.",
     )
+    HomeSection.YOUR_WEEK -> highlights?.week.availability("Fills in with the first song you play.")
+    HomeSection.LINE_FOR_TODAY -> highlights?.line.availability(
+        "Finish a newer song at least five times within five days. It also needs lyrics.",
+    )
+    HomeSection.FORGOTTEN_FAVOURITES -> highlights?.forgotten.availability(
+        "Shows up once you have stopped playing at least three songs you used to love.",
+    )
+    HomeSection.ALMOST_THERE -> highlights?.milestones.availability("Shows up when a song gets close to 25 plays or a bigger round number.")
+    HomeSection.MATCH_MY_PACE -> highlights?.pace.availability(
+        "Needs at least ten songs with a measured tempo. See Audio analysis in the Library settings.",
+    )
+    HomeSection.STILL_UNHEARD -> highlights?.unheard.availability("You have played every song in your library.")
     HomeSection.MADE_FOR_YOU -> HomeSectionAvailability(
         state.suggestions.isNotEmpty(),
         "Play a few songs and picks from what you love land here.",
@@ -161,6 +186,12 @@ internal val HomeSection.icon: ImageVector
         HomeSection.RELAXING_SOUNDS -> Icons.Rounded.Waves
         HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
         HomeSection.SPEED_DIAL -> Icons.Rounded.Dashboard
+        HomeSection.YOUR_WEEK -> Icons.Rounded.BarChart
+        HomeSection.LINE_FOR_TODAY -> Icons.Rounded.FormatQuote
+        HomeSection.FORGOTTEN_FAVOURITES -> Icons.Rounded.HeartBroken
+        HomeSection.ALMOST_THERE -> Icons.Rounded.Flag
+        HomeSection.MATCH_MY_PACE -> Icons.AutoMirrored.Rounded.DirectionsRun
+        HomeSection.STILL_UNHEARD -> Icons.Rounded.HearingDisabled
         HomeSection.QUICK_PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
         HomeSection.MADE_FOR_YOU -> Icons.Rounded.AutoAwesome
         HomeSection.QUICK_PICKS -> Icons.Rounded.Bolt

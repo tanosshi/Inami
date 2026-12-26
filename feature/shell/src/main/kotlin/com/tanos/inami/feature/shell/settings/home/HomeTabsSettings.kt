@@ -33,7 +33,13 @@ import com.tanos.inami.model.AppSettings
 
 /** The three things "Home & tabs" is about. [searchTitles] are the search results that lead into each. */
 internal enum class HomePart(val label: String, val icon: ImageVector, val searchTitles: Set<String>) {
-    HOME("Home", Icons.Rounded.Home, setOf("New releases")),
+    HOME(
+        "Home",
+        Icons.Rounded.Home,
+        setOf(
+            "New releases", "Your week", "A line for today", "Forgotten favourites", "Almost there", "Match my pace", "Still unheard",
+        ),
+    ),
     TABS(
         "Tabs",
         Icons.Rounded.Tab,

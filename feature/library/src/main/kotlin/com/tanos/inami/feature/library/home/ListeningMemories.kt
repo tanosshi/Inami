@@ -14,10 +14,8 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import javax.inject.Inject
@@ -25,16 +23,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -94,18 +89,7 @@ class ListeningMemoriesViewModel @Inject constructor(
     val eventFlow: Flow<MemoriesEvent> = events.receiveAsFlow()
     val isSaving: StateFlow<Boolean> = saving
 
-    /** The local date, re-emitted just after midnight so a screen left open moves on to the next day. */
-    private val today: Flow<LocalDate> = flow {
-        while (true) {
-            val zone = ZoneId.systemDefault()
-            val now = ZonedDateTime.now(zone)
-            emit(now.toLocalDate())
-            val midnight = now.toLocalDate().plusDays(1).atStartOfDay(zone)
-            delay(Duration.between(now, midnight).toMillis().coerceAtLeast(MIN_TICK_MS) + MIDNIGHT_SLACK_MS)
-        }
-    }.distinctUntilChanged()
-
-    val onThisDay: StateFlow<UiState<OnThisDayUi>> = combine(today, refreshToken, ::Pair)
+    val onThisDay: StateFlow<UiState<OnThisDayUi>> = combine(currentDay(), refreshToken, ::Pair)
         .mapLatest { (date, _) -> resolveOnThisDay(memories.onThisDay(date, ZoneId.systemDefault())) }
         .flatMapLatest { resolved ->
             if (resolved == null) flowOf(UiState.Empty) else observeOnThisDay(resolved)
@@ -217,8 +201,6 @@ class ListeningMemoriesViewModel @Inject constructor(
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
-        const val MIN_TICK_MS = 1_000L
-        const val MIDNIGHT_SLACK_MS = 500L
         const val MAX_SCROBBLE_LOOKUPS = 60
         const val MAX_STREAMED_PER_YEAR = 3
         const val MAX_STREAMED = 18

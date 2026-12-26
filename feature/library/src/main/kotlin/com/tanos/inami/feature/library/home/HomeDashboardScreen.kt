@@ -43,6 +43,7 @@ fun HomeDashboardScreen(
     lastFmViewModel: LastFmHomeViewModel = hiltViewModel(),
     memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
     rangeViewModel: HomeRangeViewModel = hiltViewModel(),
+    highlightsViewModel: HomeHighlightsViewModel = hiltViewModel(),
 ) {
     val rangeOverride by rangeViewModel.range.collectAsStateWithLifecycle()
     val onThisDay by memoriesViewModel.onThisDay.collectAsStateWithLifecycle()
@@ -55,6 +56,8 @@ fun HomeDashboardScreen(
             }
         }
     }
+    LaunchedEffect(highlightsViewModel) { highlightsViewModel.messageFlow.collect { snackbarHostState.showSnackbar(it) } }
+    val highlights by highlightsViewModel.state.collectAsStateWithLifecycle()
     val memories = remember(onThisDay) { HomeMemoriesState(onThisDay) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layout by viewModel.layout.collectAsStateWithLifecycle()
@@ -151,6 +154,8 @@ fun HomeDashboardScreen(
             lastFm = lastFmState,
             lastFmActions = lastFmActions,
             memories = memories,
+            highlights = highlights,
+            highlightActions = highlightsViewModel.actions,
             snackbarHostState = snackbarHostState,
             rangeOverride = rangeOverride,
             onClearRangeOverride = { rangeViewModel.set(null) },

@@ -20,12 +20,18 @@ enum class HomeSection(
     RELAXING_SOUNDS("Relaxing sounds", "Rain, ocean, streams and noise, playing with one tap", defaultVisible = false),
     NEW_RELEASES("New releases", "Fresh music from the artists you play the most", defaultVisible = false, defaultRange = HomeRange.YEAR),
     ON_THIS_DAY("On this day", "What you played on this date in earlier years", defaultVisible = false),
+    YOUR_WEEK("Your week", "Listening time per day; tap a day to hear it again", defaultVisible = false),
+    LINE_FOR_TODAY("A line for today", "A lyric from a song you have on repeat these days", defaultVisible = false),
     SPEED_DIAL("Speed dial", "Swipeable pages of the songs you reach for most", defaultRange = HomeRange.MONTH),
     QUICK_PLAYLISTS("Quick playlists", "Jump straight into your playlists", defaultVisible = false),
     MADE_FOR_YOU("Made for you", "A carousel of picks from what you play the most", defaultRange = HomeRange.THREE_MONTHS),
     QUICK_PICKS("Quick picks", "Songs you played recently, ready to go again", defaultVisible = false),
     TOP_ARTISTS("Top artists", "Artists you listen to the most", defaultRange = HomeRange.SIX_MONTHS),
     YOUR_TASTE("Your taste", "Genre cloud weighted by your listening", defaultRange = HomeRange.MONTH),
+    FORGOTTEN_FAVOURITES("Forgotten favourites", "Songs you once loved and haven't played for a while", defaultVisible = false),
+    ALMOST_THERE("Almost there", "Songs about to reach a round number of plays", defaultVisible = false),
+    MATCH_MY_PACE("Match my pace", "Songs that fit the speed you walk or run at", defaultVisible = false),
+    STILL_UNHEARD("Still unheard", "Songs in your library you never played", defaultVisible = false),
     RECENTLY_ADDED("Recently added", "Newest songs in your library"),
     LAST_FM("Last.fm", "Scrobbles, weekly charts, discover and loved tracks"),
     ;
@@ -91,6 +97,8 @@ data class HomeLayout(
     val dataSources: Set<HomeDataSource> = HomeDataSource.entries.toSet(),
     val newReleases: NewReleaseSettings = NewReleaseSettings(),
     val ranges: Map<HomeSection, HomeRange> = emptyMap(),
+    /** Beats a minute last picked in Match my pace. */
+    val paceBpm: Int = DEFAULT_PACE_BPM,
 ) {
     fun rangeOf(section: HomeSection): HomeRange? = section.defaultRange?.let { ranges[section] ?: it }
 
@@ -126,17 +134,26 @@ data class HomeLayout(
     }
 
     companion object {
+        const val DEFAULT_PACE_BPM = 120
+        val PACE_RANGE = 60..200
+
         val DEFAULT_SECTIONS: List<HomeSectionSetting> = listOf(
             HomeSection.SHORTCUTS,
             HomeSection.RELAXING_SOUNDS,
             HomeSection.NEW_RELEASES,
             HomeSection.ON_THIS_DAY,
+            HomeSection.YOUR_WEEK,
+            HomeSection.LINE_FOR_TODAY,
             HomeSection.MADE_FOR_YOU,
             HomeSection.SPEED_DIAL,
             HomeSection.QUICK_PLAYLISTS,
             HomeSection.TOP_ARTISTS,
             HomeSection.YOUR_TASTE,
             HomeSection.QUICK_PICKS,
+            HomeSection.FORGOTTEN_FAVOURITES,
+            HomeSection.ALMOST_THERE,
+            HomeSection.MATCH_MY_PACE,
+            HomeSection.STILL_UNHEARD,
             HomeSection.RECENTLY_ADDED,
             HomeSection.LAST_FM,
         ).map { HomeSectionSetting(it, it.defaultVisible) }

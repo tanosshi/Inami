@@ -18,14 +18,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HearingDisabled
+import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -83,6 +89,7 @@ import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.groupInnerCorner
 import com.tanos.inami.designsystem.theme.groupRowShape
+import com.tanos.inami.feature.library.home.HomeHighlightsViewModel
 import com.tanos.inami.feature.library.home.HomeMemoriesState
 import com.tanos.inami.feature.library.home.HomeSectionAvailability
 import com.tanos.inami.feature.library.home.HomeViewModel
@@ -181,16 +188,18 @@ internal fun HomeSettingsContent(
     homeViewModel: HomeViewModel = hiltViewModel(),
     lastFmHomeViewModel: LastFmHomeViewModel = hiltViewModel(),
     memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
+    highlightsViewModel: HomeHighlightsViewModel = hiltViewModel(),
 ) {
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val context by viewModel.context.collectAsStateWithLifecycle()
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val lastFmState by lastFmHomeViewModel.uiState.collectAsStateWithLifecycle()
     val onThisDay by memoriesViewModel.onThisDay.collectAsStateWithLifecycle()
+    val highlights by highlightsViewModel.state.collectAsStateWithLifecycle()
     val sections = layout.ordered
-    val availability = remember(sections, homeState, lastFmState, onThisDay) {
+    val availability = remember(sections, homeState, lastFmState, onThisDay, highlights) {
         val memories = HomeMemoriesState(onThisDay)
-        sections.associate { it.section to homeSectionAvailability(it.section, homeState, lastFmState, memories) }
+        sections.associate { it.section to homeSectionAvailability(it.section, homeState, lastFmState, memories, highlights) }
     }
     val providers = LocalProviders.current
     val tips = remember(layout, context, lastFmState.connected, availability, homeState.isLoaded, providers) {
@@ -413,7 +422,7 @@ private fun HomeSectionList(
 private fun SectionStatus(visible: Boolean, status: HomeSectionAvailability?, loaded: Boolean, range: HomeRange?) {
     val (label, color) = when {
         !visible -> "Hidden" to MaterialTheme.colorScheme.onSurfaceVariant
-        !loaded || status == null -> "Checking…" to MaterialTheme.colorScheme.onSurfaceVariant
+        !loaded || status == null || (status.checking && !status.ready) -> "Checking…" to MaterialTheme.colorScheme.onSurfaceVariant
         status.ready -> "On Home" to MaterialTheme.colorScheme.primary
         else -> "Waiting" to MaterialTheme.colorScheme.tertiary
     }
@@ -445,7 +454,7 @@ private fun SectionDetails(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(section.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (visible && loaded && status != null && !status.ready) {
+        if (visible && loaded && status != null && !status.ready && !status.checking) {
             Surface(shape = cardShapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -497,6 +506,12 @@ internal fun sectionIcon(section: HomeSection): ImageVector = when (section) {
     HomeSection.RELAXING_SOUNDS -> Icons.Rounded.Waves
     HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
     HomeSection.SPEED_DIAL -> Icons.Rounded.Dashboard
+    HomeSection.YOUR_WEEK -> Icons.Rounded.BarChart
+    HomeSection.LINE_FOR_TODAY -> Icons.Rounded.FormatQuote
+    HomeSection.FORGOTTEN_FAVOURITES -> Icons.Rounded.HeartBroken
+    HomeSection.ALMOST_THERE -> Icons.Rounded.Flag
+    HomeSection.MATCH_MY_PACE -> Icons.AutoMirrored.Rounded.DirectionsRun
+    HomeSection.STILL_UNHEARD -> Icons.Rounded.HearingDisabled
     HomeSection.QUICK_PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
     HomeSection.MADE_FOR_YOU -> Icons.Rounded.AutoAwesome
     HomeSection.QUICK_PICKS -> Icons.Rounded.Bolt

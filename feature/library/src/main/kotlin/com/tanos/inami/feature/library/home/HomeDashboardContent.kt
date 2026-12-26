@@ -108,6 +108,8 @@ fun HomeDashboardContent(
     lastFm: LastFmHomeUiState? = null,
     lastFmActions: LastFmHomeActions? = null,
     memories: HomeMemoriesState? = null,
+    highlights: HomeHighlightsState? = null,
+    highlightActions: HomeHighlightActions? = null,
     snackbarHostState: SnackbarHostState? = null,
     rangeOverride: HomeRange? = null,
     onClearRangeOverride: () -> Unit = {},
@@ -117,7 +119,9 @@ fun HomeDashboardContent(
     relaxingSounds: @Composable (PaddingValues) -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
-    val localMemories = memories.takeUnless { LocalBackendUiPolicy.current.remote }
+    val remote = LocalBackendUiPolicy.current.remote
+    val localMemories = memories.takeUnless { remote }
+    val localHighlights = highlights.takeUnless { remote || highlightActions == null }
     val pullState = rememberPullToRefreshState()
     val layoutDirection = LocalLayoutDirection.current
     val listState = rememberLazyListState()
@@ -149,8 +153,8 @@ fun HomeDashboardContent(
         actions.onRefresh()
     }
     val visibleSections = remember(layout) { layout.ordered.filter { it.visible }.map { it.section } }
-    val shownSections = remember(visibleSections, state, lastFm, localMemories) {
-        visibleSections.filter { homeSectionAvailability(it, state, lastFm, localMemories).ready }
+    val shownSections = remember(visibleSections, state, lastFm, localMemories, localHighlights) {
+        visibleSections.filter { homeSectionAvailability(it, state, lastFm, localMemories, localHighlights).ready }
     }
     val arranger = remember { HomeArranger() }
     val lastOrder = remember { arrayOf(visibleSections) }
@@ -256,7 +260,7 @@ fun HomeDashboardContent(
                 else -> {
                     val items = HomeItems(shownSections, arranger, actions.arrange)
                     shownSections.forEach { section ->
-                        homeSection(section, items, state, actions, lastFm, lastFmActions, localMemories, relaxingSounds)
+                        homeSection(section, items, state, actions, lastFm, lastFmActions, localMemories, localHighlights, highlightActions, relaxingSounds)
                     }
                 }
             }
@@ -327,6 +331,8 @@ private fun LazyListScope.homeSection(
     lastFm: LastFmHomeUiState?,
     lastFmActions: LastFmHomeActions?,
     memories: HomeMemoriesState?,
+    highlights: HomeHighlightsState?,
+    highlightActions: HomeHighlightActions?,
     relaxingSounds: @Composable (PaddingValues) -> Unit,
 ) {
     if (section == HomeSection.SHORTCUTS) {
@@ -335,6 +341,12 @@ private fun LazyListScope.homeSection(
     }
     if (section == HomeSection.LAST_FM) {
         if (lastFm != null && lastFmActions != null) lastFmSections(items, lastFm, lastFmActions)
+        return
+    }
+    if (section in HighlightSections) {
+        if (highlights != null && highlightActions != null) {
+            with(items) { sectionItem("home-${section.name}", section) { HighlightSection(section, highlights, highlightActions) } }
+        }
         return
     }
     with(items) {
@@ -406,7 +418,9 @@ private fun LazyListScope.homeSection(
                         resolvingIds = state.resolvingSongIds,
                     )
                 }
-                HomeSection.SHORTCUTS, HomeSection.LAST_FM -> Unit
+                HomeSection.SHORTCUTS, HomeSection.LAST_FM, HomeSection.YOUR_WEEK, HomeSection.LINE_FOR_TODAY,
+                HomeSection.FORGOTTEN_FAVOURITES, HomeSection.ALMOST_THERE, HomeSection.MATCH_MY_PACE, HomeSection.STILL_UNHEARD,
+                -> Unit
             }
         }
     }

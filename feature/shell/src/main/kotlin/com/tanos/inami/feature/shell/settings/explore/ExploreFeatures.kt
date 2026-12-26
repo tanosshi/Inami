@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings.explore
 
 import android.os.Build
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Album
@@ -288,6 +289,10 @@ internal val exploreFeatures: List<FeatureEntry> = buildList {
             this, "Upgrade to lossless", "Swaps MP3s for lossless copies from Soulseek", Icons.Rounded.HighQuality,
             FeaturePlace.Page(HigherQualitySongs), requires = capability(ProviderCapability.LIBRARY_UPGRADE),
         ) { if (it.of(FeatureId.SOULSEEK) == FeatureState.On) FeatureState.Ready else FeatureState.SetUp }
+        feature(
+            this, "Match my pace", "Songs that fit your steps, on Home", Icons.AutoMirrored.Rounded.DirectionsRun,
+            row(SettingsCategory.HOME, "Match my pace"),
+        ) { on(it.settings.homeLayout.isVisible(HomeSection.MATCH_MY_PACE)) }
         feature(
             this, "Music Insight", "What, when and how much you listen", Icons.Rounded.Insights, FeaturePlace.Page(MusicInsight),
             keywords = "statistics stats listening time top songs top artists recap wrapped year",
