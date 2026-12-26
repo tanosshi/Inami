@@ -19,15 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
@@ -41,18 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.animation.Crossfade
@@ -62,11 +52,11 @@ import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.LibraryCollection
 import com.tanos.inami.model.CollectionLayout
-import com.tanos.inami.feature.library.browse.ScrollToTopOnSortChange
 import com.tanos.inami.feature.library.browse.playlistListFastScrollLabel
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.isLibrarySongs
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.library.model.UiState
 import kotlinx.coroutines.launch
@@ -426,7 +416,7 @@ fun PlaylistsScreen(
                 else -> PlaylistDownloadChoice.KEEP_OFFLINE
             },
             crossSyncEnabled = link != null && !link.autoLinked,
-            deleteAvailable = !playlist.isLikedSongs,
+            deleteAvailable = !playlist.isLikedSongs && !playlist.isLibrarySongs,
             onPlay = { viewModel.playYouTubeMusicPlaylist(playlist) },
             onDownload = { choice ->
                 if (choice.startsDownloads) viewModel.keepOnlinePlaylistOffline(playlist)
@@ -467,33 +457,10 @@ fun PlaylistsScreen(
     }
 
     renameTarget?.let { playlist ->
-        var name by remember(playlist.id) { mutableStateOf(playlist.name) }
-        AlertDialog(
-            onDismissRequest = { renameTarget = null },
-            title = { Text("Rename playlist") },
-            text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    label = { Text("Playlist name") },
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.renamePlaylist(playlist.id, name)
-                        renameTarget = null
-                    },
-                    enabled = name.isNotBlank(),
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Rename")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
+        RenamePlaylistDialog(
+            name = playlist.name,
+            onRename = { name -> viewModel.renamePlaylist(playlist.id, name) },
+            onDismiss = { renameTarget = null },
         )
     }
 
@@ -612,50 +579,6 @@ fun PlaylistImportStateDialog(
     }
 }
 
-
-@Composable
-fun CreatePlaylistDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var submitted by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    // The dialog closes a frame after Create; a second tap inside that frame would make a second playlist.
-    fun submit() {
-        if (submitted || name.isBlank()) return
-        submitted = true
-        onCreate(name)
-    }
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New playlist") },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Name") },
-                singleLine = true,
-                modifier = Modifier.focusRequester(focusRequester),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = { submit() },
-                ),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = ::submit, enabled = name.isNotBlank() && !submitted, shapes = ButtonDefaults.shapes()) { Text("Create") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-        },
-    )
-}
 
 @Composable
 fun PlaylistImportReportDialog(

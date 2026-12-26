@@ -67,7 +67,6 @@ import com.tanos.inami.data.MissingSongRecoveryState
 import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
-import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.feature.library.browse.EmptyState
@@ -623,7 +622,7 @@ internal fun PlaylistBuilderContent(
 
     playlistPickerSong?.let { song ->
         PlaylistPickerSheet(
-            items = availablePlaylists.map(Playlist::toPickerItem),
+            items = availablePlaylists.toPickerItems(),
             onSelect = { item ->
                 onAddSongToPlaylist(item.id.toLong(), song)
                 playlistPickerSong = null
@@ -634,7 +633,7 @@ internal fun PlaylistBuilderContent(
 
     playlistPickerOnlineTrack?.let { track ->
         PlaylistPickerSheet(
-            items = availablePlaylists.map(Playlist::toPickerItem),
+            items = availablePlaylists.toPickerItems(),
             onSelect = { item ->
                 onAddOnlineTrackToPlaylist(item.id.toLong(), track)
                 playlistPickerOnlineTrack = null
@@ -645,7 +644,7 @@ internal fun PlaylistBuilderContent(
 
     if (showSelectionPlaylistPicker) {
         PlaylistPickerSheet(
-            items = availablePlaylists.map(Playlist::toPickerItem),
+            items = availablePlaylists.toPickerItems(),
             onSelect = { item ->
                 val targetPlaylistId = item.id.toLong()
                 selectedSongs.forEach { song -> onAddSongToPlaylist(targetPlaylistId, song) }
@@ -747,13 +746,6 @@ internal fun PlaylistBuilderContent(
         ResolveLogsDialog(resolveLogs, onDismiss = { showResolveLogs = false })
     }
 }
-
-private fun Playlist.toPickerItem() = PlaylistPickerItem(
-    id = id.toString(),
-    title = name,
-    supportingText = "$trackCount songs",
-    artworkUri = coverModel,
-)
 
 internal fun PlaylistDisplayRow?.isSelected(songIds: Set<Long>, trackIds: Set<String>, pendingIds: Set<String>): Boolean =
     when (this) {

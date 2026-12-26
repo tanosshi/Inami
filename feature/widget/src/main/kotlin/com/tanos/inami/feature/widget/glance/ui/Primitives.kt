@@ -297,6 +297,19 @@ internal fun WidgetScope.PlayControl(size: Dp, modifier: GlanceModifier = Glance
 }
 
 @Composable
+internal fun WidgetScope.LikeControl(size: Dp, plain: Boolean = true) {
+    val icon = if (snapshot.liked) R.drawable.ic_widget_like_on else R.drawable.ic_widget_like
+    Control(
+        icon,
+        command(WidgetCommand.LIKE).takeIf { snapshot.songId != null },
+        size,
+        if (snapshot.liked) "Remove from liked songs" else "Like",
+        plain = plain,
+        active = snapshot.songId != null,
+    )
+}
+
+@Composable
 internal fun WidgetScope.Art(
     width: Dp,
     height: Dp = width,

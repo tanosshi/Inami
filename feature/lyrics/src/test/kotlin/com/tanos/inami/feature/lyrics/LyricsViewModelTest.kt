@@ -265,6 +265,7 @@ class LyricsViewModelTest {
         override suspend fun setNormalizationMode(mode: com.tanos.inami.model.NormalizationMode) = Unit
         override suspend fun setPreAmpDb(db: Float) = Unit
         override suspend fun setSkipSilence(enabled: Boolean) = Unit
+        override suspend fun setPlaybackRate(rate: com.tanos.inami.model.PlaybackRate) = Unit
         override suspend fun setGaplessPlaybackEnabled(enabled: Boolean) = Unit
         override suspend fun setAutomaticSleepTimerEnabled(enabled: Boolean) = Unit
         override suspend fun setAutomaticSleepTimerSchedule(

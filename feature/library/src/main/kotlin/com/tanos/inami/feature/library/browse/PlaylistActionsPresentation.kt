@@ -78,7 +78,7 @@ fun PlaylistActionsPresentation(
         if (policy.playback && policy.queueEditing) add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
         download?.let { add(PlaylistActionItem(it.label, it.icon) { closeAfter(it.action) }) }
         if (policy.playlistEditing) add(PlaylistActionItem("Rename playlist", Icons.Filled.Edit) { closeAfter(onRename) })
-        if (policy.localFiles) add(PlaylistActionItem("Change Cover", Icons.Filled.Image) { closeAfter(onChangeCover) })
+        if (policy.localFiles) add(PlaylistActionItem("Change cover", Icons.Filled.Image) { closeAfter(onChangeCover) })
         if (crossSyncEnabled && policy.localFiles) {
             add(PlaylistActionItem("Playlist sync", Icons.Filled.Sync) { closeAfter(onCrossSync) })
         }

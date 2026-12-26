@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -747,9 +748,9 @@ private fun resultSubtitle(
     BulkPlaylistImportStatus.SUCCEEDED -> {
         val count = item.playlist?.trackCount
         val base = when {
-            item.request.source == BulkPlaylistSource.SPOTIFY && count != null -> "$count songs · Spotify playlist"
+            item.request.source == BulkPlaylistSource.SPOTIFY && count != null -> "${countOf(count, "song")} · Spotify playlist"
             count == null -> "Added as an online playlist"
-            else -> "$count songs · Online playlist"
+            else -> "${countOf(count, "song")} · Online playlist"
         }
         item.note?.let { "$base · $it" } ?: base
     }

@@ -30,6 +30,7 @@ import com.tanos.inami.feature.widget.model.WidgetElement.ALBUM
 import com.tanos.inami.feature.widget.model.WidgetElement.APP_BADGE
 import com.tanos.inami.feature.widget.model.WidgetElement.ARTIST
 import com.tanos.inami.feature.widget.model.WidgetElement.ARTWORK
+import com.tanos.inami.feature.widget.model.WidgetElement.LIKE
 import com.tanos.inami.feature.widget.model.WidgetElement.NEXT
 import com.tanos.inami.feature.widget.model.WidgetElement.PREVIOUS
 import com.tanos.inami.feature.widget.model.WidgetElement.TIMES
@@ -38,8 +39,11 @@ import com.tanos.inami.feature.widget.sync.WidgetCommand
 
 @Composable
 internal fun WidgetScope.StripLayout() = Frame {
-    val buttons = 1 + listOf(PREVIOUS, NEXT).count(::shows)
     val gap = 10.dp
+    val transport = 1 + listOf(PREVIOUS, NEXT).count(::shows)
+    // The heart is the first to go when four buttons would be too small to press.
+    val like = shows(LIKE) && innerWidth >= (48.dp + gap) * (transport + 1)
+    val buttons = transport + if (like) 1 else 0
     val button = minOf(innerHeight, 64.dp, (innerWidth - gap * buttons) / buttons)
     val artWidth = innerWidth - (button + gap) * buttons
     Row(GlanceModifier.fillMaxSize().padding(pad), verticalAlignment = Alignment.CenterVertically) {
@@ -57,6 +61,10 @@ internal fun WidgetScope.StripLayout() = Frame {
         if (shows(NEXT)) {
             Gap(gap)
             Control(R.drawable.ic_widget_next, command(WidgetCommand.NEXT), button, "Next")
+        }
+        if (like) {
+            Gap(gap)
+            LikeControl(button, plain = false)
         }
     }
 }

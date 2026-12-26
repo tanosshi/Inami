@@ -37,6 +37,7 @@ import com.tanos.inami.feature.widget.model.WidgetElement.ARTIST
 import com.tanos.inami.feature.widget.model.WidgetElement.ARTWORK
 import com.tanos.inami.feature.widget.model.WidgetElement.HISTORY
 import com.tanos.inami.feature.widget.model.WidgetElement.LABEL
+import com.tanos.inami.feature.widget.model.WidgetElement.LIKE
 import com.tanos.inami.feature.widget.model.WidgetElement.NEXT
 import com.tanos.inami.feature.widget.model.WidgetElement.OUTPUT
 import com.tanos.inami.feature.widget.model.WidgetElement.PREVIOUS
@@ -92,11 +93,13 @@ private fun WidgetScope.TransportRow() {
     var times = shows(TIMES)
     var shuffle = shows(SHUFFLE)
     var repeat = shows(REPEAT)
-    fun bar(): Dp = innerWidth - button * (skips + (if (shuffle) 1 else 0) + (if (repeat) 1 else 0)) - (if (times) TIME_WIDTH * 2 else 0.dp) - 8.dp
+    var like = shows(LIKE)
+    fun bar(): Dp = innerWidth - button * (skips + (if (like) 1 else 0) + (if (shuffle) 1 else 0) + (if (repeat) 1 else 0)) - (if (times) TIME_WIDTH * 2 else 0.dp) - 8.dp
     val wantsBar = shows(PROGRESS)
     if (wantsBar && bar() < MIN_BAR) times = false
     if (bar() < 0.dp || wantsBar && bar() < MIN_BAR) repeat = false
     if (bar() < 0.dp || wantsBar && bar() < MIN_BAR) shuffle = false
+    if (bar() < 0.dp || wantsBar && bar() < MIN_BAR) like = false
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (shows(PREVIOUS)) Control(R.drawable.ic_widget_previous, command(WidgetCommand.PREVIOUS), button, "Previous", plain = true)
         if (times) TimeText(TimeKind.ELAPSED, GlanceModifier.padding(horizontal = 6.dp))
@@ -110,6 +113,7 @@ private fun WidgetScope.TransportRow() {
             val icon = if (snapshot.repeatMode == NowPlayingSnapshot.REPEAT_ONE) R.drawable.ic_widget_repeat_one else R.drawable.ic_widget_repeat
             Control(icon, command(WidgetCommand.REPEAT), button, "Repeat", plain = true, active = snapshot.repeatMode != NowPlayingSnapshot.REPEAT_OFF)
         }
+        if (like) LikeControl(button)
     }
 }
 
@@ -118,7 +122,8 @@ internal fun WidgetScope.ExpressiveLayout() = Frame {
     val groupButton = 44.dp
     val groupCount = 1 + listOf(PREVIOUS, NEXT).count(::shows)
     val groupWidth = groupButton * groupCount + (3 * (groupCount - 1)).dp + if (groupCount == 1) 12.dp else 0.dp
-    val bar = innerWidth - groupWidth - 12.dp
+    val like = shows(LIKE) && innerWidth - groupWidth - 12.dp - groupButton >= if (shows(PROGRESS)) MIN_BAR else 0.dp
+    val bar = innerWidth - groupWidth - 12.dp - if (like) groupButton else 0.dp
     val timesHeight = captionLine + 4.dp
     val titleLine = lineHeight(style.titleSizeSp)
     var header = if (shows(APP_BADGE) || shows(OUTPUT)) HEADER_HEIGHT else 0.dp
@@ -145,7 +150,7 @@ internal fun WidgetScope.ExpressiveLayout() = Frame {
             }
         }
         if (top) {
-            ExpressiveControls(groupButton, bar, times)
+            ExpressiveControls(groupButton, bar, times, like)
             Gap(4.dp)
         }
         Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
@@ -165,12 +170,12 @@ internal fun WidgetScope.ExpressiveLayout() = Frame {
                 Art(art)
             }
         }
-        if (!top) ExpressiveControls(groupButton, bar, times)
+        if (!top) ExpressiveControls(groupButton, bar, times, like)
     }
 }
 
 @Composable
-private fun WidgetScope.ExpressiveControls(groupButton: Dp, bar: Dp, times: Boolean) {
+private fun WidgetScope.ExpressiveControls(groupButton: Dp, bar: Dp, times: Boolean, like: Boolean) {
     if (times) {
         Row(GlanceModifier.width(bar).padding(horizontal = 4.dp)) {
             TimeText(TimeKind.ELAPSED, tone = AccentTone)
@@ -182,6 +187,7 @@ private fun WidgetScope.ExpressiveControls(groupButton: Dp, bar: Dp, times: Bool
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (shows(PROGRESS) && bar >= MIN_BAR) ProgressLine(bar, trackTone = Tonal)
         Spacer(GlanceModifier.defaultWeight())
+        if (like) LikeControl(groupButton)
         ButtonGroup(groupButton)
     }
 }

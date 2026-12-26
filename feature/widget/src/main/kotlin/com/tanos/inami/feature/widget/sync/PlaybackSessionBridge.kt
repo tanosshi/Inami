@@ -64,6 +64,10 @@ class PlaybackSessionBridge @Inject constructor() : PlaybackSessionListener {
         mutablePlayer.value?.playWhenReady == true
     }
 
+    suspend fun songId(): Long? = withContext(Dispatchers.Main.immediate) {
+        mutablePlayer.value?.currentMediaItem?.let { MediaItemMapper.songIdOf(it.mediaId) }
+    }
+
     suspend fun shuffleEnabled(): Boolean = withContext(Dispatchers.Main.immediate) {
         mutablePlayer.value?.shuffleModeEnabled == true
     }
@@ -88,6 +92,7 @@ class PlaybackSessionBridge @Inject constructor() : PlaybackSessionListener {
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = duration,
             sampledAtElapsedMs = SystemClock.elapsedRealtime(),
+            speed = player.playbackParameters.speed,
             shuffle = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
             history = player.walk(index, forward = false, limit = QUEUE_PREVIEW),

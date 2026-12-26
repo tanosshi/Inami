@@ -76,6 +76,7 @@ import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SpotifyIds
+import com.tanos.inami.model.YOUTUBE_LIBRARY_SONGS_ID
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -85,9 +86,9 @@ import kotlinx.coroutines.withContext
 /** Where a playlist lives online, so the share sheet can offer its link. */
 internal data class PlaylistLink(val service: String, val url: String)
 
-/** Null for the liked songs, which nobody else can open. */
+/** Null for the liked and library songs, which nobody else can open. */
 internal fun onlinePlaylistLink(remotePlaylistId: String): PlaylistLink? = when {
-    remotePlaylistId == SpotifyIds.LIKED_SONGS -> null
+    remotePlaylistId == SpotifyIds.LIKED_SONGS || remotePlaylistId == YOUTUBE_LIBRARY_SONGS_ID -> null
     OnlineService.ofPlaylist(remotePlaylistId) == OnlineService.SPOTIFY -> spotifyPlaylistLink(remotePlaylistId.substringAfterLast(':'))
     else -> youtubeMusicPlaylistLink(remotePlaylistId)
 }

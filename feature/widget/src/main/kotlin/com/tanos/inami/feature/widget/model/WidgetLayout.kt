@@ -5,6 +5,7 @@ import com.tanos.inami.feature.widget.model.WidgetElement.APP_BADGE
 import com.tanos.inami.feature.widget.model.WidgetElement.ARTIST
 import com.tanos.inami.feature.widget.model.WidgetElement.ARTWORK
 import com.tanos.inami.feature.widget.model.WidgetElement.LABEL
+import com.tanos.inami.feature.widget.model.WidgetElement.LIKE
 import com.tanos.inami.feature.widget.model.WidgetElement.NEXT
 import com.tanos.inami.feature.widget.model.WidgetElement.OUTPUT
 import com.tanos.inami.feature.widget.model.WidgetElement.PREVIOUS
@@ -33,11 +34,11 @@ enum class WidgetLayout(
 ) {
     PIXEL(
         "Pixel Media", "Blurred art, output chip and a wavy progress line",
-        WidgetFamily.LARGE, setOf(APP_BADGE, OUTPUT, ARTIST, PROGRESS, TIMES, PREVIOUS, NEXT, SHUFFLE, REPEAT),
+        WidgetFamily.LARGE, setOf(APP_BADGE, OUTPUT, ARTIST, PROGRESS, TIMES, PREVIOUS, NEXT, SHUFFLE, REPEAT, LIKE),
     ),
     EXPRESSIVE(
         "Expressive", "Big type, a shaped cover and a connected button group",
-        WidgetFamily.LARGE, setOf(ARTWORK, APP_BADGE, OUTPUT, ARTIST, PROGRESS, TIMES, PREVIOUS, NEXT),
+        WidgetFamily.LARGE, setOf(ARTWORK, APP_BADGE, OUTPUT, ARTIST, PROGRESS, TIMES, PREVIOUS, NEXT, LIKE),
         motion = true,
     ),
     NOW_PLAYING(
@@ -86,7 +87,7 @@ enum class WidgetLayout(
     ),
     STRIP(
         "Control Strip", "Cover pill with three round buttons",
-        WidgetFamily.WIDE, setOf(ARTWORK, PREVIOUS, NEXT), showsTitle = false,
+        WidgetFamily.WIDE, setOf(ARTWORK, PREVIOUS, NEXT, LIKE), showsTitle = false,
     ),
     BAR(
         "Progress Bar", "The whole bar fills as the song plays",
@@ -116,7 +117,7 @@ enum class WidgetLayout(
 
     val defaultHidden: Set<WidgetElement>
         get() = when (this) {
-            PIXEL -> setOf(TIMES)
+            PIXEL -> setOf(TIMES, LIKE)
             NOW_PLAYING -> setOf(PROGRESS)
             COMPACT -> setOf(PREVIOUS)
             SPLIT -> setOf(ARTIST)

@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -9,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -16,14 +20,30 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
+import com.tanos.inami.model.Playlist
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 data class PlaylistPickerItem(
     val id: String,
@@ -32,6 +52,36 @@ data class PlaylistPickerItem(
     val artworkUri: String? = null,
 )
 
+/** Playlists a song can be put into; smart ones fill themselves. */
+fun List<Playlist>.toPickerItems(): List<PlaylistPickerItem> = filterNot(Playlist::isSmart).map { playlist ->
+    PlaylistPickerItem(
+        id = playlist.id.toString(),
+        title = playlist.name,
+        supportingText = if (playlist.trackCount == 1) "1 song" else "${playlist.trackCount} songs",
+        artworkUri = playlist.coverModel,
+    )
+}
+
+@HiltViewModel
+class PlaylistPickerViewModel @Inject constructor(
+    private val playlistRepository: PlaylistRepository,
+) : ViewModel() {
+    fun create(name: String, onCreated: (PlaylistPickerItem) -> Unit, onFailed: () -> Unit) {
+        viewModelScope.launch {
+            val id = try {
+                playlistRepository.createPlaylist(name.trim())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                onFailed()
+                return@launch
+            }
+            onCreated(PlaylistPickerItem(id = id.toString(), title = name.trim()))
+        }
+    }
+}
+
+/** Every "Add to playlist" in the app. A playlist made here gets the songs right away, through [onSelect]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistPickerSheet(
@@ -39,8 +89,11 @@ fun PlaylistPickerSheet(
     onSelect: (PlaylistPickerItem) -> Unit,
     onDismiss: () -> Unit,
     title: String = "Add to playlist",
+    viewModel: PlaylistPickerViewModel = hiltViewModel(),
 ) {
     val haptic = LocalHapticController.current
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var failed by rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -52,18 +105,48 @@ fun PlaylistPickerSheet(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
             )
             if (items.isEmpty()) {
-                Text(
-                    text = "No playlists available",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                InamiEmptyState(
+                    message = if (failed) "Couldn't create the playlist" else "No playlists yet",
+                    icon = Icons.AutoMirrored.Outlined.QueueMusic,
+                    hint = if (failed) null else "Make one and the music goes straight in.",
+                    actionLabel = "New playlist",
+                    onAction = { haptic.quickClick(); naming = true },
+                    compact = true,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
                 )
             } else {
                 LazyColumn {
+                    item(key = "new-playlist") {
+                        ListItem(
+                            headlineContent = { Text("New playlist") },
+                            supportingContent = if (failed) {
+                                { Text("Couldn't create the playlist", color = MaterialTheme.colorScheme.error) }
+                            } else {
+                                null
+                            },
+                            leadingContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .background(MaterialTheme.colorScheme.primaryContainer, InamiArtworkShapes.compact),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { haptic.quickClick(); naming = true },
+                        )
+                    }
                     items(
                         items = items,
                         key = PlaylistPickerItem::id,
@@ -108,5 +191,15 @@ fun PlaylistPickerSheet(
                 }
             }
         }
+    }
+    if (naming) {
+        CreatePlaylistDialog(
+            onDismiss = { naming = false },
+            onCreate = { name ->
+                naming = false
+                failed = false
+                viewModel.create(name, onCreated = onSelect, onFailed = { failed = true })
+            },
+        )
     }
 }

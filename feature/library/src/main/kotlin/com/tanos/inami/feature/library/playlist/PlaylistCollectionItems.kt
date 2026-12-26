@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,7 @@ import com.tanos.inami.feature.library.browse.OverlayCoverTile
 import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.isLibrarySongs
 import com.tanos.inami.model.songCountLabel
 
 /** A local playlist in every layout but List, which keeps its classic row. */
@@ -92,7 +94,7 @@ internal fun OnlinePlaylistCollectionTile(
 ) {
     val fallback: @Composable () -> Unit = {
         CollectionFallback(
-            icon = if (playlist.isLikedSongs) Icons.Filled.Favorite else Icons.Filled.Cloud,
+            icon = if (playlist.isLikedSongs) Icons.Filled.Favorite else if (playlist.isLibrarySongs) Icons.Filled.LibraryMusic else Icons.Filled.Cloud,
             container = if (playlist.isLikedSongs) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
             content = if (playlist.isLikedSongs) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         )

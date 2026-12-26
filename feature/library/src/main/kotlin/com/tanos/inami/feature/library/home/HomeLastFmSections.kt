@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
@@ -100,7 +101,7 @@ internal fun LastFmTopTracksRow(
                 artist = track.artist,
                 artwork = track.artworkUrl,
                 fallback = covers[LastFmLibraryBridge.coverKey(track.artist, track.name)],
-                caption = if (track.playCount > 0) "${track.playCount} plays" else null,
+                caption = if (track.playCount > 0) countOf(track.playCount, "play") else null,
                 rank = if (ranked) index + 1 else null,
                 loading = "${track.artist}|${track.name}" in resolving,
                 onClick = { actions.onPlay(track.name, track.artist, 0L) },
@@ -137,13 +138,13 @@ internal fun LastFmArtistsRow(artists: List<LastFmArtistPlayCount>, actions: Las
         itemsIndexed(artists, key = { index, artist -> "artist-$index-${artist.name}" }) { _, artist ->
             MediaTile(
                 width = 104.dp,
-                description = "${artist.name}, ${artist.playCount} plays",
+                description = "${artist.name}, ${countOf(artist.playCount, "play")}",
                 onClick = { actions.onOpenArtist(artist.name) },
                 artwork = { press -> ArtworkImage(artist.artworkUrl, null, press.size(104.dp), CircleShape) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(artist.name, style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${artist.playCount} plays", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(countOf(artist.playCount, "play"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

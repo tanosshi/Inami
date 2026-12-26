@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.browse.EmptyState
@@ -106,7 +107,7 @@ private fun MostPlayedContent(
                         modifier = Modifier.clickable { haptic.quickClick(); onSongClick(item.songId) },
                         leadingContent = { RankBadge(index + 1) },
                         headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailingContent = { Text("${item.playCount} plays") },
+                        trailingContent = { Text(countOf(item.playCount, "play")) },
                     )
                 }
 
@@ -119,7 +120,7 @@ private fun MostPlayedContent(
                         modifier = Modifier.clickable { haptic.quickClick(); onArtistClick(item.artistId) },
                         leadingContent = { RankBadge(index + 1) },
                         headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailingContent = { Text("${item.playCount} plays") },
+                        trailingContent = { Text(countOf(item.playCount, "play")) },
                     )
                 }
 
@@ -133,7 +134,7 @@ private fun MostPlayedContent(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             )
                             Text(
-                                "${item.playCount} plays",
+                                countOf(item.playCount, "play"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

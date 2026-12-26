@@ -7,16 +7,22 @@ import android.view.KeyEvent
 import androidx.media3.common.Player
 import androidx.media3.session.MediaButtonReceiver
 import com.tanos.inami.common.LocalBackend
+import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.StreamSongDownloader
+import com.tanos.inami.feature.widget.data.WidgetStudioRepository
+import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.RepeatMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.tanos.inami.data.TelemetryRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 
-enum class WidgetCommand { TOGGLE, PLAY, PAUSE, NEXT, PREVIOUS, SHUFFLE, REPEAT, JUMP }
+enum class WidgetCommand { TOGGLE, PLAY, PAUSE, NEXT, PREVIOUS, SHUFFLE, REPEAT, JUMP, LIKE }
 
 @Singleton
 class WidgetCommands @Inject constructor(
@@ -24,9 +30,14 @@ class WidgetCommands @Inject constructor(
     @param:LocalBackend private val playerController: PlayerController,
     private val bridge: PlaybackSessionBridge,
     private val telemetry: TelemetryRepository,
+    private val repository: WidgetStudioRepository,
+    @param:LocalBackend private val favorites: FavoritesRepository,
+    private val settingsRepository: SettingsRepository,
+    private val downloader: StreamSongDownloader,
 ) {
     suspend fun run(command: WidgetCommand, queueIndex: Int = -1) {
         telemetry.record("widgetAction", command.name)
+        if (command == WidgetCommand.LIKE) return toggleLike()
         if (bridge.player.value == null) {
             if (command in COLD_START_COMMANDS) sendMediaButton(KeyEvent.KEYCODE_MEDIA_PLAY)
             return
@@ -41,7 +52,21 @@ class WidgetCommands @Inject constructor(
                 WidgetCommand.SHUFFLE -> playerController.setShuffleEnabled(!bridge.shuffleEnabled())
                 WidgetCommand.REPEAT -> playerController.setRepeatMode(nextRepeat(bridge.repeatMode()))
                 WidgetCommand.JUMP -> if (queueIndex >= 0) playerController.seekToIndex(queueIndex)
+                WidgetCommand.LIKE -> Unit
             }
+        }
+    }
+
+    /** Works without a running player too: the widget keeps showing the last song. */
+    private suspend fun toggleLike() {
+        val songId = bridge.songId() ?: repository.snapshot().lastSnapshot?.songId ?: return
+        val like = songId !in favorites.observeFavorites().first()
+        withContext(Dispatchers.Main.immediate) { playerController.setFavorite(songId, like) }
+        val song = playerController.state.value.currentSong?.takeIf { it.id == songId } ?: return
+        if (!like) {
+            downloader.cancelLikeDownload(song)
+        } else if (downloader.canDownload(song) && LikeAction.DOWNLOAD in settingsRepository.observeSettings().first().likeActions) {
+            downloader.downloadForLike(song)
         }
     }
 

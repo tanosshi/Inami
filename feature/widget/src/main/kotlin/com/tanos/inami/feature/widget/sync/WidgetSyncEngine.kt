@@ -23,6 +23,8 @@ import com.tanos.inami.feature.widget.glance.panel
 import com.tanos.inami.feature.widget.glance.ui.WidgetContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.LocalBackend
+import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.ArtworkColorRepository
@@ -93,6 +95,7 @@ class WidgetSyncEngine @Inject constructor(
     private val repository: WidgetStudioRepository,
     private val outputMonitor: AndroidOutputRouteMonitor,
     private val lyricsRepository: LyricsRepository,
+    @param:LocalBackend private val favorites: FavoritesRepository,
     private val settingsRepository: SettingsRepository,
     private val artworkColors: ArtworkColorRepository,
     private val artwork: WidgetArtwork,
@@ -198,13 +201,17 @@ class WidgetSyncEngine @Inject constructor(
     private suspend fun sync(restored: NowPlayingSnapshot) = coroutineScope {
         var lastKnown = restored
         val styles = repository.instances.stateIn(this)
-        val playback = combine(bridge.reads(), outputMonitor.path.map { it.route.toOutputInfo() }.distinctUntilChanged()) { read, output ->
+        val playback = combine(
+            bridge.reads(),
+            outputMonitor.path.map { it.route.toOutputInfo() }.distinctUntilChanged(),
+            favorites.observeFavorites(),
+        ) { read, output, liked ->
             val snapshot = when {
                 read == null -> lastKnown.idle(sessionActive = false)
                 !read.hasMedia -> lastKnown.idle(sessionActive = true)
                 else -> read.also { lastKnown = it }
             }
-            snapshot.copy(output = output)
+            snapshot.copy(output = output, liked = snapshot.songId in liked)
         }
             .distinctUntilChanged()
             .mapLatest { snapshot -> snapshot.copy(artSeed = snapshot.artworkUri?.let { artworkColors.colorFor(it) }) }

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
@@ -225,7 +226,7 @@ private fun albumScrollLabel(
 ): String = when (field) {
     LibrarySortField.ARTIST -> bucket(album.artistName)
     LibrarySortField.YEAR -> album.year?.takeIf { it > 0 }?.toString() ?: "?"
-    LibrarySortField.TRACK_NUMBER -> "${album.trackCount} tracks"
+    LibrarySortField.TRACK_NUMBER -> countOf(album.trackCount, "song")
     LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> "${index + 1} / $totalCount"
     else -> bucket(album.name)
 }
@@ -236,8 +237,8 @@ private fun artistScrollLabel(
     index: Int,
     totalCount: Int,
 ): String = when (field) {
-    LibrarySortField.ALBUM -> "${artist.albumCount} albums"
-    LibrarySortField.TRACK_NUMBER -> "${artist.trackCount} tracks"
+    LibrarySortField.ALBUM -> countOf(artist.albumCount, "album")
+    LibrarySortField.TRACK_NUMBER -> countOf(artist.trackCount, "song")
     LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> "${index + 1} / $totalCount"
     else -> bucket(artist.name)
 }

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
@@ -109,7 +110,7 @@ fun MusicInsightScreen(
                 is MusicInsightEvent.PlaylistSaved -> {
                     haptic.successPulse()
                     val result = snackbar.showSnackbar(
-                        "Saved ${event.songCount} songs to \"${event.name}\"",
+                        "Saved ${countOf(event.songCount, "song")} to \"${event.name}\"",
                         actionLabel = "Open",
                         duration = SnackbarDuration.Long,
                     )

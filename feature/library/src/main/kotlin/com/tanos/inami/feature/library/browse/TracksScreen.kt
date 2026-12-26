@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.designsystem.artwork.coverModel
 
 import android.content.Context
 import android.content.Intent
@@ -28,15 +27,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.SelectionAction
 import com.tanos.inami.feature.library.playlist.SelectionActionBar
+import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.model.Song
 
 @Composable
@@ -140,18 +138,9 @@ fun TracksScreen(
 
     if (showPlaylistPicker) {
         PlaylistPickerSheet(
-            items = playlists.map { playlist ->
-                PlaylistPickerItem(
-                    id = playlist.id.toString(),
-                    title = playlist.name,
-                    supportingText = "${playlist.trackCount} songs",
-                    artworkUri = playlist.coverModel,
-                )
-            },
+            items = playlists.toPickerItems(),
             onSelect = { item ->
-                selection.selectedIds.forEach { songId ->
-                    actionsViewModel.addToPlaylist(songId, item.id.toLong())
-                }
+                actionsViewModel.addToPlaylist(selection.selectedIds.toList(), item.id.toLong())
                 showPlaylistPicker = false
                 selection.clear()
             },

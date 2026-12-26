@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Sync
@@ -66,6 +67,7 @@ import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.isLibrarySongs
 import com.tanos.inami.model.artistSummary
 import com.tanos.inami.model.service
 import com.tanos.inami.model.songCountLabel
@@ -233,7 +235,7 @@ internal fun OnlinePlaylistListRow(
         badge = null,
         badgeDescription = null,
         artwork = playlist.thumbnailUrl,
-        fallbackIcon = if (playlist.isLikedSongs) Icons.Rounded.Favorite else Icons.Rounded.Cloud,
+        fallbackIcon = if (playlist.isLikedSongs) Icons.Rounded.Favorite else if (playlist.isLibrarySongs) Icons.Rounded.LibraryMusic else Icons.Rounded.Cloud,
         smartFallback = playlist.isLikedSongs,
         onClick = onClick,
         onOptions = onOptions,

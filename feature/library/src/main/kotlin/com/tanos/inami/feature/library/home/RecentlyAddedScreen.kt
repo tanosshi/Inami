@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -124,7 +125,7 @@ fun RecentlyAddedScreen(
     val content = (state as? UiState.Content)?.data
     HomeDetailScaffold(
         title = "Recently added",
-        subtitle = content?.let { if (it.capped) "Newest ${it.songs.size} songs" else songCount(it.songs.size) },
+        subtitle = content?.let { if (it.capped) "Newest ${it.songs.size} songs" else countOf(it.songs.size, "song") },
         onNavigateUp = onNavigateUp,
         modifier = modifier,
     ) { scaffoldPadding ->
@@ -156,7 +157,6 @@ private fun UiState<RecentlyAddedContent>.asListState(): UiState<List<Song>> = w
     is UiState.Content -> UiState.Content(data.songs)
 }
 
-private fun songCount(count: Int): String = if (count == 1) "1 song" else "$count songs"
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -199,7 +199,7 @@ private fun RecentlyAddedList(
         }
         content.groups.forEach { group ->
             stickyHeader(key = "group-${group.label}") {
-                HomeGroupHeader(label = group.label, trailing = songCount(group.songs.size))
+                HomeGroupHeader(label = group.label, trailing = countOf(group.songs.size, "song"))
             }
             itemsIndexed(group.songs, key = { _, song -> song.id }) { index, song ->
                 val isFirst = index == 0

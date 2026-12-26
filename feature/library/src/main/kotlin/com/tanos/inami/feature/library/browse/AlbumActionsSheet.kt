@@ -43,14 +43,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
-import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
+import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Song
@@ -77,7 +77,7 @@ fun AlbumActionsSheet(
         declaredTrackCount = album.trackCount,
         emptyMessage = "No songs in this album",
         deleteTitle = "Delete album?",
-        deleteMessage = { count -> "All $count songs in this album." },
+        deleteMessage = { count -> if (count == 1) "The only song in this album." else "All ${countOf(count, "song")} in this album." },
         onLoadSongs = { onLoaded -> viewModel.loadAlbumSongs(album.id, onLoaded) },
         onDismiss = onDismiss,
         viewModel = viewModel,
@@ -101,7 +101,7 @@ fun ArtistActionsSheet(
         emptyMessage = "No songs by this artist",
         deleteTitle = "Delete artist?",
         deleteMessage = { count ->
-            "All $count songs by ${artist.name}."
+            if (count == 1) "The only song by ${artist.name}." else "All ${countOf(count, "song")} by ${artist.name}."
         },
         onLoadSongs = { onLoaded -> viewModel.loadArtistSongs(artist.id, onLoaded) },
         onDismiss = onDismiss,
@@ -246,14 +246,7 @@ private fun LibraryCollectionActionsSheet(
 
     if (showPlaylistPicker) {
         PlaylistPickerSheet(
-            items = playlists.map { playlist ->
-                PlaylistPickerItem(
-                    id = playlist.id.toString(),
-                    title = playlist.name,
-                    supportingText = "${playlist.trackCount} songs",
-                    artworkUri = playlist.coverModel,
-                )
-            },
+            items = playlists.toPickerItems(),
             onSelect = { playlist ->
                 viewModel.addToPlaylist(loadedSongs.map(Song::id), playlist.id.toLong())
                 showPlaylistPicker = false

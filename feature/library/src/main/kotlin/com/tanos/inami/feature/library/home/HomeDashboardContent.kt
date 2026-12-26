@@ -94,6 +94,9 @@ class HomeMemoriesState(
 private val HomeUiState.isLibraryEmpty: Boolean
     get() = suggestions.isEmpty() && recentSongs.isEmpty() && topArtists.isEmpty() && quickPicks.isEmpty()
 
+private val HomeUiState.nothingToResume: Boolean
+    get() = isLibraryEmpty || (!artistsRanked && speedDial.isEmpty() && quickPicks.isEmpty())
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeDashboardContent(
@@ -194,7 +197,7 @@ fun HomeDashboardContent(
         ) {
             item(key = "home-greeting") {
                 HomeGreeting(
-                    subtitle = if (state.isLoaded && state.isLibraryEmpty) "Let's find you something to play" else "Pick up where you left off",
+                    subtitle = if (state.isLoaded && state.nothingToResume) "Let's find you something to play" else "Pick up where you left off",
                     modifier = Modifier.homeSection(this).padding(horizontal = HomeEdgePadding),
                 )
             }
@@ -359,7 +362,7 @@ private fun LazyListScope.homeSection(
                     QuickPlaylistGrid(state.quickPlaylists, actions.onOpenPlaylist)
                 }
                 HomeSection.TOP_ARTISTS -> HomeSection(
-                    title = topArtistsTitle(state.sectionRanges[HomeSection.TOP_ARTISTS]),
+                    title = topArtistsTitle(state.sectionRanges[HomeSection.TOP_ARTISTS], state.artistsRanked),
                     subtitle = null,
                     modifier = modifier,
                 ) { TopArtistsRow(state.topArtists, actions.onArtistClick) }
@@ -410,8 +413,11 @@ private fun LazyListScope.homeSection(
 }
 
 /** "Top artists this week", naming the window the section is ranked from; plain while the first ranking is pending. */
-private fun topArtistsTitle(range: HomeRange?): String =
-    if (range == null) "Top artists" else "Top artists ${range.sectionSuffix}"
+private fun topArtistsTitle(range: HomeRange?, ranked: Boolean): String = when {
+    !ranked -> "From your artists"
+    range == null -> "Top artists"
+    else -> "Top artists ${range.sectionSuffix}"
+}
 
 private fun LazyListScope.lastFmSections(items: HomeItems, state: LastFmHomeUiState, actions: LastFmHomeActions) = with(items) {
     val feed = state.feed

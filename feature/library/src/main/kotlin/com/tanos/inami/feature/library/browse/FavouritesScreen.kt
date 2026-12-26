@@ -58,6 +58,7 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.countOf
 import com.tanos.inami.data.FavoriteArtist
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LastFmRepository
@@ -330,7 +331,7 @@ private fun FavouritesContent(
             }
             if (loved.isNotEmpty()) {
                 item(key = "loved_header", contentType = "header") {
-                    FavouriteSectionHeader("Loved on Last.fm", subtitle = "${loved.size} tracks · tap to play")
+                    FavouriteSectionHeader("Loved on Last.fm", subtitle = "${countOf(loved.size, "song")} · tap to play")
                 }
                 items(
                     items = loved,

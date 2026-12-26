@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,7 +36,9 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.RingVolume
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,8 +47,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,15 +64,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
-import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
+import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 
@@ -83,6 +81,8 @@ private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete
 private data class SongActionItem(
     val label: String,
     val icon: ImageVector,
+    /** Acts on playback rather than on the song, so where the song comes from does not matter. */
+    val forAnySource: Boolean = false,
     val action: () -> Unit,
 )
 
@@ -103,6 +103,9 @@ fun SongActionsPresentation(
     onPlayNext: () -> Unit,
     /** When set the sheet came from the player: "Play next" is replaced by this action. */
     onQueueSimilar: (() -> Unit)? = null,
+    /** Speed and pitch of what is playing; only the player offers it. */
+    onOpenSpeed: (() -> Unit)? = null,
+    speedSummary: String? = null,
     onAddToPlaylist: (Long) -> Unit,
     onOpenArtist: (() -> Unit)?,
     onOpenAlbum: (() -> Unit)?,
@@ -121,6 +124,8 @@ fun SongActionsPresentation(
     onDownload: (() -> Unit)? = null,
     /** Appends an online song to the end of the queue; null hides the action. */
     onAddToQueue: (() -> Unit)? = null,
+    /** Copies the song to the phone's ringtones; null hides the action. */
+    onRingtone: (() -> Unit)? = null,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
@@ -156,21 +161,12 @@ fun SongActionsPresentation(
             onConfirm = { closeAfter(onForceDelete) },
         )
         SongModalPage.Playlists -> {
-            if (asDropdown) {
-                PlaylistPickerDialog(
-                    song = song,
-                    playlists = playlists,
-                    onDismiss = { page = SongModalPage.Actions },
-                    onSelect = { playlistId -> closeAfter { onAddToPlaylist(playlistId) } },
-                )
-            } else {
-                PlaylistPickerModal(
-                    song = song,
-                    playlists = playlists,
-                    onDismiss = { page = SongModalPage.Actions },
-                    onSelect = { playlistId -> closeAfter { onAddToPlaylist(playlistId) } },
-                )
-            }
+            PlaylistPickerSheet(
+                items = remember(playlists) { playlists.toPickerItems() },
+                title = "Add ${song.title} to",
+                onDismiss = { page = SongModalPage.Actions },
+                onSelect = { item -> closeAfter { onAddToPlaylist(item.id.toLong()) } },
+            )
         }
         SongModalPage.Actions -> {
             val downloadActions = when {
@@ -186,6 +182,13 @@ fun SongActionsPresentation(
                     SongActionItem("Play next", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onPlayNext) }
                 },
                 onAddToQueue?.let { SongActionItem("Add to queue", Icons.AutoMirrored.Filled.PlaylistPlay) { closeAfter(it) } },
+                onOpenSpeed?.takeIf { policy.localFiles }?.let { open ->
+                    SongActionItem(
+                        listOfNotNull("Speed and pitch", speedSummary).joinToString(" · "),
+                        Icons.Filled.Speed,
+                        forAnySource = true,
+                    ) { closeAfter(open) }
+                },
             ) + downloadActions + listOfNotNull(
                 SongActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { page = SongModalPage.Playlists },
                 if (selectionCount == 1 && onOpenArtist != null) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
@@ -201,9 +204,12 @@ fun SongActionsPresentation(
                 if (selectionCount == 1 && remoteLibrary != null && policy.remoteDownloads) {
                     SongActionItem("Download on ${remoteLibrary.deviceName}", Icons.Filled.Download) { page = SongModalPage.Download }
                 } else null,
+                if (selectionCount == 1 && onRingtone != null && policy.localFiles) {
+                    SongActionItem("Save as ringtone", Icons.Filled.RingVolume) { closeAfter(onRingtone) }
+                } else null,
                 SongActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
             )).filter { action ->
-                if (online && !action.availableOnline(song)) return@filter false
+                if (online && !action.forAnySource && !action.availableOnline(song)) return@filter false
                 when (action.label) {
                     "Play" -> policy.playback && policy.queueEditing
                     "Play next", "Add to queue", "Queue similar online songs" -> policy.queueEditing
@@ -299,51 +305,6 @@ private fun SongActionsDropdown(
 }
 
 @Composable
-internal fun PlaylistPickerDialog(
-    song: Song? = null,
-    playlists: List<Playlist>,
-    onDismiss: () -> Unit,
-    onSelect: (Long) -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (song != null) "Add \"${song.title}\" to playlist" else "Add to playlist") },
-        text = {
-            if (playlists.isEmpty()) {
-                InamiEmptyState(message = "No playlists yet", icon = Icons.AutoMirrored.Outlined.QueueMusic, hint = "Create one from the Playlists tab.", compact = true)
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                ) {
-                    items(playlists, key = Playlist::id) { playlist ->
-                        ListItem(
-                            modifier = Modifier.clickable { haptic.quickClick(); onSelect(playlist.id) },
-                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                            headlineContent = { Text(playlist.name) },
-                            supportingContent = { Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}") },
-                            leadingContent = {
-                                ArtworkImage(
-                                    playlist.coverModel,
-                                    null,
-                                    Modifier.size(44.dp),
-                                    shape = InamiArtworkShapes.compact,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-        },
-    )
-}
-
-@Composable
 private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
     val haptic = LocalHapticController.current
     AlertDialog(
@@ -434,44 +395,6 @@ private fun SongActionsModal(
                     ) {
                         Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(action.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaylistPickerModal(
-    song: Song,
-    playlists: List<Playlist>,
-    onDismiss: () -> Unit,
-    onSelect: (Long) -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("Add ${song.title} to", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(20.dp, 8.dp))
-            if (playlists.isEmpty()) {
-                InamiEmptyState(message = "No playlists yet", icon = Icons.AutoMirrored.Outlined.QueueMusic, hint = "Create one from the Playlists tab.", compact = true, modifier = Modifier.padding(20.dp, 28.dp))
-            } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
-                    items(playlists, key = Playlist::id) { playlist ->
-                        ListItem(
-                            modifier = Modifier.selectable(selected = false, onClick = { haptic.quickClick(); onSelect(playlist.id) }),
-                            headlineContent = { Text(playlist.name) },
-                            supportingContent = { Text("${playlist.trackCount} songs") },
-                            leadingContent = {
-                                ArtworkImage(
-                                    playlist.coverModel,
-                                    null,
-                                    Modifier.size(48.dp),
-                                )
-                            },
-                        )
                     }
                 }
             }

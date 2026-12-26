@@ -250,6 +250,7 @@ enum class WidgetElement(val label: String) {
     SHUFFLE("Shuffle"),
     REPEAT("Repeat"),
     HISTORY("History"),
+    LIKE("Like"),
 }
 
 fun newStyleId(): String = UUID.randomUUID().toString()

@@ -15,6 +15,8 @@ data class NowPlayingSnapshot(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val sampledAtElapsedMs: Long = 0L,
+    val speed: Float = 1f,
+    val liked: Boolean = false,
     val shuffle: Boolean = false,
     val repeatMode: Int = REPEAT_OFF,
     val history: List<QueueEntry> = emptyList(),
@@ -28,7 +30,7 @@ data class NowPlayingSnapshot(
 
     fun livePositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
         val raw = if (isPlaying && sampledAtElapsedMs > 0L) {
-            positionMs + (nowElapsedMs - sampledAtElapsedMs).coerceAtLeast(0L)
+            positionMs + ((nowElapsedMs - sampledAtElapsedMs).coerceAtLeast(0L) * speed).toLong()
         } else {
             positionMs
         }

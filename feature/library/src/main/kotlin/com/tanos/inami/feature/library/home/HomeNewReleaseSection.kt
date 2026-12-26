@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.PagerSwipeHaptics
@@ -299,7 +300,7 @@ internal fun NewReleaseSheet(
                         )
                         Text(
                             "${release.type.label} • ${releaseDateLabel(release.releaseDate)}" +
-                                if (state.tracks.isNotEmpty()) " • ${state.tracks.size} songs" else "",
+                                if (state.tracks.isNotEmpty()) " • ${countOf(state.tracks.size, "song")}" else "",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

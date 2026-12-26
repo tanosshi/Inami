@@ -49,6 +49,7 @@ import com.tanos.inami.model.LastFmTasteProfile
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.isUnknownArtistName
 import com.tanos.inami.model.onlineSongId
 import com.tanos.inami.model.onlineTrackKey
 import dagger.Lazy
@@ -419,14 +420,16 @@ class HomeViewModel @Inject constructor(
                 val artistIds = counts.map { it.first }
                 val artists = if (artistIds.isEmpty()) {
                     musicRepository.observeMostPopulatedArtists(HOME_ITEM_LIMIT)
-                        .map { artists -> artists.map(Artist::toHomeArtist) }
+                        .map { artists -> artists.filterNot { it.name.isUnknownArtistName() }.map(Artist::toHomeArtist) }
                 } else {
                     musicRepository.observeArtists(artistIds).map { artists ->
                         val artistsById = artists.associateBy(Artist::id)
-                        counts.mapNotNull { (id, plays) -> artistsById[id]?.toHomeArtist(plays) }
+                        counts.mapNotNull { (id, plays) ->
+                            artistsById[id]?.takeUnless { it.name.isUnknownArtistName() }?.toHomeArtist(plays)
+                        }
                     }
                 }
-                artists.map { RankedArtists(range, it, blendsLastFm) }
+                artists.map { RankedArtists(range, it, blendsLastFm, ranked = artistIds.isNotEmpty()) }
             }
     }
         .flowOn(Dispatchers.Default)
@@ -530,6 +533,7 @@ class HomeViewModel @Inject constructor(
                 isLoaded = true,
                 blendsLastFm = madeForYou.blendsLastFm || madeForYouOnline.any { HomeDataSource.LAST_FM in it.origins },
                 artistsBlendLastFm = artists.blendsLastFm,
+                artistsRanked = artists.ranked,
                 onlineTracks = online.associateBy(OnlineHomeTrack::songId),
                 onlineOrigins = online.flatMapTo(LinkedHashSet()) { it.origins },
                 resolvingSongIds = resolving,
@@ -843,6 +847,7 @@ data class HomeUiState(
     val quickPicks: List<Song> = emptyList(),
     val quickPlaylists: List<Playlist> = emptyList(),
     val topArtists: List<HomeArtist> = emptyList(),
+    val artistsRanked: Boolean = true,
     val genreTags: List<GenreCloudTag> = emptyList(),
     val isRefreshing: Boolean = false,
     val isLoaded: Boolean = false,
@@ -924,7 +929,13 @@ private data class RankedSongs(
     val blendsLastFm: Boolean,
 )
 
-private data class RankedArtists(val range: HomeRange, val artists: List<HomeArtist>, val blendsLastFm: Boolean)
+/** [ranked] is false when nothing was played in [range] and the biggest artists of the library stand in. */
+private data class RankedArtists(
+    val range: HomeRange,
+    val artists: List<HomeArtist>,
+    val blendsLastFm: Boolean,
+    val ranked: Boolean,
+)
 
 private data class RankedTaste(val range: HomeRange, val tags: List<GenreCloudTag>, val blendsLastFm: Boolean)
 

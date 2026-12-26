@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 private val YOUTUBE_VIDEO_ID = Regex("""(?:[?&]v=|/shorts/|youtu\.be/)([A-Za-z0-9_-]{11})""")
@@ -114,6 +116,13 @@ class SongActionsViewModel @Inject constructor(
         viewModelScope.launch { musicRepository.deleteSongsFromDevice(listOf(song.id)) }
     }
 
+    fun saveAsRingtone(context: Context, song: Song, onDone: (Boolean) -> Unit) {
+        if (!canSaveRingtones) return
+        viewModelScope.launch {
+            onDone(withContext(Dispatchers.IO) { saveAsRingtone(context, song) }.isSuccess)
+        }
+    }
+
     fun addToPlaylist(songId: Long, playlistId: Long) {
         addToPlaylist(listOf(songId), playlistId)
     }
@@ -188,6 +197,8 @@ fun SongActionsSheet(
     onPlay: (() -> Unit)? = null,
     onOpenArtistByName: ((String) -> Unit)? = LocalOpenArtistByName.current,
     fromPlayer: Boolean = false,
+    onOpenSpeed: (() -> Unit)? = null,
+    speedSummary: String? = null,
     onAddToQueue: (() -> Unit)? = null,
     /** Downloads the song the caller's way; null uses the sheet's own download. */
     onDownload: (() -> Unit)? = null,
@@ -245,6 +256,13 @@ fun SongActionsSheet(
                 viewModel.queueSimilarOnlineSongs(song)
             }
         },
+        onOpenSpeed = onOpenSpeed?.let { open ->
+            {
+                haptic.screenTransition()
+                open()
+            }
+        },
+        speedSummary = speedSummary,
         onAddToPlaylist = { playlistId ->
             haptic.screenTransition()
             viewModel.addToPlaylist(song, playlistId)
@@ -307,6 +325,15 @@ fun SongActionsSheet(
             }
             else -> null
         },
+        onRingtone = {
+            haptic.screenTransition()
+            val appContext = context.applicationContext
+            viewModel.saveAsRingtone(appContext, song) { saved ->
+                val message = if (saved) "Saved. Pick it under Phone ringtone." else "This song could not be saved as a ringtone."
+                Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
+                if (saved) openSoundSettings(context)
+            }
+        }.takeIf { canSaveRingtones && !online && song.source == SongSource.LOCAL },
         onAddToQueue = onAddToQueue?.let { add ->
             {
                 haptic.screenTransition()

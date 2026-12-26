@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -15,12 +17,21 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -28,28 +39,59 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.util.keyedUniquely
 
 @Composable
-internal fun RenamePlaylistDialog(name: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
-    var newName by remember(name) { mutableStateOf(name) }
+fun CreatePlaylistDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit,
+) = PlaylistNameDialog(title = "New playlist", action = "Create", name = "", onDismiss = onDismiss, onSubmit = onCreate)
+
+@Composable
+internal fun RenamePlaylistDialog(name: String, onRename: (String) -> Unit, onDismiss: () -> Unit) =
+    PlaylistNameDialog(title = "Rename playlist", action = "Rename", name = name, onDismiss = onDismiss) { newName ->
+        onRename(newName)
+        onDismiss()
+    }
+
+/** Opens with the keyboard up and the old name selected, so typing replaces it. */
+@Composable
+private fun PlaylistNameDialog(
+    title: String,
+    action: String,
+    name: String,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    var field by rememberSaveable(name, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(name, TextRange(0, name.length)))
+    }
+    var submitted by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // The dialog closes a frame after the tap; a second tap inside that frame would make a second playlist.
+    fun submit() {
+        if (submitted || field.text.isBlank()) return
+        submitted = true
+        onSubmit(field.text)
+    }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename playlist") },
+        title = { Text(title) },
         text = {
             OutlinedTextField(
-                value = newName,
-                onValueChange = { newName = it },
-                singleLine = true,
+                value = field,
+                onValueChange = { field = it },
                 label = { Text("Name") },
+                singleLine = true,
+                modifier = Modifier.focusRequester(focusRequester),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
             )
         },
         confirmButton = {
-            TextButton(
-                enabled = newName.isNotBlank(),
-                onClick = {
-                    onRename(newName)
-                    onDismiss()
-                },
-                shapes = ButtonDefaults.shapes(),
-            ) { Text("Rename") }
+            TextButton(onClick = ::submit, enabled = field.text.isNotBlank() && !submitted, shapes = ButtonDefaults.shapes()) { Text(action) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }

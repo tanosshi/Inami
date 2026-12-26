@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.countOf
 import com.tanos.inami.common.userMessage
 import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
@@ -529,7 +530,7 @@ private fun OnlineTrackRow(
         Column(Modifier.weight(1f)) {
             Text(track.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                if (showPlays && track.playCount > 0) "${track.artist} · ${track.playCount} plays" else track.artist,
+                if (showPlays && track.playCount > 0) "${track.artist} · ${countOf(track.playCount, "play")}" else track.artist,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
