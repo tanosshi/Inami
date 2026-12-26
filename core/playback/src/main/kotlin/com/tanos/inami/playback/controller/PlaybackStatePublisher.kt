@@ -35,6 +35,7 @@ internal class PlaybackStatePublisher(
     private val songRadio: SongRadio,
     private val onlineMixer: SmartShuffleOnlineMixer,
     private val trackGap: TrackGap,
+    private val isLoadingAddress: (mediaId: String) -> Boolean,
     private val onTick: (Player) -> Unit,
 ) {
     private val scope = session.scope
@@ -124,7 +125,11 @@ internal class PlaybackStatePublisher(
         }
         logQueueChange(playOrder, displayedIndex, items.size, player.shuffleModeEnabled, preferences.smartShuffleEnabled)
         val isStream = displayedItem?.let { MediaItemMapper.sourceOf(it) == SongSource.STREAM } ?: false
-        val isBufferingNow = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+        // A refused stream leaves the player idle until its new address arrives; to the listener that is loading.
+        val isBufferingNow = player.playWhenReady && (
+            player.playbackState == Player.STATE_BUFFERING ||
+                player.playbackState == Player.STATE_IDLE && displayedItem != null && isLoadingAddress(displayedItem.mediaId)
+            )
         val visibleStreamBuffering = updateBufferingIndicator(
             player = player,
             mediaId = displayedItem?.mediaId,

@@ -906,14 +906,13 @@ internal class StreamingRepositoryImpl @Inject constructor(
         quickLanes: List<ResolveLane>,
         pick: StreamPick,
     ): InamiResult<StreamResult> {
-        val stages = buildList {
-            if (quickLanes.isNotEmpty()) add(HedgedTask(EngineStage.QUICK, 0L))
-            if (track.backend.isYouTube() && StreamSource.YT_DLP in extractorByBackend &&
-                !isRefused(track.sourceUrl, ResolveLane.YT_DLP)
-            ) {
-                add(HedgedTask(EngineStage.YT_DLP, ytDlpStartAfterMs(quickLanes)))
-            }
-        }
+        val ytDlpUsable = track.backend.isYouTube() && StreamSource.YT_DLP in extractorByBackend &&
+            !isRefused(track.sourceUrl, ResolveLane.YT_DLP)
+        val stages = engineStages(
+            hasQuick = quickLanes.isNotEmpty(),
+            quickRefused = quickLanes.all { isRefused(track.sourceUrl, it) },
+            ytDlpStartAfterMs = if (ytDlpUsable) ytDlpStartAfterMs(quickLanes) else null,
+        )
         if (stages.isEmpty()) return noEngineError()
         val (winner, failures) = raceHedged(
             scope = applicationScope,
@@ -1494,7 +1493,6 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val STAND_IN_HEAD_START_MS = 1_500L
         const val STAND_IN_ATTEMPTS = 2
         const val SEARCH_CACHE_CAP = 20
-        const val ONLY_WHEN_OTHERS_FAIL_MS = Long.MAX_VALUE / 4
         const val REFUSED_LANE_MS = 30 * 60_000L
         const val EXPIRY_GRACE_MS = 60_000L
         const val CLIENT_REFUSAL_WINDOW_MS = 10_000L
@@ -1513,9 +1511,23 @@ private enum class ResolveMode {
     PREFETCH,
 }
 
-private enum class EngineStage(val lane: ResolveLane) {
+internal enum class EngineStage(val lane: ResolveLane) {
     QUICK(ResolveLane.NEWPIPE),
     YT_DLP(ResolveLane.YT_DLP),
+}
+
+internal const val ONLY_WHEN_OTHERS_FAIL_MS = Long.MAX_VALUE / 4
+
+/**
+ * The quick clients first, yt-dlp when they are slow. Once this song's quick addresses were all refused, asking them
+ * again wins the race with another address that stops, so yt-dlp leads and they stay as its fallback.
+ * [ytDlpStartAfterMs] is null when yt-dlp can't be used.
+ */
+internal fun engineStages(hasQuick: Boolean, quickRefused: Boolean, ytDlpStartAfterMs: Long?): List<HedgedTask<EngineStage>> = when {
+    ytDlpStartAfterMs == null -> if (hasQuick) listOf(HedgedTask(EngineStage.QUICK, 0L)) else emptyList()
+    !hasQuick -> listOf(HedgedTask(EngineStage.YT_DLP, ytDlpStartAfterMs))
+    quickRefused -> listOf(HedgedTask(EngineStage.YT_DLP, 0L), HedgedTask(EngineStage.QUICK, ONLY_WHEN_OTHERS_FAIL_MS))
+    else -> listOf(HedgedTask(EngineStage.QUICK, 0L), HedgedTask(EngineStage.YT_DLP, ytDlpStartAfterMs))
 }
 
 private class LaneFailures(val failures: List<Pair<ResolveLane, Throwable>>) :

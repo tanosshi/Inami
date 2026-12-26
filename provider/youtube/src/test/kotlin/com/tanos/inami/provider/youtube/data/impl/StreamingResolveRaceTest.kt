@@ -20,6 +20,16 @@ import org.junit.Test
 class StreamingResolveRaceTest {
 
     @Test
+    fun `yt-dlp leads once every quick source was refused for the song`() {
+        fun order(quickRefused: Boolean, ytDlp: Long?) =
+            engineStages(hasQuick = true, quickRefused = quickRefused, ytDlpStartAfterMs = ytDlp).map { it.key }
+
+        assertEquals(listOf(EngineStage.QUICK, EngineStage.YT_DLP), order(quickRefused = false, ytDlp = 3_000L))
+        assertEquals(listOf(EngineStage.YT_DLP, EngineStage.QUICK), order(quickRefused = true, ytDlp = 3_000L))
+        assertEquals(listOf(EngineStage.QUICK), order(quickRefused = true, ytDlp = null))
+    }
+
+    @Test
     fun `returns the first success without waiting for an uncancellable loser`() = runTest {
         val (winner, failures) = raceHedged(
             scope = this,

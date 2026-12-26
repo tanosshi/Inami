@@ -14,13 +14,16 @@ internal fun PlaybackNoticeHost(viewModel: PlayerBarViewModel) {
     val context = LocalContext.current
     val haptic = LocalHapticController.current
     LaunchedEffect(viewModel) {
+        var shown: Toast? = null
         viewModel.state
             .map { it.playbackNotice }
             .distinctUntilChanged()
             .filterNot { it.isNullOrBlank() }
             .collect { notice ->
                 haptic.elasticBounce()
-                Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
+                // Several skipped songs in a row replace each other's message instead of queueing up.
+                shown?.cancel()
+                shown = Toast.makeText(context, notice, Toast.LENGTH_LONG).also(Toast::show)
                 viewModel.consumeNotice()
             }
     }

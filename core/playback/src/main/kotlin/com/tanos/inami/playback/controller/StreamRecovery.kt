@@ -28,8 +28,7 @@ internal class StreamRecovery(
     private val mainHandler: Handler,
 ) {
     private var recoveringMediaId: String? = null
-    private var recoveries = 0
-    private var lastRecoveryAtMs = 0L
+    private val budget = RecoveryBudget()
     private var healthySinceMs = 0L
     private var refreshedMediaId: String? = null
     private var refreshedAtMs = 0L
@@ -48,10 +47,12 @@ internal class StreamRecovery(
     fun onSongChanged(mediaId: String?) {
         if (mediaId != peerFailoverMediaId) peerFailoverMediaId = null
         if (mediaId != recoveringMediaId) recoveringMediaId = null
+        budget.forgetUnless(mediaId)
     }
 
     fun forgetSong() {
         recoveringMediaId = null
+        budget.reset()
     }
 
     fun onPlayerError(error: PlaybackException) {
@@ -79,8 +80,10 @@ internal class StreamRecovery(
             }
             return
         }
-        session.state.value = session.state.value.copy(playbackError = error.userFacingMessage())
-        if (liveController == null || mediaItem == null) return
+        if (liveController == null || mediaItem == null) {
+            showError(error)
+            return
+        }
         val mediaId = mediaItem.mediaId
         localSongId(mediaItem)?.takeIf { it == standIn.insertedSongId }?.let { failedId ->
             standIn.rejectInserted(failedId)
@@ -92,24 +95,18 @@ internal class StreamRecovery(
             return
         }
         val nowMs = SystemClock.elapsedRealtime()
-        if (healthySinceMs != 0L && nowMs - healthySinceMs >= STREAM_HEALTHY_RESET_MS) {
-            recoveries = 0
-            recoveringMediaId = null
-        }
-        val recoveriesSoFar = if (mediaId == recoveringMediaId) recoveries else 0
-        val budget = if (MediaItemMapper.streamBackendOf(mediaItem) == StreamSource.SOUNDCLOUD.name) {
+        val playedWellMs = if (healthySinceMs == 0L) 0L else nowMs - healthySinceMs
+        val limit = if (MediaItemMapper.streamBackendOf(mediaItem) == StreamSource.SOUNDCLOUD.name) {
             MAX_SOUNDCLOUD_RECOVERIES
         } else {
             MAX_STREAM_RECOVERIES
         }
-        val tooSoon = nowMs - lastRecoveryAtMs < STREAM_RECOVERY_MIN_GAP_MS
-        if (recoveriesSoFar < budget && !tooSoon && needsNewAddress(error)) {
-            recoveringMediaId = mediaId
-            recoveries = recoveriesSoFar + 1
-            lastRecoveryAtMs = nowMs
+        if (needsNewAddress(error) && budget.take(mediaId, limit, playedWellMs, nowMs)) {
             streams.reloadCurrent()
             return
         }
+        // Only now is it a failure to show: until here another source could still take over.
+        showError(error)
         if (unplayable.skip(liveController, mediaItem)) return
         standIn.replaceFailed(
             player = liveController,
@@ -118,6 +115,10 @@ internal class StreamRecovery(
             failureKind = SmartShuffleFallbackPolicy.classifyPlaybackError(error.errorCode),
         )
         unplayable.settle(liveController)
+    }
+
+    private fun showError(error: PlaybackException) {
+        session.state.value = session.state.value.copy(playbackError = error.userFacingMessage())
     }
 
     fun retryCurrent() = session.whenConnected {
@@ -137,7 +138,7 @@ internal class StreamRecovery(
             !MediaItemMapper.isOwnNetwork(current)
         ) {
             recoveringMediaId = null
-            recoveries = 0
+            budget.reset()
             streams.reloadCurrent()
             return@whenConnected
         }
@@ -181,10 +182,10 @@ internal class StreamRecovery(
 
     private companion object {
         const val TAG = "PlayerController"
-        const val MAX_STREAM_RECOVERIES = 2
+
+        /** One per source: the YouTube client, NewPipe and yt-dlp. */
+        const val MAX_STREAM_RECOVERIES = 3
         const val MAX_SOUNDCLOUD_RECOVERIES = 12
-        const val STREAM_RECOVERY_MIN_GAP_MS = 2_000L
-        const val STREAM_HEALTHY_RESET_MS = 30_000L
         const val STREAM_REFRESH_AHEAD_MS = 90_000L
         const val STREAM_REFRESH_RETRY_MS = 60_000L
     }

@@ -1,11 +1,33 @@
 package com.tanos.inami.provider.youtube.network.newpipe
 
 import com.tanos.inami.network.StreamPick
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.io.IOException
 
 class YouTubeDirectClientTest {
+    @Test
+    fun `an address refused past its first megabyte is turned down before it plays`() {
+        fun clientAnswering(code: Int) = OkHttpClient.Builder().addInterceptor { chain ->
+            assertEquals("bytes=2097152-2099199", chain.request().header("Range"))
+            assertEquals("agent", chain.request().header("User-Agent"))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
+                .body(ByteArray(0).toResponseBody()).build()
+        }.build()
+        val url = "https://rr1.googlevideo.com/videoplayback?clen=4500000"
+
+        clientAnswering(206).requireServedMedia(url, mapOf("User-Agent" to "agent"), "NewPipe")
+        assertThrows(IOException::class.java) {
+            clientAnswering(403).requireServedMedia(url, mapOf("User-Agent" to "agent"), "NewPipe")
+        }
+    }
+
     @Test
     fun `media probe reads past the first megabyte that token-less urls still serve`() {
         val base = "https://rr1.googlevideo.com/videoplayback?c=VISIONOS"

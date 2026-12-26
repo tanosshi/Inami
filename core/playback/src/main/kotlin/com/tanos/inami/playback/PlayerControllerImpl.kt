@@ -147,7 +147,9 @@ class PlayerControllerImpl @Inject constructor(
         onPickAdded = { player -> songDetails.polishUpcoming(player) },
         queueForm = { spec -> peerStreams.awaitingPeer(spec, keepPeer = false) },
     )
-    private val publisher = PlaybackStatePublisher(context, session, preferences, songRadio, onlineMixer, trackGap, onTick = ::onTick)
+    private val publisher = PlaybackStatePublisher(
+        context, session, preferences, songRadio, onlineMixer, trackGap, isLoadingAddress = streams::isLoading, onTick = ::onTick,
+    )
 
     override val state: StateFlow<PlaybackState> = session.state.asStateFlow()
     override val positionState: StateFlow<PlaybackPositionState> = publisher.position.asStateFlow()

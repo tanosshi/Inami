@@ -14,6 +14,7 @@ import com.tanos.inami.network.StreamPick
 import com.tanos.inami.network.lightestStream
 import com.tanos.inami.provider.youtube.network.StreamingFallbackSettingsProvider
 import com.tanos.inami.network.expiryFromUrl
+import com.tanos.inami.network.isGoogleVideoUrl
 import com.tanos.inami.network.streamPlaybackHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -115,12 +116,14 @@ class NewPipeStreamExtractor @Inject constructor(
             ?: playable.maxByOrNull { it.averageBitrate.takeIf { b -> b > 0 } ?: 0 }
             ?: error("NewPipe: no audio stream for ${track.sourceUrl}")
 
+        val headers = playbackHeadersFor(best.content)
+        if (isGoogleVideoUrl(best.content)) client.requireServedMedia(best.content, headers, "NewPipe")
         StreamResult(
             url = best.content,
             mimeType = best.format?.mimeType,
             bitrateKbps = best.averageBitrate.takeIf { it > 0 },
             isLossless = best.format?.name?.contains("flac", ignoreCase = true) == true,
-            httpHeaders = playbackHeadersFor(best.content),
+            httpHeaders = headers,
             expiresAtMillis = expiryFromUrl(best.content),
             backend = StreamSource.NEWPIPE,
             artist = info.uploaderName?.uploaderArtistOrNull(),

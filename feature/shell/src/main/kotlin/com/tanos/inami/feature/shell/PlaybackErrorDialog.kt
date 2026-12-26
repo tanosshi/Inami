@@ -53,8 +53,8 @@ import com.tanos.inami.model.StreamFailure
 import kotlinx.coroutines.delay
 
 /**
- * Explains a failed stream in a dialog instead of squeezing the raw error into the mini player. Each failure is
- * shown once per song; the raw details stay one tap away for bug reports.
+ * Explains a failed stream in a dialog instead of squeezing the raw error into the mini player. It opens once per
+ * failure, however often the wording changes while sources give up; the raw details stay one tap away for bug reports.
  */
 @Composable
 internal fun PlaybackErrorDialogHost(
@@ -65,13 +65,15 @@ internal fun PlaybackErrorDialogHost(
     val failedUploader by uploadersViewModel.failedUploader.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val error = state.playbackError
-    val key = error?.let { "${state.currentSong?.id}|$it" }
+    val key = if (error == null) null else state.currentSong?.id?.toString().orEmpty()
     var dismissedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var heldBackKey by remember { mutableStateOf<String?>(null) }
     val haptic = LocalHapticController.current
     // A failed source is often replaced by the next one within a moment; only an error that outlives
     // the hold is worth interrupting the user for.
     LaunchedEffect(key) {
+        heldBackKey = null
+        if (key == null) dismissedKey = null
         if (key == null || key == dismissedKey) return@LaunchedEffect
         delay(ERROR_HOLD_MS)
         heldBackKey = key

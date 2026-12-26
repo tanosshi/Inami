@@ -106,10 +106,10 @@ internal class StreamLoader(
 
     /** Asks for a new address for the song that is playing and continues where it was. */
     fun reloadCurrent() {
-        if (isLoading) return
         session.whenConnected { c ->
             val index = c.currentMediaItemIndex
             val item = c.currentMediaItem ?: return@whenConnected
+            if (isLoading(item.mediaId)) return@whenConnected
             if (MediaItemMapper.sourceOf(item) != SongSource.STREAM) return@whenConnected
             load(
                 index = index,
@@ -243,9 +243,13 @@ internal class StreamLoader(
                                 ?.let { expiryFromUrl(it) }
                                 ?.let { it <= System.currentTimeMillis() }
                                 ?: false
-                            if (expired) {
+                            val stopped = session.controller
+                                ?.let { it.currentMediaItem?.mediaId == item.mediaId && it.playerError != null } == true
+                            if (expired || stopped) {
                                 session.state.value = session.state.value.copy(
                                     playbackError = "Stream refresh returned the same unplayable media URL.",
+                                    isBuffering = false,
+                                    isBufferingIndicatorVisible = false,
                                 )
                                 session.controller?.let { liveController -> unplayable.skip(liveController, item) }
                             }
@@ -264,7 +268,8 @@ internal class StreamLoader(
                                 ctrl.replaceMediaItem(index, newItem)
                                 ctrl.seekTo(index, positionMs)
                                 ctrl.prepare()
-                                if (playAfter) ctrl.play()
+                                // Paused while the new address was on its way: stay paused.
+                                if (playAfter && (!forceRefresh || ctrl.playWhenReady)) ctrl.play()
                             }
                         }
                         if (enriched != null && !enriched.isCompleted) {
@@ -276,6 +281,8 @@ internal class StreamLoader(
                         session.state.value = session.state.value.copy(
                             playbackError = "Stream URL refresh failed: ${resolved.throwable.userFacingMessage()}",
                             streamErrors = resolved.throwable.streamFailures(),
+                            isBuffering = false,
+                            isBufferingIndicatorVisible = false,
                         )
                         if (playCachedCopy(index, item, sourceUrl, positionMs, playAfter)) return@launch
                         session.controller?.let { liveController ->
@@ -298,6 +305,8 @@ internal class StreamLoader(
                     session.state.value = session.state.value.copy(
                         playbackError = "Stream URL refresh failed: ${error.userFacingMessage()}",
                         streamErrors = error.streamFailures(),
+                        isBuffering = false,
+                        isBufferingIndicatorVisible = false,
                     )
                     if (playCachedCopy(index, item, sourceUrl, positionMs, playAfter)) return@launch
                     session.controller?.let { liveController ->

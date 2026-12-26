@@ -87,7 +87,7 @@ class YouTubeDirectClient @Inject constructor(
                     Log.i(TAG, "${clientKind.clientName} returned no audio for $videoId: ${error.message}")
                     continue
                 }
-                runCatching { validateMediaUrl(stream.url, response.userAgent, clientKind.clientName) }
+                runCatching { client.requireServedMedia(stream.url, mapOf("User-Agent" to response.userAgent), "YouTube ${clientKind.clientName}") }
                     .onSuccess { return@withContext stream }
                     .onFailure { error ->
                         lastFailure = error
@@ -182,20 +182,6 @@ class YouTubeDirectClient @Inject constructor(
             val text = response.body?.string().orEmpty()
             json.parseToJsonElement(text) as? JsonObject
                 ?: throw IOException("YouTube ${clientKind.clientName}: invalid response")
-        }
-    }
-
-    private fun validateMediaUrl(url: String, userAgent: String, clientName: String) {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", userAgent)
-            .header("Range", mediaProbeRange(url))
-            .tag(HttpOriginTag::class.java, HttpOriginTag("YouTubeDirectClient.validateMediaUrl", "provider.youtube"))
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (response.code != 200 && response.code != 206) {
-                throw IOException("YouTube $clientName: media URL answered HTTP ${response.code}")
-            }
         }
     }
 
@@ -370,6 +356,19 @@ internal fun mediaProbeRange(url: String): String {
     val length = streamContentLengthOf(url) ?: return "bytes=0-${PROBE_BYTES - 1}"
     val start = minOf(PROBE_OFFSET, (length - PROBE_BYTES).coerceAtLeast(0L))
     return "bytes=$start-${minOf(length, start + PROBE_BYTES) - 1}"
+}
+
+/** Throws when YouTube refuses [url] past its first megabyte, before a song starts that would stop a minute in. */
+internal fun OkHttpClient.requireServedMedia(url: String, headers: Map<String, String>, source: String) {
+    val request = Request.Builder()
+        .url(url)
+        .apply { headers.forEach { (name, value) -> header(name, value) } }
+        .header("Range", mediaProbeRange(url))
+        .tag(HttpOriginTag::class.java, HttpOriginTag("requireServedMedia", "provider.youtube"))
+        .build()
+    newCall(request).execute().use { response ->
+        if (response.code != 200 && response.code != 206) throw IOException("$source: media URL answered HTTP ${response.code}")
+    }
 }
 
 private const val PROBE_BYTES = 2048L
