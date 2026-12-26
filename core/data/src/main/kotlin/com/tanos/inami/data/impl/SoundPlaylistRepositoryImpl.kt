@@ -12,11 +12,11 @@ import com.tanos.inami.data.SoundPlaylistSummary
 import com.tanos.inami.data.SoundPlaylistsStatus
 import com.tanos.inami.data.analysis.SoundEnergyRepository
 import com.tanos.inami.data.history.LastFmTrackIdentity
+import com.tanos.inami.data.internal.AutoPlaylistWriter
 import com.tanos.inami.data.internal.SoundPlaylistKind
 import com.tanos.inami.data.internal.SoundPlaylistPicker
 import com.tanos.inami.data.internal.SoundPlaylistPicker.Pick
 import com.tanos.inami.database.PlaylistDao
-import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.SOUND_PLAYLIST_LIMIT_RANGE
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -51,6 +51,7 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SoundPlaylistRepository {
     private val prefs: SharedPreferences by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    private val writer by lazy { AutoPlaylistWriter(prefs, playlistDao) }
     private val status = MutableStateFlow(SoundPlaylistsStatus())
     private val writeMutex = Mutex()
     private var pending: Job? = null
@@ -113,7 +114,7 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
             val picks = SoundPlaylistPicker.pick(songs, habits.soundPlaylistLimit.coerceIn(SOUND_PLAYLIST_LIMIT_RANGE))
             withContext(NonCancellable) {
                 writeMutex.withLock {
-                    write(picks)
+                    write(picks, limitLowered = habits.soundPlaylistLimit < prefs.getInt(KEY_LIMIT, 0))
                     prefs.edit { putInt(KEY_LIMIT, habits.soundPlaylistLimit) }
                 }
             }
@@ -137,27 +138,38 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
         }
     }
 
-    private suspend fun write(picks: List<Pick>) {
+    /** A list that no longer stands out goes away, unless the user edited it; asking for fewer lists drops those too. */
+    private suspend fun write(picks: List<Pick>, limitLowered: Boolean) {
         rememberDeleted()
         val chosen = picks.associateBy { it.kind }
-        SoundPlaylistKind.entries.filter { it !in chosen }.forEach { remove(it) }
+        SoundPlaylistKind.entries.filter { it !in chosen }.forEach { kind ->
+            if (limitLowered) remove(kind) else if (prefs.contains(keyId(kind))) sync(kind, emptyList())
+        }
         picks.forEach { pick ->
             if (prefs.getBoolean(keyDeleted(pick.kind), false)) return@forEach
             val existing = prefs.getLong(keyId(pick.kind), 0L).takeIf { it > 0L }
                 ?.let { playlistDao.observePlaylist(it).firstOrNull() }
             val signature = pick.songIds.hashCode()
             if (existing != null && prefs.getInt(keySignature(pick.kind), 0) == signature) return@forEach
-            val playlistId = existing?.id ?: playlistDao.insertPlaylist(
-                PlaylistEntity(name = pick.kind.playlistName, createdAtSec = System.currentTimeMillis() / 1_000L),
-            )
-            playlistDao.reorder(playlistId, pick.songIds)
-            prefs.edit {
-                putLong(keyId(pick.kind), playlistId)
-                putInt(keyCount(pick.kind), pick.songIds.size)
-                putInt(keySignature(pick.kind), signature)
-            }
+            sync(pick.kind, pick.songIds)
         }
         picks.forEachIndexed { rank, pick -> prefs.edit { putInt(keyRank(pick.kind), rank) } }
+    }
+
+    private suspend fun sync(kind: SoundPlaylistKind, songIds: List<Long>) {
+        val synced = writer.sync(
+            key = kind.name,
+            playlistId = prefs.getLong(keyId(kind), 0L).takeIf { it > 0L },
+            name = kind.playlistName,
+            limit = SoundPlaylistPicker.MAX_SONGS,
+            stored = AutoPlaylistWriter.Stored(songCount = prefs.getInt(keyCount(kind), 0), updatedAtMs = null),
+        ) { removed -> songIds.filter { it !in removed } }
+        val playlistId = synced.playlistId ?: return forget(kind)
+        prefs.edit {
+            putLong(keyId(kind), playlistId)
+            putInt(keyCount(kind), synced.songIds.size)
+            putInt(keySignature(kind), songIds.hashCode())
+        }
     }
 
     private suspend fun removeAll() = SoundPlaylistKind.entries.forEach { kind ->
@@ -168,6 +180,11 @@ internal class SoundPlaylistRepositoryImpl @Inject constructor(
     private suspend fun remove(kind: SoundPlaylistKind) {
         val id = prefs.getLong(keyId(kind), 0L).takeIf { it > 0L } ?: return
         playlistDao.observePlaylist(id).firstOrNull()?.let { playlistDao.deletePlaylist(it) }
+        forget(kind)
+    }
+
+    private fun forget(kind: SoundPlaylistKind) {
+        writer.forget(kind.name)
         prefs.edit {
             remove(keyId(kind))
             remove(keyCount(kind))

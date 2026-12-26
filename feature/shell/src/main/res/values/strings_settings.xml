@@ -514,7 +514,7 @@
     <string name="settings_early_skips_rank_songs_lower_adds_a">Early skips rank songs lower. Adds a Skip rate sort.</string>
     <string name="settings_off_turn_one_on_and_inami_fills">Off. Turn one on and Inami fills it from your listening.</string>
     <string name="settings_updating">Updating…</string>
-    <string name="settings_updated_daily_edits_are_overwritten">Updated daily. Edits are overwritten.</string>
+    <string name="settings_updated_daily_edits_are_kept">Updated daily. Your edits stay, and new songs are added.</string>
     <string name="settings_the_list_explains_what_it_is_waiting">The list explains what it is waiting for.</string>
     <string name="settings_every_list_explains_what_it_is_waiting">Every list explains what it is waiting for.</string>
     <string name="settings_of_explain_what_they_are_waiting_for">%1$s of %2$s explain what they are waiting for.</string>

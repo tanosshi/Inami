@@ -14,6 +14,9 @@ data class ListeningHabitsSettings(
     val soundPlaylistLimit: Int = DEFAULT_SOUND_PLAYLIST_LIMIT,
 )
 
+/** Below this Inami doesn't make a playlist by itself, and drops one it made unless the user edited it. */
+const val MIN_AUTO_PLAYLIST_SONGS = 6
+
 val SOUND_PLAYLIST_LIMIT_RANGE: IntRange = 1..6
 const val DEFAULT_SOUND_PLAYLIST_LIMIT = 3
 

@@ -19,6 +19,7 @@ import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.HistoryTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.internal.AutoPlaylistWriter
 import com.tanos.inami.data.internal.HistoryTrackStreams
 import com.tanos.inami.data.internal.spreadByArtist
 import com.tanos.inami.data.history.LastFmTrackIdentity
@@ -34,7 +35,6 @@ import com.tanos.inami.database.LastFmSongLinkEntity
 import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.database.PlaylistDao
-import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.model.AutoPlaylistKind
 import com.tanos.inami.model.LastFmSurface
 import com.tanos.inami.model.RemoteTrack
@@ -84,6 +84,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : AutoPlaylistRepository {
     private val prefs: SharedPreferences by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    private val writer by lazy { AutoPlaylistWriter(prefs, playlistDao) }
     private val status = MutableStateFlow<Map<AutoPlaylistKind, AutoPlaylistStatus>?>(null)
     private val writeMutex = Mutex()
     @Volatile private var ownGeneration = -1L
@@ -131,8 +132,10 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
                         remove(keyFound(kind))
                         remove(keySkipped(kind))
                         remove(keyExcluded(kind))
+                        remove(keyUsable(kind))
                         remove(keyLastFm(kind))
                     }
+                    writer.forget(kind.name)
                     publish(kind, AutoPlaylistStatus())
                 }
             }
@@ -384,50 +387,57 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
 
     private suspend fun write(kind: AutoPlaylistKind, ranked: Ranked, habits: ListeningHabitsSettings) {
         val streams = historyStreams.playable(ranked.ids.mapNotNull(ranked.tracks::get)).associateBy(HistoryTrack::songId)
-        val facets = ranked.ids.filter { it > 0L }.chunked(MAX_SQL_ARGS)
+        val facets = (ranked.ids.filter { it > 0L } + writer.writtenSongs(kind.name)).distinct().chunked(MAX_SQL_ARGS)
             .flatMap { playStatsDao.songFacets(it) }
             .associateBy { it.songId }
         val libraryArtists = facets.mapValues { it.value.artist }
         val excludedArtists = habits.autoPlaylistExcludedArtists.mapNotNullTo(HashSet(), LastFmTrackIdentity::primaryArtistKey)
         val excludedGenres = habits.autoPlaylistExcludedGenres.mapTo(HashSet(), ::genreKey)
-        val available = ranked.ids.filter { id ->
-            if (id <= 0L && id !in streams) return@filter false
+        fun isLeftOut(id: Long): Boolean {
             val artist = libraryArtists[id] ?: streams[id]?.artist
             val artistExcluded = excludedArtists.isNotEmpty() && artist != null &&
                 ArtistCredit.split(artist).any { credit -> LastFmTrackIdentity.primaryArtistKey(credit)?.let(excludedArtists::contains) == true }
             val genreExcluded = excludedGenres.isNotEmpty() &&
                 facets[id]?.genre?.split(GENRE_SEPARATORS)?.any { genreKey(it) in excludedGenres } == true
-            !artistExcluded && !genreExcluded
+            return artistExcluded || genreExcluded
         }
+        val available = ranked.ids.filter { id -> (id > 0L || id in streams) && !isLeftOut(id) }
         val removedByExclusions = ranked.ids.size - available.size
-        val entries = if (kind.isNegative) {
-            available.take(PLAYLIST_SIZE)
+        fun pick(removed: Set<Long>): List<Long> = if (kind.isNegative) {
+            available.filter { it !in removed }.take(PLAYLIST_SIZE)
         } else {
             spreadByArtist(
-                ranked = available,
+                ranked = available.filter { it !in removed },
                 artistOf = { id -> (libraryArtists[id] ?: streams[id]?.artist)?.let(LastFmTrackIdentity::primaryArtistKey) },
                 maxPerArtist = MAX_PER_ARTIST,
                 limit = PLAYLIST_SIZE,
             )
         }
-        val songIds = entries.filter { it > 0L }
-        val onlineBySong = entries.mapNotNull { id -> streams[id]?.toRemoteTrack()?.let { id to it } }
+        val synced = writer.sync(
+            key = kind.name,
+            playlistId = playlistIdFor(kind),
+            name = kind.playlistName,
+            limit = PLAYLIST_SIZE,
+            stored = AutoPlaylistWriter.Stored(
+                songCount = prefs.getInt(keyCount(kind), 0),
+                updatedAtMs = prefs.getLong(keyUpdated(kind), -1L).takeIf { it > 0 },
+            ),
+            isLeftOut = ::isLeftOut,
+        ) { removed -> pick(removed).filter { it > 0L } }
+        val playlistId = synced.playlistId
+        val songIds = synced.songIds
+        val onlineBySong = if (synced.edited) {
+            emptyList()
+        } else {
+            pick(emptySet()).mapNotNull { id -> streams[id]?.toRemoteTrack()?.let { id to it } }
+        }
         val online = onlineBySong.map { it.second }
         val playCounts = if (kind == AutoPlaylistKind.ON_REPEAT) {
             allTimePlays(songIds, onlineBySong.map { (id, track) -> Triple(id, track, streams.getValue(id)) })
         } else {
             emptyMap()
         }
-        val existing = playlistIdFor(kind)?.let { playlistDao.observePlaylist(it).firstOrNull() }
-        val playlistId = existing?.id ?: if (entries.isEmpty()) {
-            null
-        } else {
-            playlistDao.insertPlaylist(
-                PlaylistEntity(name = kind.playlistName, createdAtSec = System.currentTimeMillis() / 1_000L),
-            )
-        }
-        playlistId?.let { id ->
-            playlistDao.reorder(id, songIds)
+        playlistId?.takeUnless { synced.edited }?.let { id ->
             playlists.get().clearResolvedOnlineTracks(id)
             if (online.isNotEmpty()) playlists.get().addResolvedOnlineTracks(id, online)
         }
@@ -436,24 +446,26 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
             found = ranked.found,
             skipped = ranked.skipped,
             excluded = removedByExclusions,
+            usable = synced.offered,
             counted = true,
             lastFmMissing = kind.usesLastFmHistory && linker.activeAccount() == null,
         )
         prefs.edit {
             if (playlistId != null) putLong(keyId(kind), playlistId) else remove(keyId(kind))
             putLong(keyUpdated(kind), updatedAt)
-            putInt(keyCount(kind), entries.size)
+            putInt(keyCount(kind), songIds.size)
             putString(keyPlays(kind), encodePlayCounts(playCounts))
             putInt(keyFound(kind), report.found)
             putInt(keySkipped(kind), report.skipped)
             putInt(keyExcluded(kind), report.excluded)
+            putInt(keyUsable(kind), report.usable)
             putBoolean(keyLastFm(kind), report.lastFmMissing)
         }
         publish(
             kind,
             AutoPlaylistStatus(
                 playlistId = playlistId,
-                songCount = entries.size,
+                songCount = songIds.size,
                 updatedAtMs = updatedAt,
                 playCounts = playCounts,
                 report = report,
@@ -532,6 +544,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
             found = prefs.getInt(keyFound(kind), 0),
             skipped = prefs.getInt(keySkipped(kind), 0),
             excluded = prefs.getInt(keyExcluded(kind), 0),
+            usable = prefs.getInt(keyUsable(kind), 0),
             counted = true,
             lastFmMissing = prefs.getBoolean(keyLastFm(kind), false),
         )
@@ -556,6 +569,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     private fun keyFound(kind: AutoPlaylistKind) = "${kind.name}_found"
     private fun keySkipped(kind: AutoPlaylistKind) = "${kind.name}_skipped"
     private fun keyExcluded(kind: AutoPlaylistKind) = "${kind.name}_excluded"
+    private fun keyUsable(kind: AutoPlaylistKind) = "${kind.name}_usable"
     private fun keyLastFm(kind: AutoPlaylistKind) = "${kind.name}_lastfm_missing"
 
     private fun HistoryTrack.toRemoteTrack(): RemoteTrack? {

@@ -852,6 +852,38 @@ interface PlaylistDao {
         )
     }
 
+    @Query("SELECT id FROM songs WHERE id IN (:songIds) AND isDeleted = 0 AND isUnavailable = 0")
+    suspend fun songIdsInLibrary(songIds: List<Long>): List<Long>
+
+    /** Makes [songIds] the whole playlist. Does nothing and returns false when it no longer holds [expected]. */
+    @Transaction
+    suspend fun replaceMembersIfUnchanged(playlistId: Long, expected: List<Long>, songIds: List<Long>): Boolean {
+        if (playlistSongIds(playlistId) != expected) return false
+        if (songIds == expected) return true
+        val addedAt = playlistMembers(playlistId).associate { it.songId to it.addedAtSec }
+        val now = kotlin.time.Clock.System.now().epochSeconds
+        clearMembers(playlistId)
+        insertMembers(
+            songIds.mapIndexed { index, songId ->
+                PlaylistSongEntity(
+                    playlistId = playlistId,
+                    songId = songId,
+                    position = index,
+                    addedAtSec = addedAt[songId]?.takeIf { it > 0 } ?: now,
+                )
+            },
+        )
+        return true
+    }
+
+    @Transaction
+    suspend fun deletePlaylistIfUnchanged(playlist: PlaylistEntity, expected: List<Long>): Boolean {
+        if (playlistSongIds(playlist.id) != expected) return false
+        deleteResolvedItems("local:${playlist.id}")
+        deletePlaylist(playlist)
+        return true
+    }
+
     /** Saves the order in which a synced playlist is [shown], files and online songs mixed, and queues it to go online. */
     @Transaction
     suspend fun reorderRows(playlistId: Long, shown: List<PlaylistRowId>, nowMs: Long) {

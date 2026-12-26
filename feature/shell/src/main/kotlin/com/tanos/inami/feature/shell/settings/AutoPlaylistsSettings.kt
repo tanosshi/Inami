@@ -73,6 +73,7 @@ import com.tanos.inami.designsystem.component.rememberLastShown
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AutoPlaylistKind
+import com.tanos.inami.model.MIN_AUTO_PLAYLIST_SONGS
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -91,7 +92,7 @@ internal fun AutoPlaylistsSettings(
     val summary = when {
         !anyEnabled -> stringResource(R.string.settings_off_turn_one_on_and_inami_fills)
         state.anyAutoPlaylistRefreshing -> stringResource(R.string.settings_updating)
-        shortKinds == 0 -> stringResource(R.string.settings_updated_daily_edits_are_overwritten)
+        shortKinds == 0 -> stringResource(R.string.settings_updated_daily_edits_are_kept)
         enabledKinds.size == 1 -> stringResource(R.string.settings_the_list_explains_what_it_is_waiting)
         shortKinds == enabledKinds.size -> stringResource(R.string.settings_every_list_explains_what_it_is_waiting)
         else -> stringResource(R.string.settings_of_explain_what_they_are_waiting_for, shortKinds, enabledKinds.size)
@@ -218,6 +219,7 @@ private sealed interface AutoPlaylistLine {
 /** Why an enabled playlist stayed empty, so the row never answers "nothing" without a reason. */
 private sealed interface AutoPlaylistGap {
     data class NoMatches(val lastFmMissing: Boolean) : AutoPlaylistGap
+    data class TooFew(val usable: Int, val removal: String?) : AutoPlaylistGap
     data class AllSkipped(val found: Int) : AutoPlaylistGap
     data class AllExcluded(val found: Int) : AutoPlaylistGap
 }
@@ -239,6 +241,7 @@ private fun AutoPlaylistStatus.line(enabled: Boolean): AutoPlaylistLine {
 
 /** The last run's counts name the filter that emptied the list, so the copy never has to guess. */
 private fun AutoPlaylistStatus.gap(): AutoPlaylistGap = when {
+    report.usable in 1 until MIN_AUTO_PLAYLIST_SONGS -> AutoPlaylistGap.TooFew(report.usable, removalNote())
     report.found <= 0 -> AutoPlaylistGap.NoMatches(report.lastFmMissing)
     report.skipped >= report.found -> AutoPlaylistGap.AllSkipped(report.found)
     report.excluded >= report.found - report.skipped -> AutoPlaylistGap.AllExcluded(report.found)
@@ -255,19 +258,20 @@ private fun AutoPlaylistStatus.removalNote(): String? = when {
 
 private val AutoPlaylistGap.tone: AutoPlaylistNoticeTone
     get() = when (this) {
-        is AutoPlaylistGap.NoMatches -> AutoPlaylistNoticeTone.QUIET
+        is AutoPlaylistGap.NoMatches, is AutoPlaylistGap.TooFew -> AutoPlaylistNoticeTone.QUIET
         is AutoPlaylistGap.AllSkipped, is AutoPlaylistGap.AllExcluded -> AutoPlaylistNoticeTone.GUIDE
     }
 
 private val AutoPlaylistGap.icon: ImageVector
     get() = when (this) {
-        is AutoPlaylistGap.NoMatches -> Icons.Rounded.Info
+        is AutoPlaylistGap.NoMatches, is AutoPlaylistGap.TooFew -> Icons.Rounded.Info
         is AutoPlaylistGap.AllSkipped -> Icons.Rounded.Warning
         is AutoPlaylistGap.AllExcluded -> Icons.Rounded.Close
     }
 
 private fun AutoPlaylistGap.headline(kind: AutoPlaylistKind): String = when (this) {
     is AutoPlaylistGap.NoMatches -> kind.noMatchHeadline
+    is AutoPlaylistGap.TooFew -> "$usable of $MIN_AUTO_PLAYLIST_SONGS songs so far"
     is AutoPlaylistGap.AllSkipped -> "Every match was skipped early"
     is AutoPlaylistGap.AllExcluded -> "Your leave-out lists hide every match"
 }
@@ -278,6 +282,8 @@ private fun AutoPlaylistGap.detail(kind: AutoPlaylistKind, lastFmMissing: Boolea
         lastFmHint -> "${kind.noMatchDetail} Your Last.fm history isn't downloaded yet, so older scrobbles can't count."
         else -> kind.noMatchDetail
     }
+    is AutoPlaylistGap.TooFew ->
+        "The playlist appears by itself once $MIN_AUTO_PLAYLIST_SONGS songs fit." + removal?.let { " $it." }.orEmpty()
     is AutoPlaylistGap.AllSkipped ->
         "$found songs qualified, then skip-aware ranking dropped them all. Turn it off in Listening habits to keep them."
     is AutoPlaylistGap.AllExcluded ->

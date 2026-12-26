@@ -37,12 +37,14 @@ data class AutoPlaylistStatus(
 
 /**
  * One run's counts: how many songs qualified, and how many a filter removed before writing.
+ * [usable] is what was left for the playlist, also when that was too few to make one.
  * [counted] separates a status that never ran from a run that found nothing.
  */
 data class AutoPlaylistReport(
     val found: Int = 0,
     val skipped: Int = 0,
     val excluded: Int = 0,
+    val usable: Int = 0,
     val counted: Boolean = false,
     val lastFmMissing: Boolean = false,
 )

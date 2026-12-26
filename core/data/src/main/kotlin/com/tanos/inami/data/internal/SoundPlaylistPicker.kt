@@ -61,7 +61,7 @@ internal object SoundPlaylistPicker {
     }
 
     private const val MIN_SONGS = 15
-    private const val MAX_SONGS = 50
+    const val MAX_SONGS = 50
     private const val MAX_PER_ARTIST = 3
     private const val MAX_LISTS_PER_SONG = 2
     private const val TEMPO_TRUST = 0.3
