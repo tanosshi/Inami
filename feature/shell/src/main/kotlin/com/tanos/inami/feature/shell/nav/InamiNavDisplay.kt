@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.nav
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -96,6 +99,7 @@ fun InamiNavDisplay(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
+    covered: Boolean = false,
     onNavigateBack: () -> Unit = backStack::navigateBack,
     onOpenAlbum: (AlbumDetail) -> Unit = backStack::add,
     onOpenArtist: (ArtistDetail) -> Unit = backStack::add,
@@ -141,17 +145,26 @@ fun InamiNavDisplay(
         // inside the detail overlay on top of the real Home page.
         backStack = detailEntries,
         onBack = { onNavigateBack() },
-        modifier = modifier,
+        // Both pages of a transition are see-through halfway, and the tab lies right below.
+        modifier = modifier.background(MaterialTheme.colorScheme.surface),
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberEntryViewModelStoreDecorator(),
             rememberExitTouchPassthroughDecorator(),
         ),
         transitionSpec = {
-            if (tracker.tabSwitch) fadeThrough(motion) else sharedAxisX(motion, shiftPx, forward = true)
+            when {
+                covered -> EnterTransition.None togetherWith ExitTransition.None
+                tracker.tabSwitch -> fadeThrough(motion)
+                else -> sharedAxisX(motion, shiftPx, forward = true)
+            }
         },
         popTransitionSpec = {
-            if (tracker.tabSwitch) fadeThrough(motion) else sharedAxisX(motion, shiftPx, forward = false)
+            when {
+                covered -> EnterTransition.None togetherWith ExitTransition.None
+                tracker.tabSwitch -> fadeThrough(motion)
+                else -> sharedAxisX(motion, shiftPx, forward = false)
+            }
         },
         predictivePopTransitionSpec = { predictiveBack(motion, shiftPx) },
         entryProvider = entryProvider<NavKey> {

@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.tanos.inami.model.NavRailSide
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,6 +142,7 @@ fun TopNavShell(
     onOpenSearch: () -> Unit = {},
     miniPlayerActive: Boolean = false,
     chromeCovered: Boolean = false,
+    onDetailShownChange: (Boolean) -> Unit = {},
     navMode: NavMode = NavMode.TOP_AUXIO,
     bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
     bottomBarLabels: Boolean = false,
@@ -173,6 +177,10 @@ fun TopNavShell(
     val motion = InamiMotion.current
     val closingDetail = remember { mutableStateOf(false) }
     var detailBackProgress by remember { mutableFloatStateOf(0f) }
+    val reportDetailShown by rememberUpdatedState(onDetailShownChange)
+    LaunchedEffect(detailTransition) {
+        snapshotFlow { detailTransition.isIdle && detailTransition.currentState }.collect { reportDetailShown(it) }
+    }
     LaunchedEffect(atTabRoot) {
         if (!atTabRoot && !closingDetail.value) detailTransition.targetState = true
         if (atTabRoot) {
@@ -548,10 +556,18 @@ fun TopNavShell(
                 androidx.compose.animation.AnimatedVisibility(
                     visibleState = detailTransition,
                     modifier = Modifier.fillMaxSize(),
-                    enter = fadeIn(motion.fastEffects(), initialAlpha = 0.6f) +
-                        scaleIn(motion.fastSpatial(), initialScale = DetailScale),
-                    exit = fadeOut(motion.fastEffects()) +
-                        scaleOut(motion.fastSpatial(), targetScale = DetailScale),
+                    // Nobody sees it move below a covering page, which waits for it to stand still.
+                    enter = if (chromeCovered) {
+                        EnterTransition.None
+                    } else {
+                        fadeIn(motion.fastEffects(), initialAlpha = 0.6f) +
+                            scaleIn(motion.fastSpatial(), initialScale = DetailScale)
+                    },
+                    exit = if (chromeCovered) {
+                        ExitTransition.None
+                    } else {
+                        fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = DetailScale)
+                    },
                 ) {
                     InamiNavDisplay(
                         backStack = backStack,
@@ -566,6 +582,7 @@ fun TopNavShell(
                             },
                         contentPadding = detailPadding,
                         animationSpeed = animationSpeed,
+                        covered = chromeCovered,
                         onNavigateBack = navigateBack,
                         onOpenSettings = onOpenSettings,
                         onOpenDownloads = onOpenDownloads,

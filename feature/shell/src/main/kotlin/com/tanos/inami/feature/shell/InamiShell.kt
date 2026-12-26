@@ -18,7 +18,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -88,10 +87,8 @@ import com.tanos.inami.provider.ui.ACTION_OPEN_ROUTE_PREFIX
 import com.tanos.inami.provider.ui.LocalOpenProviderRoute
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.remote.android.RemoteHostService
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
@@ -196,6 +193,7 @@ private fun InamiShellContent(
         pages.showSettings = false
         pages.showSearch = false
     }
+    val handoff = rememberPageHandoff(pages, backStack, closeOverlays = ::closeOverlays)
 
     val freshMixSurfaceVisible = !pages.showFreshMixPicker && !pages.showPlayerSongOptions && !pages.coverTabs &&
         (!pages.showFullPlayer || !pages.playerCardHidden)
@@ -229,11 +227,7 @@ private fun InamiShellContent(
         pages.showSearch = false
     }
     fun openFromSearch(route: NavKey) {
-        pages.searchReturnTab = keyId(backStack.topLevelRoute)
-        pages.searchReturnDepth = backStack.currentTabDepth
-        closeOverlays()
-        haptic.screenTransition()
-        backStack.add(route)
+        if (handoff.open(route, from = ReturnPage.SEARCH)) haptic.screenTransition()
     }
     LaunchedEffect(backStack.currentTabDepth, backStack.topLevelRoute) {
         val origin = pages.searchReturnTab ?: return@LaunchedEffect
@@ -244,11 +238,7 @@ private fun InamiShellContent(
     }
 
     fun openFromSettings(route: NavKey) {
-        pages.settingsReturnTab = keyId(backStack.topLevelRoute)
-        pages.settingsReturnDepth = backStack.currentTabDepth
-        closeOverlays()
-        haptic.screenTransition()
-        backStack.add(route)
+        if (handoff.open(route, from = ReturnPage.SETTINGS)) haptic.screenTransition()
     }
     val openProviderRouteState = rememberUpdatedState<(NavKey) -> Unit> { route ->
         if (route == PlayerLook) {
@@ -256,25 +246,20 @@ private fun InamiShellContent(
         } else if (pages.showSettings) {
             openFromSettings(route)
         } else {
-            closeOverlays()
             pages.showFullPlayer = false
-            haptic.screenTransition()
-            backStack.add(route)
+            if (handoff.open(route)) haptic.screenTransition()
         }
     }
     val openProviderRoute: (NavKey) -> Unit = remember { { route -> openProviderRouteState.value(route) } }
     val openFeatureDestination by rememberUpdatedState<(SettingsCategory, String?) -> Unit> { category, targetId ->
-        closeSubpages()
         when {
             pages.showSettings -> {
+                closeSubpages()
                 haptic.screenTransition()
                 pages.openSettingsCategory(category, targetId)
             }
             pages.showSearch -> openFromSearch(SettingsCategoryDetail(category, targetId))
-            else -> {
-                haptic.screenTransition()
-                backStack.add(SettingsCategoryDetail(category, targetId))
-            }
+            else -> if (handoff.open(SettingsCategoryDetail(category, targetId))) haptic.screenTransition()
         }
     }
     val featureHealth = LocalFeatureHealth.current
@@ -311,28 +296,9 @@ private fun InamiShellContent(
             }
         }
     }
-    // Back from a screen opened out of Settings brings Settings in over that screen first and pops it underneath
-    // once covered, so the tab root never flashes between them.
-    val settingsReturnScope = rememberCoroutineScope()
-    DisposableEffect(backStack) {
-        val returnsToSettings = {
-            val origin = pages.settingsReturnTab
-            origin != null && !pages.showSettings && keyId(backStack.topLevelRoute) == origin &&
-                backStack.currentTabDepth - 1 <= pages.settingsReturnDepth
-        }
-        backStack.interceptsBack = returnsToSettings
-        backStack.backInterceptor = {
-            val returning = returnsToSettings()
-            if (returning) {
-                pages.settingsReturnTab = null
-                pages.showSettings = true
-                settingsReturnScope.launch {
-                    delay(SETTINGS_RETURN_COVER_MS)
-                    backStack.removeLast()
-                }
-            }
-            returning
-        }
+    DisposableEffect(backStack, handoff) {
+        backStack.interceptsBack = handoff::returnsToCover
+        backStack.backInterceptor = handoff::returnToCover
         onDispose {
             backStack.backInterceptor = null
             backStack.interceptsBack = { false }
@@ -369,11 +335,10 @@ private fun InamiShellContent(
 
     /** A notification leads to one page, whatever lies on top of the app right now. */
     fun openFromNotification(route: NavKey) {
-        closeOverlays()
         pages.showFullPlayer = false
         pages.showProfileSheet = false
         pages.showFreshMixPicker = false
-        if (backStack.currentTop != route) backStack.add(route)
+        handoff.open(route)
     }
     val playerReady by rememberUpdatedState(miniPlayerActive)
     LaunchedEffect(notificationAction) {
@@ -472,6 +437,7 @@ private fun InamiShellContent(
             onOpenSearch = { pages.showSearch = true },
             miniPlayerActive = miniPlayerActive && !pages.showLastFmConnect && !pages.showPlayerLook,
             chromeCovered = pages.coverTabs,
+            onDetailShownChange = { pages.detailShown = it },
             navMode = settings.navMode,
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
@@ -533,11 +499,7 @@ private fun InamiShellContent(
         when {
             pages.showSettings -> openFromSettings(route)
             pages.showSearch -> openFromSearch(route)
-            else -> {
-                closeSubpages()
-                haptic.screenTransition()
-                backStack.add(route)
-            }
+            else -> if (handoff.open(route)) haptic.screenTransition()
         }
     }
     val defaultPlayerContent: @Composable (onBack: () -> Unit) -> Unit = { onBack ->
@@ -581,7 +543,11 @@ private fun InamiShellContent(
                         .padding(bottom = overlayChromeHeight)
                         .consumeWindowInsets(PaddingValues(bottom = overlayChromeHeight)),
                 ) {
-                    AnimatedScreen(visible = pages.showSearch) {
+                    AnimatedScreen(
+                        visible = pages.showSearch,
+                        leaving = pages.handingOver,
+                        onCoversChange = { pages.searchCovers = it },
+                    ) {
                         ShellSearchPage(
                             stateHolder = searchStateHolder,
                             onClose = closeSearch,
@@ -668,9 +634,8 @@ private fun InamiShellContent(
         fromNotification = notificationAction != null,
         onOpenDownloads = openDownloads,
         onCloseOverlays = ::closeOverlays,
+        onOpenPage = { handoff.open(it) },
     )
 }
 
 private const val WIDGET_PLAYER_WAIT_MS = 4_000L
-
-private const val SETTINGS_RETURN_COVER_MS = 320L

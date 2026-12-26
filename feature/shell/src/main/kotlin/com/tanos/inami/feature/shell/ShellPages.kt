@@ -77,6 +77,16 @@ internal class ShellPages {
     var returnToSettingsAfterDownloads by flag()
     var headGesturesTarget by mutableStateOf<String?>(null)
 
+    /** A page inside a tab is opening below the pages above it, which leave once it is drawn. */
+    var handingOver by flag()
+
+    /** Settings or search has finished fading in and hides everything below. */
+    var settingsCovers by mutableStateOf(false)
+    var searchCovers by mutableStateOf(false)
+
+    /** The page inside the tab has finished opening and hides the tab. */
+    var detailShown by mutableStateOf(false)
+
     var selectedSettingsCategory by mutableStateOf<SettingsCategory?>(null)
     var selectedSettingsTargetId by mutableStateOf<String?>(null)
     var settingsCategoryTrail by mutableStateOf(listOf<String>())

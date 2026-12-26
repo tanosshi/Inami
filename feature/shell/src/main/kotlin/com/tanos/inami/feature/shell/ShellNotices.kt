@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.activity.ActivityKind
@@ -36,6 +37,7 @@ internal fun ShellNotices(
     fromNotification: Boolean,
     onOpenDownloads: () -> Unit,
     onCloseOverlays: () -> Unit,
+    onOpenPage: (NavKey) -> Unit,
 ) {
     val haptic = LocalHapticController.current
     BackgroundActivityHost(
@@ -52,8 +54,7 @@ internal fun ShellNotices(
                     pages.showLibrarySources = true
                 }
                 else -> {
-                    onCloseOverlays()
-                    backStack.add(
+                    onOpenPage(
                         when (kind) {
                             ActivityKind.PLAYLIST_RESOLVE -> ResolveProgress
                             ActivityKind.TRANSLATION -> TranslationProgress

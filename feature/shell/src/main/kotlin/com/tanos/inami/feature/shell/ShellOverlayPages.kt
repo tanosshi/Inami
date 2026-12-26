@@ -30,7 +30,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -88,7 +91,11 @@ internal fun ShellOverlayPages(
     onCancelLastFm: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    AnimatedScreen(visible = pages.showSettings) {
+    AnimatedScreen(
+        visible = pages.showSettings,
+        leaving = pages.handingOver,
+        onCoversChange = { pages.settingsCovers = it },
+    ) {
         FullScreenOverlay(
             title = "Settings",
             onBack = {
@@ -382,6 +389,8 @@ internal fun ShellSearchPage(
 @Composable
 internal fun AnimatedScreen(
     visible: Boolean,
+    leaving: Boolean = false,
+    onCoversChange: ((Boolean) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     AnimatedVisibility(
@@ -403,6 +412,14 @@ internal fun AnimatedScreen(
         ),
     ) {
         val bottomClearance = LocalOverlayBottomClearance.current
+        if (onCoversChange != null) {
+            val covers = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible
+            val report by rememberUpdatedState(onCoversChange)
+            DisposableEffect(covers) {
+                report(covers)
+                onDispose { report(false) }
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -411,7 +428,10 @@ internal fun AnimatedScreen(
                 .padding(bottom = bottomClearance)
                 .consumeWindowInsets(PaddingValues(bottom = bottomClearance)),
         ) {
-            DetachBackHandlersWhile(exiting = transition.targetState == EnterExitState.PostExit, content = content)
+            DetachBackHandlersWhile(
+                exiting = leaving || transition.targetState == EnterExitState.PostExit,
+                content = content,
+            )
         }
     }
 }
