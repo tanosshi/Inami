@@ -55,15 +55,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.data.SongOrigin
+import com.tanos.inami.data.origin
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
@@ -77,6 +81,8 @@ import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.StreamSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, ConfirmForceDelete, EditInfo, Download }
 
@@ -324,6 +330,7 @@ private fun SongActionsDropdown(
 
 @Composable
 private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
+    val origin = rememberOrigin(song)
     val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -362,7 +369,7 @@ private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
                 Text("Details", style = MaterialTheme.typography.titleSmallEmphasized)
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        song.detailRows().forEach { (label, value) -> PropertyRow(label, value) }
+                        song.detailRows(origin).forEach { (label, value) -> PropertyRow(label, value) }
                     }
                 }
             }
@@ -421,6 +428,7 @@ private fun SongActionsModal(
 
 @Composable
 private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () -> Unit) {
+    val origin = rememberOrigin(song)
     val haptic = LocalHapticController.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -448,7 +456,7 @@ private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () ->
             Text("Details", style = MaterialTheme.typography.titleMedium)
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    song.detailRows().forEach { (label, value) -> PropertyRow(label, value) }
+                    song.detailRows(origin).forEach { (label, value) -> PropertyRow(label, value) }
                 }
             }
         }
@@ -520,11 +528,18 @@ private fun SongModalHeader(song: Song, onDismiss: () -> Unit) {
 private fun PropertyRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, modifier = Modifier.padding(start = 24.dp).weight(1f, fill = false), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(value, modifier = Modifier.padding(start = 24.dp).weight(1f, fill = false), maxLines = 8, overflow = TextOverflow.Ellipsis)
     }
 }
 
-private fun Song.detailRows(): List<Pair<String, String>> = buildList {
+/** Null for the moment it takes to ask Android where the file lies. */
+@Composable
+private fun rememberOrigin(song: Song): SongOrigin? {
+    val context = LocalContext.current.applicationContext
+    return produceState<SongOrigin?>(null, song) { value = withContext(Dispatchers.IO) { song.origin(context) } }.value
+}
+
+private fun Song.detailRows(origin: SongOrigin?): List<Pair<String, String>> = buildList {
     if (album.isNotBlank()) add("Album" to album)
     if (durationMs > 0) add("Duration" to formatDuration(durationMs))
     if (trackNumber > 0) add("Track number" to trackNumber.toString())
@@ -537,13 +552,8 @@ private fun Song.detailRows(): List<Pair<String, String>> = buildList {
     if (sizeBytes > 0) add("File size" to formatBytes(sizeBytes))
     trackGainDb?.let { add("Track gain" to "${rounded(it)} dB") }
     albumGainDb?.let { add("Album gain" to "${rounded(it)} dB") }
-    if (streamSourceBackend == StreamSource.SERVER) {
-        // The song's address only means something inside the app.
-        add("Source" to com.tanos.inami.data.OwnNetwork.nameOf(streamSourceUrl))
-    } else {
-        streamSourceBackend?.let { add("Stream backend" to it.name) }
-        add("Path" to (streamSourceUrl ?: sourceUri))
-    }
+    streamSourceBackend?.takeIf { it != StreamSource.SERVER }?.let { add("Stream backend" to it.name) }
+    origin?.let { add(it.label to it.value) }
 }
 
 private fun formatDuration(durationMs: Long): String {

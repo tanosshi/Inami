@@ -18,6 +18,7 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.NoLyricsEdits
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SongLookup
+import com.tanos.inami.data.SongOrigin
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.TagEditRequest
@@ -26,6 +27,7 @@ import com.tanos.inami.data.fileWriteAccess
 import com.tanos.inami.data.isOnlineMediaUri
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.data.origin
 import com.tanos.inami.model.EditedField
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
@@ -238,10 +240,11 @@ class SongPropertiesViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             // Another device's song IDs can equal this phone's: its metadata cache must never answer for them.
             musicRepository.observeSong(songId).flatMapLatest { song ->
-                if (song == null || song.source == SongSource.REMOTE) flowOf(song to null)
-                else metadataRepository.observe(songId).catch { emit(null) }.map { song to it }
+                val sections = song?.let { it.sections(withContext(ioDispatcher) { it.origin(context) }) }.orEmpty()
+                if (song == null || song.source == SongSource.REMOTE) flowOf(Triple(song, sections, null))
+                else metadataRepository.observe(songId).catch { emit(null) }.map { Triple(song, sections, it) }
             }
-                .collect { (song, metadata) ->
+                .collect { (song, sections, metadata) ->
                     currentSong = song
                     knownInfo = metadata
                     if (song == null) {
@@ -257,7 +260,7 @@ class SongPropertiesViewModel @Inject constructor(
                             album = song.album,
                             artworkModel = song.artworkUri ?: metadata?.artworkUrl,
                             highlights = song.highlights(),
-                            sections = song.sections(),
+                            sections = sections,
                             enrichedEntries = metadata?.let { result -> enrichedEntries(song, result) }.orEmpty(),
                             lyrics = lyricsKind(metadata?.lyrics).takeIf { song.source != SongSource.REMOTE },
                             canEdit = song.source != SongSource.REMOTE,
@@ -723,7 +726,7 @@ private fun Song.highlights(): List<String> = buildList {
     if (durationMs > 0) add(formatDurationMs(durationMs))
 }
 
-private fun Song.sections(): List<PropertySection> = buildList {
+private fun Song.sections(origin: SongOrigin): List<PropertySection> = buildList {
     val track = buildList {
         if (album.isNotBlank()) add(PropertyEntry("Album", album))
         if (trackNumber > 0) add(PropertyEntry("Track number", trackNumber.toString()))
@@ -741,16 +744,8 @@ private fun Song.sections(): List<PropertySection> = buildList {
     }
     val file = buildList {
         if (sizeBytes > 0) add(PropertyEntry("File size", formatBytes(sizeBytes)))
-        val onServer = streamSourceBackend == StreamSource.SERVER
-        if (!onServer) streamSourceBackend?.let { add(PropertyEntry("Stream backend", it.name)) }
-        val link = streamSourceUrl
-        when {
-            // The song's address only means something inside the app.
-            onServer -> add(PropertyEntry("Library", com.tanos.inami.data.OwnNetwork.nameOf(link)))
-            link != null -> add(PropertyEntry("Link", link, copyable = true))
-            source == SongSource.REMOTE -> add(PropertyEntry("Library", "Another device"))
-            else -> add(PropertyEntry("Path", sourceUri, copyable = true))
-        }
+        streamSourceBackend?.takeIf { it != StreamSource.SERVER }?.let { add(PropertyEntry("Stream backend", it.name)) }
+        add(PropertyEntry(origin.label, origin.value, origin.copyable))
     }
     if (track.isNotEmpty()) add(PropertySection("Track", track))
     if (audio.isNotEmpty()) add(PropertySection("Audio", audio))

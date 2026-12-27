@@ -530,7 +530,7 @@ private fun LazyListScope.propertySection(section: PropertySection, onCopy: (Str
                     entry.value,
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.End,
-                    maxLines = if (entry.copyable) 3 else 2,
+                    maxLines = if (entry.copyable) 8 else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
