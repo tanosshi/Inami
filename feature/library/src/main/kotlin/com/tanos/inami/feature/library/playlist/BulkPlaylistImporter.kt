@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 
-/** Imports several YouTube and Spotify playlist links at once and reports how each one is doing. */
+/** Imports several YouTube playlist and Spotify playlist or album links at once and reports how each one is doing. */
 internal class BulkPlaylistImporter(
     private val scope: CoroutineScope,
     private val settings: StateFlow<AppSettings>,
@@ -54,7 +54,7 @@ internal class BulkPlaylistImporter(
                 items.map { item ->
                     if (item.request.playlistId == null) item else item.copy(
                         status = BulkPlaylistImportStatus.FAILED,
-                        error = "Online music is off. Turn on YouTube in Settings › Accounts & sources to import playlists.",
+                        error = "Online music is off. Turn on YouTube in Settings › Accounts & sources to import.",
                     )
                 }
             }
@@ -172,7 +172,7 @@ internal class BulkPlaylistImporter(
                     status = BulkPlaylistImportStatus.FAILED,
                     note = null,
                     error = error.message?.takeIf(String::isNotBlank)
-                        ?: "Could not import this Spotify playlist",
+                        ?: "Could not import this from Spotify",
                 )
             }
         }

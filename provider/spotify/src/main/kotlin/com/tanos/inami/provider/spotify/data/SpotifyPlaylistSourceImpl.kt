@@ -3,6 +3,7 @@ package com.tanos.inami.provider.spotify.data
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SpotifyPlaylistSource
+import com.tanos.inami.model.SpotifyCollection
 import com.tanos.inami.model.SpotifyImportTrack
 import com.tanos.inami.model.SpotifyPlaylistSnapshot
 import com.tanos.inami.model.SpotifyPlaylistSummary
@@ -28,7 +29,7 @@ import okhttp3.Request
 /**
  * Reads public Spotify playlists through the embed page's anonymous web token: the embed supplies the
  * first 100 songs, spclient supplies the canonical full item list, and remaining songs come from their
- * own embed pages. No Spotify account or API key is involved.
+ * own embed pages. An album's embed lists its songs itself. No Spotify account or API key is involved.
  */
 @Singleton
 class SpotifyPlaylistSourceImpl @Inject constructor(
@@ -53,13 +54,13 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
     override suspend fun readPlaylistSummary(playlistId: String): Result<SpotifyPlaylistSummary> =
         withContext(ioDispatcher) {
             try {
-                require(PLAYLIST_ID.matches(playlistId)) { "That link is not a Spotify playlist link." }
-                val entity = embedEntity("playlist", playlistId)
-                val header = listing(playlistId, SPCLIENT_HEADER_QUERY)
+                val collection = collectionOf(playlistId)
+                val entity = embedEntity(collection.kind, collection.id)
+                val header = if (collection.isAlbum) null else listing(collection.id, SPCLIENT_HEADER_QUERY)
                 Result.success(
                     SpotifyPlaylistSummary(
                         id = playlistId,
-                        title = entity.string("name") ?: entity.string("title") ?: "Spotify playlist",
+                        title = entity.string("name") ?: entity.string("title") ?: "Spotify ${collection.kind}",
                         owner = entity.string("subtitle")?.takeIf(String::isNotBlank),
                         description = header?.obj("attributes")?.string("description")?.plainDescription(),
                         coverUrl = coverUrl(entity),
@@ -75,8 +76,8 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
         }
 
     private suspend fun read(playlistId: String): SpotifyPlaylistSnapshot {
-        require(PLAYLIST_ID.matches(playlistId)) { "That link is not a Spotify playlist link." }
-        val entity = embedEntity("playlist", playlistId)
+        val collection = collectionOf(playlistId)
+        val entity = embedEntity(collection.kind, collection.id)
         val embedItems = entity.array("trackList").orEmpty().mapNotNull { it.asObject() }
         val embedById = buildMap {
             embedItems.forEach { item ->
@@ -84,7 +85,7 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
                 put(trackId, item)
             }
         }
-        val listing = listing(playlistId)
+        val listing = if (collection.isAlbum) null else listing(collection.id)
         val contents = listing?.obj("contents")
         val listedItems = contents?.array("items")
         if (contents?.bool("truncated") == true) {
@@ -92,7 +93,11 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
         }
         if (listedItems == null && embedItems.size >= EMBED_TRACK_LIMIT) {
             throw SpotifyImportException(
-                "Spotify returned only the first $EMBED_TRACK_LIMIT songs. Try again in a moment.",
+                if (collection.isAlbum) {
+                    "Spotify shows only the first $EMBED_TRACK_LIMIT songs of an album this long, so it can't be imported in full."
+                } else {
+                    "Spotify returned only the first $EMBED_TRACK_LIMIT songs. Try again in a moment."
+                },
             )
         }
         val uris = listedItems?.mapNotNull { it.asObject()?.string("uri") }
@@ -116,12 +121,12 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
         fillMissingTracks(missing, slots)
         val tracks = slots.filterNotNull().filter { it.title.isNotBlank() }
         if (tracks.isEmpty()) {
-            throw SpotifyImportException("This Spotify playlist has no songs that can be imported.")
+            throw SpotifyImportException("This Spotify ${collection.kind} has no songs that can be imported.")
         }
         val total = listing?.long("length")?.toInt() ?: uris.size
         return SpotifyPlaylistSnapshot(
             id = playlistId,
-            title = entity.string("name") ?: entity.string("title") ?: "Spotify playlist",
+            title = entity.string("name") ?: entity.string("title") ?: "Spotify ${collection.kind}",
             owner = entity.string("subtitle"),
             description = listing?.obj("attributes")?.string("description"),
             coverUrl = coverUrl(entity),
@@ -130,6 +135,9 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
             skippedTracks = (total - tracks.size).coerceAtLeast(0),
         )
     }
+
+    private fun collectionOf(key: String): SpotifyCollection =
+        requireNotNull(SpotifyCollection.ofKey(key)) { "That is not a Spotify playlist or album link." }
 
     private suspend fun fillMissingTracks(missing: List<Pair<Int, String>>, slots: Array<SpotifyImportTrack?>) {
         if (missing.isEmpty()) return
@@ -161,7 +169,7 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
     }
 
     private suspend fun embedEntity(kind: String, entityId: String): JsonObject {
-        val html = get(EMBED_URL.format(kind, entityId))
+        val html = get(EMBED_URL.format(kind, entityId), kind = kind)
         val raw = NEXT_DATA.find(html)?.groupValues?.getOrNull(1)
             ?: throw SpotifyImportException("Spotify did not return page data. Try again in a moment.")
         val props = parseObject(raw).obj("props")?.obj("pageProps")
@@ -169,8 +177,8 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
         captureSession(props)
         val entity = props.obj("state")?.obj("data")?.obj("entity")
         if (entity == null) {
-            if (props["status"] != null) throw SpotifyImportException(UNAVAILABLE_MESSAGE)
-            throw SpotifyImportException("Spotify did not return this playlist.")
+            if (props["status"] != null) throw SpotifyImportException(unavailable(kind))
+            throw SpotifyImportException("Spotify did not return this $kind.")
         }
         return entity
     }
@@ -217,6 +225,7 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
         url: String,
         bearer: String? = null,
         accept: String = HTML_ACCEPT,
+        kind: String = "playlist",
     ): String {
         var lastError: IOException? = null
         for (attempt in 0 until MAX_ATTEMPTS) {
@@ -242,7 +251,7 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
                     lastError = IOException("Spotify answered HTTP ${result.code}")
                     return@use
                 }
-                throw SpotifyImportException(messageFor(result.code), status = result.code)
+                throw SpotifyImportException(messageFor(result.code, kind), status = result.code)
             }
         }
         throw SpotifyImportException(
@@ -255,10 +264,12 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
         json.parseToJsonElement(raw) as? JsonObject
             ?: throw SpotifyImportException("Spotify returned unexpected page data.")
 
-    private fun messageFor(code: Int): String = when (code) {
-        401, 403, 404 -> UNAVAILABLE_MESSAGE
+    private fun messageFor(code: Int, kind: String): String = when (code) {
+        401, 403, 404 -> unavailable(kind)
         else -> "Spotify answered HTTP $code. Try again in a moment."
     }
+
+    private fun unavailable(kind: String) = "This Spotify $kind is not public or no longer exists."
 
     /** The largest cover Spotify lists. The embed orders sources 640, 300, 60, so taking the last gave 60 px. */
     private fun coverUrl(entity: JsonObject): String? =
@@ -278,7 +289,6 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
         const val TRACK_PARALLELISM = 4
         const val TOKEN_SKEW_MS = 90_000L
         const val RETRY_BASE_DELAY_MS = 600L
-        const val UNAVAILABLE_MESSAGE = "This Spotify playlist is not public or no longer exists."
         const val EMBED_URL = "https://open.spotify.com/embed/%s/%s"
         const val SPCLIENT_URL = "https://spclient.wg.spotify.com/playlist/v2/playlist/%s"
         const val SPCLIENT_HEADER_QUERY = "?decorate=attributes,length&from=0&length=0"
@@ -287,7 +297,6 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        val PLAYLIST_ID = Regex("[A-Za-z0-9]{22}")
         val NEXT_DATA = Regex("<script id=\"__NEXT_DATA__\"[^>]*>(.*?)</script>", RegexOption.DOT_MATCHES_ALL)
     }
 }

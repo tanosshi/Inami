@@ -96,7 +96,7 @@ internal fun PlaylistCreateFabMenu(
         if (onBulkImport != null) {
             FloatingActionButtonMenuItem(
                 onClick = { pick(onBulkImport) },
-                text = { Text("Bulk playlist links") },
+                text = { Text("Playlist or album links") },
                 icon = { Icon(Icons.Rounded.Link, contentDescription = null) },
             )
         }

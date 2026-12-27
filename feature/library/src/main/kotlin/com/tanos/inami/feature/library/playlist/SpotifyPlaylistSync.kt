@@ -5,6 +5,7 @@ import com.tanos.inami.data.SpotifyTrackMatcher
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SpotifyPlaylistSource
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.model.SpotifyCollection
 import com.tanos.inami.model.SpotifyImportTrack
 import com.tanos.inami.model.SpotifyPlaylistLink
 import com.tanos.inami.model.RemoteTrack
@@ -38,7 +39,7 @@ private fun spotifySyncLock(playlistId: String): Mutex = spotifySyncLocks.getOrP
 /** Spotify playlists whose songs are still being matched, so their page can say so. */
 internal val spotifySyncing = MutableStateFlow<Map<String, Float>>(emptyMap())
 
-/** Copies a Spotify playlist into the library, matching every song to one that can be played, and keeps it fresh. */
+/** Copies a Spotify playlist or album into the library, matching every song to one that can be played, and keeps it fresh. */
 internal class SpotifyPlaylistSync(
     private val applicationScope: CoroutineScope,
     private val playlistRepository: PlaylistRepository,
@@ -86,7 +87,7 @@ internal class SpotifyPlaylistSync(
         val listedUris = snapshot.tracks.mapTo(HashSet()) { it.uri }
         val matchedUris = LinkedHashSet(existing?.matchedTrackUris.orEmpty().intersect(listedUris))
         val pending = snapshot.tracks.filterNot { it.uri in matchedUris }
-        val name = snapshot.title.ifBlank { "Spotify playlist" }
+        val name = snapshot.title.ifBlank { "Spotify ${SpotifyCollection.ofKey(playlistId)?.kind ?: "playlist"}" }
         val songs = snapshot.tracks.size + snapshot.skippedTracks
         var createdPlaylistId: Long? = null
         var handedOver = false

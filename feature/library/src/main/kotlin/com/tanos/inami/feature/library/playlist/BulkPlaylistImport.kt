@@ -3,6 +3,7 @@ package com.tanos.inami.feature.library.playlist
 import com.tanos.inami.designsystem.artwork.coverModel
 
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.SpotifyCollection
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import java.net.URI
@@ -92,12 +93,12 @@ internal fun playlistListEntries(
 }
 
 private fun parsePlaylistRequest(input: String): BulkPlaylistRequest {
-    spotifyPlaylistId(input)?.let { playlistId ->
+    SpotifyCollection.inLink(input)?.let { collection ->
         return BulkPlaylistRequest(
             input = input,
             source = BulkPlaylistSource.SPOTIFY,
-            playlistId = playlistId,
-            canonicalUrl = "https://open.spotify.com/playlist/$playlistId",
+            playlistId = collection.key,
+            canonicalUrl = collection.url,
             validationError = null,
         )
     }
@@ -106,7 +107,7 @@ private fun parsePlaylistRequest(input: String): BulkPlaylistRequest {
     val host = uri.host?.lowercase()
         ?: return invalidRequest(input, "URL has no host")
     if (host != "youtu.be" && host != "youtube.com" && !host.endsWith(".youtube.com")) {
-        return invalidRequest(input, "Not a YouTube or Spotify playlist link")
+        return invalidRequest(input, "Not a YouTube playlist, Spotify playlist or Spotify album link")
     }
     val playlistId = uri.rawQuery
         ?.split('&')
@@ -131,14 +132,6 @@ private fun parsePlaylistRequest(input: String): BulkPlaylistRequest {
         validationError = null,
     )
 }
-
-private val SPOTIFY_PLAYLIST_URL = Regex(
-    "(?:https?://open\\.spotify\\.com/(?:intl-[a-z]{2,}/)?(?:user/[^/?#]+/|embed/)?playlist/|spotify:playlist:)([A-Za-z0-9]{22})",
-    RegexOption.IGNORE_CASE,
-)
-
-private fun spotifyPlaylistId(input: String): String? =
-    SPOTIFY_PLAYLIST_URL.find(input)?.groupValues?.getOrNull(1)
 
 private fun invalidRequest(input: String, reason: String) = BulkPlaylistRequest(
     input = input,

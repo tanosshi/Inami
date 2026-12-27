@@ -44,6 +44,33 @@ object SpotifyIds {
     }
 }
 
+/** A public Spotify playlist or album, both of which are imported as a playlist. */
+data class SpotifyCollection(val id: String, val isAlbum: Boolean) {
+    /** What the library keeps for it: the plain id of a playlist, `album:` and the id for an album. */
+    val key: String get() = if (isAlbum) ALBUM_KEY + id else id
+    val kind: String get() = if (isAlbum) "album" else "playlist"
+    val url: String get() = "https://open.spotify.com/$kind/$id"
+
+    companion object {
+        private const val ALBUM_KEY = "album:"
+        private val ID = Regex("[A-Za-z0-9]{22}")
+        private val LINK = Regex(
+            "(?:https?://open\\.spotify\\.com/(?:intl-[a-z-]{2,}/)?(?:user/[^/?#]+/|embed/)?(playlist|album)/|spotify:(playlist|album):)" +
+                "([A-Za-z0-9]{22})(?![A-Za-z0-9])",
+            RegexOption.IGNORE_CASE,
+        )
+
+        fun ofKey(key: String): SpotifyCollection? = key.removePrefix(ALBUM_KEY)
+            .takeIf(ID::matches)
+            ?.let { SpotifyCollection(it, isAlbum = key.startsWith(ALBUM_KEY)) }
+
+        fun inLink(text: String): SpotifyCollection? = LINK.find(text)?.let { match ->
+            val kind = match.groupValues[1].ifEmpty { match.groupValues[2] }
+            SpotifyCollection(match.groupValues[3], isAlbum = kind.equals("album", ignoreCase = true))
+        }
+    }
+}
+
 /** Spotify itself can't play or download here; such a song goes through the same recording on YouTube Music. */
 val RemoteTrack.spotifyUri: String? get() = SpotifyIds.trackUriIn(sourceUrl) ?: SpotifyIds.trackUriIn(sourceId)
 

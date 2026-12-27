@@ -75,6 +75,7 @@ import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SpotifyCollection
 import com.tanos.inami.model.SpotifyIds
 import com.tanos.inami.model.YOUTUBE_LIBRARY_SONGS_ID
 import com.tanos.inami.model.YouTubeMusicPlaylist
@@ -100,7 +101,7 @@ private fun youtubeMusicPlaylistLink(remotePlaylistId: String) = PlaylistLink(
 
 internal fun spotifyPlaylistLink(spotifyPlaylistId: String) = PlaylistLink(
     service = "Spotify",
-    url = "https://open.spotify.com/playlist/$spotifyPlaylistId",
+    url = (SpotifyCollection.ofKey(spotifyPlaylistId) ?: SpotifyCollection(spotifyPlaylistId, isAlbum = false)).url,
 )
 
 internal sealed interface PlaylistShareSongs {

@@ -70,6 +70,7 @@ import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.model.CornerPart
+import com.tanos.inami.model.SpotifyCollection
 import com.tanos.inami.model.YouTubeMusicPlaylist
 
 @Composable
@@ -266,7 +267,7 @@ private fun ImportAccessCard(
                 )
                 Text(
                     text = when {
-                        blocked -> "Enable streaming before importing playlist links."
+                        blocked -> "Enable streaming before importing links."
                         loggedIn -> "Public and account-accessible playlists can be resolved."
                         else -> "Signed out is fine for public links. Sign in for restricted playlists."
                     },
@@ -336,11 +337,12 @@ private fun UrlEditorCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 190.dp),
-                label = { Text("Playlist URLs") },
+                label = { Text("Playlist or album links") },
                 placeholder = {
                     Text(
                         "https://music.youtube.com/playlist?list=…\n" +
                             "https://open.spotify.com/playlist/…\n" +
+                            "https://open.spotify.com/album/…\n" +
                             "https://youtube.com/playlist?list=…",
                     )
                 },
@@ -375,9 +377,9 @@ private fun UrlEditorCard(
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Text(
                     text = if (lineCount == 0) {
-                        "Import playlists"
+                        "Import"
                     } else {
-                        "Import $lineCount playlist${if (lineCount == 1) "" else "s"}"
+                        "Import $lineCount link${if (lineCount == 1) "" else "s"}"
                     },
                     modifier = Modifier.padding(start = 8.dp),
                     style = MaterialTheme.typography.labelLargeEmphasized,
@@ -748,7 +750,7 @@ private fun resultSubtitle(
     BulkPlaylistImportStatus.SUCCEEDED -> {
         val count = item.playlist?.trackCount
         val base = when {
-            item.request.source == BulkPlaylistSource.SPOTIFY && count != null -> "${countOf(count, "song")} · Spotify playlist"
+            item.request.source == BulkPlaylistSource.SPOTIFY && count != null -> "${countOf(count, "song")} · Spotify ${SpotifyCollection.ofKey(item.request.playlistId.orEmpty())?.kind ?: "playlist"}"
             count == null -> "Added as an online playlist"
             else -> "${countOf(count, "song")} · Online playlist"
         }

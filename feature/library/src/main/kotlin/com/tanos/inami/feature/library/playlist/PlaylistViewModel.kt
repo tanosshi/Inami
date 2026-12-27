@@ -983,7 +983,7 @@ class PlaylistViewModel @Inject constructor(
                 throw cancelled
             } catch (error: Throwable) {
                 _spotifyOpen.value = SpotifyPlaylistOpenState(
-                    error = error.userMessage ?: "Could not open this Spotify playlist.",
+                    error = error.userMessage ?: "Could not open this from Spotify.",
                 )
             }
         }

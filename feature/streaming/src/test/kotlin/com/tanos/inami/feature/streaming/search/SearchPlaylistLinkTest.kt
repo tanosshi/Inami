@@ -51,6 +51,14 @@ class SearchPlaylistLinkTest {
     }
 
     @Test
+    fun `extracts Spotify album link`() {
+        val link = searchPlaylistLinkOf("https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy?si=abc")
+        assertEquals("album:4aawyAB9vmqN3uQ7FjRGTy", link?.playlistId)
+        assertEquals("https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy", link?.url)
+        assertEquals("Spotify album", link?.label)
+    }
+
+    @Test
     fun `rejects non playlist URLs and plain text`() {
         assertNull(searchPlaylistLinkOf("https://example.com/playlist?list=PLxOCDa8SYejppSuoJXMpf7w43-y6TS5X8"))
         assertNull(searchPlaylistLinkOf("https://music.youtube.com/watch?v=abc123"))

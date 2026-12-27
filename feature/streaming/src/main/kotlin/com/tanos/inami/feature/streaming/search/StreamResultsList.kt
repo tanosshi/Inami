@@ -246,7 +246,7 @@ fun StreamResultsList(
                 } else when (phase) {
                     is SearchPhase.PlaylistLink -> {
                         item(key = "playlist-link-label") {
-                            SectionLabel(if (phase.link.source == PlaylistLinkSource.SPOTIFY) "Spotify playlist" else "YouTube Music playlist")
+                            SectionLabel(phase.link.label)
                         }
                         item(key = "playlist-link", contentType = "playlist") {
                             PlaylistLinkRow(

@@ -40,7 +40,7 @@ class BulkPlaylistImportTest {
         val request = parseBulkPlaylistRequests("https://example.com/playlist?list=PL_bad").single()
 
         assertNull(request.playlistId)
-        assertEquals("Not a YouTube or Spotify playlist link", request.validationError)
+        assertEquals("Not a YouTube playlist, Spotify playlist or Spotify album link", request.validationError)
     }
 
     @Test
@@ -58,6 +58,24 @@ class BulkPlaylistImportTest {
         assertTrue(requests.all { it.source == BulkPlaylistSource.SPOTIFY && it.validationError == null })
         assertEquals("4jPmFX3Cc6pL626TZZGpG2", requests[0].playlistId)
         assertEquals("https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe", requests[1].canonicalUrl)
+    }
+
+    @Test
+    fun `parser accepts spotify albums and keeps them apart from playlists`() {
+        val id = "4aawyAB9vmqN3uQ7FjRGTy"
+        val requests = parseBulkPlaylistRequests(
+            """
+            https://open.spotify.com/intl-de/album/$id?si=abc
+            spotify:album:$id
+            https://open.spotify.com/playlist/$id
+            https://open.spotify.com/track/$id
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf("album:$id", id, null), requests.map { it.playlistId })
+        assertEquals("https://open.spotify.com/album/$id", requests[0].canonicalUrl)
+        assertEquals("https://open.spotify.com/album/$id", spotifyPlaylistLink("album:$id").url)
+        assertEquals("https://open.spotify.com/playlist/$id", spotifyPlaylistLink(id).url)
     }
 
     @Test

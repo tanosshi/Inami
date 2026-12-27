@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.model.SpotifyCollection
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -15,6 +16,13 @@ data class SearchPlaylistLink(
     val description: String? = null,
 )
 
+/** What the link opens, as a section label. */
+internal val SearchPlaylistLink.label: String
+    get() = when (source) {
+        PlaylistLinkSource.YOUTUBE_MUSIC -> "YouTube Music playlist"
+        PlaylistLinkSource.SPOTIFY -> "Spotify ${SpotifyCollection.ofKey(playlistId)?.kind ?: "playlist"}"
+    }
+
 enum class PlaylistLinkSource {
     YOUTUBE_MUSIC,
     SPOTIFY,
@@ -22,12 +30,12 @@ enum class PlaylistLinkSource {
 
 internal fun searchPlaylistLinkOf(input: String): SearchPlaylistLink? {
     val trimmed = input.trim()
-    spotifyPlaylistIdOf(trimmed)?.let { playlistId ->
+    SpotifyCollection.inLink(trimmed)?.let { collection ->
         return SearchPlaylistLink(
             source = PlaylistLinkSource.SPOTIFY,
-            playlistId = playlistId,
-            url = "https://open.spotify.com/playlist/$playlistId",
-            title = "Spotify playlist",
+            playlistId = collection.key,
+            url = collection.url,
+            title = "Spotify ${collection.kind}",
         )
     }
     val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
@@ -48,14 +56,6 @@ internal fun searchPlaylistLinkOf(input: String): SearchPlaylistLink? {
         title = "YouTube Music playlist",
     )
 }
-
-private fun spotifyPlaylistIdOf(input: String): String? =
-    SPOTIFY_PLAYLIST_URL.find(input)?.groupValues?.getOrNull(1)
-
-private val SPOTIFY_PLAYLIST_URL = Regex(
-    "(?:https?://open\\.spotify\\.com/(?:intl-[a-z]{2,}/)?(?:user/[^/?#]+/|embed/)?playlist/|spotify:playlist:)([A-Za-z0-9]{22})",
-    RegexOption.IGNORE_CASE,
-)
 
 private val YOUTUBE_PLAYLIST_HOSTS = setOf(
     "music.youtube.com",
