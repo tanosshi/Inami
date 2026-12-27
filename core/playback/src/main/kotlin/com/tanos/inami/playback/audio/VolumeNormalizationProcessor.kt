@@ -70,10 +70,6 @@ class VolumeNormalizationProcessor(
         this.enabled = enabled
     }
 
-    fun copyConfigurationFrom(source: VolumeNormalizationProcessor) {
-        configure(source.enabled)
-    }
-
     fun plan(currentId: String?, currentLoudnessDbfs: Double?, nextId: String?, nextLoudnessDbfs: Double?) {
         plan = Plan(currentId, currentLoudnessDbfs, nextId, nextLoudnessDbfs)
         planChanged = true

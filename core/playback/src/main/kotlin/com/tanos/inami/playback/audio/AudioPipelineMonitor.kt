@@ -72,7 +72,7 @@ class AudioLevels(
 }
 
 /**
- * Live view of the primary player's audio pipeline for the External Audio screen: what is decoded,
+ * Live view of the active player's audio pipeline for the External Audio screen: what is decoded,
  * how it is processed and how it is delivered, plus meters aligned to the playhead. Levels are only
  * computed while someone collects [levels], so the audio thread does no extra work otherwise.
  */
@@ -89,7 +89,20 @@ class AudioPipelineMonitor @Inject constructor() {
 
     @Volatile private var clippedSamples = 0L
 
-    val analyticsListener: AnalyticsListener = object : AnalyticsListener {
+    /** What one player does. It is kept up to date in the background too, and shown once that player is the active one. */
+    internal inner class PlayerPipeline(private val isShown: () -> Boolean) : AnalyticsListener {
+        private val own = MutableStateFlow(AudioPipelineSnapshot())
+
+        fun show() {
+            mutableSnapshot.value = own.value
+            clippedSamples = 0
+        }
+
+        private inline fun update(change: (AudioPipelineSnapshot) -> AudioPipelineSnapshot) {
+            own.update(change)
+            if (isShown()) mutableSnapshot.value = own.value
+        }
+
         /** The decoder starts on the next song while the end of the current one still plays. */
         private var upcoming: SourceStage? = null
 
@@ -110,17 +123,17 @@ class AudioPipelineMonitor @Inject constructor() {
             )
             val readsAhead = eventTime.mediaPeriodId != null && eventTime.currentMediaPeriodId != null &&
                 eventTime.mediaPeriodId != eventTime.currentMediaPeriodId
-            if (readsAhead) upcoming = source else show(source)
+            if (readsAhead) upcoming = source else play(source)
         }
 
         override fun onMediaItemTransition(eventTime: AnalyticsListener.EventTime, mediaItem: MediaItem?, reason: Int) {
-            upcoming?.let(::show)
+            upcoming?.let(::play)
         }
 
-        private fun show(source: SourceStage) {
+        private fun play(source: SourceStage) {
             upcoming = null
-            mutableSnapshot.update { it.copy(source = source) }
-            clippedSamples = 0
+            update { it.copy(source = source) }
+            if (isShown()) clippedSamples = 0
         }
 
         private fun AnalyticsListener.EventTime.songId(): Long? =
@@ -133,7 +146,7 @@ class AudioPipelineMonitor @Inject constructor() {
             initializedTimestampMs: Long,
             initializationDurationMs: Long,
         ) {
-            mutableSnapshot.update {
+            update {
                 it.copy(decoder = it.decoder.copy(name = decoderLabel(decoderName), software = isSoftware(decoderName)))
             }
         }
@@ -149,7 +162,7 @@ class AudioPipelineMonitor @Inject constructor() {
             } else {
                 null
             }
-            mutableSnapshot.update {
+            update {
                 it.copy(
                     mixer = it.mixer.copy(
                         encoding = encodingLabel(audioTrackConfig.encoding),
@@ -166,19 +179,19 @@ class AudioPipelineMonitor @Inject constructor() {
             bufferSizeMs: Long,
             elapsedSinceLastFeedMs: Long,
         ) {
-            mutableSnapshot.update { it.copy(mixer = it.mixer.copy(underruns = it.mixer.underruns + 1)) }
+            update { it.copy(mixer = it.mixer.copy(underruns = it.mixer.underruns + 1)) }
         }
-    }
 
-    internal fun onDecodedFormat(pcmEncoding: Int) {
-        val label = encodingLabel(pcmEncoding)
-        if (mutableSnapshot.value.decoder.outputEncoding != label) {
-            mutableSnapshot.update { it.copy(decoder = it.decoder.copy(outputEncoding = label)) }
+        fun onDecodedFormat(pcmEncoding: Int) {
+            val label = encodingLabel(pcmEncoding)
+            if (own.value.decoder.outputEncoding != label) {
+                update { it.copy(decoder = it.decoder.copy(outputEncoding = label)) }
+            }
         }
-    }
 
-    internal fun onDsp(dsp: DspStage) {
-        if (mutableSnapshot.value.dsp != dsp) mutableSnapshot.update { it.copy(dsp = dsp) }
+        fun onDsp(dsp: DspStage) {
+            if (own.value.dsp != dsp) update { it.copy(dsp = dsp) }
+        }
     }
 
     internal fun onLevels(peaks: FloatArray, rms: FloatArray, channels: Int, newClips: Long) {

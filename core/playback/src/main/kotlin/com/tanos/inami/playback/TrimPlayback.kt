@@ -4,7 +4,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import com.tanos.inami.data.SongTrimRepository
 import com.tanos.inami.model.SongTrim
 import com.tanos.inami.playback.queue.MediaItemMapper
@@ -18,7 +17,7 @@ import kotlinx.coroutines.launch
  */
 @UnstableApi
 internal class TrimPlayback(
-    private val player: ExoPlayer,
+    private val player: SwitchablePlayer,
     private val trims: SongTrimRepository,
     private val crossfade: () -> CrossfadeController?,
 ) : Player.Listener {
@@ -97,7 +96,7 @@ internal class TrimPlayback(
             swapped = true
         }
         if (!swapped) return
-        player.setShuffleOrder(order)
+        player.shuffleOrder = order
         crossfade()?.onTrimsChanged()
     }
 

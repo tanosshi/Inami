@@ -38,7 +38,7 @@ internal class InamiAudioOutputProvider(
     private val externalAudioManager: ExternalAudioManager,
     private val systemVolume: UsbSystemVolume,
     private val androidUsbDriver: AndroidUsbDriver,
-    private val allowDirectOutput: Boolean,
+    private val allowDirectOutput: () -> Boolean,
     private val isDspTransparent: () -> Boolean,
 ) : AudioOutputProvider {
     private val androidProvider = AudioTrackAudioOutputProvider.Builder(context).build()
@@ -307,10 +307,10 @@ internal class InamiAudioOutputProvider(
         val snapshot = coordinator.snapshot.value
         val directWanted = ExternalAudioRouting.directWanted(snapshot.appSettings.externalAudio)
         // DoP played through Android's mixer is full-scale noise: it may only ever go to the DAC.
-        if (dopStream && (!allowDirectOutput || !directWanted)) {
+        if (dopStream && (!allowDirectOutput() || !directWanted)) {
             return ExternalAudioRouteDecision.Stop("DoP can only play through a USB DAC")
         }
-        if (!allowDirectOutput || !directWanted) return null
+        if (!allowDirectOutput() || !directWanted) return null
         if (format.sampleMimeType != MimeTypes.AUDIO_RAW || format.sampleRate <= 0 || format.channelCount !in 1..8) {
             return if (dopStream) ExternalAudioRouteDecision.Stop("Direct USB requires decoded PCM") else null
         }

@@ -1,12 +1,12 @@
 package com.tanos.inami.playback.queue
 
+import com.tanos.inami.playback.SwitchablePlayer
 import com.tanos.inami.model.visibleTextOrNull
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.LocalBackend
@@ -95,11 +95,11 @@ class PlaybackQueuePersistence @Inject constructor(
         scope = null
     }
 
-    fun restoreInto(player: ExoPlayer, restored: RestoredQueue): Boolean {
+    fun restoreInto(player: SwitchablePlayer, restored: RestoredQueue): Boolean {
         if (player.mediaItemCount > 0) return false
         player.setMediaItems(restored.items, restored.startIndex, restored.startPositionMs.takeIf { it > 0L } ?: C.TIME_UNSET)
         restored.shuffleOrder?.let { order ->
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
+            player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime())
         }
         player.shuffleModeEnabled = restored.shuffleEnabled
         player.repeatMode = restored.repeatMode

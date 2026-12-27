@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 class SmartShuffleControllerTest {
     @Test(timeout = 20_000L)
     fun `applies explicit order while preserving current item`() = runTest {
-        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build())
         val repository = RecordingSmartShuffleRepository()
         val controller = SmartShuffleController(
             player = player,
@@ -58,7 +58,7 @@ class SmartShuffleControllerTest {
 
     @Test(timeout = 20_000L)
     fun `online pick joining the queue slots behind its anchor without replanning`() = runTest {
-        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build())
         val repository = RecordingSmartShuffleRepository()
         val schedule = OnlinePickSchedule().apply { schedule("99", "1") }
         val controller = SmartShuffleController(
@@ -90,7 +90,7 @@ class SmartShuffleControllerTest {
 
     @Test(timeout = 20_000L)
     fun `queue removal keeps the plan and drops only the removed entry`() = runTest {
-        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build())
         val repository = RecordingSmartShuffleRepository()
         val controller = SmartShuffleController(
             player = player,
@@ -119,7 +119,7 @@ class SmartShuffleControllerTest {
 
     @Test(timeout = 20_000L)
     fun `a planned queue never replans while it plays`() = runTest {
-        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build())
         val repository = RecordingSmartShuffleRepository()
         val controller = SmartShuffleController(
             player = player,
@@ -150,7 +150,7 @@ class SmartShuffleControllerTest {
 
     @Test(timeout = 20_000L)
     fun `turning smart shuffle back on plans for the song playing now`() = runTest {
-        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build())
         val repository = RecordingSmartShuffleRepository()
         var seed = 5L
         val controller = SmartShuffleController(
@@ -189,7 +189,7 @@ class SmartShuffleControllerTest {
 
     @Test(timeout = 20_000L)
     fun `starting another song from the same list plans around that song`() = runTest {
-        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build())
         val repository = RecordingSmartShuffleRepository()
         var seed = 40L
         val controller = SmartShuffleController(
@@ -221,7 +221,7 @@ class SmartShuffleControllerTest {
 
     @Test(timeout = 20_000L)
     fun `picking a far song from the queue replans while next and previous keep the plan`() = runTest {
-        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build())
         val repository = RecordingSmartShuffleRepository()
         val controller = SmartShuffleController(
             player = player,

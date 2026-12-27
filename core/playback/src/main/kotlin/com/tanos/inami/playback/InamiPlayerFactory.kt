@@ -34,7 +34,9 @@ import com.tanos.inami.playback.audio.PipelineReporter
 import com.tanos.inami.playback.audio.DspAudioSink
 import com.tanos.inami.playback.audio.FloatPeakGuard
 import com.tanos.inami.playback.audio.ImmersiveAudioRenderer
+import com.tanos.inami.playback.audio.LoudnessEnhancerController
 import com.tanos.inami.playback.audio.OutputRatePolicy
+import com.tanos.inami.playback.audio.SystemAudioEffectsBridge
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.SoundShapeProcessor
 import com.tanos.inami.playback.audio.SoundShapeRuntime
@@ -72,13 +74,13 @@ internal data class PlaybackBufferProfile(
 )
 
 /**
- * A low-RAM phone cannot hold two players' worth of three-minute buffers, so it gets half. The overlap player only
- * carries a fade and is capped at a fraction of either, whatever the tier.
+ * A low-RAM phone cannot hold two players' worth of three-minute buffers, so it gets half. Both players get the same,
+ * since the one that fades in goes on playing.
  */
-internal fun playbackBufferProfile(lowRam: Boolean, crossfadeOverlap: Boolean): PlaybackBufferProfile = when {
-    crossfadeOverlap -> PlaybackBufferProfile(4_000, 20_000, 400, 800, 0)
-    lowRam -> PlaybackBufferProfile(10_000, 90_000, 500, 1_000, 30_000)
-    else -> PlaybackBufferProfile(10_000, 180_000, 500, 1_000, 60_000)
+internal fun playbackBufferProfile(lowRam: Boolean): PlaybackBufferProfile = if (lowRam) {
+    PlaybackBufferProfile(10_000, 90_000, 500, 1_000, 30_000)
+} else {
+    PlaybackBufferProfile(10_000, 180_000, 500, 1_000, 60_000)
 }
 
 internal fun playbackWakeMode(current: MediaItem?, next: MediaItem?): Int =
@@ -92,12 +94,23 @@ private fun MediaItem?.needsNetwork(): Boolean {
 
 @UnstableApi
 class InamiPlayer internal constructor(
+    val role: PlayerRole,
     val exoPlayer: ExoPlayer,
     val gainProcessor: GainAudioProcessor,
     val volumeNormalizer: VolumeNormalizationProcessor,
     val equalizerProcessor: ParametricEqualizerAudioProcessor,
     internal val pauseFade: PauseFade,
-)
+) {
+    internal val loudnessEnhancer = LoudnessEnhancerController().also { it.attach(exoPlayer) }
+    internal var systemEffects: SystemAudioEffectsBridge? = null
+
+    internal fun release() {
+        loudnessEnhancer.release()
+        systemEffects?.release()
+        systemEffects = null
+        exoPlayer.release()
+    }
+}
 
 @UnstableApi
 @Singleton
@@ -122,7 +135,13 @@ class InamiPlayerFactory @Inject constructor(
         InamiMediaSourceFactory(context, okHttpClient, streamMediaCache.cache, lazy(musicServerHttp::get), songTrims)
     }
 
-    private fun mixerRatePolicy(reportPath: Boolean) = object : OutputRatePolicy {
+    private fun mixerRatePolicy(role: PlayerRole) = object : OutputRatePolicy {
+        private var reportPath: (() -> Unit)? = null
+
+        init {
+            role.whenPromoted { reportPath?.invoke() }
+        }
+
         private val settings get() = externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio
 
         override val quality get() = settings.phoneResamplerQuality
@@ -132,9 +151,9 @@ class InamiPlayerFactory @Inject constructor(
             // On Android's USB driver the mixer is first asked to run at the stream's own rate.
             when (val route = externalAudioOutputCoordinator.preview(format.sampleRate, format.channelCount)) {
                 is ExternalAudioRouteDecision.Direct, is ExternalAudioRouteDecision.Exclusive -> return null
-                is ExternalAudioRouteDecision.Android -> if (route.usbDriver && reportPath) {
+                is ExternalAudioRouteDecision.Android -> if (route.usbDriver && role.isPrimary) {
                     if (androidUsbDriver.prepare(format.sampleRate, format.channelCount, route.reason)) return null
-                } else if (reportPath) {
+                } else if (role.isPrimary) {
                     androidUsbDriver.release()
                 }
                 is ExternalAudioRouteDecision.Stop -> Unit
@@ -145,28 +164,34 @@ class InamiPlayerFactory @Inject constructor(
         }
 
         override fun onPathChanged(sourceRateHz: Int?, deliveredRateHz: Int?, channelCount: Int?) {
-            if (!reportPath) return
-            outputRouteMonitor.reportStream(sourceRateHz, deliveredRateHz, channelCount)
-            Log.i(
-                PLAYBACK_TAG,
-                "audioPath source=$sourceRateHz delivered=$deliveredRateHz channels=$channelCount " +
-                    "route=${outputRouteMonitor.path.value.route}",
-            )
+            val report = {
+                outputRouteMonitor.reportStream(sourceRateHz, deliveredRateHz, channelCount)
+                Log.i(
+                    PLAYBACK_TAG,
+                    "audioPath source=$sourceRateHz delivered=$deliveredRateHz channels=$channelCount " +
+                        "route=${outputRouteMonitor.path.value.route}",
+                )
+                Unit
+            }
+            reportPath = report
+            if (role.isPrimary) report()
         }
     }
 
     private fun pipelineReporter(
+        role: PlayerRole,
+        pipeline: AudioPipelineMonitor.PlayerPipeline,
         gain: GainAudioProcessor,
         normalizer: VolumeNormalizationProcessor,
         equalizer: ParametricEqualizerAudioProcessor,
         shaper: SoundShapeProcessor,
         peakGuard: FloatPeakGuard,
     ) = object : PipelineReporter {
-        override val levelsObserved: Boolean get() = pipelineMonitor.levelsObserved
+        override val levelsObserved: Boolean get() = role.isPrimary && pipelineMonitor.levelsObserved
 
-        override fun onDecodedFormat(pcmEncoding: Int) = pipelineMonitor.onDecodedFormat(pcmEncoding)
+        override fun onDecodedFormat(pcmEncoding: Int) = pipeline.onDecodedFormat(pcmEncoding)
 
-        override fun onDsp() = pipelineMonitor.onDsp(
+        override fun onDsp() = pipeline.onDsp(
             DspStage(
                 gainDb = if (gain.isTransparent) 0f else (20 * log10(gain.currentFactor.toDouble())).toFloat(),
                 normalization = !normalizer.isTransparent,
@@ -182,10 +207,10 @@ class InamiPlayerFactory @Inject constructor(
         }
     }
 
-    private fun dsdPolicy(allowDop: Boolean) = DsdOutputPolicy { format ->
+    private fun dsdPolicy(role: PlayerRole) = DsdOutputPolicy { format ->
         val external = externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio
         val direct = externalAudioOutputCoordinator.directOutputExpected()
-        if (allowDop && direct && external.dsdNativeDop &&
+        if (role.isPrimary && direct && external.dsdNativeDop &&
             externalAudioOutputCoordinator.supportsDop(format.sampleRate, format.channelCount)
         ) {
             DsdOutputMode.Dop
@@ -210,13 +235,15 @@ class InamiPlayerFactory @Inject constructor(
         return mode
     }
 
-    fun create(handleAudioFocus: Boolean = true): InamiPlayer {
+    fun create(role: PlayerRole): InamiPlayer {
+        val pipeline = pipelineMonitor.PlayerPipeline(role::isPrimary)
+        role.whenPromoted(pipeline::show)
         val gainProcessor = GainAudioProcessor()
         val volumeNormalizer = VolumeNormalizationProcessor { android.util.Log.d("InamiNormalize", it) }
         val equalizerProcessor = ParametricEqualizerAudioProcessor(
             runtime = equalizerRuntime,
             analyzer = equalizerAnalyzer,
-            captureAnalyzer = handleAudioFocus,
+            captureAnalyzer = role::isPrimary,
         )
         val shaper = SoundShapeProcessor { soundShape.shape }
         val peakGuard = FloatPeakGuard {
@@ -241,7 +268,7 @@ class InamiPlayerFactory @Inject constructor(
                             externalAudioManager = externalAudioManager,
                             systemVolume = usbSystemVolume,
                             androidUsbDriver = androidUsbDriver,
-                            allowDirectOutput = handleAudioFocus,
+                            allowDirectOutput = role::isPrimary,
                             isDspTransparent = {
                                 gainProcessor.isTransparent &&
                                     volumeNormalizer.isTransparent &&
@@ -254,14 +281,12 @@ class InamiPlayerFactory @Inject constructor(
                     )
                     .build(),
                 processors = listOf(gainProcessor, volumeNormalizer, equalizerProcessor, shaper, peakGuard),
-                ratePolicy = mixerRatePolicy(reportPath = handleAudioFocus),
+                ratePolicy = mixerRatePolicy(role),
                 routeSignature = externalAudioOutputCoordinator::routeSignature,
                 pauseFade = pauseFade,
-                reporter = if (handleAudioFocus) {
-                    pipelineReporter(gainProcessor, volumeNormalizer, equalizerProcessor, shaper, peakGuard)
-                } else {
-                    null
-                },
+                reporter = pipelineReporter(
+                    role, pipeline, gainProcessor, volumeNormalizer, equalizerProcessor, shaper, peakGuard,
+                ),
             ).also { sink = it }
 
             override fun buildAudioRenderers(
@@ -312,7 +337,7 @@ class InamiPlayerFactory @Inject constructor(
                         eventHandler,
                         eventListener,
                         audioSink,
-                        policy = dsdPolicy(allowDop = handleAudioFocus),
+                        policy = dsdPolicy(role),
                     ),
                 )
             }
@@ -324,7 +349,7 @@ class InamiPlayerFactory @Inject constructor(
         }
 
         val lowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
-        val buffer = playbackBufferProfile(lowRam = lowRam, crossfadeOverlap = !handleAudioFocus)
+        val buffer = playbackBufferProfile(lowRam)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 buffer.minBufferMs,
@@ -338,8 +363,8 @@ class InamiPlayerFactory @Inject constructor(
         val exoPlayer = ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
-            .setAudioAttributes(MusicAudioAttributes, handleAudioFocus)
-            .setHandleAudioBecomingNoisy(handleAudioFocus)
+            .setAudioAttributes(MusicAudioAttributes, role.isPrimary)
+            .setHandleAudioBecomingNoisy(role.isPrimary)
             .setSkipSilenceEnabled(false)
             .setSeekBackIncrementMs(SEEK_STEP_MS)
             .setSeekForwardIncrementMs(SEEK_STEP_MS)
@@ -350,9 +375,11 @@ class InamiPlayerFactory @Inject constructor(
 
         exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
 
-        val playerLabel = if (handleAudioFocus) "primary" else "crossfade"
-        if (handleAudioFocus) exoPlayer.addAnalyticsListener(pipelineMonitor.analyticsListener)
-        if (handleAudioFocus) exoPlayer.addListener(RouteLossRecovery(exoPlayer, externalAudioOutputCoordinator::routeSignature))
+        val playerLabel = role.label
+        exoPlayer.addAnalyticsListener(pipeline)
+        exoPlayer.addListener(
+            RouteLossRecovery(exoPlayer, role::isPrimary, externalAudioOutputCoordinator::routeSignature),
+        )
         exoPlayer.addAnalyticsListener(GaplessPlaybackLogger(playerLabel = playerLabel))
         var appliedWakeMode = C.WAKE_MODE_LOCAL
         if (PerfDiagnostics.enabled) {
@@ -397,6 +424,6 @@ class InamiPlayerFactory @Inject constructor(
             }
         })
 
-        return InamiPlayer(exoPlayer, gainProcessor, volumeNormalizer, equalizerProcessor, pauseFade)
+        return InamiPlayer(role, exoPlayer, gainProcessor, volumeNormalizer, equalizerProcessor, pauseFade)
     }
 }

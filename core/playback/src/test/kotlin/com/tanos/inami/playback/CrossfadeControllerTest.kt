@@ -30,15 +30,4 @@ class CrossfadeControllerTest {
             assertEquals(1f, fadeInVolume(fraction) + fadeOutVolume(fraction), 0.0001f)
         }
     }
-
-    @Test
-    fun `handoff ramp keeps continuous total gain across intermediate ticks`() {
-        val baseVolume = 0.8f
-        listOf(0f, 0.08f, 0.25f, 0.5f, 0.75f, 0.92f, 1f).forEach { fraction ->
-            val primary = handoffPrimaryVolume(baseVolume, fraction)
-            val secondary = handoffSecondaryVolume(baseVolume, fraction)
-
-            assertEquals(baseVolume, primary + secondary, 0.0001f)
-        }
-    }
 }

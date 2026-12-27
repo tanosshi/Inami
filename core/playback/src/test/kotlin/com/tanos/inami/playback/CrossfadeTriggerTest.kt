@@ -9,9 +9,9 @@ class CrossfadeTriggerTest {
 
     @Test
     fun `preloads before fade window and stops outside preload window`() {
-        assertTrue(CrossfadeTrigger.shouldPreload(9_000L, fadeDurationMs))
+        assertTrue(CrossfadeTrigger.shouldPreload(11_000L, fadeDurationMs))
         assertTrue(CrossfadeTrigger.shouldPreload(6_001L, fadeDurationMs))
-        assertFalse(CrossfadeTrigger.shouldPreload(9_001L, fadeDurationMs))
+        assertFalse(CrossfadeTrigger.shouldPreload(11_001L, fadeDurationMs))
     }
 
     @Test

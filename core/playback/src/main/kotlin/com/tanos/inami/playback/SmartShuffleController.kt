@@ -5,7 +5,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
 import com.tanos.inami.data.SmartShuffleHistoryItem
 import com.tanos.inami.data.SmartShuffleLoudness
@@ -31,7 +30,7 @@ import kotlin.random.Random
 
 @UnstableApi
 internal class SmartShuffleController(
-    private val player: ExoPlayer,
+    private val player: SwitchablePlayer,
     private val repository: SmartShuffleRepository,
     private val scope: CoroutineScope,
     private val defaultDispatcher: CoroutineDispatcher,
@@ -119,7 +118,7 @@ internal class SmartShuffleController(
         if (scheduled.contentEquals(order)) return
         applyingOrder = true
         try {
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(scheduled.copyOf(), sessionSeed))
+            player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(scheduled.copyOf(), sessionSeed)
             currentOrder = scheduled
         } finally {
             applyingOrder = false
@@ -477,7 +476,7 @@ internal class SmartShuffleController(
         try {
             val order = scheduled(result.order)
             if (!playerTraversalOrder().contentEquals(order)) {
-                player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, result.seed))
+                player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(order, result.seed)
             }
             currentOrder = order.copyOf()
             val prefixStart = order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0)
@@ -502,7 +501,7 @@ internal class SmartShuffleController(
         )
         applyingOrder = true
         try {
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, sessionSeed))
+            player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(order, sessionSeed)
             currentOrder = order
         } finally {
             applyingOrder = false
@@ -525,7 +524,7 @@ internal class SmartShuffleController(
         )
         applyingOrder = true
         try {
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, seed))
+            player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(order, seed)
             currentOrder = null
             smartPrefixEndExclusive = 0
         } finally {
@@ -544,7 +543,7 @@ internal class SmartShuffleController(
         if (next.contentEquals(order)) return
         applyingOrder = true
         try {
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(next, sessionSeed))
+            player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(next, sessionSeed)
         } finally {
             applyingOrder = false
         }
@@ -594,7 +593,7 @@ internal class SmartShuffleController(
         if (playerTraversalOrder().contentEquals(next)) return
         applyingOrder = true
         try {
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(next.copyOf(), sessionSeed))
+            player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(next.copyOf(), sessionSeed)
         } finally {
             applyingOrder = false
         }
@@ -629,7 +628,7 @@ internal class SmartShuffleController(
         if (playerTraversalOrder().contentEquals(order)) return
         applyingOrder = true
         try {
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.copyOf(), sessionSeed))
+            player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(order.copyOf(), sessionSeed)
         } finally {
             applyingOrder = false
         }

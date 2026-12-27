@@ -18,7 +18,7 @@ private const val INITIAL_SAMPLE_CAPACITY = 2_048
 class ParametricEqualizerAudioProcessor(
     private val runtime: EqualizerRuntime,
     private val analyzer: EqualizerAnalyzer,
-    private val captureAnalyzer: Boolean = true,
+    private val captureAnalyzer: () -> Boolean = { true },
 ) : BaseAudioProcessor() {
     private val engine = EqualizerDspEngine()
     private var reusableSamples = FloatArray(0)
@@ -53,7 +53,7 @@ class ParametricEqualizerAudioProcessor(
         val inputStartPosition = inputBuffer.position()
         val snapshot = runtime.latest()
         engine.submit(snapshot)
-        val captureAnalysis = captureAnalyzer && analyzer.shouldCapture
+        val captureAnalysis = captureAnalyzer() && analyzer.shouldCapture
         val exactDryPassThrough = !snapshot.enabled && !engine.isTransitioning
         if (exactDryPassThrough && !captureAnalysis) {
             val output = replaceOutputBuffer(inputBuffer.remaining())
@@ -116,7 +116,7 @@ class ParametricEqualizerAudioProcessor(
 
     override fun onFlush() {
         engine.flush()
-        if (captureAnalyzer) analyzer.flush()
+        if (captureAnalyzer()) analyzer.flush()
     }
 
     override fun onReset() {
@@ -125,7 +125,7 @@ class ParametricEqualizerAudioProcessor(
         configuredSampleRate = 0
         reusableSamples = FloatArray(0)
         reusableInputSamples = FloatArray(0)
-        if (captureAnalyzer) analyzer.flush()
+        if (captureAnalyzer()) analyzer.flush()
         engine.reset()
     }
 

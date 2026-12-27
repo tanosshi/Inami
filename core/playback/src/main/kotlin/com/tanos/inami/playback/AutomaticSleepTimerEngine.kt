@@ -46,7 +46,6 @@ class AutomaticSleepTimerEngine(
     private val settingsRepository: SettingsRepository,
     private val scope: CoroutineScope,
     private val interactionClock: UserInteractionClock,
-    private val isCrossfadeAdvance: () -> Boolean = { false },
 ) {
     private data class Config(
         val enabled: Boolean,
@@ -122,12 +121,8 @@ class AutomaticSleepTimerEngine(
                 Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> autoStreak++
                 Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> autoStreak++
                 else -> {
-                    if (isCrossfadeAdvance()) {
-                        autoStreak++
-                    } else {
-                        autoStreak = 0
-                        lastInteractionMs = SystemClock.elapsedRealtime()
-                    }
+                    autoStreak = 0
+                    lastInteractionMs = SystemClock.elapsedRealtime()
                 }
             }
         }

@@ -21,8 +21,8 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.tanos.inami.playback.session.CachingNotificationProvider
 import com.tanos.inami.playback.session.SessionArtworkBitmapLoader
@@ -44,13 +44,9 @@ import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.model.SoundShape
 import com.tanos.inami.model.NotificationPlayerAction
-import com.tanos.inami.playback.audio.GainAudioProcessor
-import com.tanos.inami.playback.audio.PauseFade
 import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
-import com.tanos.inami.playback.audio.LoudnessEnhancerController
 import com.tanos.inami.playback.audio.SoundShapeRuntime
 import com.tanos.inami.playback.audio.SystemAudioEffectsBridge
-import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.data.analysis.LoudnessProbe
 import com.tanos.inami.data.analysis.SongAnalysisRepository
@@ -116,16 +112,17 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val playbackAnalysis by lazy { PlaybackAnalysis(songAnalysisRepository, loudnessProbe, serviceScope) }
 
-    private var player: ExoPlayer? = null
+    private var deck: PlayerDeck? = null
+    private var player: SwitchablePlayer? = null
     private var crossfade: CrossfadeController? = null
     private var trimPlayback: TrimPlayback? = null
     private val seekModeHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val restoreKeyframeSeeks = Runnable {
-        if (crossfade?.isAdvancing != true) player?.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        deck?.all?.forEach { it.exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC) }
     }
     private var autoSleep: AutomaticSleepTimerEngine? = null
-    private var gainProcessor: GainAudioProcessor? = null
-    private var volumeNormalizer: VolumeNormalizationProcessor? = null
+    private var processing: AudioProcessingConfig? = null
+    private var volumeNormalizationEnabled = false
     private var session: MediaLibrarySession? = null
     private var artworkLoader: SessionArtworkBitmapLoader? = null
     private lateinit var notificationProvider: CachingNotificationProvider
@@ -133,10 +130,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var smartShuffleEnabled = false
     private var appliedNotificationButtons: List<Any> =
         listOf(DEFAULT_NOTIFICATION_PLAYER_ACTIONS, false, false, Player.REPEAT_MODE_OFF, false)
-    private val loudnessEnhancer = LoudnessEnhancerController()
-    private var systemAudioEffects: SystemAudioEffectsBridge? = null
     private var becomingNoisy: BecomingNoisyReceiver? = null
-    private var pauseFade: PauseFade? = null
     private var playOnHeadphones: PlayOnHeadphones? = null
     private var gaplessPlaybackConfig = GaplessPlaybackConfig()
     private var externalAudioSettings = ExternalAudioSettings()
@@ -153,11 +147,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         notificationProvider = CachingNotificationProvider(this)
         setMediaNotificationProvider(notificationProvider)
 
-        val built = playerFactory.create()
-        val exo = built.exoPlayer.also { player = it }
-        gainProcessor = built.gainProcessor
-        volumeNormalizer = built.volumeNormalizer
-        loudnessEnhancer.attach(exo)
+        val deck = PlayerDeck(create = playerFactory::create, setUp = ::setUpSpare).also { this.deck = it }
+        val exo = deck.player.also { player = it }
 
         exo.addListener(playerListener)
         val trimPlayback = TrimPlayback(exo, songTrims, crossfade = { crossfade }).also { this.trimPlayback = it }
@@ -170,13 +161,13 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             library = carLibrary,
             scope = serviceScope,
         )
-        val pauseFade = built.pauseFade.also { this.pauseFade = it }
         val sessionPlayer = CrossfadeAwarePlayer(
             player = exo,
-            // The song that is fading in has its own sound and would stop at once.
             beforePlayPause = { play ->
                 if (!play) trackGap.cancel()
-                if (crossfade?.isAdvancing != true) pauseFade.request()
+                deck.active.pauseFade.request()
+                // Halfway through a crossfade the song that fades in is heard as well.
+                if (crossfade?.isBusy == true) deck.spare?.pauseFade?.request()
             },
             startOfCurrentMs = trimPlayback::startOfCurrentMs,
             skipPastFadeTarget = { crossfade?.skipPastFadeTargetIndex() },
@@ -190,18 +181,16 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         becomingNoisy = BecomingNoisyReceiver(this) {
             trackGap.cancel()
-            pauseFade.cancelRequest()
+            deck.all.forEach { it.pauseFade.cancelRequest() }
             sleepTimer.cancel()
         }.also { it.register() }
 
         crossfade = CrossfadeController(
-            primary = exo,
+            deck = deck,
             scope = serviceScope,
-            secondaryFactory = { playerFactory.create(handleAudioFocus = false) },
-            onSecondaryPrepared = { secondary, item ->
-                volumeNormalizer?.let(secondary.volumeNormalizer::copyConfigurationFrom)
-                secondary.volumeNormalizer.plan(item.mediaId, playbackAnalysis.loudnessOf(item), null, null)
-                applyGainFor(item, secondary.gainProcessor, updateLoudnessEnhancer = false)
+            onIncomingQueued = { incoming, item ->
+                incoming.volumeNormalizer.plan(item.mediaId, playbackAnalysis.loudnessOf(item), null, null)
+                applyGainFor(item, incoming)
             },
             onTargetChanged = { target -> session?.setCrossfadeTarget(target) },
             // "End of current track" must pause at the natural track boundary — the next song
@@ -224,7 +213,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         )
 
         trimPlayback.start(serviceScope)
-        observeSettings(exo)
+        observeSettings(deck)
         observeGaplessPlayback(exo)
         observeCrossfade()
         observeVolumeNormalization()
@@ -242,10 +231,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         if (playbackGraphStarted) return
         val exo = player ?: return
         playbackGraphStarted = true
-        systemAudioEffects = SystemAudioEffectsBridge(this).also {
-            it.attach(exo)
-            it.setEnabled(systemAudioEffectsEnabled)
-        }
+        deck?.all?.forEach(::attachSystemEffects)
         smartShuffleController = SmartShuffleController(
             player = exo,
             repository = smartShuffleRepository,
@@ -265,9 +251,23 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             settingsRepository = settingsRepository,
             scope = serviceScope,
             interactionClock = interactionClock,
-            isCrossfadeAdvance = { crossfade?.isAdvancing == true },
         ).also { it.start() }
         observeWindDown()
+    }
+
+    /** The second player joins later and has to sound like the first from its first sample. */
+    private fun setUpSpare(spare: InamiPlayer) {
+        spare.volumeNormalizer.configure(volumeNormalizationEnabled)
+        spare.exoPlayer.pauseAtEndOfMediaItems = gaplessPlaybackConfig.pauseAtEndOfMediaItems
+        processing?.let { applyProcessing(it, spare) }
+        if (playbackGraphStarted) attachSystemEffects(spare)
+    }
+
+    private fun attachSystemEffects(target: InamiPlayer) {
+        target.systemEffects = SystemAudioEffectsBridge(this).also {
+            it.attach(target.exoPlayer)
+            it.setEnabled(systemAudioEffectsEnabled)
+        }
     }
 
     private fun observeWindDown() {
@@ -289,7 +289,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     // Decoder, resampling and USB stream plans are fixed at prepare; re-prepare in place so a change is heard at once.
     @kotlin.OptIn(FlowPreview::class)
-    private fun observeAudioPathChanges(player: ExoPlayer) {
+    private fun observeAudioPathChanges(player: Player) {
         combine(
             settingsRepository.observeSettings().map { it.externalAudio.audioPathKey() },
             outputRouteMonitor.path.map { it.route.mixerRateHz },
@@ -301,9 +301,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .launchIn(serviceScope)
     }
 
-    private fun reapplyAudioPath(player: ExoPlayer) {
+    private fun reapplyAudioPath(player: Player) {
         if (player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE) return
-        if (crossfade?.isAdvancing == true) return
         val index = player.currentMediaItemIndex
         val position = player.currentPosition
         val playWhenReady = player.playWhenReady
@@ -327,7 +326,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .distinctUntilChanged()
             .onEach { enabled ->
                 systemAudioEffectsEnabled = enabled
-                systemAudioEffects?.setEnabled(enabled)
+                deck?.all?.forEach { it.systemEffects?.setEnabled(enabled) }
             }
             .launchIn(serviceScope)
     }
@@ -365,22 +364,18 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         autoSleep?.release()
         autoSleep = null
         sleepTimer.release()
-        loudnessEnhancer.release()
-        systemAudioEffects?.release()
-        systemAudioEffects = null
         crossfade?.release()
         crossfade = null
         session?.run {
             player.removeListener(playerListener)
-            player.release()
             release()
         }
+        deck?.release()
+        deck = null
         session = null
         artworkLoader?.release()
         artworkLoader = null
         player = null
-        gainProcessor = null
-        volumeNormalizer = null
         super.onDestroy()
     }
 
@@ -396,8 +391,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     override fun onToggleNormalize(enabled: Boolean) {
         normalizationMode = if (enabled) NormalizationMode.TRACK else NormalizationMode.OFF
-        loudnessEnhancer.setEnabled(normalizationMode != NormalizationMode.OFF || preAmpDb != 0f)
-        player?.let { applyGainFor(it.currentMediaItem) }
+        deck?.all?.forEach { it.loudnessEnhancer.setEnabled(normalizationMode != NormalizationMode.OFF || preAmpDb != 0f) }
+        applyGainFor(player?.currentMediaItem)
     }
 
     override fun onToggleShuffle() {
@@ -481,7 +476,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     override fun onExactNextSeek() {
         val current = player ?: return
         seekModeHandler.removeCallbacks(restoreKeyframeSeeks)
-        current.setSeekParameters(SeekParameters.EXACT)
+        current.active.setSeekParameters(SeekParameters.EXACT)
         seekModeHandler.postDelayed(restoreKeyframeSeeks, EXACT_SEEK_WINDOW_MS)
     }
 
@@ -525,7 +520,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         )
     }
 
-    private fun observeSettings(player: ExoPlayer) {
+    private fun observeSettings(deck: PlayerDeck) {
+        val player = deck.player
         combine(settingsRepository.observeSettings(), processingBypass.active) { settings, bypass ->
             AudioProcessingConfig(
                 skipSilence = settings.skipSilence && !bypass,
@@ -539,16 +535,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
             .distinctUntilChanged()
             .onEach { config ->
-                player.setSkipSilenceEnabled(config.skipSilence)
-                pauseFade?.enabled = config.fadeOnPause
-                player.playbackParameters = PlaybackParameters(config.rate.speed, config.rate.pitch)
+                processing = config
+                deck.all.forEach { applyProcessing(config, it) }
                 normalizationMode = config.normalizationMode
                 preAmpDb = config.preAmpDb
                 soundShapeRuntime.shape = config.shape
                 equalizerRuntime.setBitPerfectForcedBypass(config.bitPerfectBypass)
-                loudnessEnhancer.setEnabled(
-                    config.normalizationMode != NormalizationMode.OFF || config.preAmpDb != 0f,
-                )
                 applyGainFor(player.currentMediaItem)
             }
             .launchIn(serviceScope)
@@ -567,7 +559,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .map { it.playAlongsideApps }
             .distinctUntilChanged()
             // Without audio focus no other app pauses or lowers Inami, and Inami does not pause them.
-            .onEach { alongside -> player.setAudioAttributes(MusicAudioAttributes, !alongside) }
+            .onEach { alongside -> deck.handleAudioFocus = !alongside }
             .launchIn(serviceScope)
 
         settingsRepository.observeSettings()
@@ -611,13 +603,24 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .launchIn(serviceScope)
     }
 
+    private fun applyProcessing(config: AudioProcessingConfig, target: InamiPlayer) {
+        target.exoPlayer.skipSilenceEnabled = config.skipSilence
+        target.pauseFade.enabled = config.fadeOnPause
+        target.exoPlayer.playbackParameters = PlaybackParameters(config.rate.speed, config.rate.pitch)
+        target.loudnessEnhancer.setEnabled(config.normalizationMode != NormalizationMode.OFF || config.preAmpDb != 0f)
+    }
+
     private val playerListener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) crossfade?.onQueueChanged()
+        }
+
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
             crossfade?.onPlaybackParametersChanged(playbackParameters)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            crossfade?.onPrimaryTransition(mediaItem, reason)
+            crossfade?.onTransition(mediaItem, reason)
             planNormalization()
             applyGainFor(mediaItem)
         }
@@ -627,17 +630,13 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
-            crossfade?.onPrimaryPositionDiscontinuity(
-                newIndex = newPosition.mediaItemIndex,
-                newPositionMs = newPosition.positionMs,
-                reason = reason,
-            )
+            crossfade?.onPositionDiscontinuity(reason)
             if (reason == Player.DISCONTINUITY_REASON_SEEK && trackGap.waiting.value) player?.play()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) startPlaybackGraph()
-            crossfade?.onPrimaryPlayWhenReadyChanged(playWhenReady)
+            crossfade?.onPlayWhenReadyChanged(playWhenReady)
             handleExternalAudioPlayWhenReady(playWhenReady)
             if (!shouldResumeAfterTrackGap(playWhenReady, reason, player?.playbackState, gaplessPlaybackConfig)) {
                 when {
@@ -678,7 +677,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_BUFFERING && player?.playWhenReady == true) startPlaybackGraph()
-            crossfade?.onPrimaryPlaybackStateChanged(playbackState)
+            crossfade?.onPlaybackStateChanged(playbackState)
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -710,7 +709,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
     }
 
-    private fun observeExternalAudioLifecycle(player: ExoPlayer) {
+    private fun observeExternalAudioLifecycle(player: Player) {
         combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, state ->
             ExternalAudioLifecycleSnapshot(settings.externalAudio, state)
         }
@@ -772,11 +771,14 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             !bypass && settings.volumeNormalizationEnabled
         }
             .distinctUntilChanged()
-            .onEach { enabled -> volumeNormalizer?.configure(enabled) }
+            .onEach { enabled ->
+                volumeNormalizationEnabled = enabled
+                deck?.all?.forEach { it.volumeNormalizer.configure(enabled) }
+            }
             .launchIn(serviceScope)
     }
 
-    private fun observeGaplessPlayback(player: ExoPlayer) {
+    private fun observeGaplessPlayback(player: Player) {
         settingsRepository.observeSettings()
             .map {
                 GaplessPlaybackConfig(
@@ -789,7 +791,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .distinctUntilChanged()
             .onEach { config ->
                 gaplessPlaybackConfig = config
-                player.pauseAtEndOfMediaItems = config.pauseAtEndOfMediaItems
+                deck?.all?.forEach { it.exoPlayer.pauseAtEndOfMediaItems = config.pauseAtEndOfMediaItems }
                 Log.i(
                     GAPLESS_PLAYBACK_TAG,
                     "player=primary event=config gaplessEnabled=${config.gaplessEnabled} " +
@@ -834,7 +836,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private fun planNormalization() {
         val exo = player ?: return
-        val normalizer = volumeNormalizer ?: return
+        val normalizer = deck?.active?.volumeNormalizer ?: return
         val current = exo.currentMediaItem
         val next = playbackAnalysis.nextItem(exo)
         normalizer.plan(
@@ -846,18 +848,14 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     private fun applyGainFor(item: MediaItem?) {
-        val processor = gainProcessor ?: return
-        applyGainFor(item, processor, updateLoudnessEnhancer = true)
+        applyGainFor(item, deck?.active ?: return)
     }
 
-    private fun applyGainFor(
-        item: MediaItem?,
-        processor: GainAudioProcessor,
-        updateLoudnessEnhancer: Boolean,
-    ) {
+    private fun applyGainFor(item: MediaItem?, target: InamiPlayer) {
+        val processor = target.gainProcessor
         if (item == null || normalizationMode == NormalizationMode.OFF) {
             processor.setGain(dbGain = null, peak = null, preAmpDb = preAmpDb)
-            if (updateLoudnessEnhancer) loudnessEnhancer.setTargetGainDb(preAmpDb)
+            target.loudnessEnhancer.setTargetGainDb(preAmpDb)
             return
         }
         val extras = item.mediaMetadata.extras
@@ -873,7 +871,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         val peak: Float? = extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_TRACK_PEAK) }
             ?.getFloat(MediaItemMapper.EXTRA_TRACK_PEAK)
         processor.setGain(dbGain = gainDb, peak = peak, preAmpDb = preAmpDb)
-        if (updateLoudnessEnhancer) loudnessEnhancer.setTargetGainDb((gainDb ?: 0f) + preAmpDb)
+        target.loudnessEnhancer.setTargetGainDb((gainDb ?: 0f) + preAmpDb)
     }
 
     private fun buildSessionActivityIntent(): PendingIntent {

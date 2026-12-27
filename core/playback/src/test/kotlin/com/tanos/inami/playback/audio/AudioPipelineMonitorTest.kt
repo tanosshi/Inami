@@ -12,7 +12,7 @@ import org.junit.Test
 
 class AudioPipelineMonitorTest {
     private val monitor = AudioPipelineMonitor()
-    private val listener = monitor.analyticsListener
+    private val listener = monitor.PlayerPipeline { true }
     private val playing = MediaPeriodId("playing", 1L)
     private val next = MediaPeriodId("next", 2L)
 
@@ -32,6 +32,18 @@ class AudioPipelineMonitorTest {
         listener.onAudioInputFormatChanged(event(reading = playing), format(MimeTypes.AUDIO_AAC), null)
         listener.onMediaItemTransition(event(reading = playing), MediaItem.EMPTY, Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
         assertEquals("AAC", monitor.snapshot.value.source.codec)
+    }
+
+    @Test
+    fun `the player in the background is only shown once it takes over`() {
+        var shown = false
+        val other = monitor.PlayerPipeline { shown }
+        listener.onAudioInputFormatChanged(event(reading = playing), format(MimeTypes.AUDIO_AAC), null)
+        other.onAudioInputFormatChanged(event(reading = playing), format(MimeTypes.AUDIO_FLAC), null)
+        assertEquals("AAC", monitor.snapshot.value.source.codec)
+        shown = true
+        other.show()
+        assertEquals("FLAC", monitor.snapshot.value.source.codec)
     }
 
     private fun format(mimeType: String) = Format.Builder().setSampleMimeType(mimeType).setSampleRate(44_100).build()

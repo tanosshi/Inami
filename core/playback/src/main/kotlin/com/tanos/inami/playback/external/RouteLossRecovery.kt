@@ -9,6 +9,7 @@ import androidx.media3.common.Player
  */
 internal class RouteLossRecovery(
     private val player: Player,
+    private val isActive: () -> Boolean,
     private val route: () -> Long,
 ) : Player.Listener {
     private var workingRoute = route()
@@ -18,6 +19,7 @@ internal class RouteLossRecovery(
     }
 
     override fun onPlayerError(error: PlaybackException) {
+        if (!isActive()) return
         val current = route()
         if (error.errorCode !in OUTPUT_ERRORS || current == workingRoute) return
         workingRoute = current

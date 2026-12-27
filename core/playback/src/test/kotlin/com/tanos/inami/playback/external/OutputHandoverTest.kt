@@ -186,7 +186,7 @@ class OutputHandoverTest {
             if (method.name == "prepare") prepared++
             null
         } as Player
-        val recovery = RouteLossRecovery(player) { route }
+        val recovery = RouteLossRecovery(player, { true }) { route }
         val failure = PlaybackException("", null, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)
         recovery.onIsPlayingChanged(true)
         recovery.onPlayerError(failure)
