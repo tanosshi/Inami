@@ -465,9 +465,9 @@ class SettingsViewModel @Inject constructor(
     fun setReduceMotion(mode: com.tanos.inami.model.ReduceMotion) =
         launchUpdate { settingsRepository.setReduceMotion(mode) }
 
-    /** Persist the enabled tab set in canonical [LibraryTab] order; never lets it go empty. */
+    /** Keeps the tabs in the order given; never lets the row go empty. */
     fun setEnabledTabs(tabs: List<LibraryTab>) {
-        val ordered = LibraryTab.entries.filter { it in tabs }
+        val ordered = tabs.distinct()
         if (ordered.isEmpty()) return
         launchUpdate { settingsRepository.setEnabledTabs(ordered) }
     }
