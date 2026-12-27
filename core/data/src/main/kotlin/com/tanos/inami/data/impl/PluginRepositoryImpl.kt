@@ -514,6 +514,7 @@ internal class PluginRepositoryImpl @Inject constructor(
         stored = saved.getOrDefault(StoredPlugins())
         runCatching { lenientJson.decodeFromString(INDEX_CACHE_SERIALIZER, indexCacheFile.readText()) }
             .onSuccess(indexes::putAll)
+        moveFormerDefault()
         if (policy.customRepositories && !stored.defaultAdded) {
             stored = stored.copy(
                 repositories = listOf(policy.defaultRepository) + stored.repositories.filterNot { it.url == policy.defaultRepository.url },
@@ -530,6 +531,20 @@ internal class PluginRepositoryImpl @Inject constructor(
         }
         loaded = true
         publish()
+    }
+
+    /** A default repository that was removed stays removed. */
+    private fun moveFormerDefault() {
+        val default = policy.defaultRepository
+        fun moved(url: String) = if (url in policy.formerDefaultUrls) default.url else url
+        policy.formerDefaultUrls.mapNotNull(indexes::remove).firstOrNull()?.let { indexes.putIfAbsent(default.url, it) }
+        val current = stored.copy(
+            repositories = stored.repositories.map { if (it.url in policy.formerDefaultUrls) default else it }.distinctBy { it.url },
+            installed = stored.installed.map { it.copy(repositoryUrl = moved(it.repositoryUrl)) }.distinctBy { it.repositoryUrl to it.id },
+        )
+        if (current == stored) return
+        stored = current
+        save()
     }
 
     private fun save() {

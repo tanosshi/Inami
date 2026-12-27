@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 data class PluginPolicy(
     val defaultRepository: PluginRepositorySource,
     val customRepositories: Boolean,
+    /** Where [defaultRepository] was before; what is saved under these addresses moves along. */
+    val formerDefaultUrls: Set<String> = emptySet(),
 )
 
 data class AvailablePlugin(

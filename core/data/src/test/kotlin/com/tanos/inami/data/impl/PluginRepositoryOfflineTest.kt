@@ -50,7 +50,7 @@ class PluginRepositoryOfflineTest {
         File(RuntimeEnvironment.getApplication().filesDir, "plugins").deleteRecursively()
     }
 
-    private fun TestScope.repository() = PluginRepositoryImpl(
+    private fun TestScope.repository(policy: PluginPolicy = this@PluginRepositoryOfflineTest.policy) = PluginRepositoryImpl(
         context = RuntimeEnvironment.getApplication(),
         okHttpClient = broken,
         settingsRepository = settings,
@@ -97,6 +97,32 @@ class PluginRepositoryOfflineTest {
         second.uninstall(installed)
         assertTrue(second.catalog.value.installed.isEmpty())
         assertTrue(second.catalog.value.repositories.single().plugins.any { it.entry.id == "lrclib" })
+    }
+
+    @Test
+    fun `sources follow the default repository to its new address`() = runTest(UnconfinedTestDispatcher()) {
+        val old = policy.copy(customRepositories = true)
+        val moved = old.copy(
+            defaultRepository = PluginRepositorySource("https://example.com/repo", "Inami"),
+            formerDefaultUrls = setOf(old.defaultRepository.url),
+        )
+        val before = repository(old)
+        before.loadInstalled()
+        before.install(before.catalog.value.repositories.single().plugins.first { it.entry.id == "lrclib" }).getOrThrow()
+
+        repeat(2) {
+            val after = repository(moved)
+            after.loadInstalled()
+            val source = after.catalog.value.repositories.single()
+            assertEquals(moved.defaultRepository, source.source)
+            assertEquals(listOf("https://example.com/repo"), after.catalog.value.installed.map { it.repositoryUrl })
+            assertTrue(source.plugins.single { it.entry.id == "lrclib" }.installed != null)
+        }
+
+        repository(moved).apply { loadInstalled(); removeRepository(moved.defaultRepository) }
+        val removed = repository(moved)
+        removed.loadInstalled()
+        assertTrue(removed.catalog.value.repositories.isEmpty())
     }
 
     @Test
