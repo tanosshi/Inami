@@ -99,6 +99,7 @@ data class HomeLayout(
     val ranges: Map<HomeSection, HomeRange> = emptyMap(),
     /** Beats a minute last picked in Match my pace. */
     val paceBpm: Int = DEFAULT_PACE_BPM,
+    val growth: HomeGrowth = HomeGrowth(),
 ) {
     fun rangeOf(section: HomeSection): HomeRange? = section.defaultRange?.let { ranges[section] ?: it }
 

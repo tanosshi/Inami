@@ -57,6 +57,7 @@ import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.model.HomeGrowth
 import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeRange
 import com.tanos.inami.model.HomeSection
@@ -258,7 +259,7 @@ fun HomeDashboardContent(
                     )
                 }
                 else -> {
-                    val items = HomeItems(shownSections, arranger, actions.arrange)
+                    val items = HomeItems(shownSections, arranger, actions.arrange, layout.growth.fresh)
                     shownSections.forEach { section ->
                         homeSection(section, items, state, actions, lastFm, lastFmActions, localMemories, localHighlights, highlightActions, relaxingSounds)
                     }
@@ -288,6 +289,7 @@ private class HomeItems(
     private val shown: List<HomeSection>,
     private val arranger: HomeArranger,
     private val arrange: HomeArrangeActions?,
+    private val fresh: HomeSection?,
 ) {
     fun LazyListScope.sectionItem(
         key: String,
@@ -295,7 +297,9 @@ private class HomeItems(
         modifier: Modifier = Modifier,
         content: @Composable () -> Unit,
     ) = item(key = key) {
-        ArrangeableSection(key, section, shown, arranger, arrange, Modifier.homeSection(this).then(modifier), content)
+        ArrangeableSection(key, section, shown, arranger, arrange, Modifier.homeSection(this).then(modifier)) {
+            if (section in HomeGrowth.SECTIONS) GrownSection(section, section == fresh, arrange, content) else content()
+        }
     }
 }
 

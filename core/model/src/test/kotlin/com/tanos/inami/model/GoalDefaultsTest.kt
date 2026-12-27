@@ -11,6 +11,29 @@ class GoalDefaultsTest {
 
     private fun answer(vararg goals: UserGoal) = GoalDefaults.answer(fresh, goals.toSet())
 
+    @Test
+    fun `home grows one section a week and offers each only once`() {
+        val first = HomeLayout().grown(HomeSection.YOUR_WEEK, 20_000)
+        assertTrue(first.isVisible(HomeSection.YOUR_WEEK))
+        assertEquals(HomeSection.YOUR_WEEK, first.growth.fresh)
+        assertSame(first, first.grown(HomeSection.ON_THIS_DAY, 20_006))
+        assertTrue(first.grown(HomeSection.ON_THIS_DAY, 20_007).isVisible(HomeSection.ON_THIS_DAY))
+
+        val hidden = first.withVisible(HomeSection.YOUR_WEEK, false)
+        assertTrue(GoalDefaults.growsHome(hidden, emptySet()))
+        assertSame(hidden, hidden.grown(HomeSection.YOUR_WEEK, 20_100))
+    }
+
+    @Test
+    fun `an arranged home only grows when asked to`() {
+        val simple = answer(UserGoal.MY_MUSIC)
+        assertTrue(GoalDefaults.growsHome(simple.homeLayout, simple.goals))
+
+        val arranged = HomeLayout().moved(HomeSection.TOP_ARTISTS, HomeSection.SHORTCUTS, after = false)
+        assertFalse(GoalDefaults.growsHome(arranged, emptySet()))
+        assertTrue(GoalDefaults.growsHome(arranged.copy(growth = HomeGrowth(choice = true)), emptySet()))
+    }
+
     private fun AppSettings.shownOnHome() = homeLayout.ordered.filter { it.visible }.map { it.section }
 
     @Test

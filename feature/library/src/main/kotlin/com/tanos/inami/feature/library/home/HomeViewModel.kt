@@ -52,6 +52,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.isUnknownArtistName
 import com.tanos.inami.model.onlineSongId
 import com.tanos.inami.model.onlineTrackKey
+import com.tanos.inami.model.withoutGrowthNote
 import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.ConcurrentHashMap
@@ -663,6 +664,10 @@ class HomeViewModel @Inject constructor(
 
     fun showSection(section: HomeSection) {
         viewModelScope.launch { settingsRepository.updateHomeLayout { it.withVisible(section, true) } }
+    }
+
+    fun keepNewSection() {
+        viewModelScope.launch { settingsRepository.updateHomeLayout { it.withoutGrowthNote() } }
     }
 
     fun dismissReleaseSheet() {

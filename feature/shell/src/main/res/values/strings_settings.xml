@@ -394,6 +394,9 @@
     <string name="settings_your_library">Your library</string>
     <string name="settings_songs_on_this_device">Songs on this device</string>
     <string name="settings_sections">Sections</string>
+    <string name="settings_grow_home_with_me">Grow Home with me</string>
+    <string name="settings_grow_home_description">Adds a section now and then, once your listening has something to show in it</string>
+    <string name="settings_grow_home_arranged">Off because you arranged Home yourself. Switch on to get new sections anyway.</string>
     <string name="settings_drag_to_reorder_tap_for_details_on">Drag to reorder. Tap for details. On Home itself, hold a section\'s title to move or hide it.</string>
     <string name="settings_reset_to_the_default_layout">Reset to the default layout</string>
     <string name="settings_hide_details">Hide details</string>

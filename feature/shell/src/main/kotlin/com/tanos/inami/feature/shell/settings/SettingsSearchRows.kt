@@ -100,6 +100,7 @@ internal val settingsRowEntries: List<SettingsSearchEntry> = listOf(
     row(SettingsCategory.PERSONALIZATION, "App icon & name", "How Inami shows on your home screen", "launcher icon change logo rename app"),
     row(SettingsCategory.PERSONALIZATION, "Reduce motion", "Calmer transitions", "disable animations motion sickness accessibility less movement"),
     row(SettingsCategory.PLAYER, "Match album cover", "Mini player takes the cover's colours", "mini player colour artwork"),
+    row(SettingsCategory.HOME, "Grow Home with me", "Home adds sections as you listen", "automatic sections your week forgotten favourites on this day"),
     row(SettingsCategory.HOME, "Manage tabs", "Show, hide and reorder library tabs", "library tabs order hide tab"),
     row(SettingsCategory.HOME, "Show tab labels", "Names under the icons", "bottom bar text icons only"),
     row(SettingsCategory.HOME, "Tab indicator", "How the open tab is marked", "selected tab pill highlight"),

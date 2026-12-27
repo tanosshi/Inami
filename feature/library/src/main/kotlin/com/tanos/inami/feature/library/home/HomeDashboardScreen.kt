@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -14,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.model.Song
 
@@ -57,6 +59,12 @@ fun HomeDashboardScreen(
         }
     }
     LaunchedEffect(highlightsViewModel) { highlightsViewModel.messageFlow.collect { snackbarHostState.showSnackbar(it) } }
+    // The history is this phone's, so another device's library never makes Home grow.
+    val remote = LocalBackendUiPolicy.current.remote
+    LifecycleStartEffect(highlightsViewModel, remote) {
+        if (!remote) highlightsViewModel.growHome()
+        onStopOrDispose {}
+    }
     val highlights by highlightsViewModel.state.collectAsStateWithLifecycle()
     val memories = remember(onThisDay) { HomeMemoriesState(onThisDay) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -129,7 +137,7 @@ fun HomeDashboardScreen(
         onOpenArtistByName = onOpenArtistByName,
         onOpenAmbience = onOpenAmbience,
         arrange = remember(viewModel) {
-            HomeArrangeActions(viewModel::moveSection, viewModel::hideSection, onEditHome = { currentOnEditHome() })
+            HomeArrangeActions(viewModel::moveSection, viewModel::hideSection, onEditHome = { currentOnEditHome() }, onKeep = viewModel::keepNewSection)
         },
     )
     val releaseSheet by viewModel.newReleaseSheet.collectAsStateWithLifecycle()

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -97,12 +98,14 @@ import com.tanos.inami.feature.library.home.LastFmHomeViewModel
 import com.tanos.inami.feature.library.home.ListeningMemoriesViewModel
 import com.tanos.inami.feature.library.home.homeSectionAvailability
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.model.GoalDefaults
 import com.tanos.inami.model.HomeDataSource
 import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeRange
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.HomeSectionSetting
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.reset
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
@@ -128,6 +131,11 @@ class HomeSettingsViewModel @Inject constructor(
     val layout: StateFlow<HomeLayout> = settings
         .map { it.homeLayout }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLayout())
+
+    val growing: StateFlow<Boolean> = settings
+        .map { GoalDefaults.growsHome(it.homeLayout, it.goals) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     val context: StateFlow<HomeSettingsContext> = combine(
         settings.map { it.enabledTabs }.distinctUntilChanged(),
@@ -166,7 +174,18 @@ class HomeSettingsViewModel @Inject constructor(
         }
     }
 
-    fun reset() = edit { HomeLayout(dataSources = it.dataSources) }
+    fun setGrowing(enabled: Boolean) {
+        viewModelScope.launch {
+            val goals = settings.first().goals
+            settingsRepository.updateHomeLayout { layout ->
+                // Back to the default where that is on anyway, so arranging Home later still stops it.
+                val choice = if (enabled && !GoalDefaults.isArranged(layout, goals)) null else enabled
+                layout.copy(growth = layout.growth.copy(choice = choice, fresh = layout.growth.fresh.takeIf { enabled }))
+            }
+        }
+    }
+
+    fun reset() = edit { it.reset() }
 
     private fun edit(transform: (HomeLayout) -> HomeLayout) {
         viewModelScope.launch { settingsRepository.updateHomeLayout(transform) }
@@ -191,6 +210,7 @@ internal fun HomeSettingsContent(
     highlightsViewModel: HomeHighlightsViewModel = hiltViewModel(),
 ) {
     val layout by viewModel.layout.collectAsStateWithLifecycle()
+    val growing by viewModel.growing.collectAsStateWithLifecycle()
     val context by viewModel.context.collectAsStateWithLifecycle()
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val lastFmState by lastFmHomeViewModel.uiState.collectAsStateWithLifecycle()
@@ -256,6 +276,15 @@ internal fun HomeSettingsContent(
         )
     }
     SettingsSubheader(stringResource(R.string.settings_sections))
+    SwitchRow(
+        icon = Icons.Rounded.Eco,
+        title = stringResource(R.string.settings_grow_home_with_me),
+        subtitle = stringResource(
+            if (!growing && layout.growth.choice == null) R.string.settings_grow_home_arranged else R.string.settings_grow_home_description,
+        ),
+        checked = growing,
+        onCheckedChange = viewModel::setGrowing,
+    )
     SettingsNote(stringResource(R.string.settings_drag_to_reorder_tap_for_details_on))
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         HomeSectionList(

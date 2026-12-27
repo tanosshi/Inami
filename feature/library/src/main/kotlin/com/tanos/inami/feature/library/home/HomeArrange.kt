@@ -38,6 +38,8 @@ class HomeArrangeActions(
     val onMove: (section: HomeSection, neighbour: HomeSection, after: Boolean) -> Unit,
     val onHide: (HomeSection) -> Unit,
     val onEditHome: () -> Unit,
+    /** Keeps the section Home added by itself. */
+    val onKeep: () -> Unit = {},
 )
 
 /** Opens the menu of the section it is read in; null where sections can't be changed. */

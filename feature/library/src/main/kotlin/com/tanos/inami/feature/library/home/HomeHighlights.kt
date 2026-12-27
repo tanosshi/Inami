@@ -12,10 +12,14 @@ import com.tanos.inami.data.PaceLibrary
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.model.GoalDefaults
 import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.growable
+import com.tanos.inami.model.grown
+import com.tanos.inami.model.withoutGrowthNote
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.LocalDate
@@ -24,6 +28,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +39,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -209,6 +215,49 @@ class HomeHighlightsViewModel @Inject constructor(
         onPlayMilestone = { song -> play(listOf(song)) },
         onPlayLine = { line -> play(listOf(line.song), positionMs = line.startMs ?: 0L) },
     )
+
+    private var growing: Job? = null
+    @Volatile private var growthCheckedOn: LocalDate? = null
+
+    /** "Grow Home with me": adds the next section that has something to show. Looks at the history once a day at most. */
+    fun growHome() {
+        val day = LocalDate.now()
+        if (growing?.isActive == true || growthCheckedOn == day) return
+        growing = viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val settings = settingsRepository.observeSettings().first()
+                val goals = settings.goals
+                val epochDay = day.toEpochDay()
+                val current = settings.homeLayout
+                if (!GoalDefaults.growsHome(current, goals) || !current.growth.isDue(epochDay)) return@launch
+                val next = current.growable.firstOrNull { hasSomethingToShow(it, day) }
+                if (next != null || current.growth.fresh != null) {
+                    settingsRepository.updateHomeLayout { layout ->
+                        when {
+                            !GoalDefaults.growsHome(layout, goals) -> layout
+                            next != null -> layout.grown(next, epochDay)
+                            else -> layout.withoutGrowthNote()
+                        }
+                    }
+                }
+                growthCheckedOn = day
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Nobody asked for this, so it stays quiet; the next visit to Home tries again.
+            }
+        }
+    }
+
+    private suspend fun hasSomethingToShow(section: HomeSection, day: LocalDate): Boolean = when (section) {
+        HomeSection.YOUR_WEEK -> highlights.week(day, ZoneId.systemDefault()).let { it.previousMs >= MINUTE_MS && it.listenedMs >= MINUTE_MS }
+        HomeSection.FORGOTTEN_FAVOURITES -> {
+            val hidden = memories.observeHiddenRediscoveries().first()
+            memories.rediscoverSelection(nowSec(), reshuffle = false).picks.count { it.songId !in hidden } >= MIN_FORGOTTEN
+        }
+        HomeSection.ON_THIS_DAY -> !memories.onThisDay(day, ZoneId.systemDefault()).isEmpty
+        else -> false
+    }
 
     /** Nothing is worked out for a section that isn't on Home. */
     private fun <T> section(section: HomeSection, source: () -> Flow<UiState<T>>): StateFlow<UiState<T>> = layout
