@@ -97,7 +97,7 @@ class PlaybackQueuePersistence @Inject constructor(
 
     fun restoreInto(player: ExoPlayer, restored: RestoredQueue): Boolean {
         if (player.mediaItemCount > 0) return false
-        player.setMediaItems(restored.items, restored.startIndex, restored.startPositionMs)
+        player.setMediaItems(restored.items, restored.startIndex, restored.startPositionMs.takeIf { it > 0L } ?: C.TIME_UNSET)
         restored.shuffleOrder?.let { order ->
             player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
         }

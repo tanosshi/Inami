@@ -2,6 +2,7 @@
 
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,6 +108,10 @@ fun SongActionsPresentation(
     /** Speed and pitch of what is playing; only the player offers it. */
     onOpenSpeed: (() -> Unit)? = null,
     speedSummary: String? = null,
+    /** Opens the trim of what is playing; only the player offers it. */
+    onOpenTrim: (() -> Unit)? = null,
+    trimSummary: String? = null,
+    onForgetTrim: (() -> Unit)? = null,
     onAddToPlaylist: (Long) -> Unit,
     onOpenArtist: (() -> Unit)?,
     onOpenAlbum: (() -> Unit)?,
@@ -188,6 +193,20 @@ fun SongActionsPresentation(
                         Icons.Filled.Speed,
                         forAnySource = true,
                     ) { closeAfter(open) }
+                },
+                onOpenTrim?.takeIf { policy.localFiles }?.let { open ->
+                    SongActionItem(
+                        listOfNotNull("Trim", trimSummary).joinToString(" · "),
+                        Icons.Filled.ContentCut,
+                        forAnySource = true,
+                    ) { closeAfter(open) }
+                },
+                onForgetTrim?.takeIf { policy.localFiles }?.let { forget ->
+                    SongActionItem(
+                        listOfNotNull("Forget trim", trimSummary).joinToString(" · "),
+                        Icons.Filled.ContentCut,
+                        forAnySource = true,
+                    ) { closeAfter(forget) }
                 },
             ) + downloadActions + listOfNotNull(
                 SongActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { page = SongModalPage.Playlists },

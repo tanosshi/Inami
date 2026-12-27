@@ -727,6 +727,12 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "discord activity status",
         "connect discord account",
     ),
+    SettingsSearchId.DISCORD_NSFW_COVERS to listOf(
+        "nsfw",
+        "nudity filter",
+        "safe covers on discord",
+        "censor album art",
+    ),
     SettingsSearchId.MUSIC_SERVERS to listOf(
         "self hosted music server",
         "navidrome airsonic gonic opensubsonic",

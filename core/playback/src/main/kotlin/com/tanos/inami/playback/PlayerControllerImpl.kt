@@ -367,7 +367,7 @@ class PlayerControllerImpl @Inject constructor(
         session.whenConnected { c ->
             val mediaItems = items.map(MediaItemMapper::fromSpec)
             val safeIndex = startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
-            c.setMediaItems(mediaItems, safeIndex,  0L)
+            c.setMediaItems(mediaItems, safeIndex, C.TIME_UNSET)
             c.prepare()
             c.play()
         }
@@ -378,7 +378,7 @@ class PlayerControllerImpl @Inject constructor(
         session.whenConnected { c ->
             val item = MediaItemMapper.fromSpec(queued)
             if (c.mediaItemCount == 0) {
-                c.setMediaItems(listOf(item), 0, 0L)
+                c.setMediaItems(listOf(item), 0, C.TIME_UNSET)
                 c.prepare()
                 c.play()
             } else {
@@ -438,7 +438,7 @@ class PlayerControllerImpl @Inject constructor(
             val mediaItems = items.mapIndexed { index, spec ->
                 MediaItemMapper.fromSpec(if (peerReady) peerStreams.awaitingPeer(spec, keepPeer = index == safeIndex) else spec)
             }
-            c.setMediaItems(mediaItems, safeIndex,  0L)
+            c.setMediaItems(mediaItems, safeIndex, C.TIME_UNSET)
             c.playWhenReady = true
         }
     }

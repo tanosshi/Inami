@@ -23,12 +23,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.HideImage
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -51,9 +54,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -104,6 +110,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 internal const val DiscordSearchTitle = "Discord status"
+internal const val DiscordNsfwFilterTitle = "Filter NSFW covers"
 
 @HiltViewModel
 internal class DiscordSettingsViewModel @Inject constructor(
@@ -146,6 +153,8 @@ internal class DiscordSettingsViewModel @Inject constructor(
     fun signOut() = repository.signOut()
 
     fun setEnabled(enabled: Boolean) = repository.setEnabled(enabled)
+
+    fun setFilterNsfwCovers(enabled: Boolean) = repository.setFilterNsfwCovers(enabled)
 
     fun retry() {
         _problem.value = null
@@ -211,6 +220,64 @@ internal fun DiscordSettingsContent(
         title = stringResource(R.string.settings_cover_sources),
         subtitle = if (state.hasCoverSources) stringResource(R.string.settings_discord_shows_the_cover_these_find) else stringResource(R.string.settings_none_are_on_so_discord_shows_no),
         onClick = onOpenCoverSources,
+    )
+    NsfwCoverFilterRow(checked = state.filtersNsfwCovers, onChange = viewModel::setFilterNsfwCovers)
+}
+
+/** Turning it on sends cover addresses to strangers' servers, so it says so first. */
+@Composable
+private fun NsfwCoverFilterRow(checked: Boolean, onChange: (Boolean) -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    SwitchRow(
+        title = DiscordNsfwFilterTitle,
+        subtitle = stringResource(R.string.settings_discord_nsfw_filter_help),
+        checked = checked,
+        onCheckedChange = { on -> if (on) asking = true else onChange(false) },
+        optimistic = false,
+    )
+    if (asking) {
+        NsfwCoverFilterDialog(
+            onAgree = {
+                asking = false
+                onChange(true)
+            },
+            onDismiss = { asking = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NsfwCoverFilterDialog(onAgree: () -> Unit, onDismiss: () -> Unit) {
+    val haptic = LocalHapticController.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.HideImage, contentDescription = null) },
+        title = { Text(stringResource(R.string.settings_discord_nsfw_filter_question)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.settings_discord_nsfw_filter_requests))
+                Text(stringResource(R.string.settings_discord_nsfw_filter_limits))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    haptic.quickClick()
+                    onAgree()
+                },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.settings_discord_nsfw_filter_agree)) }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    haptic.quickClick()
+                    onDismiss()
+                },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.shell_cancel)) }
+        },
     )
 }
 
@@ -445,6 +512,9 @@ private fun LiveBadge(showing: Boolean) {
 private fun coverNote(cover: DiscordCoverState): String? = when (cover) {
     DiscordCoverState.FOUND -> null
     DiscordCoverState.SEARCHING -> "Looking for the cover"
+    DiscordCoverState.CHECKING -> "Checking the cover"
+    DiscordCoverState.UNCHECKED -> "Couldn't check this cover, so it's shown"
+    DiscordCoverState.FILTERED -> "NSFW cover hidden"
     DiscordCoverState.NOT_FOUND -> "No cover found online"
     DiscordCoverState.NO_SOURCES -> "No cover source is on"
 }
@@ -455,13 +525,18 @@ private fun HeroCover(preview: DiscordActivityPreview) {
     val colors = MaterialTheme.colorScheme
     Box(Modifier.size(104.dp).background(colors.surfaceContainerHighest, CoverShape), contentAlignment = Alignment.Center) {
         when (preview.cover) {
-            DiscordCoverState.FOUND -> ArtworkImage(
+            DiscordCoverState.FOUND, DiscordCoverState.UNCHECKED -> ArtworkImage(
                 model = preview.coverUrl,
                 contentDescription = stringResource(R.string.settings_cover_shown_on_discord),
                 modifier = Modifier.fillMaxSize(),
                 shape = CoverShape,
             )
-            DiscordCoverState.SEARCHING -> LoadingIndicator(Modifier.size(48.dp))
+            DiscordCoverState.SEARCHING, DiscordCoverState.CHECKING -> LoadingIndicator(Modifier.size(48.dp))
+            DiscordCoverState.FILTERED -> {
+                val description = stringResource(R.string.settings_discord_white_cover)
+                // The picture Discord gets is white in every theme.
+                Box(Modifier.fillMaxSize().background(Color.White, CoverShape).semantics { contentDescription = description })
+            }
             DiscordCoverState.NOT_FOUND, DiscordCoverState.NO_SOURCES ->
                 Icon(Icons.Rounded.HideImage, contentDescription = null, tint = colors.onSurfaceVariant)
         }

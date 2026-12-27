@@ -52,6 +52,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -83,6 +84,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
     private val api by lazy { DiscordApi(client) }
     private val store by lazy { DiscordCredentialStore(context) }
     private val covers by lazy { DiscordCovers(metadataFetcher, api) }
+    private val nsfwFilter by lazy { NsfwCoverFilter(client, CoverVerdicts(File(context.cacheDir, "discord-cover-verdicts"))) }
 
     private val attached = AtomicBoolean(false)
     private val signInLock = Mutex()
@@ -95,6 +97,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
     private val retries = MutableStateFlow(0)
 
     private val enabled: Flow<Boolean> = dataStore.data.map { it[KEY_ENABLED] ?: false }.distinctUntilChanged()
+    private val filtersNsfw: Flow<Boolean> = dataStore.data.map { it[KEY_FILTER_NSFW] ?: false }.distinctUntilChanged()
     private val account: Flow<DiscordAccount?> = flow { emitAll(store.account) }.flowOn(ioDispatcher)
     private val online: Flow<Boolean> = settingsRepository.observeSettings()
         .map { !it.networking.isOffline }
@@ -104,14 +107,14 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
         .distinctUntilChanged()
 
     override val state: StateFlow<DiscordPresenceState> = combine(
-        combine(enabled, account, ::Pair),
+        combine(enabled, account, filtersNsfw, ::Triple),
         status,
         login,
         preview,
         sources.map { it.any }.distinctUntilChanged(),
-    ) { access: Pair<Boolean, DiscordAccount?>, currentStatus: DiscordPresenceStatus, currentLogin: DiscordLoginState,
+    ) { access: Triple<Boolean, DiscordAccount?, Boolean>, currentStatus: DiscordPresenceStatus, currentLogin: DiscordLoginState,
         card: DiscordActivityPreview?, hasSources: Boolean ->
-        val (isEnabled, user) = access
+        val (isEnabled, user, filters) = access
         DiscordPresenceState(
             enabled = isEnabled && user != null,
             account = user,
@@ -119,6 +122,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
             login = currentLogin,
             preview = card,
             hasCoverSources = hasSources,
+            filtersNsfwCovers = filters,
         )
     }.flowOn(ioDispatcher).stateIn(appScope, SharingStarted.Eagerly, DiscordPresenceState())
 
@@ -148,8 +152,10 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
     private val cover: Flow<CoverLookup> = combine(
         track.map { it?.copy(playing = false, startedAtMs = null) }.distinctUntilChanged(),
         sources,
-    ) { query, available -> query to available }
-        .transformLatest { (query, available) ->
+        filtersNsfw,
+        ::Triple,
+    )
+        .transformLatest { (query, available, filters) ->
             if (query == null) {
                 emit(CoverLookup.NONE)
                 return@transformLatest
@@ -158,13 +164,26 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
                 emit(CoverLookup(query.coverKey, null, DiscordCoverState.NO_SOURCES))
                 return@transformLatest
             }
-            covers.cached(query)?.let { url ->
+            val url = covers.cached(query) ?: run {
+                emit(CoverLookup(query.coverKey, null, DiscordCoverState.SEARCHING))
+                covers.find(query, available, System.currentTimeMillis())
+            }
+            if (url == null) {
+                emit(CoverLookup(query.coverKey, null, DiscordCoverState.NOT_FOUND))
+                return@transformLatest
+            }
+            if (!filters) {
                 emit(CoverLookup(query.coverKey, url, DiscordCoverState.FOUND))
                 return@transformLatest
             }
-            emit(CoverLookup(query.coverKey, null, DiscordCoverState.SEARCHING))
-            val url = covers.find(query, available, System.currentTimeMillis())
-            emit(CoverLookup(query.coverKey, url, if (url != null) DiscordCoverState.FOUND else DiscordCoverState.NOT_FOUND))
+            emit(CoverLookup(query.coverKey, null, DiscordCoverState.CHECKING))
+            emit(
+                when (nsfwFilter.isNsfw(url)) {
+                    true -> CoverLookup(query.coverKey, NsfwCoverFilter.WHITE_COVER, DiscordCoverState.FILTERED)
+                    false -> CoverLookup(query.coverKey, url, DiscordCoverState.FOUND)
+                    null -> CoverLookup(query.coverKey, url, DiscordCoverState.UNCHECKED)
+                },
+            )
         }
         .flowOn(ioDispatcher)
         .shareIn(appScope, SharingStarted.WhileSubscribed(COVER_SHARE_LINGER_MS), replay = 1)
@@ -327,7 +346,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
                     delay(PAUSE_HIDE_MS)
                     emit(null)
                 }
-                lookup.key != song.coverKey || lookup.state == DiscordCoverState.SEARCHING -> {
+                lookup.key != song.coverKey || lookup.state == DiscordCoverState.SEARCHING || lookup.state == DiscordCoverState.CHECKING -> {
                     // Wait a moment for the cover so the profile changes once, not twice.
                     delay(COVER_WAIT_MS)
                     emit(DiscordCard.of(song, null))
@@ -489,6 +508,10 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
         appScope.launch(ioDispatcher) { dataStore.edit { it[KEY_ENABLED] = enabled } }
     }
 
+    override fun setFilterNsfwCovers(enabled: Boolean) {
+        appScope.launch(ioDispatcher) { dataStore.edit { it[KEY_FILTER_NSFW] = enabled } }
+    }
+
     override fun retry() {
         if (login.value is DiscordLoginState.Failed) login.value = DiscordLoginState.Idle
         retries.update { it + 1 }
@@ -527,6 +550,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
     private companion object {
         const val TAG = "DiscordPresence"
         val KEY_ENABLED = booleanPreferencesKey("discord_presence_enabled")
+        val KEY_FILTER_NSFW = booleanPreferencesKey("discord_filter_nsfw_covers")
         const val BASE64_URL = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
         const val VERIFIER_BYTES = 48
         const val STATE_BYTES = 18

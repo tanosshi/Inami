@@ -256,7 +256,7 @@ fun StepSlider(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StepButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticController.current
     InamiTooltip(label) {
         FilledTonalIconButton(

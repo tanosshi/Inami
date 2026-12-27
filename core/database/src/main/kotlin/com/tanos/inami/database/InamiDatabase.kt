@@ -50,9 +50,10 @@ import androidx.room.TypeConverters
         SpotifyPlaylistLinkEntity::class,
         OnlinePlaylistCopyEntity::class,
         SpotifySongMatchEntity::class,
+        SongTrimEntity::class,
         SongInfoStateEntity::class,
     ],
-    version = 64,
+    version = 65,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
@@ -87,6 +88,7 @@ import androidx.room.TypeConverters
         AutoMigration(from = 60, to = 61),
         AutoMigration(from = 61, to = 62),
         AutoMigration(from = 63, to = 64, spec = SongInfoStateMigration::class),
+        AutoMigration(from = 64, to = 65),
     ],
     exportSchema = true,
 )
@@ -114,6 +116,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun equalizerDao(): EqualizerDao
     abstract fun streamUrlCacheDao(): StreamUrlCacheDao
     abstract fun spotifySongMatchDao(): SpotifySongMatchDao
+    abstract fun songTrimDao(): SongTrimDao
     abstract fun perfLabDao(): PerfLabDao
     abstract fun storageSenseDao(): StorageSenseDao
     abstract fun libraryCleanupDao(): LibraryCleanupDao

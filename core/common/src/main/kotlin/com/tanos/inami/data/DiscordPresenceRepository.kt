@@ -20,5 +20,8 @@ interface DiscordPresenceRepository {
 
     fun setEnabled(enabled: Boolean)
 
+    /** While on, every new cover's address goes to public image checkers before Discord gets it. */
+    fun setFilterNsfwCovers(enabled: Boolean)
+
     fun retry()
 }

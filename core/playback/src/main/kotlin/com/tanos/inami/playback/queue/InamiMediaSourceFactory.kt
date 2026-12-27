@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.queue
 
+import com.tanos.inami.data.SongTrimRepository
 import android.content.Context
 import android.net.Uri
 import androidx.media3.datasource.ResolvingDataSource
@@ -32,6 +33,7 @@ class InamiMediaSourceFactory(
     private val okHttpClient: OkHttpClient,
     private val streamCache: Cache,
     private val musicServerHttp: Lazy<MusicServerHttp>,
+    private val trims: SongTrimRepository,
 ) : MediaSource.Factory {
 
     private val appContext = context.applicationContext
@@ -101,7 +103,7 @@ class InamiMediaSourceFactory(
         val configuration = mediaItem.localConfiguration
         val hls = configuration?.mimeType == MimeTypes.APPLICATION_M3U8 ||
             configuration?.uri?.toString()?.let(::isHlsPlaylistUri) == true
-        return if (hls) {
+        val source = if (hls) {
             HlsMediaSource.Factory(dataSourceFactory)
                 .setLoadErrorHandlingPolicy(policy)
                 .createMediaSource(mediaItem)
@@ -110,6 +112,7 @@ class InamiMediaSourceFactory(
                 .setLoadErrorHandlingPolicy(policy)
                 .createMediaSource(mediaItem)
         }
+        return source.trimmed(trims.trims.value[MediaItemMapper.songIdOf(mediaItem.mediaId)])
     }
 
     private fun dataSourceFactoryFor(mediaItem: MediaItem): DataSource.Factory {

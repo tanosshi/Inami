@@ -123,5 +123,6 @@ internal enum class SettingsSearchId {
     BOTTOM_BAR_STYLE,
     SETUP_GUIDE,
     DISCORD_STATUS,
+    DISCORD_NSFW_COVERS,
     MUSIC_INSIGHT,
 }

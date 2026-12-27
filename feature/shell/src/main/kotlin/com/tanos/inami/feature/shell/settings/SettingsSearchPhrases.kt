@@ -731,6 +731,10 @@ internal val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> =
         "song cover on discord status",
         "stop discord showing my music",
     ),
+    SettingsSearchId.DISCORD_NSFW_COVERS to listOf(
+        "hide nude covers from friends",
+        "blank inappropriate cover on my profile",
+    ),
     SettingsSearchId.MUSIC_SERVERS to listOf(
         "add a subsonic server address",
         "log in to navidrome",

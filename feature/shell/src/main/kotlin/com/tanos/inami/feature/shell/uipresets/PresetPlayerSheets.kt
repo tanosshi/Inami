@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.uipresets
 
+import com.tanos.inami.feature.player.TrimSheet
 import com.tanos.inami.designsystem.component.ReportScrub
 import com.tanos.inami.feature.player.style.playerArtistLink
 import android.content.Intent
@@ -322,7 +323,9 @@ fun DiscodPlayerSheetContent(
             var menuOpen by remember { mutableStateOf(false) }
             var ambienceOpen by remember { mutableStateOf(false) }
             var speedOpen by remember { mutableStateOf(false) }
+            var trimOpen by remember { mutableStateOf(false) }
             if (speedOpen) SpeedPitchSheet(onDismiss = { speedOpen = false })
+            if (trimOpen) TrimSheet(onDismiss = { trimOpen = false })
             if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
             Box {
                 IconButton(
@@ -352,6 +355,12 @@ fun DiscodPlayerSheetContent(
                         text = { Text("Speed and pitch") },
                         onClick = { haptic.quickClick(); menuOpen = false; speedOpen = true },
                     )
+                    if (LocalBackendUiPolicy.current.localFiles) {
+                        DropdownMenuItem(
+                            text = { Text("Trim") },
+                            onClick = { haptic.quickClick(); menuOpen = false; trimOpen = true },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Ambience") },
                         onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },

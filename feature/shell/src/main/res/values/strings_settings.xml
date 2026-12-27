@@ -205,6 +205,12 @@
     <string name="settings_live">Live</string>
     <string name="settings_paused">Paused</string>
     <string name="settings_cover_shown_on_discord">Cover shown on Discord</string>
+    <string name="settings_discord_nsfw_filter_help">Discord shows a white picture instead</string>
+    <string name="settings_discord_nsfw_filter_question">Check covers online?</string>
+    <string name="settings_discord_nsfw_filter_requests">Before a new cover goes to Discord, Inami sends its web address to nsfw-categorize.it. If that doesn\'t answer, it asks two checkers hosted on Hugging Face. They also see your IP address, but not your name or Discord account.</string>
+    <string name="settings_discord_nsfw_filter_limits">The check can be wrong. If none of them answers, the cover is shown anyway.</string>
+    <string name="settings_discord_nsfw_filter_agree">Turn on</string>
+    <string name="settings_discord_white_cover">White picture shown on Discord</string>
     <string name="settings_share_on_discord">Share on Discord</string>
     <string name="settings_log_out">Log out</string>
     <string name="settings_match_similar_titles">Match similar titles</string>

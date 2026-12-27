@@ -13,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 internal class CrossfadeAwarePlayer(
     player: Player,
     private val beforePlayPause: (play: Boolean) -> Unit = {},
+    private val startOfCurrentMs: () -> Long = { 0L },
     private val skipPastFadeTarget: () -> Int?,
 ) : ForwardingPlayer(player) {
     override fun play() {
@@ -32,11 +33,21 @@ internal class CrossfadeAwarePlayer(
 
     override fun seekToNext() {
         val target = skipPastFadeTarget()
-        if (target != null) seekTo(target, 0L) else super.seekToNext()
+        if (target != null) seekToDefaultPosition(target) else super.seekToNext()
     }
 
     override fun seekToNextMediaItem() {
         val target = skipPastFadeTarget()
-        if (target != null) seekTo(target, 0L) else super.seekToNextMediaItem()
+        if (target != null) seekToDefaultPosition(target) else super.seekToNextMediaItem()
+    }
+
+    /** A trimmed song that has only just begun is already far into its own time. */
+    override fun seekToPrevious() {
+        val start = startOfCurrentMs()
+        if (start > 0L && hasPreviousMediaItem() && currentPosition - start <= maxSeekToPreviousPosition) {
+            seekToPreviousMediaItem()
+        } else {
+            super.seekToPrevious()
+        }
     }
 }

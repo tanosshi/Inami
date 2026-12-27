@@ -21,7 +21,21 @@ data class DiscordActivityPreview(
     val endsAtMs: Long?,
 )
 
-enum class DiscordCoverState { SEARCHING, FOUND, NOT_FOUND, NO_SOURCES }
+enum class DiscordCoverState {
+    SEARCHING,
+
+    /** Found, and waiting for the NSFW filter's verdict. */
+    CHECKING,
+    FOUND,
+
+    /** Found and shown, although no service could check it. */
+    UNCHECKED,
+
+    /** NSFW, so Discord shows a white picture instead. */
+    FILTERED,
+    NOT_FOUND,
+    NO_SOURCES,
+}
 
 enum class DiscordFailure { SESSION_EXPIRED, REFUSED, UNREACHABLE }
 
@@ -52,4 +66,5 @@ data class DiscordPresenceState(
     val login: DiscordLoginState = DiscordLoginState.Idle,
     val preview: DiscordActivityPreview? = null,
     val hasCoverSources: Boolean = true,
+    val filtersNsfwCovers: Boolean = false,
 )

@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.playback.analysis.endingAt
+import com.tanos.inami.data.NoSongTrims
+import com.tanos.inami.data.SongTrimRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.StreamDownloadResult
@@ -60,6 +63,7 @@ class PlayerViewModel @Inject constructor(
     private val messages: UserMessages,
     sponsorBlock: SponsorBlockRepository = NoSponsorBlock,
     processingBypass: ProcessingBypass = NoProcessingBypass,
+    songTrims: SongTrimRepository = NoSongTrims,
 ) : ViewModel() {
 
     val findingDownloadSources: StateFlow<Boolean> = streamSongDownloader.findingSources
@@ -87,7 +91,10 @@ class PlayerViewModel @Inject constructor(
         ) { playback, needsWaveform -> Triple(playback.first, playback.second, needsWaveform) }
             .flatMapLatest { (song, buffering, needsWaveform) ->
                 if (needsWaveform && !buffering && song != null) {
-                    waveformRepository.waveformFor(song)
+                    // The bar ends where the trim does, so the picture has to end there too.
+                    combine(waveformRepository.waveformFor(song), songTrims.trims.map { it[song.id] }.distinctUntilChanged()) { wave, trim ->
+                        if (wave == null || trim == null || !trim.cutsEnd) wave else wave.endingAt(trim.endMs.toFloat() / trim.durationMs)
+                    }
                 } else {
                     flowOf(null)
                 }

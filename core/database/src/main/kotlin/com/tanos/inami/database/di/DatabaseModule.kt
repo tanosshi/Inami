@@ -1,5 +1,6 @@
 package com.tanos.inami.database.di
 
+import com.tanos.inami.database.SongTrimDao
 import com.tanos.inami.database.HomeHighlightsDao
 import com.tanos.inami.database.SpotifySongMatchDao
 import android.content.Context
@@ -92,6 +93,7 @@ object DatabaseModule {
 
     @Provides fun provideStreamUrlCacheDao(db: InamiDatabase): StreamUrlCacheDao = db.streamUrlCacheDao()
 
+    @Provides fun provideSongTrimDao(db: InamiDatabase): SongTrimDao = db.songTrimDao()
     @Provides fun provideSpotifySongMatchDao(db: InamiDatabase): SpotifySongMatchDao = db.spotifySongMatchDao()
 
     @Provides fun providePerfLabDao(db: InamiDatabase): PerfLabDao = db.perfLabDao()

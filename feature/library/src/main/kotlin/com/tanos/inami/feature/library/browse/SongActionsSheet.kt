@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.data.SongTrimRepository
 import android.content.Context
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Share
@@ -49,7 +50,13 @@ class SongActionsViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val playlistRepository: PlaylistRepository,
     private val streamSongDownloader: StreamSongDownloader,
+    private val songTrims: SongTrimRepository,
 ) : ViewModel() {
+
+    val trims get() = songTrims.trims
+    val savedTrims get() = songTrims.saved
+
+    fun forgetTrim(song: Song) = songTrims.set(song.id, null, remember = false)
 
     fun canDownload(song: Song): Boolean = streamSongDownloader.canDownload(song)
 
@@ -200,6 +207,7 @@ fun SongActionsSheet(
     fromPlayer: Boolean = false,
     onOpenSpeed: (() -> Unit)? = null,
     speedSummary: String? = null,
+    onOpenTrim: (() -> Unit)? = null,
     onAddToQueue: (() -> Unit)? = null,
     /** Downloads the song the caller's way; null uses the sheet's own download. */
     onDownload: (() -> Unit)? = null,
@@ -212,6 +220,8 @@ fun SongActionsSheet(
     }
     val context = LocalContext.current
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val savedTrim = viewModel.savedTrims.collectAsStateWithLifecycle().value[song.id]
+    val trim = viewModel.trims.collectAsStateWithLifecycle().value[song.id]
     val acts = remember(song.artist) { creditedActs(song.artist) }
     var pickingArtist by remember(song.id) { mutableStateOf(false) }
     val openArtist: (String) -> Unit = { name ->
@@ -264,6 +274,18 @@ fun SongActionsSheet(
             }
         },
         speedSummary = speedSummary,
+        onOpenTrim = onOpenTrim?.let { open ->
+            {
+                haptic.screenTransition()
+                open()
+            }
+        },
+        trimSummary = trim?.rangeText,
+        // Outside the player there is nothing to listen to while trimming, so only undoing is offered.
+        onForgetTrim = {
+            haptic.successPulse()
+            viewModel.forgetTrim(song)
+        }.takeIf { onOpenTrim == null && savedTrim != null },
         onAddToPlaylist = { playlistId ->
             haptic.screenTransition()
             viewModel.addToPlaylist(song, playlistId)

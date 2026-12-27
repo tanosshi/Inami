@@ -201,6 +201,15 @@ internal class CrossfadeController(
     }
 
     val isAdvancing: Boolean
+    val isBusy: Boolean get() = fading || isAdvancing
+
+    /** The queued songs start or end elsewhere now, so what was planned for them is wrong. */
+    fun onTrimsChanged() {
+        planKey = null
+        plan = null
+        unprime()
+    }
+
         get() = handoff || handoffTransitionRequested
 
     fun skipPastFadeTargetIndex(): Int? {
@@ -260,7 +269,7 @@ internal class CrossfadeController(
         val shaped = shapedPlan(nextIndex, trackDurationMs, remainingMs, fadeSongMs)
         val startRemainingMs = shaped?.startRemainingMs ?: fadeSongMs
         if (CrossfadeTrigger.shouldPreload(remainingMs, startRemainingMs)) {
-            prime(nextIndex, shaped?.incomingStartMs ?: 0L)
+            prime(nextIndex, shaped?.incomingStartMs ?: C.TIME_UNSET)
         } else {
             unprime()
         }

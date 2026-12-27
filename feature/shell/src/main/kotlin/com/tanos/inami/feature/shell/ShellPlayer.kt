@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.feature.player.TrimSheet
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -127,9 +128,11 @@ internal fun DefaultPlayer(
                 fromPlayer = true,
                 onOpenSpeed = { pages.showSpeedPitch = true },
                 speedSummary = settings.playbackRate.summary(),
+                onOpenTrim = { pages.showTrim = true },
             )
         }
         if (pages.showSpeedPitch) SpeedPitchSheet(onDismiss = { pages.showSpeedPitch = false })
+        if (pages.showTrim) TrimSheet(onDismiss = { pages.showTrim = false })
     }
 }
 

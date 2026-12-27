@@ -1,5 +1,6 @@
 package com.tanos.inami.playback
 
+import com.tanos.inami.data.SongTrimRepository
 import com.tanos.inami.data.ProcessingBypass
 import kotlinx.coroutines.flow.first
 import android.provider.MediaStore
@@ -106,6 +107,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var sessionListeners: Set<@JvmSuppressWildcards PlaybackSessionListener>
     @Inject lateinit var localController: Lazy<PlayerControllerImpl>
     @Inject lateinit var trackGap: TrackGap
+    @Inject lateinit var songTrims: SongTrimRepository
     @Inject lateinit var queuePersistence: PlaybackQueuePersistence
     @Inject lateinit var ambienceToggle: AmbienceToggle
     @Inject lateinit var telemetryRepository: TelemetryRepository
@@ -116,6 +118,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private var player: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
+    private var trimPlayback: TrimPlayback? = null
     private val seekModeHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val restoreKeyframeSeeks = Runnable {
         if (crossfade?.isAdvancing != true) player?.setSeekParameters(SeekParameters.CLOSEST_SYNC)
@@ -157,6 +160,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         loudnessEnhancer.attach(exo)
 
         exo.addListener(playerListener)
+        val trimPlayback = TrimPlayback(exo, songTrims, crossfade = { crossfade }).also { this.trimPlayback = it }
         queuePersistence.attach(exo, serviceScope)
         sleepTimer.attach(CrossfadeAwarePlayer(exo, beforePlayPause = { play -> if (!play) trackGap.cancel() }, skipPastFadeTarget = { null }))
 
@@ -174,6 +178,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 if (!play) trackGap.cancel()
                 if (crossfade?.isAdvancing != true) pauseFade.request()
             },
+            startOfCurrentMs = trimPlayback::startOfCurrentMs,
             skipPastFadeTarget = { crossfade?.skipPastFadeTargetIndex() },
         )
         session = MediaLibrarySession.Builder(this, SessionArtworkPlayer(sessionPlayer), callback)
@@ -203,16 +208,22 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             // may not start playing early on the overlap player.
             isSuppressed = { sleepTimer.state.value is SleepTimerState.EndOfTrack },
             planFor = { outgoing, incoming, outgoingDurationMs, fadeMs ->
-                CrossfadePlanner.plan(
-                    outgoing = playbackAnalysis.analysisOf(outgoing),
-                    incoming = playbackAnalysis.analysisOf(incoming),
-                    outgoingDurationMs = outgoingDurationMs,
-                    incomingDurationMs = incoming.mediaMetadata.durationMs ?: 0L,
-                    userFadeMs = fadeMs,
-                )
+                // The analysis describes whole songs; one that is trimmed gets the fixed fade.
+                if (trimPlayback.isTrimmed(outgoing) || trimPlayback.isTrimmed(incoming)) {
+                    null
+                } else {
+                    CrossfadePlanner.plan(
+                        outgoing = playbackAnalysis.analysisOf(outgoing),
+                        incoming = playbackAnalysis.analysisOf(incoming),
+                        outgoingDurationMs = outgoingDurationMs,
+                        incomingDurationMs = incoming.mediaMetadata.durationMs ?: 0L,
+                        userFadeMs = fadeMs,
+                    )
+                }
             },
         )
 
+        trimPlayback.start(serviceScope)
         observeSettings(exo)
         observeGaplessPlayback(exo)
         observeCrossfade()

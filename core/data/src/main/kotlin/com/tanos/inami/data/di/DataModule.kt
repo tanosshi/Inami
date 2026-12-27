@@ -609,6 +609,12 @@ internal interface DataModule {
 
     fun bindMissingSongRecovery(impl: MissingSongRecoveryImpl): MissingSongRecovery
 
+    @Binds @Singleton
+    fun bindSongTrims(impl: com.tanos.inami.data.trim.SongTrimRepositoryImpl): com.tanos.inami.data.SongTrimRepository
+
+    @Binds @dagger.multibindings.IntoSet
+    fun bindSongTrimBackup(impl: com.tanos.inami.data.trim.SongTrimBackupContributor): com.tanos.inami.data.BackupContributor
+
 
 
 }

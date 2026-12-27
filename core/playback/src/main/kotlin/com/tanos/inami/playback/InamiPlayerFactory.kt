@@ -116,9 +116,10 @@ class InamiPlayerFactory @Inject constructor(
     private val soundShape: SoundShapeRuntime,
     private val streamMediaCache: StreamMediaCache,
     private val musicServerHttp: dagger.Lazy<com.tanos.inami.network.servers.MusicServerHttp>,
+    private val songTrims: com.tanos.inami.data.SongTrimRepository,
 ) {
     private val mediaSourceFactory by lazy {
-        InamiMediaSourceFactory(context, okHttpClient, streamMediaCache.cache, lazy(musicServerHttp::get))
+        InamiMediaSourceFactory(context, okHttpClient, streamMediaCache.cache, lazy(musicServerHttp::get), songTrims)
     }
 
     private fun mixerRatePolicy(reportPath: Boolean) = object : OutputRatePolicy {

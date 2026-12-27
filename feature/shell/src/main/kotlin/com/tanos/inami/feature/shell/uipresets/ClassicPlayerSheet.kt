@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.uipresets
 
+import com.tanos.inami.feature.player.TrimSheet
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -313,6 +314,7 @@ fun ClassicPlayerSheetContent(
     var menuOpen by remember { mutableStateOf(false) }
     var ambienceOpen by remember { mutableStateOf(false) }
     var speedOpen by remember { mutableStateOf(false) }
+    var trimOpen by remember { mutableStateOf(false) }
 
     BackHandler(enabled = lyricsExpanded) { lyricsExpanded = false }
     LaunchedEffect(song?.id, autoLoadComments) {
@@ -356,6 +358,9 @@ fun ClassicPlayerSheetContent(
                             DropdownMenuItem(text = { Text("Up next") }, onClick = { menuOpen = false; onOpenQueue() })
                         }
                         DropdownMenuItem(text = { Text("Speed and pitch") }, onClick = { menuOpen = false; speedOpen = true })
+                        if (policy.localFiles && song != null) {
+                            DropdownMenuItem(text = { Text("Trim") }, onClick = { menuOpen = false; trimOpen = true })
+                        }
                         DropdownMenuItem(text = { Text("Ambience") }, onClick = { menuOpen = false; ambienceOpen = true })
                     }
                 },
@@ -476,6 +481,7 @@ fun ClassicPlayerSheetContent(
     }
 
     if (speedOpen) SpeedPitchSheet(onDismiss = { speedOpen = false })
+    if (trimOpen) TrimSheet(onDismiss = { trimOpen = false })
     if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
 }
 

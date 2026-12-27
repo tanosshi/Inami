@@ -738,6 +738,12 @@ private val namedSettingsEntries = listOf(
         "Show \"Listening to\" the artist, the song and its cover on your Discord profile.",
     ),
     SettingsSearchEntry(
+        SettingsSearchId.DISCORD_NSFW_COVERS,
+        SettingsCategory.DISCORD,
+        DiscordNsfwFilterTitle,
+        "Show a white picture on Discord instead of an NSFW cover.",
+    ),
+    SettingsSearchEntry(
         SettingsSearchId.PLAYLIST_PAGE_STYLE,
         SettingsCategory.HOME,
         "Playlist page",
