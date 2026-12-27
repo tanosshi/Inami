@@ -54,6 +54,8 @@ import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.WikimediaCreditsSheet
 import com.tanos.inami.feature.shell.settings.openSafely
+import com.tanos.inami.data.AppUpdateCheck
+import com.tanos.inami.data.update.UpdateInstall
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
@@ -68,16 +70,20 @@ internal fun AboutSettings(
     viewModel: AboutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val install by viewModel.install.collectAsStateWithLifecycle()
     val providers = LocalProviders.current
     val open = LocalUriHandler.current::openSafely
     var sheet by rememberSaveable { mutableStateOf<AboutSheet?>(null) }
 
     AboutPage(
         state = state,
+        install = install,
         updatesFromHere = providers.channel == DistributionChannel.FULL,
         youTube = providers.has(ProviderIds.YOUTUBE),
         onCheck = viewModel::checkForUpdates,
         onChecksByItself = viewModel::setChecksByItself,
+        onInstall = { update -> if (!viewModel.install(update)) open(update.releaseUrl) },
+        onCancelInstall = viewModel::cancelInstall,
         onOpenLink = open,
         onNotes = { sheet = AboutSheet.NOTES },
         onDataSources = { sheet = AboutSheet.DATA_SOURCES },
@@ -104,10 +110,13 @@ internal fun AboutSettings(
 @Composable
 internal fun AboutPage(
     state: AboutUiState,
+    install: UpdateInstall,
     updatesFromHere: Boolean,
     youTube: Boolean,
     onCheck: () -> Unit,
     onChecksByItself: (Boolean) -> Unit,
+    onInstall: (AppUpdateCheck.Available) -> Unit,
+    onCancelInstall: () -> Unit,
     onOpenLink: (String) -> Unit,
     onNotes: () -> Unit,
     onDataSources: () -> Unit,
@@ -115,7 +124,17 @@ internal fun AboutPage(
     onLicences: () -> Unit,
 ) {
     SettingsPlainItem {
-        AboutHero(UpdateOffer(state.update, state.checksByItself, onCheck, onOpenLink).takeIf { updatesFromHere })
+        AboutHero(
+            UpdateOffer(
+                status = state.update,
+                install = install,
+                checksByItself = state.checksByItself,
+                onCheck = onCheck,
+                onGet = onInstall,
+                onCancel = onCancelInstall,
+                onOpenRelease = { onOpenLink(it.releaseUrl) },
+            ).takeIf { updatesFromHere },
+        )
     }
     if (updatesFromHere) {
         SwitchRow(

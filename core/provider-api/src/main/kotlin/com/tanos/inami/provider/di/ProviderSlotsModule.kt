@@ -1,6 +1,7 @@
 package com.tanos.inami.provider.di
 
 import com.tanos.inami.data.AppUpdateRepository
+import com.tanos.inami.data.update.AppUpdateInstaller
 import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.SoulseekRepository
@@ -54,4 +55,7 @@ interface ProviderSlotsModule {
     /** The project's own releases; empty where an app store updates Inami. */
     @BindsOptionalOf
     fun appUpdateRepository(): AppUpdateRepository
+
+    @BindsOptionalOf
+    fun appUpdateInstaller(): AppUpdateInstaller
 }

@@ -14,4 +14,13 @@
     <string name="news_show_me">Show me</string>
     <string name="news_hide">Hide</string>
     <string name="news_show">Show</string>
+    <string name="news_install">Install</string>
+    <string name="news_downloading">Downloading</string>
+    <string name="news_download_progress">%1$s of %2$s. You can keep using Inami.</string>
+    <string name="news_download_unknown">%1$s so far. You can keep using Inami.</string>
+    <string name="news_getting_ready">Getting it ready</string>
+    <string name="news_android_asks_next">Android asks you next.</string>
+    <string name="news_ready_to_install">Ready to install</string>
+    <string name="news_ready_detail">Android asks before it installs. Inami closes for a moment, your music and settings stay.</string>
+    <string name="news_update_failed">The update didn\'t work</string>
 </resources>

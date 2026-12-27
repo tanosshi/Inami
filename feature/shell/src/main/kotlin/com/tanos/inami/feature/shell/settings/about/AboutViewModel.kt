@@ -8,10 +8,14 @@ import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.news.AppNews
+import com.tanos.inami.data.update.AppUpdateInstaller
+import com.tanos.inami.data.update.UpdateInstall
 import com.tanos.inami.model.ReleaseNotes
 import com.tanos.inami.externalaudio.UsbDriverInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,10 +57,14 @@ internal data class AboutUiState(
 class AboutViewModel @Inject constructor(
     private val news: AppNews,
     private val settingsRepository: SettingsRepository,
+    installer: Optional<AppUpdateInstaller>,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AboutUiState())
     internal val state: StateFlow<AboutUiState> = _state.asStateFlow()
+
+    private val installer = installer.getOrNull()
+    internal val install: StateFlow<UpdateInstall> = this.installer?.state ?: MutableStateFlow(UpdateInstall.Idle)
 
     private var checkJob: Job? = null
 
@@ -87,6 +95,17 @@ class AboutViewModel @Inject constructor(
 
     fun setChecksByItself(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setAutomaticUpdateCheck(enabled) }
+    }
+
+    /** False when Inami can't install this update itself; then its page on GitHub is all there is. */
+    fun install(update: AppUpdateCheck.Available): Boolean {
+        if (update.file == null) return false
+        installer?.install(update) ?: return false
+        return true
+    }
+
+    fun cancelInstall() {
+        installer?.cancel()
     }
 
     fun checkForUpdates() {

@@ -3,7 +3,9 @@ package com.tanos.inami.feature.shell.news
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.data.PhoneMemory
 import com.tanos.inami.data.PhoneQuestion
+import com.tanos.inami.data.AppUpdateFile
 import com.tanos.inami.data.news.AppNews
+import com.tanos.inami.data.update.AppUpdateInstaller
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.settingsSearchEntries
 import com.tanos.inami.model.ReleaseHighlight
@@ -26,12 +28,14 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.util.Optional
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NewsSheetViewModelTest {
@@ -55,7 +59,8 @@ class NewsSheetViewModelTest {
     private val hardware = mockk<HardwareMoments> { every { question } returns connected }
     private val memory = mockk<PhoneMemory>(relaxed = true)
 
-    private fun viewModel() = NewsSheetViewModel(news, { host }, hardware, memory)
+    private fun viewModel(installer: AppUpdateInstaller? = null) =
+        NewsSheetViewModel(news, { host }, hardware, memory, Optional.ofNullable(installer))
 
     @Test
     fun `when both want to open, only what's new does`() = runTest(dispatcher) {
@@ -130,6 +135,16 @@ class NewsSheetViewModelTest {
         advanceTimeBy(10_000)
         assertNull(viewModel.sheet.value)
         coVerify(exactly = 0) { news.markNotesRead() }
+    }
+
+    @Test
+    fun `an update installs here only when there is a file and an installer`() {
+        val withFile = update.copy(file = AppUpdateFile("https://example.org/a.apk", 5))
+        val installer = mockk<AppUpdateInstaller>(relaxed = true)
+        assertTrue(viewModel(installer).install(withFile))
+        assertFalse(viewModel(installer).install(update))
+        assertFalse(viewModel().install(withFile))
+        verify(exactly = 1) { installer.install(any()) }
     }
 
     @Test

@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -54,10 +55,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.AppUpdateCheck
+import com.tanos.inami.data.update.UpdateInstall
+import com.tanos.inami.data.update.isBusy
+import com.tanos.inami.data.update.of
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
@@ -86,6 +93,15 @@ internal fun NewsSheetHost(
     viewModel: NewsSheetViewModel = hiltViewModel(),
 ) {
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
+    val install by viewModel.install.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Here and not in the sheet: the download goes on when the sheet is closed, and About starts it too.
+    LaunchedEffect(viewModel, lifecycleOwner, context) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.confirmations.collect { question -> runCatching { context.startActivity(question) } }
+        }
+    }
     val haptic = LocalHapticController.current
     val uriHandler = LocalUriHandler.current
     val currentQuiet by rememberUpdatedState(quiet)
@@ -117,11 +133,15 @@ internal fun NewsSheetHost(
         is NewsSheet.NewVersion -> ModalBottomSheet(onDismissRequest = viewModel::close, sheetState = sheetState) {
             NewVersionContent(
                 update = content.update,
+                install = install.of(content.update.version),
                 onGet = {
                     haptic.quickClick()
-                    uriHandler.openSafely(content.update.file?.url ?: content.update.releaseUrl)
-                    viewModel.close()
+                    if (!viewModel.install(content.update)) {
+                        uriHandler.openSafely(content.update.releaseUrl)
+                        viewModel.close()
+                    }
                 },
+                onCancel = { haptic.quickClick(); viewModel.cancelInstall() },
                 onOpenRelease = { haptic.quickClick(); uriHandler.openSafely(content.update.releaseUrl) },
                 onLater = { haptic.quickClick(); viewModel.close() },
                 onSkip = { haptic.quickClick(); viewModel.skip(content.update) },
@@ -178,7 +198,9 @@ internal fun WhatsNewSheet(
 @Composable
 private fun NewVersionContent(
     update: AppUpdateCheck.Available,
+    install: UpdateInstall,
     onGet: () -> Unit,
+    onCancel: () -> Unit,
     onOpenRelease: () -> Unit,
     onLater: () -> Unit,
     onSkip: () -> Unit,
@@ -197,8 +219,24 @@ private fun NewVersionContent(
         important = update.notes?.important,
         list = { update.notes?.let { releaseNotes(it, onOpenPlace = null) } },
     ) {
+        UpdateInstallStatus(install, Modifier.padding(bottom = 12.dp))
+        if (install.isBusy) {
+            val height = ButtonDefaults.MediumContainerHeight
+            FilledTonalButton(
+                onClick = onCancel,
+                shapes = buttonShapesFor(height),
+                contentPadding = ButtonDefaults.contentPaddingFor(height),
+                modifier = Modifier.fillMaxWidth().heightIn(min = height),
+            ) { Text(stringResource(R.string.shell_cancel), style = ButtonDefaults.textStyleFor(height)) }
+            return@NewsLayout
+        }
         SheetButtons(
-            confirm = if (update.file != null) stringResource(R.string.shell_get, update.version) else stringResource(R.string.news_open_on_github),
+            confirm = when {
+                update.file == null -> stringResource(R.string.news_open_on_github)
+                install is UpdateInstall.Ready -> stringResource(R.string.news_install)
+                install is UpdateInstall.Failed -> stringResource(R.string.shell_try_again)
+                else -> stringResource(R.string.shell_get, update.version)
+            },
             decline = stringResource(R.string.news_later),
             enabled = true,
             busy = false,
@@ -206,7 +244,9 @@ private fun NewVersionContent(
             onDecline = onLater,
         )
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (update.notes == null && update.file != null) {
+            if (install is UpdateInstall.Failed) {
+                TextButton(onClick = onOpenRelease, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.news_open_on_github)) }
+            } else if (update.notes == null && update.file != null) {
                 TextButton(onClick = onOpenRelease, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.news_see_what_changed)) }
             }
             TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.news_skip_this_version)) }

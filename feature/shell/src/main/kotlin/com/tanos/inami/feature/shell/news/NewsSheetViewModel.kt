@@ -1,11 +1,14 @@
 package com.tanos.inami.feature.shell.news
 
+import android.content.Intent
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.data.PhoneMemory
 import com.tanos.inami.data.news.AppNews
+import com.tanos.inami.data.update.AppUpdateInstaller
+import com.tanos.inami.data.update.UpdateInstall
 import com.tanos.inami.model.ReleaseNotes
 import com.tanos.inami.remote.android.RemoteHostController
 import dagger.Lazy
@@ -14,10 +17,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -25,7 +30,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 
 @Immutable
 internal sealed interface NewsSheet {
@@ -48,7 +55,12 @@ internal class NewsSheetViewModel @Inject constructor(
     private val remoteHost: Lazy<RemoteHostController>,
     private val hardware: HardwareMoments,
     private val memory: PhoneMemory,
+    installer: Optional<AppUpdateInstaller>,
 ) : ViewModel() {
+    private val installer = installer.getOrNull()
+    val install: StateFlow<UpdateInstall> = this.installer?.state ?: MutableStateFlow(UpdateInstall.Idle)
+    val confirmations: Flow<Intent> = this.installer?.confirmations ?: emptyFlow()
+
     private val _sheet = MutableStateFlow<NewsSheet?>(null)
     val sheet: StateFlow<NewsSheet?> = _sheet.asStateFlow()
 
@@ -99,6 +111,17 @@ internal class NewsSheetViewModel @Inject constructor(
 
     fun close() {
         _sheet.value = null
+    }
+
+    /** False when Inami can't install this update itself; then its page on GitHub is all there is. */
+    fun install(update: AppUpdateCheck.Available): Boolean {
+        if (update.file == null) return false
+        installer?.install(update) ?: return false
+        return true
+    }
+
+    fun cancelInstall() {
+        installer?.cancel()
     }
 
     fun skip(update: AppUpdateCheck.Available) {

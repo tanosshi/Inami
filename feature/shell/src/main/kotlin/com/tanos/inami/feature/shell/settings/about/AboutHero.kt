@@ -23,7 +23,10 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,12 +48,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.AppUpdateCheck
+import com.tanos.inami.data.update.UpdateInstall
+import com.tanos.inami.data.update.isBusy
+import com.tanos.inami.data.update.of
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.news.UpdateInstallStatus
 import com.tanos.inami.feature.shell.settings.searchTargetModifier
 
 private val ShapeSize = 176.dp
@@ -61,9 +68,12 @@ private const val QUARTER_TURN = 90f
 /** What the update part of the hero offers; null in builds that a store updates. */
 internal data class UpdateOffer(
     val status: UpdateStatus,
+    val install: UpdateInstall,
     val checksByItself: Boolean,
     val onCheck: () -> Unit,
-    val onGet: (String) -> Unit,
+    val onGet: (AppUpdateCheck.Available) -> Unit,
+    val onCancel: () -> Unit,
+    val onOpenRelease: (AppUpdateCheck.Available) -> Unit,
 )
 
 /** The name, the version and whether it is the newest one. */
@@ -146,6 +156,7 @@ private fun NameShape(newer: Boolean, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UpdatePart(update: UpdateOffer, available: AppUpdateCheck.Available?) {
     val haptic = LocalHapticController.current
@@ -170,7 +181,20 @@ private fun UpdatePart(update: UpdateOffer, available: AppUpdateCheck.Available?
         label = "updateStatus",
         modifier = Modifier.padding(top = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
     ) { shown -> StatusLine(shown, update.checksByItself) }
+    val install = available?.let { update.install.of(it.version) } ?: UpdateInstall.Idle
+    UpdateInstallStatus(install, Modifier.padding(top = 16.dp), color = if (available != null) colors.tertiary else colors.primary)
+    if (install.isBusy) {
+        HeroButton(
+            label = stringResource(R.string.shell_cancel),
+            primary = false,
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            onClick = update.onCancel,
+        )
+        return
+    }
     val get = when {
+        install is UpdateInstall.Ready -> stringResource(R.string.news_install)
+        install is UpdateInstall.Failed -> stringResource(R.string.shell_try_again)
         available?.file != null -> stringResource(R.string.shell_get, available.version)
         available != null -> stringResource(R.string.settings_open_github)
         else -> null
@@ -188,8 +212,16 @@ private fun UpdatePart(update: UpdateOffer, available: AppUpdateCheck.Available?
         container = if (available != null) colors.tertiary else colors.primary,
         content = if (available != null) colors.onTertiary else colors.onPrimary,
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-        onClick = { if (available != null) update.onGet(available.file?.url ?: available.releaseUrl) else update.onCheck() },
+        onClick = { if (available != null) update.onGet(available) else update.onCheck() },
     )
+    if (available != null && install is UpdateInstall.Failed) {
+        TextButton(
+            onClick = { haptic.quickClick(); update.onOpenRelease(available) },
+            shapes = ButtonDefaults.shapes(),
+            colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.news_open_on_github)) }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
