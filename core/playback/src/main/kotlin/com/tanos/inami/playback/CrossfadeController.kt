@@ -119,12 +119,13 @@ internal class CrossfadeController(
     }
 
     fun onPrimaryTransition(mediaItem: MediaItem?, reason: Int) {
+        val toTarget = !primedMediaId.isNullOrBlank() && primedMediaId == mediaItem?.mediaId
+        if (CrossfadeHandoffPolicy.isEchoOfHandoff(handoff, toTarget, reason)) return
         val isExpectedAutoTransition =
             fading &&
                 (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                     (handoffTransitionRequested && reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)) &&
-                !primedMediaId.isNullOrBlank() &&
-                primedMediaId == mediaItem?.mediaId
+                toTarget
 
         if (isExpectedAutoTransition) {
             if (primary.playWhenReady) {
@@ -200,7 +201,6 @@ internal class CrossfadeController(
         tickerJob = null
     }
 
-    val isAdvancing: Boolean
     val isBusy: Boolean get() = fading || isAdvancing
 
     /** The queued songs start or end elsewhere now, so what was planned for them is wrong. */
@@ -210,6 +210,7 @@ internal class CrossfadeController(
         unprime()
     }
 
+    val isAdvancing: Boolean
         get() = handoff || handoffTransitionRequested
 
     fun skipPastFadeTargetIndex(): Int? {
@@ -351,7 +352,7 @@ internal class CrossfadeController(
     private fun beginFade(remainingMs: Long, fadeMs: Long) {
         val overlap = secondary ?: return
         primaryBaseVolume = primary.volume.coerceIn(0f, 1f)
-        activeFadeDurationMs = minOf(fadeMs, remainingMs).coerceAtLeast(1L)
+        activeFadeDurationMs = minOf(fadeMs, remainingMs - END_MARGIN_MS).coerceAtLeast(1L)
         fadeStartedAtMs = SystemClock.elapsedRealtime()
         fading = true
         handoffTransitionRequested = false
@@ -737,6 +738,9 @@ internal class CrossfadeController(
         const val MAX_DURATION_MS = 20_000L
         const val IDLE_TICK_MS = 100L
         const val FADE_TICK_MS = 32L
+
+        /** The handoff has to come before the outgoing song's own end, where the primary would move on by itself. */
+        const val END_MARGIN_MS = 150L
         const val HANDOFF_TICK_MS = 8L
         const val HANDOFF_RAMP_MS = 140L
         const val HANDOFF_SAFE_RAMP_MS = 220L
@@ -811,6 +815,13 @@ internal object CrossfadeHandoffPolicy {
     const val REQUIRED_STABLE_TICKS = 3
     private const val RETRY_SETTLE_MS = 150L
     private const val MAX_SEEK_ATTEMPTS = 4
+
+    /**
+     * When the outgoing song ends while the handoff seek is on its way, the player reports the same song a second time,
+     * as a repeat. Taking that for a new song would silence the overlap before the primary can be heard.
+     */
+    fun isEchoOfHandoff(handoff: Boolean, toTarget: Boolean, reason: Int): Boolean =
+        handoff && toTarget && reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
 
     fun nextAction(
         primaryReady: Boolean,

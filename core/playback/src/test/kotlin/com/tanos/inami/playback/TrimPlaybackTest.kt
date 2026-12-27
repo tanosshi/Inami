@@ -22,6 +22,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], manifest = Config.NONE)
@@ -88,6 +90,47 @@ class TrimPlaybackTest {
         runUntil { player.playbackState == Player.STATE_ENDED }
         assertEquals(listOf("2" to 5_000L, "3" to 0L), starts)
         assertEquals(listOf(14_000L, 20_000L), ends)
+    }
+
+    @Test
+    fun `a seek to the next song as this one ends is reported again as a repeat`() {
+        // The test player's clock runs its threads one after the other, so this needs the real one.
+        val live = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()) { _, _, _, _, _ -> arrayOf(FakeRenderer(C.TRACK_TYPE_AUDIO)) }
+            .setMediaSourceFactory(TrimmingFactory(trims))
+            .build()
+        try {
+            live.setMediaItems((0 until 3).map(player::getMediaItemAt), 0, 19_800L)
+            val transitions = mutableListOf<Pair<String?, Int>>()
+            live.prepare()
+            live.play()
+            pass(live) { live.playbackState == Player.STATE_READY }
+            live.addListener(object : Player.Listener {
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    transitions += mediaItem?.mediaId to reason
+                }
+            })
+            // The playback thread moves on to song 2 while the main thread hasn't heard of it.
+            repeat(60) {
+                ShadowSystemClock.advanceBy(Duration.ofMillis(10))
+                Thread.sleep(3)
+            }
+            live.seekTo(1, 3_000)
+            pass(live) { transitions.size >= 2 }
+            assertEquals(listOf("2" to Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, "2" to Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT), transitions)
+            assertTrue(CrossfadeHandoffPolicy.isEchoOfHandoff(handoff = true, toTarget = true, reason = transitions[1].second))
+        } finally {
+            live.release()
+        }
+    }
+
+    private fun pass(live: ExoPlayer, condition: () -> Boolean) {
+        repeat(800) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            ShadowSystemClock.advanceBy(Duration.ofMillis(5))
+            Thread.sleep(2)
+        }
+        error("Still ${live.playbackState} at ${live.currentPosition}, ${live.playerError}")
     }
 
     @Test
