@@ -114,7 +114,6 @@ fun SongActionsPresentation(
     onDelete: ((Boolean) -> Unit) -> Unit,
     onForceDelete: () -> Unit,
     onShare: () -> Unit,
-    selectionCount: Int = 1,
     onOpenProperties: (() -> Unit)? = null,
     useActionGrid: Boolean = true,
     asDropdown: Boolean = false,
@@ -171,7 +170,7 @@ fun SongActionsPresentation(
         }
         SongModalPage.Actions -> {
             val downloadActions = when {
-                !online || selectionCount != 1 -> emptyList()
+                !online -> emptyList()
                 onDownload != null -> listOf(SongActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) })
                 else -> emptyList()
             }
@@ -192,20 +191,20 @@ fun SongActionsPresentation(
                 },
             ) + downloadActions + listOfNotNull(
                 SongActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { page = SongModalPage.Playlists },
-                if (selectionCount == 1 && onOpenArtist != null) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
-                if (selectionCount == 1 && onOpenAlbum != null) SongActionItem("Go to album", Icons.Filled.Album) { closeAfter(onOpenAlbum) } else null,
-                if (selectionCount == 1) SongActionItem("Show properties", Icons.Filled.Info) {
+                if (onOpenArtist != null) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
+                if (onOpenAlbum != null) SongActionItem("Go to album", Icons.Filled.Album) { closeAfter(onOpenAlbum) } else null,
+                SongActionItem("Show properties", Icons.Filled.Info) {
                     if (onOpenProperties == null) page = SongModalPage.Properties else closeAfter(onOpenProperties)
-                } else null,
-                if (selectionCount == 1 && onSelect != null) SongActionItem("Select", Icons.Filled.CheckCircle) { closeAfter(onSelect) } else null,
+                },
+                if (onSelect != null) SongActionItem("Select", Icons.Filled.CheckCircle) { closeAfter(onSelect) } else null,
                 // Done by the other device itself (G11, G02).
-                if (selectionCount == 1 && remoteLibrary != null && policy.remoteSongInfo) {
+                if (remoteLibrary != null && policy.remoteSongInfo) {
                     SongActionItem("Edit info", Icons.Filled.Edit) { page = SongModalPage.EditInfo }
                 } else null,
-                if (selectionCount == 1 && remoteLibrary != null && policy.remoteDownloads) {
+                if (remoteLibrary != null && policy.remoteDownloads) {
                     SongActionItem("Download on ${remoteLibrary.deviceName}", Icons.Filled.Download) { page = SongModalPage.Download }
                 } else null,
-                if (selectionCount == 1 && onRingtone != null && policy.localFiles) {
+                if (onRingtone != null && policy.localFiles) {
                     SongActionItem("Save as ringtone", Icons.Filled.RingVolume) { closeAfter(onRingtone) }
                 } else null,
                 SongActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
@@ -234,7 +233,6 @@ fun SongActionsPresentation(
             } else {
                 SongActionsModal(
                     song = song,
-                    selectionCount = selectionCount,
                     actions = mainActions + listOfNotNull(deleteAction),
                     onDismiss = onDismiss,
                     useActionGrid = useActionGrid,
@@ -359,7 +357,6 @@ private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
 @Composable
 private fun SongActionsModal(
     song: Song,
-    selectionCount: Int,
     actions: List<SongActionItem>,
     onDismiss: () -> Unit,
     useActionGrid: Boolean,
@@ -369,7 +366,7 @@ private fun SongActionsModal(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            SongModalHeader(song, selectionCount, onDismiss)
+            SongModalHeader(song, onDismiss)
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
             if (useActionGrid) {
                 actions.chunked(2).forEach { row ->
@@ -476,19 +473,19 @@ private fun ConfirmForceDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm
 }
 
 @Composable
-private fun SongModalHeader(song: Song, selectionCount: Int, onDismiss: () -> Unit) {
+private fun SongModalHeader(song: Song, onDismiss: () -> Unit) {
     val haptic = LocalHapticController.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ArtworkImage(song.artworkUri, null, Modifier.size(58.dp))
         Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
             Text(
-                if (selectionCount > 1) "$selectionCount songs selected" else song.title,
+                song.title,
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (selectionCount > 1) "Bulk track actions" else song.artist,
+                song.artist,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

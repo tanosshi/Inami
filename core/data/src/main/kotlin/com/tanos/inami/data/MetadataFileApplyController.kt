@@ -4,6 +4,7 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.impl.LocalFolderIndex
 import com.tanos.inami.data.metadata.FetchedImageStore
 import com.tanos.inami.data.work.FileWriteQueue
+import com.tanos.inami.model.EditedField
 import com.tanos.inami.model.Song
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -143,8 +144,8 @@ class MetadataFileApplyController @Inject constructor(
                 TagWriteResult.Success -> run.copy(applied = run.applied + 1, last = item)
                 // The song left the library or the old info is gone.
                 null -> run.copy(total = run.total - 1, last = item)
-                is TagWriteResult.Failed -> run.failedAt(item, result.reason)
-                is TagWriteResult.NeedsSafGrant -> run.failedAt(item, "Android didn't let Inami change the file")
+                is TagWriteResult.Failed -> run.failedAt(item, target?.title.orEmpty(), result.reason)
+                is TagWriteResult.NeedsSafGrant -> run.failedAt(item, target?.title.orEmpty(), "Android didn't let Inami change the file")
             }
             if (!keep(run)) return FileWriteEnd.NothingToDo
         }
@@ -185,6 +186,9 @@ class MetadataFileApplyController @Inject constructor(
 
     private suspend fun remaining(run: FileWriteRun): List<String> {
         val request = run.request ?: return oldFileInfo.keys().filter { run.last == null || it > run.last }
+        if (request.change != null) {
+            return request.songIds.filter { it > (run.last?.toLongOrNull() ?: Long.MIN_VALUE) }.sorted().map(Long::toString)
+        }
         val chosen = request.folderIds?.let { ids -> folders.snapshots.first().songIdsUnder(ids) }
         val last = run.last?.toLongOrNull() ?: Long.MIN_VALUE
         return metadataRepository.observeFileSongIds().first()
@@ -200,6 +204,9 @@ class MetadataFileApplyController @Inject constructor(
             return Target(old.title, old.sourceUri) { oldFileInfo.putBack(item) }
         }
         val song = metadataRepository.songsForFiles(listOf(item.toLong())).firstOrNull() ?: return null
+        request.change?.let { change ->
+            return Target(song.title, song.sourceUri) { tagEditRepository.write(change.toRequest(song.id)) }
+        }
         return Target(song.title, song.sourceUri) {
             val metadata = metadataRepository.observe(song.id).first()
             val cover = if (FileInfoField.COVER in request.fields) coverPath(song) else null
@@ -230,13 +237,17 @@ class MetadataFileApplyController @Inject constructor(
         return FileWriteAccess.MediaFiles(access.uris + following.filter(String::isMediaLibraryUri))
     }
 
-    private fun FileWriteRun.failedAt(item: String, reason: String) =
-        copy(failed = failed + 1, problem = problem ?: reason, last = item)
+    private fun FileWriteRun.failedAt(item: String, title: String, reason: String) = copy(
+        failed = failed + 1,
+        problem = problem ?: reason,
+        failedTitles = if (failedTitles.size < MAX_FAILED_TITLES) failedTitles + title else failedTitles,
+        last = item,
+    )
 
     private fun FileWriteRun.applying(title: String?) =
         MetadataFileApplyPhase.Applying(title, completed, total, applied, failed, restoring)
 
-    private fun FileWriteRun.finished() = MetadataFileApplyPhase.Completed(applied, failed, total, restoring, problem)
+    private fun FileWriteRun.finished() = MetadataFileApplyPhase.Completed(applied, failed, total, restoring, problem, failedTitles)
 
     private fun FileWriteRun.phase(): MetadataFileApplyPhase = waitingFor?.let {
         MetadataFileApplyPhase.PermissionDenied(it, waitingTitle, completed, total, applied, failed, restoring)
@@ -245,5 +256,21 @@ class MetadataFileApplyController @Inject constructor(
     private companion object {
         /** Android refuses more than 2000 in one question. */
         const val MAX_FILES_PER_QUESTION = 1_000
+        const val MAX_FAILED_TITLES = 5
     }
 }
+
+internal fun SharedTagChange.toRequest(songId: Long) = TagEditRequest(
+    songId = songId,
+    newArtist = artist,
+    newAlbum = album,
+    newGenre = genres,
+    newYear = year,
+    userEdit = true,
+    typedFields = buildSet {
+        if (artist != null) add(EditedField.ARTIST)
+        if (album != null) add(EditedField.ALBUM)
+        if (genres != null) add(EditedField.GENRES)
+        if (year != null) add(EditedField.YEAR)
+    },
+)

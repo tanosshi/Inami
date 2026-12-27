@@ -67,7 +67,7 @@ import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.SnackbarHost
-import com.tanos.inami.feature.shell.storage.rememberFileWriteAccessLauncher
+import com.tanos.inami.feature.library.files.rememberFileWriteAccessLauncher
 import com.tanos.inami.model.PlaybackPositionState
 import kotlinx.coroutines.launch
 

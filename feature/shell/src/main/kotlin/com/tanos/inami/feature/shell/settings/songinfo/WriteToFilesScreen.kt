@@ -73,7 +73,7 @@ import com.tanos.inami.feature.shell.settings.SettingsRevealedRows
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.storage.formatBytes
-import com.tanos.inami.feature.shell.storage.rememberFileWriteAccessLauncher
+import com.tanos.inami.feature.library.files.rememberFileWriteAccessLauncher
 
 private val CardShape: Shape
     @Composable @ReadOnlyComposable get() = cardShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 32.dp, bottomEnd = 12.dp)

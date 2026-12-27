@@ -6,12 +6,26 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class FileInfoField { COVER, LYRICS, GENRES, NAMES, YEAR }
 
+/** What a person typed for several songs at once. Null leaves a field as it is in every song. */
+@Serializable
+data class SharedTagChange(
+    val artist: String? = null,
+    val album: String? = null,
+    val genres: String? = null,
+    val year: Int? = null,
+) {
+    val isEmpty: Boolean get() = artist == null && album == null && genres == null && year == null
+}
+
 @Serializable
 data class FileWriteRequest(
     val fields: Set<FileInfoField> = FileInfoField.entries.toSet(),
     /** Null stands for every song on the phone that has info. */
     val folderIds: Set<Long>? = null,
     val keepOldInfo: Boolean = true,
+    /** Writes this into [songIds] instead of what Inami found. */
+    val change: SharedTagChange? = null,
+    val songIds: List<Long> = emptyList(),
 )
 
 /** What Android wants to be asked before Inami may change a file. */
@@ -68,5 +82,7 @@ sealed interface MetadataFileApplyPhase {
         val restoring: Boolean = false,
         /** Why the first file that failed did so. */
         val problem: String? = null,
+        /** The first songs that failed, for the person to look at. */
+        val failedTitles: List<String> = emptyList(),
     ) : MetadataFileApplyPhase
 }

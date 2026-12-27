@@ -297,7 +297,10 @@ internal fun PlaylistTrackList(
                         onClick = {
                             if (selectionActive) onToggleSongSelection(row.song.id) else onSongClick(row.song.id)
                         },
-                        onOptions = { onSongOptions(row.song) },
+                        onOptions = {
+                            if (selectionActive) onToggleSongSelection(row.song.id) else onSongOptions(row.song)
+                        },
+                        selecting = selectionActive,
                         reorderModifier = handle,
                         modifier = moving.testTag("playlist_track_${row.localIndex}"),
                     )
@@ -319,7 +322,9 @@ internal fun PlaylistTrackList(
                                 else -> onPendingOptions(row.item)
                             }
                         },
-                        onOptions = { onPendingOptions(row.item) },
+                        onOptions = {
+                            if (selectionActive) onTogglePendingSelection(downloadId) else onPendingOptions(row.item)
+                        },
                         onRetry = { onRetryPendingTrack(row.item) },
                         reorderModifier = handle,
                         modifier = moving.testTag("pending_track_$downloadId"),
@@ -338,7 +343,10 @@ internal fun PlaylistTrackList(
                     onClick = {
                         if (selectionActive) onToggleOnlineTrackSelection(row.track.sourceId) else onOnlineTrackClick(row.track)
                     },
-                    onOptions = { onOnlineOptions(row.track) },
+                    onOptions = {
+                        if (selectionActive) onToggleOnlineTrackSelection(row.track.sourceId) else onOnlineOptions(row.track)
+                    },
+                    selecting = selectionActive,
                     reorderModifier = handle,
                     modifier = moving,
                 )
@@ -376,6 +384,7 @@ internal fun PlaylistTrackRow(
     unavailable: Boolean = false,
     recovery: MissingSongRecoveryState? = null,
     selectionRun: SelectionRun = SelectionRun.NONE,
+    selecting: Boolean = false,
 ) {
     val corners = animateSelectionRunCorners(
         run = if (selected && selectionRun == SelectionRun.NONE) SelectionRun.SINGLE else selectionRun,
@@ -458,9 +467,11 @@ internal fun PlaylistTrackRow(
         AnimatedVisibility(visible = unavailable) {
             MissingSongIndicator(recovery)
         }
-        InamiTooltip("Track options") {
-            IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+        RowMenuSlot(selecting) {
+            InamiTooltip("Track options") {
+                IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+                }
             }
         }
     }
@@ -531,6 +542,7 @@ private fun OnlineTrackRow(
     unavailable: Boolean = false,
     recovery: MissingSongRecoveryState? = null,
     selectionRun: SelectionRun = SelectionRun.NONE,
+    selecting: Boolean = false,
     reorderModifier: Modifier = Modifier,
 ) {
     val contentAlpha by animateMissingSongAlpha(unavailable, recovery)
@@ -622,9 +634,11 @@ private fun OnlineTrackRow(
                 modifier = Modifier.padding(start = 8.dp).size(20.dp),
             )
         }
-        InamiTooltip("Track options") {
-            IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+        RowMenuSlot(selecting) {
+            InamiTooltip("Track options") {
+                IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+                }
             }
         }
     }

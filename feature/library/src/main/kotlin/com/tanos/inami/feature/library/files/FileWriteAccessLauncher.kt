@@ -1,4 +1,4 @@
-package com.tanos.inami.feature.shell.storage
+package com.tanos.inami.feature.library.files
 
 import android.Manifest
 import android.app.Activity
@@ -19,7 +19,7 @@ import com.tanos.inami.data.FileWriteAccess
 
 /** Opens the question Android wants answered before files may be changed. [onResult] gets whether it was a yes. */
 @Composable
-internal fun rememberFileWriteAccessLauncher(onResult: (Boolean) -> Unit): (FileWriteAccess) -> Unit {
+fun rememberFileWriteAccessLauncher(onResult: (Boolean) -> Unit): (FileWriteAccess) -> Unit {
     val context = LocalContext.current
     val currentOnResult by rememberUpdatedState(onResult)
     val filesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->

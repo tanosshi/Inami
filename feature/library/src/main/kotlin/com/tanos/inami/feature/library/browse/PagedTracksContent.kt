@@ -49,6 +49,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.feature.library.playlist.AnimatedSelectionActionBar
+import com.tanos.inami.feature.library.playlist.RowMenuSlot
 
 @Composable
 internal fun PagedTracksContent(
@@ -172,7 +173,7 @@ private fun PagedTrackList(
                         artworkUri = song.artworkUri,
                         artworkRequestSizePx = artworkSizePx,
                         onClick = { onSongClick(song.id) },
-                        onLongClick = { onSongOptions(song.id) },
+                        onLongClick = { if (selectionActive) onSongClick(song.id) else onSongOptions(song.id) },
                         selected = song.id in selectedIds,
                         selectionRun = if (selectionActive) {
                             selectionRun(
@@ -185,13 +186,17 @@ private fun PagedTrackList(
                         },
                         isCurrent = song.id == currentSongId,
                         trailing = {
-                            InamiTooltip("Song options") {
-                                IconButton(onClick = {
-                                    haptic.accordionUnfold()
-                                    onSongOptions(song.id)
-                                },
-                                    shapes = IconButtonDefaults.shapes(),) {
-                                    Icon(Icons.Filled.MoreHoriz, contentDescription = "Song options")
+                            RowMenuSlot(selecting = selectionActive) {
+                                InamiTooltip("Song options") {
+                                    IconButton(
+                                        onClick = {
+                                            haptic.accordionUnfold()
+                                            onSongOptions(song.id)
+                                        },
+                                        shapes = IconButtonDefaults.shapes(),
+                                    ) {
+                                        Icon(Icons.Filled.MoreHoriz, contentDescription = "Song options")
+                                    }
                                 }
                             }
                         },

@@ -23,6 +23,7 @@ data class FileWriteRun(
     val applied: Int = 0,
     val failed: Int = 0,
     val problem: String? = null,
+    val failedTitles: List<String> = emptyList(),
     /** The last song that is done; the rest follow in order. */
     val last: String? = null,
     /** The song Android was already asked about, so a file that stays closed can't hold up the others. */

@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import com.tanos.inami.model.EditedField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -83,6 +84,29 @@ class MetadataFileApplyControllerTest {
         advanceUntilIdle()
         assertEquals(5, (controller.state.value.phase as MetadataFileApplyPhase.Completed).total)
         assertNull(store().load())
+    }
+
+    @Test
+    fun `info typed for several songs is written into those songs only`() = runTest {
+        val requests = mutableListOf<TagEditRequest>()
+        coEvery { tags.write(capture(requests)) } answers {
+            if (firstArg<TagEditRequest>().songId == 2L) TagWriteResult.Failed("read-only") else TagWriteResult.Success
+        }
+        val controller = controller()
+        controller.start(
+            FileWriteRequest(keepOldInfo = false, change = SharedTagChange(artist = "Aimer", year = 2016), songIds = listOf(4L, 2L)),
+        )
+        advanceUntilIdle()
+
+        controller.run { _, _ -> }
+        advanceUntilIdle()
+
+        assertEquals(listOf(2L, 4L), requests.map { it.songId })
+        assertEquals(setOf(EditedField.ARTIST, EditedField.YEAR), requests.first().typedFields)
+        assertTrue(requests.all { it.userEdit && it.newArtist == "Aimer" && it.newAlbum == null && it.newTitle == null })
+        val done = controller.state.value.phase as MetadataFileApplyPhase.Completed
+        assertEquals(1 to 1, done.applied to done.failed)
+        assertEquals(listOf(songs.getValue(2L).title), done.failedTitles)
     }
 
     @Test

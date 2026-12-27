@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Share
@@ -35,6 +36,8 @@ import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.SelectionAction
 import com.tanos.inami.feature.library.playlist.SelectionActionBar
 import com.tanos.inami.feature.library.playlist.toPickerItems
+import com.tanos.inami.app.LocalBackendUiPolicy
+import com.tanos.inami.feature.library.tageditor.BulkTagEditSheet
 import com.tanos.inami.model.Song
 
 @Composable
@@ -64,6 +67,8 @@ fun TracksScreen(
     var sheetSong by remember { mutableStateOf<Song?>(null) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var editingTagsOf by remember { mutableStateOf<Set<Long>?>(null) }
+    val policy = LocalBackendUiPolicy.current
 
     LaunchedEffect(sheetSongId) {
         val songId = sheetSongId
@@ -98,22 +103,25 @@ fun TracksScreen(
         selectionActive = selection.isActive,
         selectionActions = {
             SelectionActionBar(
-                actions = listOf(
+                actions = listOfNotNull(
                     SelectionAction("Play", Icons.Filled.PlayArrow) {
                         actionsViewModel.play(selection.selectedIds.toList()) { selection.clear() }
-                    },
-                    SelectionAction("Add playlist", Icons.Filled.PlaylistAdd) {
+                    }.takeIf { policy.playback && policy.queueEditing },
+                    SelectionAction("Add to playlist", Icons.Filled.PlaylistAdd) {
                         showPlaylistPicker = true
-                    },
+                    }.takeIf { policy.playlistEditing },
+                    SelectionAction("Edit tags", Icons.Filled.Edit) {
+                        editingTagsOf = selection.selectedIds
+                    }.takeIf { policy.localFiles },
                     SelectionAction("Share", Icons.Filled.Share) {
                         actionsViewModel.loadSongs(selection.selectedIds.toList()) { selectedSongs ->
                             shareSongs(context, selectedSongs)
                             selection.clear()
                         }
-                    },
+                    }.takeIf { policy.localFiles },
                     SelectionAction("Delete", Icons.Filled.DeleteOutline) {
                         showDeleteConfirmation = true
-                    },
+                    }.takeIf { policy.recycleSongs },
                 ),
                 selectedCount = selection.selectedIds.size,
                 onClear = selection::clear,
@@ -137,6 +145,16 @@ fun TracksScreen(
     }
 
     if (showPlaylistPicker) {
+    editingTagsOf?.let { songIds ->
+        BulkTagEditSheet(
+            songIds = songIds,
+            onDismiss = { started ->
+                editingTagsOf = null
+                if (started) selection.clear()
+            },
+        )
+    }
+
         PlaylistPickerSheet(
             items = playlists.toPickerItems(),
             onSelect = { item ->

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -71,6 +72,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.LoadingState
+import com.tanos.inami.feature.library.tageditor.BulkTagEditSheet
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.RemoteTrack
@@ -159,6 +161,8 @@ internal fun PlaylistBuilderContent(
     var showRename by remember { mutableStateOf(false) }
     var showCoverPicker by remember { mutableStateOf(false) }
     var showShareOptions by remember { mutableStateOf(false) }
+    var editingTagsOf by remember { mutableStateOf<Set<Long>?>(null) }
+    val backendPolicy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val context = LocalContext.current
     val selectedSongs = detail.tracks.filter { it.id in selectedSongIds }
     val selectedOnlineTracks = detail.onlineTracks.filter { it.sourceId in selectedOnlineTrackIds }
@@ -480,6 +484,9 @@ internal fun PlaylistBuilderContent(
                             clearSelection()
                         },
                     )
+                    if (selectedSongs.isNotEmpty() && backendPolicy.localFiles) {
+                        add(SelectionAction("Edit tags", Icons.Filled.Edit) { editingTagsOf = selectedSongs.mapTo(HashSet(), Song::id) })
+                    }
                     if (canRemoveSongs) {
                         add(
                             SelectionAction("Remove", Icons.Filled.RemoveCircleOutline) {
@@ -493,7 +500,16 @@ internal fun PlaylistBuilderContent(
         }
     }
 
-    val backendPolicy = com.tanos.inami.app.LocalBackendUiPolicy.current
+    editingTagsOf?.let { songIds ->
+        BulkTagEditSheet(
+            songIds = songIds,
+            onDismiss = { started ->
+                editingTagsOf = null
+                if (started) clearSelection()
+            },
+        )
+    }
+
     songOptions?.let { song ->
         SongOptionsSheet(
             title = song.title,

@@ -88,7 +88,7 @@ import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.library.lastfm.LastFmTrackCard
-import com.tanos.inami.feature.shell.storage.rememberFileWriteAccessLauncher
+import com.tanos.inami.feature.library.files.rememberFileWriteAccessLauncher
 import com.tanos.inami.model.CornerPart
 import kotlinx.coroutines.launch
 
