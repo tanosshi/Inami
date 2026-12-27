@@ -7,7 +7,7 @@ compileSdk = "37"
 compileSdkMinor = "1"         # Compose 1.13 requires API 37.1 (platform android-37.1)
 minSdk = "26"
 targetSdk = "36"
-inamiVersionName = "1.0.0"
+inamiVersionName = "2027.1"
 inamiVersionCode = "2"
 
 # --- Compose / UI ---
