@@ -16,6 +16,10 @@ internal data class DiscordTrack(
     val durationMs: Long,
     val playing: Boolean,
     val startedAtMs: Long?,
+    /** The cover Inami shows for the song, when it already sits on a public picture host. */
+    val webCover: String? = null,
+    /** The picture of the YouTube upload the song plays from: right for the song, but a video still. */
+    val uploadStill: String? = null,
 ) {
     val coverKey: String = listOf(artist, title, album).joinToString("\u001f") { it.trim().lowercase(Locale.ROOT) }
 
@@ -23,11 +27,15 @@ internal data class DiscordTrack(
         fun of(song: Song, durationMs: Long, playing: Boolean, positionMs: Long, nowMs: Long) = DiscordTrack(
             title = song.title,
             artist = song.artist,
-            album = song.album,
+            album = song.album.takeUnless { it.trim().lowercase(Locale.ROOT) in UNKNOWN_ALBUMS }.orEmpty(),
             durationMs = durationMs.takeIf { it > 0L } ?: song.durationMs,
             playing = playing,
             startedAtMs = if (playing) nowMs - positionMs.coerceAtLeast(0L) else null,
+            webCover = DiscordCoverLinks.webCover(song.artworkUri),
+            uploadStill = DiscordCoverLinks.uploadStill(song),
         )
+
+        private val UNKNOWN_ALBUMS = setOf("<unknown>", "unknown", "unknown album")
     }
 }
 

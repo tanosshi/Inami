@@ -15,6 +15,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.DiscordPresenceRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.model.DiscordAccount
 import com.tanos.inami.model.DiscordActivityPreview
@@ -68,6 +69,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
     private val metadataFetcher: MetadataFetcher,
+    private val streaming: dagger.Lazy<StreamingRepository>,
     private val dataStore: DataStore<Preferences>,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -83,7 +85,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
     }
     private val api by lazy { DiscordApi(client) }
     private val store by lazy { DiscordCredentialStore(context) }
-    private val covers by lazy { DiscordCovers(metadataFetcher, api) }
+    private val covers by lazy { DiscordCovers(metadataFetcher, api, streaming) }
     private val nsfwFilter by lazy { NsfwCoverFilter(client, CoverVerdicts(File(context.cacheDir, "discord-cover-verdicts"))) }
 
     private val attached = AtomicBoolean(false)
@@ -160,7 +162,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
                 emit(CoverLookup.NONE)
                 return@transformLatest
             }
-            if (!available.any) {
+            if (!available.searchable && query.webCover == null && query.uploadStill == null) {
                 emit(CoverLookup(query.coverKey, null, DiscordCoverState.NO_SOURCES))
                 return@transformLatest
             }

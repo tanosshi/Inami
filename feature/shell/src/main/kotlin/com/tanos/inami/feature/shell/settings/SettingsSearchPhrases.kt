@@ -734,6 +734,8 @@ internal val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> =
     SettingsSearchId.DISCORD_NSFW_COVERS to listOf(
         "hide nude covers from friends",
         "blank inappropriate cover on my profile",
+        "white picture instead of cover",
+        "keep adult artwork off my status",
     ),
     SettingsSearchId.MUSIC_SERVERS to listOf(
         "add a subsonic server address",

@@ -193,7 +193,7 @@
     <string name="settings_covers">Covers</string>
     <string name="settings_cover_sources">Cover sources</string>
     <string name="settings_discord_shows_the_cover_these_find">Discord shows the cover these find</string>
-    <string name="settings_none_are_on_so_discord_shows_no">None are on, so Discord shows no picture</string>
+    <string name="settings_none_are_on_so_discord_shows_no">None are on, so many songs show no picture</string>
     <string name="settings_your_music_on_discord">Your music on Discord</string>
     <string name="settings_approve_inami_on_discords_page_then_come">Approve Inami on Discord\'s page, then come back here.</string>
     <string name="settings_signing_you_in">Signing you in</string>
