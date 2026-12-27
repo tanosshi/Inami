@@ -14,15 +14,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.Tab
@@ -52,12 +56,14 @@ import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.cardShape
+import com.tanos.inami.designsystem.theme.partCorner
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.shell.settings.home.ManageTabsSheet
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.BottomBarStyle
+import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.CornerSettings
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.ReduceMotion
@@ -307,14 +313,34 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
                     .background(color),
             )
         }
-        TabIndicatorStyle.PILL -> Box(
-            modifier = Modifier
-                .clip(badgeShape)
-                .background(color.copy(alpha = 0.16f))
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center,
+        TabIndicatorStyle.PILL -> Row(
+            modifier = Modifier.height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(stringResource(R.string.settings_tab), style = MaterialTheme.typography.labelLarge, color = color)
+            Box(
+                modifier = Modifier
+                    .clip(badgeShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(R.string.settings_tab),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+            val outer = partCorner(CornerPart.FLOATING_BAR)
+            val inner = minOf(outer, 6.dp)
+            Box(
+                Modifier
+                    .width(28.dp)
+                    .fillMaxHeight()
+                    .background(
+                        color.copy(alpha = 0.16f),
+                        RoundedCornerShape(topStart = inner, topEnd = outer, bottomEnd = outer, bottomStart = inner),
+                    ),
+            )
         }
     }
 }
