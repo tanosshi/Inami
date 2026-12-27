@@ -1,2 +1,6 @@
 # Every bundled plugin file has its checksum in index.json, so a checkout must not change line ends.
 core/data/src/main/assets/plugins/** -text
+
+# Scripts break with the wrong line ends.
+*.sh text eol=lf
+*.cmd text eol=crlf
