@@ -137,6 +137,7 @@ class TopLevelBackStack(
 
 fun keyId(key: NavKey): String = when (key) {
     Home -> "home"
+    Library -> "library"
     Tracks -> "tracks"
     Albums -> "albums"
     Artists -> "artists"
@@ -227,6 +228,7 @@ fun keyId(key: NavKey): String = when (key) {
 
 fun resolveKey(id: String): NavKey? = when {
     id == "home" -> Home
+    id == "library" -> Library
     id == "tracks" -> Tracks
     id == "albums" -> Albums
     id == "artists" -> Artists

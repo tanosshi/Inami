@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 data object Home : NavKey
 
 @Serializable
+data object Library : NavKey
+
+@Serializable
 data object Tracks : NavKey
 
 @Serializable
@@ -221,6 +224,7 @@ data object CornerEditor : NavKey
 
 fun LibraryTab.toNavKey(): NavKey = when (this) {
     LibraryTab.HOME -> Home
+    LibraryTab.LIBRARY -> Library
     LibraryTab.TRACKS -> Tracks
     LibraryTab.ALBUMS -> Albums
     LibraryTab.ARTISTS -> Artists

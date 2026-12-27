@@ -21,6 +21,7 @@ class NavigationLogicTest {
 
         val keys = listOf(
             Home,
+            Library,
             Tracks,
             Albums,
             Artists,

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
@@ -26,6 +28,7 @@ data class RouteMeta(val label: String, val icon: ImageVector, val outlinedIcon:
 
 fun routeMeta(key: NavKey): RouteMeta = when (key) {
     Home -> RouteMeta("Home", Icons.Filled.Home, Icons.Outlined.Home)
+    Library -> RouteMeta("Library", Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic)
     Tracks -> RouteMeta("Tracks", Icons.Filled.MusicNote, Icons.Outlined.MusicNote)
     Albums -> RouteMeta("Albums", Icons.Filled.Album, Icons.Outlined.Album)
     Artists -> RouteMeta("Artists", Icons.Filled.Person, Icons.Outlined.Person)

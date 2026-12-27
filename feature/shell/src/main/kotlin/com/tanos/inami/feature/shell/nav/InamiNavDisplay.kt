@@ -31,6 +31,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
+import com.tanos.inami.feature.library.browse.TrackSelectionController
 import com.tanos.inami.feature.library.insight.MusicInsightScreen
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.library.picker.SongPickerScreen
@@ -56,6 +57,7 @@ import com.tanos.inami.feature.shell.screens.FoldersScreen
 import com.tanos.inami.feature.shell.screens.GenreDetailScreen
 import com.tanos.inami.feature.shell.screens.GenresScreen
 import com.tanos.inami.feature.shell.screens.HomeScreen
+import com.tanos.inami.feature.shell.screens.LibraryScreen
 import com.tanos.inami.feature.shell.screens.MostPlayedScreen
 import com.tanos.inami.feature.shell.screens.OnThisDayRoute
 import com.tanos.inami.feature.shell.screens.PlaylistCrossSyncScreen
@@ -63,6 +65,7 @@ import com.tanos.inami.feature.shell.screens.PlaylistDetailScreen
 import com.tanos.inami.feature.shell.screens.PlaylistsScreen
 import com.tanos.inami.feature.shell.screens.PushedFavouritesScreen
 import com.tanos.inami.feature.shell.screens.PushedGenresScreen
+import com.tanos.inami.feature.shell.screens.PushedLibraryPage
 import com.tanos.inami.feature.shell.screens.RecentlyAddedRoute
 import com.tanos.inami.feature.shell.screens.RecentlyPlayedScreen
 import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
@@ -85,6 +88,7 @@ import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
 import com.tanos.inami.feature.shell.settings.look.CornerEditorScreen
 import com.tanos.inami.feature.shell.settings.settingsCategory
 import com.tanos.inami.feature.shell.settings.songinfo.SongInfoRoute
+import com.tanos.inami.feature.shell.shells.HabitDataSettings
 import com.tanos.inami.feature.shell.storage.StorageRoute
 import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
@@ -140,6 +144,15 @@ fun InamiNavDisplay(
     val tracker = rememberNavMotionTracker(backStack)
     val shiftPx = with(LocalDensity.current) { SharedAxisShift.roundToPx() }
     val bottomClearance = contentPadding.calculateBottomPadding()
+    val libraryPage: @Composable (NavKey, @Composable (Modifier, PaddingValues, TrackSelectionController) -> Unit) -> Unit = { route, page ->
+        PushedLibraryPage(
+            route = route,
+            onNavigateUp = { onNavigateBack() },
+            onFixHabitData = { backStack.add(HabitDataSettings) },
+            contentPadding = contentPadding,
+            content = page,
+        )
+    }
     val detailEntries = backStack.detailEntries
     if (detailEntries.isEmpty()) return
     NavDisplay(
@@ -189,27 +202,35 @@ fun InamiNavDisplay(
                     onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
                 )
             }
-            entry<Tracks> {
-                TracksScreen(
-                    contentPadding = contentPadding,
-                    onOpenFolderPicker = { backStack.add(FolderPicker) },
-                    onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
-                    onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
-                    onOpenProperties = { id -> backStack.add(SongProperties(id)) },
-                )
+            entry<Library> { LibraryScreen(onOpenPage = backStack::add, contentPadding = contentPadding) }
+            entry<Tracks> { key ->
+                libraryPage(key) { pageModifier, pagePadding, selection ->
+                    TracksScreen(
+                        modifier = pageModifier,
+                        contentPadding = pagePadding,
+                        onOpenFolderPicker = { backStack.add(FolderPicker) },
+                        onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+                        onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                        onOpenProperties = { id -> backStack.add(SongProperties(id)) },
+                        selectionController = selection,
+                    )
+                }
             }
-            entry<Playlists> {
-                PlaylistsScreen(
-                    onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
-                    onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
-                    onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
-                    onOpenBulkImport = { backStack.add(BulkPlaylistImport) },
-                    onOpenLikedSongs = { backStack.add(LikedSongs) },
-                    onOpenOnlinePlaylist = { pl ->
-                        backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
-                    },
-                    contentPadding = contentPadding,
-                )
+            entry<Playlists> { key ->
+                libraryPage(key) { pageModifier, pagePadding, _ ->
+                    PlaylistsScreen(
+                        onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
+                        onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+                        onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
+                        onOpenBulkImport = { backStack.add(BulkPlaylistImport) },
+                        onOpenLikedSongs = { backStack.add(LikedSongs) },
+                        onOpenOnlinePlaylist = { pl ->
+                            backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
+                        },
+                        modifier = pageModifier,
+                        contentPadding = pagePadding,
+                    )
+                }
             }
             entry<BulkPlaylistImport> {
                 com.tanos.inami.feature.library.playlist.BulkPlaylistImportScreen(
@@ -289,16 +310,19 @@ fun InamiNavDisplay(
                     },
                 )
             }
-            entry<Folders> {
-                FoldersScreen(
-                    contentPadding = contentPadding,
-                    onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
-                    onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
-                    onOpenProperties = { id -> backStack.add(SongProperties(id)) },
-                    onOpenFolderPicker = { backStack.add(FolderPicker) },
-                    onOpenTaildrive = { backStack.add(TaildriveBrowser) },
-                    onOpenServers = { backStack.add(MusicServers) },
-                )
+            entry<Folders> { key ->
+                libraryPage(key) { pageModifier, pagePadding, _ ->
+                    FoldersScreen(
+                        modifier = pageModifier,
+                        contentPadding = pagePadding,
+                        onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+                        onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                        onOpenProperties = { id -> backStack.add(SongProperties(id)) },
+                        onOpenFolderPicker = { backStack.add(FolderPicker) },
+                        onOpenTaildrive = { backStack.add(TaildriveBrowser) },
+                        onOpenServers = { backStack.add(MusicServers) },
+                    )
+                }
             }
             entry<Genres> {
                 GenresScreen(
@@ -349,11 +373,13 @@ fun InamiNavDisplay(
                 )
             }
 
-            entry<Albums> {
-                if (twoPane) {
-                    AlbumsTwoPane(contentPadding = contentPadding)
-                } else {
-                    AlbumsScreen(onOpen = onOpenAlbum, contentPadding = contentPadding)
+            entry<Albums> { key ->
+                libraryPage(key) { pageModifier, pagePadding, _ ->
+                    if (twoPane) {
+                        AlbumsTwoPane(modifier = pageModifier, contentPadding = pagePadding)
+                    } else {
+                        AlbumsScreen(onOpen = onOpenAlbum, modifier = pageModifier, contentPadding = pagePadding)
+                    }
                 }
             }
             entry<AlbumDetail> { key ->
@@ -378,11 +404,13 @@ fun InamiNavDisplay(
                 )
             }
 
-            entry<Artists> {
-                if (twoPane) {
-                    ArtistsTwoPane(contentPadding = contentPadding)
-                } else {
-                    ArtistsScreen(onOpen = onOpenArtist, contentPadding = contentPadding)
+            entry<Artists> { key ->
+                libraryPage(key) { pageModifier, pagePadding, _ ->
+                    if (twoPane) {
+                        ArtistsTwoPane(modifier = pageModifier, contentPadding = pagePadding)
+                    } else {
+                        ArtistsScreen(onOpen = onOpenArtist, modifier = pageModifier, contentPadding = pagePadding)
+                    }
                 }
             }
             entry<ArtistDetail> { key ->
@@ -789,7 +817,7 @@ private fun OnlinePlaylistPage(
 }
 
 private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
-    Home, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle, Help,
+    Home, Library, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle, Help,
     is AccountLogin, MostPlayed, MusicInsight, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
     is SettingsCategoryDetail, is AlbumDetail, is ArtistDetail, is ArtistOnlineSongs, is ArtistLocalSongs,
     is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, LikedSongs, is SpotifyPlaylistOpen, is GenreDetail, is SongProperties,
@@ -821,9 +849,9 @@ private fun NotAvailableForThisLibrary(route: NavKey, policy: com.tanos.inami.ap
 }
 
 @Composable
-private fun AlbumsTwoPane(contentPadding: PaddingValues) {
+private fun AlbumsTwoPane(modifier: Modifier, contentPadding: PaddingValues) {
     var selected by remember { mutableStateOf<AlbumDetail?>(null) }
-    Row(modifier = Modifier.fillMaxSize()) {
+    Row(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(0.4f).fillMaxSize()) {
             AlbumsScreen(onOpen = { selected = it }, contentPadding = contentPadding)
         }
@@ -835,9 +863,9 @@ private fun AlbumsTwoPane(contentPadding: PaddingValues) {
 }
 
 @Composable
-private fun ArtistsTwoPane(contentPadding: PaddingValues) {
+private fun ArtistsTwoPane(modifier: Modifier, contentPadding: PaddingValues) {
     var selected by remember { mutableStateOf<ArtistDetail?>(null) }
-    Row(modifier = Modifier.fillMaxSize()) {
+    Row(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(0.4f).fillMaxSize()) {
             ArtistsScreen(onOpen = { selected = it }, contentPadding = contentPadding)
         }

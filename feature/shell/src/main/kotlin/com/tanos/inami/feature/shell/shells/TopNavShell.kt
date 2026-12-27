@@ -4,9 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.material3.IconToggleButton
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.material3.IconButtonDefaults
 import com.tanos.inami.designsystem.InamiMotion
@@ -45,19 +42,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -84,7 +75,6 @@ import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.InamiSwipeLinkedTabRow
 import com.tanos.inami.designsystem.component.InamiTabPager
 import com.tanos.inami.feature.library.browse.LibraryEntityType
-import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.hasActiveSortOrFilter
 import com.tanos.inami.feature.library.browse.rememberTrackSelectionController
@@ -92,9 +82,6 @@ import com.tanos.inami.feature.shell.nav.InamiNavDisplay
 import com.tanos.inami.feature.shell.nav.Albums
 import com.tanos.inami.feature.shell.nav.Artists
 import com.tanos.inami.feature.shell.nav.Playlists
-import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
-import com.tanos.inami.feature.shell.settings.SettingsCategory
-import com.tanos.inami.feature.shell.settings.SettingsSearchId
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.TOP_NAV_ROUTES
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
@@ -134,7 +121,7 @@ fun TopNavShell(
     showProfileAction: Boolean = true,
     profileBadgeCount: Int = 0,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
-    tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
+    tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.PILL,
     navRailSide: NavRailSide = NavRailSide.LEFT,
     onOpenSettings: () -> Unit = {},
     showDownloadsAction: Boolean = false,
@@ -154,8 +141,6 @@ fun TopNavShell(
     val songSortFilter = libraryViewModel.sortFilterState.collectAsStateWithLifecycle().value
     val playlistSortFilter = libraryViewModel.playlistSortFilterState.collectAsStateWithLifecycle().value
     val librarySortFilter = if (backStack.topLevelRoute == Playlists) playlistSortFilter else songSortFilter
-    val skipAwareRanking = libraryViewModel.skipAwareRanking.collectAsStateWithLifecycle().value
-    val habitReadiness = libraryViewModel.habitReadiness.collectAsStateWithLifecycle().value
     val showLibrarySortFilterIndicator = librarySortFilter.hasActiveSortOrFilter()
     val showLibrarySortFilter = remember { mutableStateOf(false) }
     val visibleTabs = topNavRoutesWithTransientSelection(tabs, backStack.topLevelRoute)
@@ -334,51 +319,7 @@ fun TopNavShell(
                         label = "trackSelectionHeader",
                     ) { selecting ->
                         if (selecting) {
-                            TopAppBar(
-                                navigationIcon = {
-                                    InamiTooltip("Close selection") {
-                                        IconButton(onClick = { haptic.sectionClose(); trackSelection.clear() }, shapes = IconButtonDefaults.shapes()) {
-                                            Icon(Icons.Filled.Close, contentDescription = "Close selection")
-                                        }
-                                    }
-                                },
-                                title = {
-                                    AnimatedContent(
-                                        targetState = trackSelection.selectedIds.size,
-                                        transitionSpec = {
-                                            val up = targetState > initialState
-                                            (slideInVertically(motion.fastSpatial()) { if (up) it else -it } + fadeIn(motion.fastEffects())) togetherWith
-                                                (slideOutVertically(motion.fastSpatial()) { if (up) -it else it } + fadeOut(motion.fastEffects()))
-                                        },
-                                        label = "selectionCount",
-                                    ) { count ->
-                                        Text(
-                                            text = "$count selected",
-                                            style = MaterialTheme.typography.titleLargeEmphasized,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                },
-                                actions = {
-                                    val selectAllLabel = if (trackSelection.allSelected) "Deselect all tracks" else "Select all tracks"
-                                    InamiTooltip(selectAllLabel) {
-                                        IconToggleButton(
-                                            checked = trackSelection.allSelected,
-                                            onCheckedChange = { checked ->
-                                                haptic.toggleSwitch()
-                                                if (checked) trackSelection.selectAll() else trackSelection.clear()
-                                            },
-                                            shapes = IconButtonDefaults.toggleableShapes(),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (trackSelection.allSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                                contentDescription = selectAllLabel,
-                                            )
-                                        }
-                                    }
-                                },
-                            )
+                            TrackSelectionTopBar(trackSelection)
                         } else {
                             Column {
                                 val devicesAvailable = com.tanos.inami.app.rememberOtherDevicesAvailable()
@@ -424,28 +365,7 @@ fun TopNavShell(
                                             exit = fadeOut(motion.fastEffects()) +
                                                 shrinkHorizontally(motion.fastSpatial(), shrinkTowards = Alignment.End),
                                         ) {
-                                            InamiTooltip("Sort and filter") {
-                                                IconButton(onClick = { showLibrarySortFilter.value = true }, shapes = IconButtonDefaults.shapes()) {
-                                                    BadgedBox(
-                                                        badge = {
-                                                            androidx.compose.animation.AnimatedVisibility(
-                                                                visible = showLibrarySortFilterIndicator,
-                                                                enter = scaleIn(motion.fastSpatial()),
-                                                                exit = scaleOut(motion.fastSpatial()),
-                                                            ) { Badge() }
-                                                        },
-                                                    ) {
-                                                        Icon(
-                                                            Icons.Filled.FilterList,
-                                                            contentDescription = if (showLibrarySortFilterIndicator) {
-                                                                "Sort and filter, filters active"
-                                                            } else {
-                                                                "Sort and filter"
-                                                            },
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            SortFilterAction(active = showLibrarySortFilterIndicator) { showLibrarySortFilter.value = true }
                                         }
                                         SettingsOrProfileAction(
                                             showProfile = showProfileAction,
@@ -463,6 +383,18 @@ fun TopNavShell(
                                         selectedIndex = shownTab,
                                         indicatorStyle = tabIndicatorStyle,
                                         onTabClick = ::goToPage,
+                                        icon = { index, interactionSource, tint, fill, iconModifier ->
+                                            visibleTabs.getOrNull(index)?.let { route ->
+                                                NavTabIcon(
+                                                    meta = routeMeta(route),
+                                                    selected = index == shownTab,
+                                                    interactionSource = interactionSource,
+                                                    tint = tint,
+                                                    fill = fill,
+                                                    modifier = iconModifier,
+                                                )
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -596,35 +528,14 @@ fun TopNavShell(
     }
 
     if (showLibrarySortFilter.value && libraryEntityType != null) {
-        LibrarySortFilterSheet(
+        LibrarySortFilterHost(
             entityType = libraryEntityType,
-            current = librarySortFilter,
-            onApply = if (libraryEntityType == LibraryEntityType.PLAYLISTS) {
-                libraryViewModel::applyPlaylistSortFilter
-            } else {
-                libraryViewModel::applySortFilter
-            },
-            skipAwareRanking = skipAwareRanking,
-            habitReadiness = habitReadiness,
-            onFixHabitData = {
-                backStack.add(SettingsCategoryDetail(SettingsCategory.LIBRARY, SettingsSearchId.USUALLY_PLAYED_NOW.name))
-            },
-            years = when (libraryEntityType) {
-                LibraryEntityType.TRACKS -> libraryViewModel.songYears.collectAsStateWithLifecycle().value
-                LibraryEntityType.ALBUMS -> libraryViewModel.albumYears.collectAsStateWithLifecycle().value
-                else -> null
-            },
+            viewModel = libraryViewModel,
+            onFixHabitData = { backStack.add(HabitDataSettings) },
             onDismiss = { showLibrarySortFilter.value = false },
         )
     }
 }
-
-/**
- * A customizable tab row whose indicator is driven by the pager's exact scroll position.
- *
- * Keeping the indicator on the same position signal as the pages makes it follow a drag instead
- * of waiting for the destination page to become selected.
- */
 
 /** The profile picture stands in for the gear, so whatever waits behind either button is counted on the one that shows. */
 @Composable

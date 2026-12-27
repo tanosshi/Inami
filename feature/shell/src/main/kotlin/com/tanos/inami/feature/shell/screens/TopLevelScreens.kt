@@ -35,6 +35,7 @@ import com.tanos.inami.feature.shell.nav.GenreDetail
 import com.tanos.inami.feature.shell.nav.Genres
 import com.tanos.inami.feature.shell.nav.GenresDetail
 import com.tanos.inami.feature.shell.nav.Home
+import com.tanos.inami.feature.shell.nav.Library
 import com.tanos.inami.feature.shell.nav.LikedSongs
 import com.tanos.inami.feature.shell.nav.MostPlayed
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
@@ -248,6 +249,7 @@ fun TabPageContent(
             contentPadding = contentPadding,
             onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
         )
+        Library -> LibraryScreen(onOpenPage = backStack::add, contentPadding = contentPadding)
         Tracks -> TracksScreen(
             contentPadding = contentPadding,
             onOpenFolderPicker = { backStack.add(FolderPicker) },

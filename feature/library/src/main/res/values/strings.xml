@@ -4,4 +4,26 @@
     <string name="home_your_taste_description">Based on your listening</string>
     <string name="see_all_genres">See all</string>
     <string name="genre_tag_content_description">%1$s, genre</string>
+    <string name="library_hub_title">Your library</string>
+    <string name="library_hub_favourites">Favourites</string>
+    <string name="library_hub_playlists">Playlists</string>
+    <string name="library_hub_albums">Albums</string>
+    <string name="library_hub_artists">Artists</string>
+    <string name="library_hub_tracks">Tracks</string>
+    <string name="library_hub_genres">Genres</string>
+    <string name="library_hub_folders">Folders</string>
+    <string name="library_hub_recently_added">Recently added</string>
+    <string name="library_hub_downloads">Downloads</string>
+    <string name="library_hub_insights">Your insights</string>
+    <string name="library_hub_active_downloads">%1$d active</string>
+    <string name="library_hub_recently_played">Recently played</string>
+    <string name="library_hub_see_all">See all</string>
+    <string name="library_hub_loading_history">Loading recently played</string>
+    <string name="library_hub_nothing_played">Nothing played yet</string>
+    <string name="library_hub_nothing_played_hint">Songs you play show up here.</string>
+    <string name="library_hub_no_music">No music yet</string>
+    <string name="library_hub_no_music_hint">Pick the folders your music is in and it shows up here.</string>
+    <string name="library_hub_choose_folders">Choose folders</string>
+    <string name="library_hub_history_failed">Couldn\'t load what you played last.</string>
+    <string name="library_hub_try_again">Try again</string>
 </resources>

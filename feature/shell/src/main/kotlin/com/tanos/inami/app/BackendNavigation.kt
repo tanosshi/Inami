@@ -10,7 +10,7 @@ fun backendSupports(route: NavKey, policy: BackendUiPolicy): Boolean {
         Home, Settings, Help, PlayerLook, LyricsAppearance, NotificationStyle, ProgressBarStyles, EqualizerSettings,
         is SongInfoPage, is AccountLogin, StorageSense, DeviceCapabilities, is HeadGestures,
         is SettingsCategoryDetail -> true
-        Tracks, Albums, Artists, Genres, GenresDetail, Folders, Favourites, FavouritesDetail, Search, RecentlyAdded,
+        Library, Tracks, Albums, Artists, Genres, GenresDetail, Folders, Favourites, FavouritesDetail, Search, RecentlyAdded,
         is AlbumDetail, is ArtistDetail, is ArtistLocalSongs, is GenreDetail, is SongProperties ->
             policy.capabilities.libraryBrowsing
         Playlists, is PlaylistDetail -> policy.capabilities.playlistBrowsing

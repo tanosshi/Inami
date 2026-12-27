@@ -23,6 +23,7 @@ internal val MiniPlayer: BySelector = By.res("mini_player")
 internal val FullPlayer: BySelector = By.res("full_player")
 
 private val ListTags = mapOf("tracks" to TRACKS_LIST, "albums" to ALBUMS_GRID)
+private val LibraryTab: BySelector = By.res("tab_library")
 private val AnyTab: BySelector = By.res(Pattern.compile("tab_.*"))
 
 // Android restores `showFullPlayer` after a kill; a round ending in the player would start every later round there.
@@ -46,11 +47,20 @@ internal fun MacrobenchmarkScope.openTab(title: String) {
         closeFullPlayer()
     }
     val selector = By.res("tab_" + title.lowercase())
-    device.wait(Until.hasObject(AnyTab), TIMEOUT_MS)
-    staleSafe { (device.findObject(selector) ?: revealTab(selector))?.click() }
-        ?: click(By.text(Pattern.compile(Pattern.quote(title), Pattern.CASE_INSENSITIVE)))
+    // A page opened from the Library tab hides the tabs.
+    if (!device.wait(Until.hasObject(AnyTab), TIMEOUT_MS)) {
+        device.pressBack()
+        device.wait(Until.hasObject(AnyTab), TIMEOUT_MS)
+    }
+    staleSafe { (device.findObject(selector) ?: revealTab(selector))?.click() } ?: openFromLibrary(title)
     settle()
     ListTags[title.lowercase()]?.let { device.wait(Until.hasObject(By.res(it)), TIMEOUT_MS) }
+}
+
+/** New installs only have Home and Library as tabs; the other pages open from Library. */
+private fun MacrobenchmarkScope.openFromLibrary(title: String) {
+    tapIfPresent(LibraryTab)
+    click(By.text(Pattern.compile(Pattern.quote(title), Pattern.CASE_INSENSITIVE)))
 }
 
 internal fun MacrobenchmarkScope.tapIfPresent(selector: BySelector): Boolean {

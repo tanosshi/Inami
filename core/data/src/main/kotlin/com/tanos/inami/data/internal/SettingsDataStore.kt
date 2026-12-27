@@ -625,7 +625,12 @@ internal class SettingsDataStore(
         }
         fun setSongRecognitionConsent(given: Boolean) { prefs[Keys.SONG_RECOGNITION_CONSENT] = given }
         fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
-        fun setSetupCompleted(completed: Boolean) { prefs[Keys.SETUP_COMPLETED] = completed }
+        fun setSetupCompleted(completed: Boolean) {
+            // The key is only missing on a new install: running setup again stores false first.
+            val firstTime = completed && prefs[Keys.SETUP_COMPLETED] == null
+            if (firstTime && prefs[Keys.ENABLED_TABS] == null) setEnabledTabs(LibraryTab.NEW_INSTALL)
+            prefs[Keys.SETUP_COMPLETED] = completed
+        }
         fun setGoals(goals: Set<UserGoal>) { prefs[Keys.GOALS] = goals.mapTo(HashSet()) { it.name } }
 
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }

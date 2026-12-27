@@ -52,6 +52,7 @@ enum class BottomBarStyle {
 @Serializable
 enum class LibraryTab {
     HOME,
+    LIBRARY,
     TRACKS,
     ALBUMS,
     ARTISTS,
@@ -62,7 +63,11 @@ enum class LibraryTab {
     ;
 
     companion object {
+        /** For everyone who never picked their tabs, so an update leaves the row as it was. */
         val DEFAULT_ENABLED: List<LibraryTab> = listOf(HOME, TRACKS, ALBUMS, ARTISTS, PLAYLISTS)
+
+        /** Stored when setup is finished for the first time: Library already opens all the other pages. */
+        val NEW_INSTALL: List<LibraryTab> = listOf(HOME, LIBRARY)
     }
 }
 
