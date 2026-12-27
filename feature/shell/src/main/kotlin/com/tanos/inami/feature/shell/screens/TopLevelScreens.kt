@@ -125,8 +125,8 @@ fun TracksScreen(
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryTracksScreen(
-        onSongClick = { songId -> handoff.playSong(songId); onSongClick(songId) },
-        onShuffle = handoff::shuffleAll,
+        onSongClick = { songId -> handoff.playSong(songId, viewModel::filteredQueue); onSongClick(songId) },
+        onShuffle = { handoff.shuffleAll(viewModel::filteredQueue) },
         modifier = modifier.testTag("tracks_list"),
         contentPadding = contentPadding,
         onOpenFolderPicker = onOpenFolderPicker,

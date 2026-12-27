@@ -55,6 +55,11 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
     override fun observeSongCount(): Flow<Int> =
         libraryVisible().flatMapLatest { allowed -> if (allowed) dao.observeSongCount(deviceId) else flowOf(0) }
 
+    override fun observeSongYears(): Flow<Map<Int, Int>> =
+        libraryVisible().flatMapLatest { allowed ->
+            if (allowed) dao.observeSongYears(deviceId).map { rows -> rows.associate { it.year to it.songs } } else flowOf(emptyMap())
+        }
+
     override fun observeRecentlyAddedSongs(limit: Int): Flow<List<Song>> =
         songs(RemoteSongQuery(sort = SortOrder.DATE_ADDED_DESC), limit.coerceIn(1, OBSERVE_LIMIT))
 
@@ -342,6 +347,7 @@ internal fun SongPagingRequest.toRemoteSongQuery(): RemoteSongQuery {
         matchAnyFilter = !matchAllFilters,
         excludeUnknownArtist = excludeUnknownArtist,
         shuffleSeed = shuffleSeed,
+        releaseYears = releaseYears,
     )
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.library.model.mapContent
+import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.CollectionLayout
 
@@ -29,6 +30,17 @@ fun AlbumsScreen(
     val likedOnly = LibraryFilterOption.LIKED in sortFilter.filters
     val state = remember(rawState, likedOnly, favoriteIds) {
         rawState.mapContent { albums -> if (likedOnly) albums.filter { it.id in favoriteIds } else albums }
+    }
+    val nothingShown = state is UiState.Empty || (state as? UiState.Content)?.data?.isEmpty() == true
+    if (sortFilter.hasFilter && nothingShown) {
+        EmptyState(
+            message = "Nothing matches these filters",
+            hint = "Your albums are still here.",
+            actionLabel = "Clear filters",
+            onAction = { viewModel.applySortFilter(sortFilter.withoutFilters()) },
+            modifier = modifier,
+        )
+        return
     }
     InamiAlbumsContent(
         state = state,

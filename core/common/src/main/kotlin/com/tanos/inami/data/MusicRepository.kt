@@ -21,6 +21,10 @@ interface MusicRepository {
 
     fun observeSongCount(): Flow<Int> = observeSongs().map { it.size }
 
+    /** How many songs came out in each year; 0 stands for songs without one. */
+    fun observeSongYears(): Flow<Map<Int, Int>> =
+        observeSongs().map { songs -> songs.groupingBy(Song::year).eachCount() }
+
     fun observeSongs(songIds: List<Long>): Flow<List<Song>>
 
     fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>>

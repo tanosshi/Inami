@@ -609,6 +609,11 @@ fun TopNavShell(
             onFixHabitData = {
                 backStack.add(SettingsCategoryDetail(SettingsCategory.LIBRARY, SettingsSearchId.USUALLY_PLAYED_NOW.name))
             },
+            years = when (libraryEntityType) {
+                LibraryEntityType.TRACKS -> libraryViewModel.songYears.collectAsStateWithLifecycle().value
+                LibraryEntityType.ALBUMS -> libraryViewModel.albumYears.collectAsStateWithLifecycle().value
+                else -> null
+            },
             onDismiss = { showLibrarySortFilter.value = false },
         )
     }

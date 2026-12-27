@@ -76,6 +76,9 @@ internal class MusicRepositoryImpl @Inject constructor(
 ) : MusicRepository {
     override fun observeSongCount(): Flow<Int> = songDao.observeVisibleCount().distinctUntilChanged()
 
+    override fun observeSongYears(): Flow<Map<Int, Int>> =
+        songDao.observeYears().map { rows -> rows.associate { it.year to it.songs } }.distinctUntilChanged()
+
     override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
         songDao.observeAll()
             .map { rows ->

@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
 import com.tanos.inami.model.LibraryDisplaySettings
+import com.tanos.inami.model.ReleaseYears
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
 
@@ -65,7 +66,12 @@ data class LibrarySortFilterState(
     val filters: Set<LibraryFilterOption> = emptySet(),
     val filterMode: LibraryFilterMode = LibraryFilterMode.AND,
     val pinAutoPlaylists: Boolean = false,
+    val releaseYears: ReleaseYears = ReleaseYears(),
 ) {
+    val hasFilter: Boolean get() = filters.isNotEmpty() || !releaseYears.isEmpty
+
+    fun withoutFilters(): LibrarySortFilterState = copy(filters = emptySet(), releaseYears = ReleaseYears())
+
     fun toSortOrder(): SortOrder = when (field) {
         LibrarySortField.TITLE -> direction.choose(SortOrder.TITLE_ASC, SortOrder.TITLE_DESC)
         LibrarySortField.ARTIST -> direction.choose(SortOrder.ARTIST_ASC, SortOrder.ARTIST_DESC)
@@ -95,7 +101,7 @@ fun LibrarySortFilterState.withDateAddedSortPreset(): LibrarySortFilterState = c
 )
 
 fun LibrarySortFilterState.hasActiveSortOrFilter(): Boolean =
-    filters.isNotEmpty() ||
+    hasFilter ||
         field != LibrarySortField.TITLE &&
         field != LibrarySortField.ARTIST &&
         field != LibrarySortField.ALBUM

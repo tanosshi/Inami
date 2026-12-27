@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.Flow
 
 private const val DUPLICATE_BIND_CHUNK = 900
 
+data class SongYearRow(val year: Int, val songs: Int)
+
 @Dao
 interface SongDao {
     /** Bounded keyset pages for Remote; never materializes the entire local library. */
@@ -86,6 +88,9 @@ interface SongDao {
 
     @Query("SELECT COUNT(*) FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 AND duplicateOfId IS NULL")
     fun observeVisibleCount(): kotlinx.coroutines.flow.Flow<Int>
+
+    @Query("SELECT year, COUNT(*) AS songs FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 GROUP BY year")
+    fun observeYears(): Flow<List<SongYearRow>>
 
     @Query("SELECT * FROM songs WHERE id = :songId")
     fun observeById(songId: Long): Flow<SongEntity?>

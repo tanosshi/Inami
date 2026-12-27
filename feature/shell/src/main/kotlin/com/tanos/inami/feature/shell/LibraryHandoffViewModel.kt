@@ -24,9 +24,10 @@ class LibraryHandoffViewModel @Inject constructor(
         viewModelScope.launch { playlistRepository.recordPlaylistOpened(playlistId) }
     }
 
-    fun playSong(songId: Long) {
+    /** [filtered] gives the songs a filter leaves on screen, or null to play from the whole library. */
+    fun playSong(songId: Long, filtered: suspend () -> List<Song>? = { null }) {
         viewModelScope.launch {
-            val songs = musicRepository.observeSongs(SortOrder.TITLE_ASC).first()
+            val songs = filtered() ?: musicRepository.observeSongs(SortOrder.TITLE_ASC).first()
             playFrom(songs, songs.indexOfFirst { it.id == songId })
         }
     }
@@ -81,9 +82,9 @@ class LibraryHandoffViewModel @Inject constructor(
         playerController.setShuffleEnabled(true)
     }
 
-    fun shuffleAll() {
+    fun shuffleAll(filtered: suspend () -> List<Song>? = { null }) {
         viewModelScope.launch {
-            val songs = musicRepository.observeSongs(SortOrder.TITLE_ASC).first().shuffled()
+            val songs = (filtered() ?: musicRepository.observeSongs(SortOrder.TITLE_ASC).first()).shuffled()
             playFrom(songs, 0)
             playerController.setShuffleEnabled(true)
         }

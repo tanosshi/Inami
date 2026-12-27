@@ -100,6 +100,7 @@ fun TracksScreen(
         onOpenFolderPicker = onOpenFolderPicker,
         onShuffle = onShuffle,
         miniPlayerActive = miniPlayerActive,
+        onClearFilters = { viewModel.applySortFilter(sortFilter.withoutFilters()) }.takeIf { sortFilter.hasFilter },
         selectionActive = selection.isActive,
         selectionActions = {
             SelectionActionBar(
@@ -144,7 +145,6 @@ fun TracksScreen(
         )
     }
 
-    if (showPlaylistPicker) {
     editingTagsOf?.let { songIds ->
         BulkTagEditSheet(
             songIds = songIds,
@@ -155,6 +155,7 @@ fun TracksScreen(
         )
     }
 
+    if (showPlaylistPicker) {
         PlaylistPickerSheet(
             items = playlists.toPickerItems(),
             onSelect = { item ->

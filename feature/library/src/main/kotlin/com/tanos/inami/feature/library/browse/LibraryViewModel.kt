@@ -167,6 +167,17 @@ class LibraryViewModel @Inject constructor(
     suspend fun visibleTrackIds(): List<Long> =
         trackRequest.value?.let { musicRepository.songIds(it) }.orEmpty()
 
+    /** What a tap or Shuffle plays while a filter is on: the songs shown, in their order. Null when nothing is filtered. */
+    suspend fun filteredQueue(): List<Song>? {
+        if (!_sortFilterState.value.hasFilter) return null
+        return trackRequest.value?.let { musicRepository.queueSongs(it) }
+    }
+
+    /** Null until read. Only asked for while the filter sheet is open. */
+    val songYears: StateFlow<Map<Int, Int>?> = musicRepository.observeSongYears()
+        .catch { emit(emptyMap()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val pagedTracks: kotlinx.coroutines.flow.Flow<PagingData<SongListItem>> =
         combine(
             effectiveSortFilter,
@@ -187,6 +198,7 @@ class LibraryViewModel @Inject constructor(
                 }.orEmpty(),
                 excludeUnknownArtist = minimalEnabled,
                 shuffleSeed = shuffleSeed,
+                releaseYears = sortFilter.releaseYears,
             )
         }
             .distinctUntilChanged()
@@ -230,10 +242,19 @@ class LibraryViewModel @Inject constructor(
                 },
             _sortFilterState,
             habitScores,
-        ) { albums, sortFilter, scores -> sortAlbums(albums, sortFilter, scores.albums, shuffleSeed) }
+        ) { albums, sortFilter, scores -> 
+            val shown = if (sortFilter.releaseYears.isEmpty) albums else albums.filter { sortFilter.releaseYears.matches(it.year) }
+            sortAlbums(shown, sortFilter, scores.albums, shuffleSeed)
+        }
             .flowOn(defaultDispatcher)
             .map { it.toUiState() }
             .asUiStateFlow()
+
+    val albumYears: StateFlow<Map<Int, Int>?> = musicRepository.observeAlbums(SortOrder.TITLE_ASC)
+        .map { albums -> albums.groupingBy { it.year ?: 0 }.eachCount() }
+        .flowOn(defaultDispatcher)
+        .catch { emit(emptyMap()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val artists: StateFlow<UiState<List<Artist>>> =
         combine(

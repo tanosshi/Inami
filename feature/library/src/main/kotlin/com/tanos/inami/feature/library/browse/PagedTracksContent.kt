@@ -65,6 +65,8 @@ internal fun PagedTracksContent(
     onOpenFolderPicker: () -> Unit = {},
     onShuffle: () -> Unit = {},
     miniPlayerActive: Boolean = false,
+    /** Set while a filter is on, so an empty list isn't taken for an empty library. */
+    onClearFilters: (() -> Unit)? = null,
     selectionActive: Boolean = false,
     selectionActions: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -76,6 +78,13 @@ internal fun PagedTracksContent(
             hint = "Your library is unchanged. Try loading it again.",
             actionLabel = "Retry",
             onAction = songs::retry,
+            modifier = modifier,
+        )
+        refreshState is LoadState.NotLoading && songs.itemCount == 0 && onClearFilters != null -> EmptyState(
+            message = "Nothing matches these filters",
+            hint = "Your songs are still here.",
+            actionLabel = "Clear filters",
+            onAction = onClearFilters,
             modifier = modifier,
         )
         refreshState is LoadState.NotLoading && songs.itemCount == 0 -> EmptyState(

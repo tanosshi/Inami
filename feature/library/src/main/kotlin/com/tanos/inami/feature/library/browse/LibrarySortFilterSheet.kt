@@ -1,9 +1,14 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -36,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.HabitDataReadiness
+import com.tanos.inami.model.ReleaseYears
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
@@ -82,6 +89,8 @@ fun LibrarySortFilterSheet(
     skipAwareRanking: Boolean = false,
     habitReadiness: HabitDataReadiness? = null,
     onFixHabitData: (() -> Unit)? = null,
+    /** Songs or albums per release year, for the entities that can be filtered by it. */
+    years: Map<Int, Int>? = null,
 ) {
     val motion = InamiMotion.current
     val haptics = LocalHapticController.current
@@ -152,7 +161,7 @@ fun LibrarySortFilterSheet(
                 transitionSpec = InamiMotion.current.crossfade(),
                 contentAlignment = Alignment.TopStart,
                 label = "library-sort-filter-content",
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
             ) { filters ->
                 if (filters) {
                     FilterChoices(
@@ -165,6 +174,9 @@ fun LibrarySortFilterSheet(
                                 filters = staged.filters.toggle(option),
                             )
                         },
+                        years = years?.takeIf { entityType.filtersByYear },
+                        releaseYears = staged.releaseYears,
+                        onReleaseYearsChange = { staged = staged.copy(releaseYears = it) },
                     )
                 } else {
                     SortChoices(
@@ -353,10 +365,10 @@ private fun SortChoices(
                     onStateChange(state.copy(direction = direction))
                 },
                 label = { direction ->
-                    val byTime = state.field == LibrarySortField.LAST_PLAYED
+                    val byTime = state.field in NewestFirstFields
                     when (direction) {
                         LibrarySortDirection.ASCENDING -> if (byTime) "Oldest first" else "Ascending"
-                        LibrarySortDirection.DESCENDING -> if (byTime) "Latest first" else "Descending"
+                        LibrarySortDirection.DESCENDING -> if (byTime) if (state.field == LibrarySortField.YEAR) "Newest first" else "Latest first" else "Descending"
                     }
                 },
                 modifier = Modifier
@@ -367,9 +379,11 @@ private fun SortChoices(
     }
 }
 
-/** The song played longest ago is never what this sort is picked for. */
+private val NewestFirstFields = setOf(LibrarySortField.LAST_PLAYED, LibrarySortField.YEAR)
+
+/** The oldest is never what these sorts are picked for. */
 internal fun LibrarySortFilterState.withField(field: LibrarySortField): LibrarySortFilterState =
-    if (field == LibrarySortField.LAST_PLAYED && this.field != field) {
+    if (field in NewestFirstFields && this.field != field) {
         copy(field = field, direction = LibrarySortDirection.DESCENDING)
     } else {
         copy(field = field)
@@ -408,51 +422,120 @@ private fun FilterChoices(
     mode: LibraryFilterMode,
     onModeChange: (LibraryFilterMode) -> Unit,
     onToggle: (LibraryFilterOption) -> Unit,
+    years: Map<Int, Int>?,
+    releaseYears: ReleaseYears,
+    onReleaseYearsChange: (ReleaseYears) -> Unit,
 ) {
-    val haptics = LocalHapticController.current
-    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { option ->
-                val isSelected = option in selected
-                FilterChip(
-                    shape = cardShapes.extraLargeIncreased,
-                    selected = isSelected,
-                    onClick = {
-                        haptics.toggleSwitch()
-                        onToggle(option)
-                    },
-                    label = { Text(option.label) },
-                    leadingIcon = if (isSelected) {
-                        {
-                            Icon(
-                                Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
+                ChoiceChip(option.label, selected = option in selected) { onToggle(option) }
             }
         }
-        if (choices.size < 2) return@Column
-        Text(
-            text = "Match filters",
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-        )
-        InamiConnectedChoiceGroup(
-            options = LibraryFilterMode.entries,
-            selected = mode,
-            onSelect = { option ->
-                onModeChange(option)
-            },
-            label = { it.name },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (choices.size >= 2) {
+            Text(
+                text = "Match filters",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+            )
+            InamiConnectedChoiceGroup(
+                options = LibraryFilterMode.entries,
+                selected = mode,
+                onSelect = { option ->
+                    onModeChange(option)
+                },
+                label = { it.name },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (!years.isNullOrEmpty()) ReleaseYearChoices(years, releaseYears, onReleaseYearsChange)
     }
 }
+
+@Composable
+private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val haptics = LocalHapticController.current
+    FilterChip(
+        shape = cardShapes.extraLargeIncreased,
+        selected = selected,
+        onClick = {
+            haptics.toggleSwitch()
+            onClick()
+        },
+        label = { Text(label) },
+        leadingIcon = if (selected) {
+            {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            }
+        } else {
+            null
+        },
+    )
+}
+
+/** Decades that hold something, newest first. A chosen decade opens its single years underneath. */
+@Composable
+private fun ReleaseYearChoices(years: Map<Int, Int>, chosen: ReleaseYears, onChange: (ReleaseYears) -> Unit) {
+    val motion = InamiMotion.current
+    val decades = remember(years, chosen.decades) {
+        val counts = years.entries.groupBy({ ReleaseYears.decadeOf(it.key) }, { it.value }).mapValues { it.value.sum() }
+        // A decade that emptied since it was chosen stays, so it can be taken off again.
+        (counts.keys + chosen.decades).sortedDescending().map { it to (counts[it] ?: 0) }
+    }
+    Column(Modifier.padding(top = 20.dp)) {
+        Text("Released", style = MaterialTheme.typography.titleMediumEmphasized)
+        if (decades.all { it.first == ReleaseYears.UNKNOWN }) {
+            Text(
+                "Nothing here has a year yet. Enrich your songs or edit their tags to add one.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (chosen.isEmpty) return@Column
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            decades.forEach { (decade, count) ->
+                ChoiceChip(
+                    label = "${if (decade == ReleaseYears.UNKNOWN) "No year" else "${decade}s"} · ${"%,d".format(count)}",
+                    selected = decade in chosen.decades,
+                ) { onChange(chosen.toggleDecade(decade)) }
+            }
+        }
+        decades.forEach { (decade, _) ->
+            if (decade == ReleaseYears.UNKNOWN) return@forEach
+            key(decade) {
+                AnimatedVisibility(
+                    visible = decade in chosen.decades,
+                    enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
+                    exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+                ) {
+                    val inDecade = remember(years, decade, chosen.years) {
+                        (years.keys + chosen.years).filter { ReleaseYears.decadeOf(it) == decade }.distinct().sorted()
+                    }
+                    Column(Modifier.padding(top = 8.dp)) {
+                        Text(
+                            if (inDecade.none { it in chosen.years }) "${decade}s, every year" else "${decade}s, only",
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            inDecade.forEach { year ->
+                                ChoiceChip(year.toString(), selected = year in chosen.years) { onChange(chosen.toggleYear(year)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal val LibraryEntityType.filtersByYear: Boolean
+    get() = this == LibraryEntityType.TRACKS || this == LibraryEntityType.ALBUMS
 
 internal fun LibraryEntityType.availableSortFields(skipAwareRanking: Boolean): List<LibrarySortField> = when (this) {
     LibraryEntityType.TRACKS -> listOfNotNull(
@@ -541,6 +624,7 @@ internal fun LibrarySortFilterState.validFor(
     return copy(
         field = field.takeIf(fields::contains) ?: fields.first(),
         filters = this.filters.intersect(filters),
+        releaseYears = if (entityType.filtersByYear) releaseYears else ReleaseYears(),
     )
 }
 

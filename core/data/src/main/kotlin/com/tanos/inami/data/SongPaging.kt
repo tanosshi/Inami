@@ -64,6 +64,7 @@ fun SongPagingRequest.toSqlQuery(folderUri: String? = null, limit: Int? = null, 
                 postfix = ")",
             ))
         }
+        releaseYears.sql("songs.year")?.let(::add)
     }
     limit?.let { require(it > 0); arguments += it }
 
@@ -96,7 +97,7 @@ private fun SongPagingRequest.orderByClause(): String = when (sortOrder) {
     SortOrder.DATE_ADDED_DESC -> "songs.dateAddedSec DESC, songs.id DESC"
     SortOrder.DATE_ADDED_ASC -> "songs.dateAddedSec ASC, songs.id ASC"
     SortOrder.YEAR_DESC -> "songs.year DESC, songs.sortTitle ASC, songs.id ASC"
-    SortOrder.YEAR_ASC -> "songs.year ASC, songs.sortTitle ASC, songs.id ASC"
+    SortOrder.YEAR_ASC -> "(songs.year <= 0) ASC, songs.year ASC, songs.sortTitle ASC, songs.id ASC"
     SortOrder.DURATION_ASC -> "songs.durationMs ASC, songs.sortTitle ASC, songs.id ASC"
     SortOrder.DURATION_DESC -> "songs.durationMs DESC, songs.sortTitle ASC, songs.id ASC"
     SortOrder.TRACK_NUMBER_ASC -> "songs.trackNumber ASC, songs.sortTitle ASC, songs.id ASC"

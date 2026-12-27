@@ -102,6 +102,7 @@ class SwitchingMusicRepository(private val active: StateFlow<InamiBackendService
     override fun observeSongs(sortOrder: SortOrder) = active.follow { it.music.observeSongs(sortOrder) }
     override fun observeRecentlyAddedSongs(limit: Int) = active.follow { it.music.observeRecentlyAddedSongs(limit) }
     override fun observeSongCount() = active.follow { it.music.observeSongCount() }
+    override fun observeSongYears() = active.follow { it.music.observeSongYears() }
     override fun observeSongs(songIds: List<Long>) = active.follow { it.music.observeSongs(songIds) }
     override fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>> = active.follow { it.music.pagedSongs(request) }
     override suspend fun queueSongs(request: SongPagingRequest) = current.queueSongs(request)

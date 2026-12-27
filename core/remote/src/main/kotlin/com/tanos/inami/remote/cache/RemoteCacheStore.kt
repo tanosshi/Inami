@@ -2,6 +2,7 @@ package com.tanos.inami.remote.cache
 
 import androidx.paging.PagingSource
 import androidx.room.RoomRawQuery
+import com.tanos.inami.model.ReleaseYears
 import com.tanos.inami.model.SortOrder
 import com.tanos.inami.model.excludeUnknownArtistSql
 import com.tanos.inami.remote.protocol.*
@@ -26,7 +27,10 @@ data class RemoteSongQuery(
     /** Hide songs whose artist is the local "<unknown>" placeholder; redacted (null) artists stay visible. */
     val excludeUnknownArtist: Boolean = false,
     val shuffleSeed: Long = 1,
+    val releaseYears: ReleaseYears = ReleaseYears(),
 )
+
+data class RemoteSongYearRow(val year: Int, val songs: Int)
 
 interface RemoteCacheStore {
     val dao: RemoteCacheDao
@@ -192,6 +196,7 @@ class RoomRemoteCacheStore(override val dao: RemoteCacheDao) : RemoteCacheStore 
         query.addedSinceMs?.let { quickFilters += "s.dateAddedMs >= ?"; args += it }
         if (quickFilters.isNotEmpty()) filters += quickFilters.joinToString(if (query.matchAnyFilter) " OR " else " AND ", "(", ")")
         if (query.excludeUnknownArtist) filters += "(s.artist IS NULL OR ${excludeUnknownArtistSql("s.artist")})"
+        query.releaseYears.sql("s.year")?.let { filters += it }
         val order = when (query.sort) {
             SortOrder.TITLE_ASC -> "s.title ASC"
             SortOrder.TITLE_DESC -> "s.title DESC"
@@ -201,7 +206,7 @@ class RoomRemoteCacheStore(override val dao: RemoteCacheDao) : RemoteCacheStore 
             SortOrder.ALBUM_DESC -> "s.album DESC"
             SortOrder.DATE_ADDED_ASC -> "s.dateAddedMs ASC"
             SortOrder.DATE_ADDED_DESC -> "s.dateAddedMs DESC"
-            SortOrder.YEAR_ASC -> "s.year ASC"
+            SortOrder.YEAR_ASC -> "(COALESCE(s.year, 0) <= 0) ASC, s.year ASC"
             SortOrder.YEAR_DESC -> "s.year DESC"
             SortOrder.DURATION_ASC -> "s.durationMs ASC"
             SortOrder.DURATION_DESC -> "s.durationMs DESC"

@@ -17,6 +17,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import com.tanos.inami.model.ReleaseYears
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +42,19 @@ class MusicRepositoryPagingTest {
         assertTrue(sql.contains("LOWER(TRIM(songs.artist)) NOT IN ('<unknown>', 'unknown artist')"))
         assertTrue(sql.contains("ORDER BY playCount DESC, songs.sortTitle ASC, songs.id ASC"))
         assertFalse(sql.contains("LIMIT"))
+    }
+
+    @Test
+    fun `release years narrow the list whatever the other filters match`() {
+        val sql = SongPagingRequest(
+            sortOrder = SortOrder.YEAR_ASC,
+            filters = setOf(SongLibraryFilter.DOWNLOADED, SongLibraryFilter.NEVER_PLAYED),
+            matchAllFilters = false,
+            releaseYears = ReleaseYears(decades = setOf(1990)),
+        ).toSqlQuery().sql
+
+        assertTrue(sql.contains(") AND (songs.year BETWEEN 1990 AND 1999)"))
+        assertTrue(sql.contains("ORDER BY (songs.year <= 0) ASC, songs.year ASC"))
     }
 
     @Test
