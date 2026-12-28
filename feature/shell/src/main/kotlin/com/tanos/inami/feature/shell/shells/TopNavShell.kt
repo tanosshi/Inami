@@ -121,7 +121,7 @@ fun TopNavShell(
     showProfileAction: Boolean = true,
     profileBadgeCount: Int = 0,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
-    tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.PILL,
+    tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     navRailSide: NavRailSide = NavRailSide.LEFT,
     onOpenSettings: () -> Unit = {},
     showDownloadsAction: Boolean = false,

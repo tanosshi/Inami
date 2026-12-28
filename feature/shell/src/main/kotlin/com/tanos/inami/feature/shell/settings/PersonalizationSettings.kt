@@ -242,7 +242,7 @@ private fun TabIndicatorStyleCard(selected: TabIndicatorStyle, onSelect: (TabInd
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(TabIndicatorStyle.UNDERLINE, TabIndicatorStyle.PILL).forEach { style ->
+            TabIndicatorStyle.entries.forEach { style ->
                 TabIndicatorTile(
                     style = style,
                     selected = style == selected,
@@ -293,7 +293,13 @@ private fun TabIndicatorTile(
             TabIndicatorSample(style = style, color = content)
         }
         Text(
-            if (style == TabIndicatorStyle.PILL) stringResource(R.string.settings_filled) else stringResource(R.string.settings_underline),
+            stringResource(
+                when (style) {
+                    TabIndicatorStyle.UNDERLINE -> R.string.settings_underline
+                    TabIndicatorStyle.PILL -> R.string.settings_filled
+                    TabIndicatorStyle.CONNECTED -> R.string.settings_tab_connected
+                },
+            ),
             style = MaterialTheme.typography.labelLarge,
             color = content,
         )
@@ -313,7 +319,16 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
                     .background(color),
             )
         }
-        TabIndicatorStyle.PILL -> Row(
+        TabIndicatorStyle.PILL -> Box(
+            modifier = Modifier
+                .clip(badgeShape)
+                .background(color.copy(alpha = 0.16f))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.settings_tab), style = MaterialTheme.typography.labelLarge, color = color)
+        }
+        TabIndicatorStyle.CONNECTED -> Row(
             modifier = Modifier.height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -321,7 +336,7 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
                 modifier = Modifier
                     .clip(badgeShape)
                     .background(MaterialTheme.colorScheme.primary)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -334,7 +349,7 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
             val inner = minOf(outer, 6.dp)
             Box(
                 Modifier
-                    .width(28.dp)
+                    .width(20.dp)
                     .fillMaxHeight()
                     .background(
                         color.copy(alpha = 0.16f),

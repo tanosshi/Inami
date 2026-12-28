@@ -686,6 +686,7 @@
     <string name="settings_tab_indicator">Tab indicator</string>
     <string name="settings_filled">Filled</string>
     <string name="settings_underline">Underline</string>
+    <string name="settings_tab_connected">Connected</string>
     <string name="settings_tab">Tab</string>
     <string name="settings_show_running_tasks">Show running tasks</string>
     <string name="settings_how_downloads_scans_and_imports_show">How downloads, scans and imports show</string>

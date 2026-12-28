@@ -113,7 +113,7 @@ data class AppSettings(
     val reduceMotion: ReduceMotion = ReduceMotion.SYSTEM,
     val cornerRadiusDp: Int? = null,
     @Serializable(with = CornerOverridesSerializer::class) val cornerOverrides: Map<CornerPart, Int> = emptyMap(),
-    val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.PILL,
+    val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     val navRailSide: NavRailSide = NavRailSide.LEFT,
     val bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
     val bottomBarLabels: Boolean = false,

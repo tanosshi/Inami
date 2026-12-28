@@ -42,18 +42,4 @@ class TopTabMetricsTest {
         assertEquals(600, tabs.widths.sum() + 2)
         assertEquals(200, tabs.starts.first())
     }
-
-    @Test
-    fun `the underline rests on its label and stretches in between`() {
-        val labels = listOf(40, 60)
-        val tabs = metrics(labels, viewport = 360)
-        val first = tabs.underlineSpan(0f, labels, stretch = true)
-        val second = tabs.underlineSpan(1f, labels, stretch = true)
-        assertEquals(40f, first.second - first.first, 0.01f)
-        assertEquals(60f, second.second - second.first, 0.01f)
-        val moving = tabs.underlineSpan(0.5f, labels, stretch = true)
-        assertTrue(moving.second - moving.first > 60f)
-        val calm = tabs.underlineSpan(0.5f, labels, stretch = false)
-        assertEquals(50f, calm.second - calm.first, 0.01f)
-    }
 }

@@ -31,6 +31,9 @@ enum class ActivityIndicatorStyle {
 enum class TabIndicatorStyle {
     UNDERLINE,
     PILL,
+
+    /** Every tab in its own container, like a connected button group. */
+    CONNECTED,
 }
 
 /** Screen edge the navigation rail docks to on tablets and other wide windows. */
