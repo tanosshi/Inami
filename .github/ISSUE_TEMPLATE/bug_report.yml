@@ -1,0 +1,80 @@
+name: Bug report
+description: Something in Inami doesn't work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        I appreciate every kind of bug report!
+
+        Remember though! **Issues are public.** Don't post passwords, sign-in keys or anything else you want to keep private.
+        Found a security problem? Follow [SECURITY.md](https://github.com/tanosshi/Inami/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: And what did you expect to happen instead? Screenshots and recordings can be dropped in here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen too?
+      placeholder: |
+        1. Open the queue
+        2. Drag the second song to the top
+        3. The wrong song starts to play
+    validations:
+      required: true
+  - type: dropdown
+    id: how-often
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - It happened once
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where did the song come from?
+      description: Skip this if no song was involved.
+      multiple: true
+      options:
+        - A file on my phone
+        - YouTube Music
+        - SoundCloud
+        - Soulseek
+        - My own music server (Subsonic, Navidrome, Jellyfin)
+        - Another device (Remote or Taildrive)
+  - type: input
+    id: version
+    attributes:
+      label: Inami version
+      description: You can find it in Settings > About. And please include the source (GitHub, Google Play, etc.)
+      placeholder: 2027.1, from GitHub
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 9, Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from Inami
+      description: |
+        Settings > Help & diagnostics > Report a problem copies a report with the log and recent crashes. Paste it here.
+        Inami takes out sign-ins and email addresses, but song titles, file names and searches can still be in it, so read it first.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I looked through the open issues and this one isn't there yet
+          required: true

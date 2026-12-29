@@ -1,0 +1,51 @@
+name: Feature request
+description: An idea for something new, or something that could work better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for thinking along with me! Make sure to have one idea per request, please. :)
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you missing?
+      description: What do you want to do that Inami doesn't let you do, or makes harder than it should be?
+      placeholder: When I listen to a long album, I want to...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should it work?
+      description: Where would you look for it, and what happens when you use it? (Sketches and screenshots can be dropped in here.)
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      multiple: true
+      options:
+        - Player and queue
+        - Sound, equalizer and USB DACs
+        - Library, playlists and tags
+        - Search, streaming and downloads
+        - Lyrics and translation
+        - Look, themes and widgets
+        - Accounts and other devices
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do now instead?
+      description: Another app that does this well, or a way around it. Leave it empty if there is none.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I looked through the open issues and nobody asked for this yet
+          required: true

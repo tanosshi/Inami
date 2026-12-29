@@ -1,0 +1,35 @@
+name: Help and support
+description: A question about Inami, or something you can't get to work
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        No question is too small.
+
+        **Issues are public.** Don't post passwords, sign-in keys or anything else you want to keep private.
+        Does something clearly go wrong, like a crash? Then a bug report is the better place.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you need help with?
+      description: Tell what you want to do and where you get stuck. Screenshots can be dropped in here.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try already?
+      description: For example, the settings you changed or the steps you followed.
+  - type: input
+    id: version
+    attributes:
+      label: Inami version
+      description: You can find it in Settings > About. (Also mention where you installed Inami from)
+      placeholder: 2027.1, from GitHub
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      description: Is it about sound? Then name your headphones or DAC too.
+      placeholder: Pixel 9, Android 16
