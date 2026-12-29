@@ -7,6 +7,9 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -81,6 +84,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var interactionClock: UserInteractionClock
     private val notificationAction = mutableStateOf<String?>(null)
+    private var contentComposed = false
 
     override fun onUserInteraction() {
         super.onUserInteraction()
@@ -111,6 +115,7 @@ class MainActivity : ComponentActivity() {
         val installedSources = settingsRepository.observeSettings()
             .map { it.installedSources }
             .distinctUntilChanged()
+        keepSplashUntilComposed()
         setContent {
             var firstFrameReady by remember { mutableStateOf(false) }
             val sources by installedSources.collectAsStateWithLifecycle(InstalledSources())
@@ -128,6 +133,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.semantics { testTagsAsResourceId = true },
                     notificationAction = notificationAction.value,
                     onNotificationActionConsumed = { notificationAction.value = null },
+                    onContentComposed = { contentComposed = true },
                     onFirstFrameRendered = {
                         (application as InamiApplication).onFirstFrameRendered()
                         firstFrameReady = true
@@ -146,6 +152,19 @@ class MainActivity : ComponentActivity() {
                 controller?.let { RemotePairingApproval(it) }
             }
         }
+    }
+
+    /** The splash leaves with the first drawn frame, so drawing waits for the settings: no empty frame in between. */
+    private fun keepSplashUntilComposed() {
+        val content = findViewById<View>(android.R.id.content)
+        val deadline = SystemClock.uptimeMillis() + SPLASH_LIMIT_MS
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!contentComposed && SystemClock.uptimeMillis() < deadline) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -252,5 +271,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private companion object {
+        /** Settings that can't be read must not leave the splash up for good. */
+        const val SPLASH_LIMIT_MS = 1_000L
     }
 }

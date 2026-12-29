@@ -24,6 +24,7 @@ import com.tanos.inami.feature.shell.setup.rememberIsCar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ fun InamiAppContent(
     modifier: Modifier = Modifier,
     notificationAction: String? = null,
     onNotificationActionConsumed: () -> Unit = {},
+    onContentComposed: () -> Unit = {},
     onFirstFrameRendered: () -> Unit = {},
     appViewModel: AppViewModel = hiltViewModel(),
     albumColorViewModel: AlbumColorViewModel = hiltViewModel(),
@@ -58,9 +60,11 @@ fun InamiAppContent(
     val settingsState by appViewModel.settings.collectAsStateWithLifecycle()
     val settings = settingsState
     if (settings == null) {
-        Box(modifier = modifier.fillMaxSize().background(Color.Black))
+        // Nothing drawn: the launch window's own day or night colour stays until the theme is known.
+        Box(modifier = modifier.fillMaxSize())
         return
     }
+    SideEffect(onContentComposed)
 
     val albumSeed by albumColorViewModel.albumSeed.collectAsStateWithLifecycle()
     val applyAlbumColor = settings.syncThemeToAlbum && albumSeed != null

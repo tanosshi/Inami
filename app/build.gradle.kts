@@ -119,6 +119,9 @@ android {
     }
 }
 
+// The testers build is measured in place of the release, so it ships the same profiles.
+android.sourceSets.getByName("qa").baselineProfiles.srcDir("src/release/generated/baselineProfiles")
+
 baselineProfile {
     automaticGenerationDuringBuild = false
     dexLayoutOptimization = true

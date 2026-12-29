@@ -11,7 +11,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 
-internal const val PACKAGE = "com.tanos.inami"
+internal const val PACKAGE = "com.tanos.inami.full"
 internal const val TIMEOUT_MS = 3_000L
 private const val SETTLE_MS = 1_000L
 private const val FLING_DP_PER_S = 7_500

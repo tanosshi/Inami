@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.home
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -68,6 +69,7 @@ fun HomeDashboardScreen(
     val highlights by highlightsViewModel.state.collectAsStateWithLifecycle()
     val memories = remember(onThisDay) { HomeMemoriesState(onThisDay) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    ReportDrawnWhen { state.isLoaded }
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val lastFmState by lastFmViewModel.uiState.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
