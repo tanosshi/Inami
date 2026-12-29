@@ -607,10 +607,10 @@ private fun InamiShellContent(
                     PlayerFreshMixChip(playerBarViewModel, pages.showFreshMixPicker || pages.playerCardHidden, openFreshMixPicker)
                 }
             },
-            miniContent = {
+            miniContent = { onExpand ->
                 ShellMiniPlayer(
                     viewModel = playerBarViewModel,
-                    onClick = {},
+                    onClick = onExpand,
                     showSkipButton = settings.miniPlayerSkipButton,
                     playButtonFilled = settings.miniPlayerPlayButtonFilled,
                 )

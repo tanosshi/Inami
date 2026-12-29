@@ -9,6 +9,9 @@ import android.os.Vibrator
 import android.os.VibratorManager
 
 object PlaybackHaptics {
+    /** Follows the "Rich haptics" setting. Playback also vibrates while no screen is there to ask it. */
+    @Volatile
+    var enabled: Boolean = true
 
     private fun getVibrator(context: Context): Vibrator {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -22,6 +25,7 @@ object PlaybackHaptics {
 
     @SuppressLint("MissingPermission")
     private fun play(context: Context, effect: VibrationEffect) {
+        if (!enabled) return
         val vibrator = getVibrator(context)
         if (vibrator.hasVibrator()) {
             vibrator.vibrate(effect)

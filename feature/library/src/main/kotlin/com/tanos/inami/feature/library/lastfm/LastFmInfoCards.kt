@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.library.lastfm
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import java.net.URLEncoder
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -227,12 +230,25 @@ private fun Stat(value: String, label: String, emphasized: Boolean = false) {
     }
 }
 
+private fun lastFmTagUrl(tag: String): String = "https://www.last.fm/tag/" + URLEncoder.encode(tag, "UTF-8")
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Tags(tags: List<String>) {
     if (tags.isEmpty()) return
+    val uriHandler = LocalUriHandler.current
+    val haptic = LocalHapticController.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tags.forEach { tag -> SuggestionChip(onClick = {}, label = { Text(tag) }) }
+        tags.forEach { tag ->
+            SuggestionChip(
+                onClick = {
+                    haptic.quickClick()
+                    runCatching { uriHandler.openUri(lastFmTagUrl(tag)) }
+                },
+                label = { Text(tag) },
+                modifier = Modifier.semantics { onClick(label = "Open this tag on Last.fm", action = null) },
+            )
+        }
     }
 }
 

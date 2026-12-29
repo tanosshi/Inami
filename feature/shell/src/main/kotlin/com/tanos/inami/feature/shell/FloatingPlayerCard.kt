@@ -51,7 +51,7 @@ fun FloatingPlayerCard(
     onReopenAfterHidden: () -> Unit,
     hidden: Boolean,
     expandedContent: @Composable (onMinimize: () -> Unit) -> Unit,
-    miniContent: @Composable () -> Unit,
+    miniContent: @Composable (onExpand: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticController.current
@@ -124,7 +124,12 @@ fun FloatingPlayerCard(
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (mode == FloatingMode.MINIMIZED) {
-                    Box(Modifier.fillMaxSize().then(dragModifier)) { miniContent() }
+                    Box(Modifier.fillMaxSize().then(dragModifier)) {
+                        miniContent {
+                            haptic.quickClick()
+                            mode = FloatingMode.EXPANDED
+                        }
+                    }
                 } else {
                     expandedContent { mode = FloatingMode.MINIMIZED }
                 }

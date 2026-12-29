@@ -1,5 +1,8 @@
 package com.tanos.inami
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.network.http.ProviderDns
 import android.app.Application
 import android.content.Context
@@ -239,6 +242,12 @@ class InamiApplication : Application(), Configuration.Provider {
                 launch {
                     runStartupTask("Settings warm-up") {
                         settingsRepository.get().observeSettings().first()
+                    }
+                }
+                launch {
+                    runStartupTask("Haptics switch") {
+                        settingsRepository.get().observeSettings().map { it.expressiveVibrationsEnabled }.distinctUntilChanged()
+                            .collect { PlaybackHaptics.enabled = it }
                     }
                 }
                 launch {

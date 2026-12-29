@@ -1,5 +1,6 @@
 package com.tanos.inami.designsystem.component
 
+import com.tanos.inami.designsystem.util.formatLocalizedInteger
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -118,10 +119,10 @@ fun ProfileSheetContent(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatCell(Icons.Filled.PlayArrow, formatCount(state.totalScrobbles))
-                StatCell(Icons.Filled.Mic, formatCount(state.artistCount.toLong()))
-                StatCell(Icons.Filled.Album, formatCount(state.albumCount.toLong()))
-                StatCell(Icons.Filled.MusicNote, formatCount(state.trackCount.toLong()))
+                StatCell(Icons.Filled.PlayArrow, formatLocalizedInteger(state.totalScrobbles))
+                StatCell(Icons.Filled.Mic, formatLocalizedInteger(state.artistCount.toLong()))
+                StatCell(Icons.Filled.Album, formatLocalizedInteger(state.albumCount.toLong()))
+                StatCell(Icons.Filled.MusicNote, formatLocalizedInteger(state.trackCount.toLong()))
             }
         }
 
@@ -171,9 +172,6 @@ private fun StatCell(icon: ImageVector, label: String) {
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
     }
 }
-
-private fun formatCount(value: Long): String =
-    value.toString().reversed().chunked(3).joinToString(".").reversed()
 
 @Preview
 @Composable
