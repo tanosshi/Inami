@@ -10,6 +10,8 @@ import com.tanos.inami.data.PlaylistOfflineController
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.FeatureHealth
@@ -21,6 +23,7 @@ import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.ScanSource
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -43,6 +47,7 @@ class AppViewModel @Inject constructor(
     private val offlineController: Lazy<PlaylistOfflineController>,
     userMessages: UserMessages,
     val featureHealth: FeatureHealth,
+    @param:Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val libraryInitializationStarted = AtomicBoolean(false)
@@ -57,7 +62,7 @@ class AppViewModel @Inject constructor(
             )
 
     /** What became of something the user started, on whatever screen they are by then. */
-    val messages: Flow<String> = merge(userMessages.flow, flow { emitAll(offlineController.get().messages) })
+    val messages: Flow<String> = merge(userMessages.flow, flow { emitAll(offlineController.built().messages) })
 
     fun onFirstFrameRendered() {
         if (!libraryInitializationStarted.compareAndSet(false, true)) return
@@ -65,7 +70,7 @@ class AppViewModel @Inject constructor(
             supervisorScope {
                 launch {
                     try {
-                        libraryRepository.get().apply {
+                        libraryRepository.built().apply {
                             startWatchingForChanges()
                             refreshOnLaunch()
                         }
@@ -84,14 +89,14 @@ class AppViewModel @Inject constructor(
                             current.crossSyncTrigger == CrossSyncTrigger.ON_LAUNCH
                         ) {
                             runOptionalStartupTask("Playlist sync") {
-                                crossSyncRepository.get().syncInBackground()
+                                crossSyncRepository.built().syncInBackground()
                             }
                         }
                     }
                     launch {
                         if (current.streamingEnabled) {
                             runOptionalStartupTask("Playlist track cache warm-up") {
-                                youtubeMusicRepository.get().warmPlaylistTracksCache()
+                                youtubeMusicRepository.built().warmPlaylistTracksCache()
                             }
                         }
                     }
@@ -103,7 +108,7 @@ class AppViewModel @Inject constructor(
                 delay(STREAMING_CACHE_CHECK_INTERVAL_MS)
                 try {
                     settings.value?.let { current ->
-                        youtubeMusicRepository.get().onStreamingEngineState(current.streamingEnabled)
+                        youtubeMusicRepository.built().onStreamingEngineState(current.streamingEnabled)
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -113,6 +118,9 @@ class AppViewModel @Inject constructor(
             }
         }
     }
+
+    /** Off Main: building these opens saved logins, and the first screens would wait for the Keystore. */
+    private suspend fun <T> Lazy<T>.built(): T = withContext(defaultDispatcher) { get() }
 
     private suspend fun runOptionalStartupTask(
         taskName: String,

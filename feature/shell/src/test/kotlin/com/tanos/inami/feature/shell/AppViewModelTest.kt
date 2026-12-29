@@ -21,6 +21,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -130,6 +131,7 @@ class AppViewModelTest {
                 offlineController = Lazy { mockk<PlaylistOfflineController>(relaxed = true) },
                 userMessages = UserMessages(),
                 featureHealth = NoFeatureHealth,
+                defaultDispatcher = Dispatchers.Main,
             ),
         )
     }

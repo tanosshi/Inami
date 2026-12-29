@@ -21,7 +21,8 @@ internal class YtDlpRequestOptionsProviderImpl @Inject constructor(
     @ApplicationContext context: Context,
     private val settingsRepository: SettingsRepository,
 ) : YtDlpRequestOptionsProvider {
-    private val youtubeMusicPreferences = YouTubeMusicAuthPreferences.create(context)
+    // Opened on first use: the player depends on this class, and the Keystore would hold up the first screen.
+    private val youtubeMusicPreferences by lazy { YouTubeMusicAuthPreferences.create(context) }
 
     override suspend fun get(): YtDlpRequestOptions = YtDlpRequestOptions(
         customArguments = settingsRepository.observeSettings().first().ytDlpCustomArguments,

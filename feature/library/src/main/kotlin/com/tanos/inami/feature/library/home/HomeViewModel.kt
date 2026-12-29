@@ -109,7 +109,7 @@ class HomeViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
     streamedPlaysRepository: StreamedPlaysRepository,
-    private val youTubeMusicRepository: YouTubeMusicRepository,
+    youTubeMusicRepositoryProvider: Lazy<YouTubeMusicRepository>,
     private val streamingRepository: StreamingRepository,
     private val playerController: PlayerController,
     private val bridge: LastFmLibraryBridge,
@@ -129,9 +129,11 @@ class HomeViewModel @Inject constructor(
     private val events = Channel<HomeEvent>(Channel.BUFFERED)
     val eventFlow: Flow<HomeEvent> = events.receiveAsFlow()
 
-    // Resolved off Main: creating it initialises Tink, which a startup worker may already hold.
+    // Both resolved off Main: creating them initialises Tink, which a startup worker may already hold.
     private val lastFmRepository: Deferred<LastFmRepository> =
         viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
+    private val youTubeMusicRepository: Deferred<YouTubeMusicRepository> =
+        viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { youTubeMusicRepositoryProvider.get() }
 
     private val settings = settingsRepository.observeSettings()
 
@@ -261,7 +263,7 @@ class HomeViewModel @Inject constructor(
 
     private val youTubeTaste: Flow<YouTubeTaste> = combine(
         dataSources.map { HomeDataSource.YOUTUBE_MUSIC in it },
-        youTubeMusicRepository.connection.map { it is YouTubeMusicConnection.Connected }.distinctUntilChanged(),
+        flow { emitAll(youTubeMusicRepository.await().connection) }.map { it is YouTubeMusicConnection.Connected }.distinctUntilChanged(),
         youTubeVersion,
         settings.map { it.minimalQuickFilterEnabled }.distinctUntilChanged(),
     ) { enabled, connected, version, quickFilter -> YouTubeTasteQuery(enabled, connected, version, quickFilter) }
@@ -270,8 +272,8 @@ class HomeViewModel @Inject constructor(
             if (!query.enabled || !query.connected) return@mapLatest YouTubeTaste()
             val forced = query.version > 0
             kotlinx.coroutines.coroutineScope {
-                val history = async { youTubeMusicRepository.listeningHistory(preferCache = !forced).getOrDefault(emptyList()) }
-                val liked = async { youTubeMusicRepository.playlistTracks(LIKED_PLAYLIST, preferCache = !forced).getOrDefault(emptyList()) }
+                val history = async { youTubeMusicRepository.await().listeningHistory(preferCache = !forced).getOrDefault(emptyList()) }
+                val liked = async { youTubeMusicRepository.await().playlistTracks(LIKED_PLAYLIST, preferCache = !forced).getOrDefault(emptyList()) }
                 YouTubeTaste(
                     history = searchNames(history.await(), query.quickFilter),
                     liked = searchNames(liked.await(), query.quickFilter),

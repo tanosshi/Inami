@@ -73,11 +73,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 
 @UnstableApi
 @Singleton
@@ -227,7 +230,8 @@ class PlayerControllerImpl @Inject constructor(
             .distinctUntilChanged()
             .onEach { preferences.earlyStreamPreload = it }
             .launchIn(scope)
-        recommendationRepository.get().songRadioState
+        // Built off Main and after the player: it opens the YouTube Music login, which the first screen must not wait for.
+        flow { emitAll(withContext(defaultDispatcher) { recommendationRepository.get() }.songRadioState) }
             .onEach { radio ->
                 songRadio.onRadioStateChanged(radio)
                 session.state.value = session.state.value.copy(songRadioState = radio)
