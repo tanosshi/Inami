@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -72,11 +73,11 @@ internal class SoulseekChatRepository @Inject constructor(
     val account: StateFlow<String?> = accountFlow.asStateFlow()
 
     init {
-        appScope.launch(ioDispatcher) { accountFlow.compareAndSet(null, credentials.get()?.username) }
+        appScope.launch(ioDispatcher) { credentials.account.filterNotNull().collect { accountFlow.value = it.username } }
         appScope.launch(ioDispatcher) { networkState.serverEvents.collect(::handle) }
     }
 
-    fun refreshAccount() {
+    private fun refreshAccount() {
         accountFlow.value = credentials.get()?.username
     }
 

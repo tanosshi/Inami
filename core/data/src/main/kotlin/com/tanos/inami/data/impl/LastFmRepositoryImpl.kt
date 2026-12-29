@@ -120,9 +120,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private val profileState = MutableStateFlow(ProfileUiState())
     private val refreshMutex = Mutex()
     private val scrobbleMutex = Mutex()
-    private val pendingCount = MutableStateFlow(
-        runCatching { sessionStore.pendingFor(sessionStore.profile.value?.username).size }.getOrDefault(0),
-    )
+    private val pendingCount = MutableStateFlow(0)
     private val homeFeed = MutableStateFlow(LastFmHomeFeed())
     private val homeFeedMutex = Mutex()
 

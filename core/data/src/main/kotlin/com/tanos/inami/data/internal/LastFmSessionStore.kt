@@ -3,6 +3,7 @@
 package com.tanos.inami.data.internal
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -11,15 +12,36 @@ import com.tanos.inami.model.Scrobble
 import com.tanos.inami.network.lastfm.LastFmDebugLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-internal class LastFmSessionStore(context: Context) {
+/**
+ * Opens its files on first use. The player's dependencies include this store, and opening encrypted storage
+ * waits on the Android Keystore, which would hold up the first screen.
+ */
+internal class LastFmSessionStore(private val context: Context) {
 
-    private val securePrefs = runCatching {
+    private class Files(val secure: SharedPreferences?, val queue: SharedPreferences, val legacy: SharedPreferences)
+
+    private val files by lazy {
+        Files(
+            secure = openSecurePrefs(),
+            queue = context.getSharedPreferences(QUEUE_PREFS_NAME, Context.MODE_PRIVATE),
+            legacy = context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE),
+        ).also(::migrateQueue)
+    }
+    private val securePrefs get() = files.secure
+    private val queuePrefs get() = files.queue
+    private val legacyPrefs get() = files.legacy
+    private val encrypted get() = securePrefs != null
+    private val queueLock = Any()
+
+    private val _profile by lazy { MutableStateFlow(readProfile()) }
+    val profile: StateFlow<LastFmProfile?> get() = _profile
+
+    private fun openSecurePrefs(): SharedPreferences? = runCatching {
         val masterKey = MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
@@ -38,26 +60,19 @@ internal class LastFmSessionStore(context: Context) {
         )
         null
     }
-    private val queuePrefs = context.getSharedPreferences(QUEUE_PREFS_NAME, Context.MODE_PRIVATE)
-    private val legacyPrefs = context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
-    private val encrypted = securePrefs != null
-    private val queueLock = Any()
 
-    private val _profile = MutableStateFlow(readProfile())
-    val profile: StateFlow<LastFmProfile?> = _profile.asStateFlow()
-
-    init {
-        val migratedQueue = queuePrefs.getString(KEY_QUEUE, null)
-            ?: securePrefs?.getString(KEY_QUEUE, null)
-            ?: legacyPrefs.getString(KEY_QUEUE, null)
+    private fun migrateQueue(files: Files) {
+        val migratedQueue = files.queue.getString(KEY_QUEUE, null)
+            ?: files.secure?.getString(KEY_QUEUE, null)
+            ?: files.legacy.getString(KEY_QUEUE, null)
         if (!migratedQueue.isNullOrBlank()) {
-            queuePrefs.edit { putString(KEY_QUEUE, migratedQueue) }
+            files.queue.edit { putString(KEY_QUEUE, migratedQueue) }
         }
-        securePrefs?.edit { remove(KEY_QUEUE) }
-        legacyPrefs.edit { clear() }
+        files.secure?.edit { remove(KEY_QUEUE) }
+        files.legacy.edit { clear() }
         LastFmDebugLog.i(
             stage = "storage/init",
-            message = "Session store ready: encrypted=$encrypted, existingProfile=${_profile.value != null}",
+            message = "Session store ready: encrypted=${files.secure != null}",
         )
     }
 

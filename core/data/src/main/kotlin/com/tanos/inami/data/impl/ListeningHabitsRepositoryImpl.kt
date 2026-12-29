@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,7 +116,7 @@ internal class ListeningHabitsRepositoryImpl @Inject constructor(
     }
 
     private fun observeLastFmGate(): Flow<LastFmHabitSource> =
-        combine(settingsRepository.observeSettings(), sessionStore.profile) { settings, profile ->
+        combine(settingsRepository.observeSettings(), flow { emitAll(sessionStore.profile) }.flowOn(ioDispatcher)) { settings, profile ->
             when {
                 profile?.username.isNullOrBlank() -> LastFmHabitSource.NOT_CONNECTED
                 !settings.networking.lastFmTrackingEnabled -> LastFmHabitSource.TRACKING_OFF

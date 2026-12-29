@@ -24,7 +24,6 @@ import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SoulseekSearchResult
 import com.tanos.inami.provider.soulseek.chat.SoulseekChatRepository
 import com.tanos.inami.provider.soulseek.network.SoulseekClient
-import com.tanos.inami.provider.soulseek.presence.SoulseekPresence
 import com.tanos.inami.provider.soulseek.share.SoulseekGate
 import com.tanos.inami.provider.soulseek.share.SoulseekShareIndex
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekLoginException
@@ -59,7 +58,6 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private val networkGate: DownloadNetworkGate,
     private val chat: SoulseekChatRepository,
     private val shareIndex: SoulseekShareIndex,
-    private val presence: dagger.Lazy<SoulseekPresence>,
 ) : SoulseekRepository {
     private val accountState = MutableStateFlow<String?>(null)
     private val accountLoaded = AtomicBoolean(false)
@@ -80,7 +78,6 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             credentialStore.save(result.username, password)
             accountLoaded.set(true)
             accountState.value = result.username.ifBlank { username.trim() }
-            presence.get().accountChanged()
         }
     } catch (error: SoulseekLoginException) {
         throw clearInvalidSoulseekCredentials(error)
@@ -90,7 +87,6 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         credentialStore.clear()
         accountLoaded.set(true)
         accountState.value = null
-        presence.get().accountChanged()
         client.disconnect()
     }
 

@@ -10,7 +10,6 @@ import com.tanos.inami.model.SoulseekAccess
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.network.http.ConnectivityMonitor
 import com.tanos.inami.network.http.NetworkAccessPolicy
-import com.tanos.inami.provider.soulseek.chat.SoulseekChatRepository
 import com.tanos.inami.provider.soulseek.data.internal.SoulseekCredentialStore
 import com.tanos.inami.provider.soulseek.network.SoulseekClient
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekNetworkState
@@ -29,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -55,7 +55,6 @@ internal class SoulseekPresence @Inject constructor(
     private val settings: SoulseekShareSettings,
     private val index: SoulseekShareIndex,
     private val gate: SoulseekGate,
-    private val chat: SoulseekChatRepository,
     private val networkState: SoulseekNetworkState,
     private val connectivity: ConnectivityMonitor,
     settingsRepository: SettingsRepository,
@@ -63,7 +62,6 @@ internal class SoulseekPresence @Inject constructor(
     @param:ApplicationScope private val scope: CoroutineScope,
 ) {
     private val foreground = MutableStateFlow(false)
-    private val accountFlow = MutableStateFlow(credentials.get()?.username)
     private val phaseFlow = MutableStateFlow(PresencePhase.OFFLINE)
     private val elsewhere = MutableStateFlow(false)
     private val wishlistFlow = MutableStateFlow<Map<String, WishlistEntry>>(emptyMap())
@@ -89,14 +87,8 @@ internal class SoulseekPresence @Inject constructor(
     fun setForeground(visible: Boolean) {
         foreground.value = visible
         if (visible) {
-            accountChanged()
             index.refreshStarters()
         }
-    }
-
-    fun accountChanged() {
-        accountFlow.value = credentials.get()?.username
-        chat.refreshAccount()
     }
 
     fun reclaim() {
@@ -105,7 +97,7 @@ internal class SoulseekPresence @Inject constructor(
 
     private suspend fun run() {
         combine(
-            accountFlow,
+            credentials.account.filterNotNull().map { it.username }.distinctUntilChanged(),
             gate.standing.map { it.access != SoulseekAccess.SHARING_OFF }.distinctUntilChanged(),
             combine(foreground, settings.config.map { it.stayOnlineInBackground }.distinctUntilChanged(), enabled) { visible, background, on ->
                 on && (visible || background)
