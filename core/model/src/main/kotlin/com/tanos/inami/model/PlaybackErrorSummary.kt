@@ -34,6 +34,12 @@ data class PlaybackErrorSummary(
                     hint = "Change this in Settings › Accounts & sources › Hide AI music.",
                     canRetry = false,
                 )
+                "SECURITYEXCEPTION" in text -> PlaybackErrorSummary(
+                    title = "Inami can't open this file",
+                    message = "Android no longer lets Inami read the place this song is stored in.",
+                    hint = "Allow music access, or add the song's folder again in Settings › Library.",
+                    canRetry = true,
+                )
                 "SAME UNPLAYABLE" in text -> expiredStream
                 http == 403 || http == 401 -> PlaybackErrorSummary(
                     title = "The stream was refused",

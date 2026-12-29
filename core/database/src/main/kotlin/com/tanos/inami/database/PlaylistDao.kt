@@ -11,6 +11,14 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/** The playable copy [DuplicateResolver] kept for song `s`, when `s` itself can't be opened. */
+private const val STAND_IN_URI =
+    "SELECT k.mediaUri FROM songs k WHERE k.id = s.duplicateOfId AND k.isDeleted = 0 AND k.isUnavailable = 0"
+
+/** Song `s` can't play: its file is gone, or its source is closed and no other copy stands in. */
+private const val OUT_OF_REACH =
+    "((s.isDeleted = 1 AND s.duplicateOfId IS NULL) OR (s.isUnavailable = 1 AND NOT EXISTS ($STAND_IN_URI)))"
+
 @Dao
 interface PlaylistDao {
     @Query("SELECT * FROM smart_playlists WHERE id > :afterId ORDER BY id LIMIT :limit")
@@ -91,7 +99,8 @@ interface PlaylistDao {
     @Query(
         """
         SELECT s.id, s.title, s.artist, s.album, s.durationMs, s.artworkUri,
-               s.mediaUri, s.year, s.trackNumber, s.sizeBytes, s.dateAddedSec,
+               CASE WHEN s.isUnavailable = 1 THEN COALESCE(($STAND_IN_URI), s.mediaUri) ELSE s.mediaUri END AS mediaUri,
+               s.year, s.trackNumber, s.sizeBytes, s.dateAddedSec,
                COALESCE((SELECT COUNT(*) FROM play_events WHERE songId = s.id AND completed = 1), 0) AS playCount,
                (SELECT MAX(playedAtSec) FROM play_events WHERE songId = s.id AND completed = 1) AS lastPlayedSec
         FROM songs s
@@ -109,7 +118,7 @@ interface PlaylistDao {
         FROM playlist_songs ps
         JOIN songs s ON s.id = ps.songId
         WHERE NOT (
-            ((s.isDeleted = 1 AND s.duplicateOfId IS NULL) OR s.isUnavailable = 1)
+            $OUT_OF_REACH
             AND EXISTS (
                 SELECT 1 FROM cross_sync_remote_items i
                 LEFT JOIN cross_sync_playlist_links l
@@ -129,7 +138,7 @@ interface PlaylistDao {
         SELECT s.id FROM songs s
         JOIN playlist_songs ps ON ps.songId = s.id
         WHERE ps.playlistId = :playlistId
-          AND ((s.isDeleted = 1 AND s.duplicateOfId IS NULL) OR s.isUnavailable = 1)
+          AND $OUT_OF_REACH
         """,
     )
     fun observeUnavailablePlaylistSongIds(playlistId: Long): Flow<List<Long>>
@@ -152,8 +161,7 @@ interface PlaylistDao {
               JOIN songs s ON s.id = ps.songId
               WHERE ps.playlistId = CAST(SUBSTR(r.remotePlaylistId, 7) AS INTEGER)
                 AND ps.songId = r.localSongId
-                AND s.isUnavailable = 0
-                AND NOT (s.isDeleted = 1 AND s.duplicateOfId IS NULL)
+                AND NOT $OUT_OF_REACH
           )
         GROUP BY r.remotePlaylistId
         """,
@@ -317,8 +325,7 @@ interface PlaylistDao {
               JOIN songs s ON s.id = ps.songId
               WHERE ps.playlistId = links.localPlaylistId
                 AND ps.songId = items.localSongId
-                AND s.isUnavailable = 0
-                AND NOT (s.isDeleted = 1 AND s.duplicateOfId IS NULL)
+                AND NOT $OUT_OF_REACH
           )
         ORDER BY items.position ASC
         """,

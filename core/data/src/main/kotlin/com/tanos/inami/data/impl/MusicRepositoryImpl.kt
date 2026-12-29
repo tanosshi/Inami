@@ -144,7 +144,16 @@ internal class MusicRepositoryImpl @Inject constructor(
     override suspend fun titlePosition(letter: Char): Int =
         songDao.titlePosition(letter.uppercaseChar().toString())
 
-    override suspend fun getSongs(songIds: List<Long>): List<Song> = songsInOrder(songIds, songDao::getByIds)
+    override suspend fun getSongs(songIds: List<Long>): List<Song> =
+        songsInOrder(songIds) { ids -> withStandIns(songDao.getByIds(ids)) }
+
+    /** A song whose own file can't be opened plays from the copy that was kept for it. */
+    private suspend fun withStandIns(rows: List<SongEntity>): List<SongEntity> {
+        val keeperIds = rows.mapNotNull { row -> row.duplicateOfId.takeIf { row.isUnavailable } }
+        if (keeperIds.isEmpty()) return rows
+        val uris = songDao.getPlayableByIds(keeperIds.distinct()).associate { it.id to it.mediaUri }
+        return rows.map { row -> uris[row.duplicateOfId]?.takeIf { row.isUnavailable }?.let { row.copy(mediaUri = it) } ?: row }
+    }
 
     override suspend fun getPlayableSongs(songIds: List<Long>): List<Song> =
         songsInOrder(songIds, songDao::getPlayableByIds)

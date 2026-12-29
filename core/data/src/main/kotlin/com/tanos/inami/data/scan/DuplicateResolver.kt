@@ -37,7 +37,7 @@ internal fun resolveDuplicates(
  */
 private fun twinKeeper(rows: List<SongEntity>): SongEntity {
     val standing = rows.mapNotNullTo(HashSet()) { it.duplicateOfId }
-    return rows.maxWith(compareBy({ it.id in standing }, { "/tree/" in it.mediaUri }, { it.id }))
+    return rows.maxWith(compareBy({ !it.isUnavailable }, { it.id in standing }, { "/tree/" in it.mediaUri }, { it.id }))
 }
 
 private fun resolveSameSongs(songs: List<SongEntity>, rules: DuplicateRules): List<DuplicateGroup> {
@@ -80,8 +80,8 @@ private fun keeperOrder(keep: DuplicateKeepPreference): Comparator<SongEntity> {
         DuplicateKeepPreference.BEST_QUALITY -> quality.then(descriptive).then(tags)
         DuplicateKeepPreference.MOST_COMPLETE -> tags.then(quality).then(descriptive)
     }
-    // A file on the device always beats the online copy of the same song.
-    return compareBy<SongEntity> { !LibraryStreams.isStream(it.mediaUri) }.then(primary).thenBy { it.id }
+    // A copy that can't be opened never hides one that can. Then a file on the device beats the online copy.
+    return compareBy<SongEntity>({ !it.isUnavailable }, { !LibraryStreams.isStream(it.mediaUri) }).then(primary).thenBy { it.id }
 }
 
 private fun SongEntity.isLossless(): Boolean =

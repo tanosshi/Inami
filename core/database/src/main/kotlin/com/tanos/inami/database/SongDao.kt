@@ -252,10 +252,27 @@ interface SongDao {
     )
     suspend fun getActiveMissingTechMetadata(): List<SongEntity>
 
-    @Query("UPDATE songs SET isUnavailable = 1 WHERE isDeleted = 0 AND mediaUri LIKE 'content://media/%'")
-    suspend fun markMediaStoreSongsUnavailable(): Int
+    /** Every MediaStore row, hidden duplicates and recycled songs included: each can come back into the lists later. */
+    @Query(
+        "SELECT id FROM songs WHERE mediaUri >= 'content://media/' AND mediaUri < 'content://media0' " +
+            "AND isUnavailable = :unavailable",
+    )
+    suspend fun mediaStoreIds(unavailable: Boolean): List<Long>
 
-    /** Undoes [markMediaStoreSongsUnavailable]. A song whose server was removed doesn't come back with the phone's files. */
+    @Query("UPDATE songs SET isUnavailable = :unavailable WHERE id IN (:songIds)")
+    suspend fun setUnavailable(songIds: List<Long>, unavailable: Boolean)
+
+    /** Without audio access only the files in [readableIds] can be opened. Returns how many songs changed. */
+    @Transaction
+    suspend fun limitMediaStoreSongs(readableIds: Set<Long>): Int {
+        val lost = mediaStoreIds(unavailable = false).filterNot(readableIds::contains)
+        val regained = mediaStoreIds(unavailable = true).filter(readableIds::contains)
+        lost.chunked(DUPLICATE_BIND_CHUNK).forEach { setUnavailable(it, unavailable = true) }
+        regained.chunked(DUPLICATE_BIND_CHUNK).forEach { setUnavailable(it, unavailable = false) }
+        return lost.size + regained.size
+    }
+
+    /** Undoes [limitMediaStoreSongs]. A song whose server was removed doesn't come back with the phone's files. */
     @Query("UPDATE songs SET isUnavailable = 0 WHERE mediaUri NOT LIKE 'inami-stream:%'")
     suspend fun markAllAvailable(): Int
 

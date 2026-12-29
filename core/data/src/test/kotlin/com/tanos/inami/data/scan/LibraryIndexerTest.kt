@@ -5,11 +5,14 @@ import androidx.room.Room
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.internal.ReplayGainReader
 import com.tanos.inami.database.InamiDatabase
+import com.tanos.inami.database.PlaylistEntity
+import com.tanos.inami.database.PlaylistSongEntity
 import com.tanos.inami.model.DuplicateRules
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -102,6 +105,51 @@ class LibraryIndexerTest {
     }
 
     @Test
+    fun `without audio access the picked folder's copy is the one that shows`() = runBlocking {
+        val listed = own.copy(id = 9, sourceUri = "content://media/external/audio/media/9", title = "Downloaded")
+        val appMade = own.copy(id = 10, sourceUri = "content://media/external/audio/media/10", title = "Ours")
+        coEvery { mediaStore.fileKeys() } returns mapOf(9L to "primary:music/inami/song.flac")
+        indexer.index(listOf(listed, downloaded, own, appMade), everything)
+        indexer.hideDuplicates(DuplicateRules())
+
+        coEvery { mediaStore.fileKeys() } returns emptyMap()
+        assertEquals("hidden copies are out of reach too", 2, songs.limitMediaStoreSongs(setOf(appMade.id)))
+        indexer.hideDuplicates(DuplicateRules())
+        assertEquals(setOf(downloaded.id, appMade.id), playable())
+
+        indexer.index(emptyList(), foldersOnly)
+        indexer.index(listOf(downloaded))
+        indexer.hideDuplicates(DuplicateRules())
+        assertEquals("a folder added again plays", setOf(downloaded.id, appMade.id), playable())
+        assertEquals(0, songs.limitMediaStoreSongs(setOf(appMade.id)))
+
+        songs.markAllAvailable()
+        coEvery { mediaStore.fileKeys() } returns mapOf(9L to "primary:music/inami/song.flac")
+        indexer.hideDuplicates(DuplicateRules())
+        assertEquals("access given back shows one copy", setOf(downloaded.id, own.id, appMade.id), playable())
+    }
+
+    @Test
+    fun `a playlist plays the picked folder's copy while audio access is off`() = runBlocking {
+        val listed = own.copy(id = 9, sourceUri = "content://media/external/audio/media/9", title = "Downloaded")
+        indexer.index(listOf(listed, own, downloaded), everything)
+        val playlists = db.playlistDao()
+        val mix = playlists.insertPlaylist(PlaylistEntity(name = "Mix", createdAtSec = 1))
+        playlists.insertMembers(listOf(PlaylistSongEntity(mix, listed.id, 0), PlaylistSongEntity(mix, own.id, 1)))
+
+        songs.limitMediaStoreSongs(emptySet())
+        indexer.hideDuplicates(DuplicateRules())
+        val tracks = playlists.observePlaylistTracks(mix).first()
+        assertEquals(listOf(listed.id, own.id), tracks.map { it.id })
+        assertEquals(listOf(downloaded.sourceUri, own.sourceUri), tracks.map { it.mediaUri })
+        assertEquals("only the song without another copy is lost", listOf(own.id), playlists.observeUnavailablePlaylistSongIds(mix).first())
+
+        songs.markAllAvailable()
+        assertEquals(listOf(listed.sourceUri, own.sourceUri), playlists.observePlaylistTracks(mix).first().map { it.mediaUri })
+        assertEquals(emptyList<Long>(), playlists.observeUnavailablePlaylistSongIds(mix).first())
+    }
+
+    @Test
     fun `a quiet scan reports nothing`() = runBlocking {
         indexer.index(listOf(own), quiet = true)
         assertEquals(ScanState.Idle, indexer.scanState.value)
@@ -109,6 +157,8 @@ class LibraryIndexerTest {
     }
 
     private suspend fun shown() = songs.getAllActive().mapTo(HashSet()) { it.id }
+
+    private suspend fun playable() = songs.getAllActive().filterNot { it.isUnavailable }.mapTo(HashSet()) { it.id }
 
     private val own = item(1, "content://media/external/audio/media/1", "Mine")
     private val downloaded = item(-7, "$TREE/document/primary%3AMusic%2Finami%2Fsong.flac", "Downloaded")

@@ -205,13 +205,16 @@ internal class LibraryRepositoryImpl @Inject constructor(
         val previous = audioPermissionStateTracker.lastGranted()
         audioPermissionStateTracker.record(granted)
         when {
-            previous == null || previous == granted -> Unit
+            // Checked every time, not only when access is lost: a restored backup or an older version can hold songs
+            // that can't be opened. MediaStore still lists the files this app made itself.
             !granted -> {
-                songDao.markMediaStoreSongsUnavailable()
+                if (songDao.limitMediaStoreSongs(mediaStoreScanner.fileKeys().keys) > 0) hideDuplicatesIfEnabled()
                 Unit
             }
+            previous == null || previous == granted -> Unit
             else -> {
                 songDao.markAllAvailable()
+                hideDuplicatesIfEnabled()
                 val autoRescan = settingsStore.settings.first().autoRescanOnPermissionGrant
                 if (autoRescan) {
                     enqueueScan(source = ScanSource.MEDIA_STORE, removeMissing = true)
