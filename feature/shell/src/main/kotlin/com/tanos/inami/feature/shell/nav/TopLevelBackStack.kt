@@ -154,7 +154,6 @@ fun keyId(key: NavKey): String = when (key) {
     is SettingsCategoryDetail -> "settingsCategory:${key.category.name}|${encodeRoutePart(key.targetSettingId.orEmpty())}"
     Downloads -> "downloads"
     Search -> "search"
-    Help -> "help"
     is AlbumDetail -> "album:${encodeRoutePart(key.albumId)}"
     is ArtistDetail -> listOf(key.artistId, key.artistName.orEmpty(), key.imageUrl.orEmpty())
         .joinToString("|") { encodeRoutePart(it) }
@@ -182,7 +181,6 @@ fun keyId(key: NavKey): String = when (key) {
         .joinToString("|") { encodeRoutePart(it) }
         .let { "spotifyPlaylist:$it" }
     is GenreDetail -> "genre:${key.genreId}:${encodeRoutePart(key.genreName)}"
-    is TagEditor -> "tagEditor:${key.songId}"
     MetadataInspector -> "metaInspector"
     is SongInfoPage -> "songInfo:${key.page.name}"
     EqualizerSettings -> "equalizerSettings"
@@ -250,7 +248,6 @@ fun resolveKey(id: String): NavKey? = when {
     }
     id == "downloads" -> Downloads
     id == "search" -> Search
-    id == "help" -> Help
     id.startsWith("album:") -> AlbumDetail(decodeRoutePart(id.removePrefix("album:")))
     id.startsWith("artist:") -> id.removePrefix("artist:").split('|').let { parts ->
         ArtistDetail(
@@ -310,7 +307,6 @@ fun resolveKey(id: String): NavKey? = when {
             GenreDetail(genreId, decodeRoutePart(parts.getOrElse(1) { "" }))
         }
     }
-    id.startsWith("tagEditor:") -> id.removePrefix("tagEditor:").toLongOrNull()?.let(::TagEditor)
     id == "metaInspector" -> MetadataInspector
     id.startsWith("songInfo:") -> id.removePrefix("songInfo:").let { name ->
         SongInfoDestination.entries.firstOrNull { it.name == name }?.let(::SongInfoPage)

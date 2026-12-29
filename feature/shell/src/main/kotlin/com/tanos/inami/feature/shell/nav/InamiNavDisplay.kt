@@ -70,7 +70,6 @@ import com.tanos.inami.feature.shell.screens.RecentlyAddedRoute
 import com.tanos.inami.feature.shell.screens.RecentlyPlayedScreen
 import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
 import com.tanos.inami.feature.shell.screens.SongPropertiesScreen
-import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
@@ -476,9 +475,6 @@ fun InamiNavDisplay(
                     onConnectAccount = { backStack.add(AccountLogin(it)) },
                 )
             }
-            entry<TagEditor> { key ->
-                TagEditorScreen(key, onNavigateUp = { onNavigateBack() })
-            }
             entry<SmartPlaylistEditor> { key ->
                 SmartPlaylistEditorScreen(key, onNavigateUp = { onNavigateBack() })
             }
@@ -678,8 +674,6 @@ fun InamiNavDisplay(
                     trackOptionsSheet = searchTrackOptionsSheet,
                 )
             }
-            entry<Help> { HelpScreen(contentPadding = contentPadding) }
-
             entry<Lyrics> {
                 LyricsRoute(
                     modifier = Modifier.fillMaxSize(),
@@ -817,7 +811,7 @@ private fun OnlinePlaylistPage(
 }
 
 private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
-    Home, Library, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle, Help,
+    Home, Library, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle,
     is AccountLogin, MostPlayed, MusicInsight, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
     is SettingsCategoryDetail, is AlbumDetail, is ArtistDetail, is ArtistOnlineSongs, is ArtistLocalSongs,
     is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, LikedSongs, is SpotifyPlaylistOpen, is GenreDetail, is SongProperties,
@@ -874,9 +868,4 @@ private fun ArtistsTwoPane(modifier: Modifier, contentPadding: PaddingValues) {
             if (current == null) DetailPlaceholder() else ArtistDetailScreen(current, contentPadding = contentPadding)
         }
     }
-}
-
-@Composable
-private fun HelpScreen(contentPadding: PaddingValues) {
-    HomeScreen(contentPadding = contentPadding)
 }

@@ -35,7 +35,6 @@ class NavigationLogicTest {
             ProgressBarStyles,
             Downloads,
             Search,
-            Help,
             AlbumDetail("album:/id|with separators"),
             ArtistDetail("artist:/id", "Artist | Name", "https://example.com/a|b.jpg"),
             ArtistOnlineSongs("Online | Artist", "https://example.com/online.jpg"),
@@ -47,7 +46,6 @@ class NavigationLogicTest {
             LikedSongs,
             OnlinePlaylistDetail("list|id", "Long | playlist", "https://example.com/art.jpg", 18),
             GenreDetail(7, "Alt | Rock"),
-            TagEditor(7),
             MetadataInspector,
             SongInfoPage(SongInfoDestination.ARTIST_PHOTOS),
             SongInfoPage(SongInfoDestination.FILES),
@@ -95,13 +93,13 @@ class NavigationLogicTest {
         val stack = TopLevelBackStack(Home)
         stack.add(AlbumDetail("a"))
         stack.switchTo(Tracks)
-        stack.add(TagEditor(1))
+        stack.add(SongProperties(1))
         stack.switchTo(Home)
 
         assertEquals(2, stack.currentTabDepth)
-        assertTrue(stack.contains(TagEditor(1)))
-        stack.remove(TagEditor(1))
-        assertFalse(stack.contains(TagEditor(1)))
+        assertTrue(stack.contains(SongProperties(1)))
+        stack.remove(SongProperties(1))
+        assertFalse(stack.contains(SongProperties(1)))
         stack.removeLast()
         assertEquals(1, stack.currentTabDepth)
         stack.removeLast()
@@ -174,11 +172,11 @@ class NavigationLogicTest {
         stack.add(AlbumDetail("x"))
         assertEquals(listOf(RecentlyPlayed, AlbumDetail("x")), stack.detailEntries)
 
-        stack.add(TagEditor(1))
+        stack.add(SongProperties(1))
         stack.switchTo(Tracks)
         assertTrue(stack.detailEntries.isEmpty())
-        stack.add(TagEditor(2))
-        assertEquals(listOf(TagEditor(2)), stack.detailEntries)
+        stack.add(SongProperties(2))
+        assertEquals(listOf(SongProperties(2)), stack.detailEntries)
     }
 
     @Test

@@ -16,12 +16,10 @@ import com.tanos.inami.feature.library.home.RecentlyPlayedScreen as LibraryRecen
 import com.tanos.inami.feature.library.playlist.PlaylistBuilderScreen as LibraryPlaylistBuilderScreen
 import com.tanos.inami.feature.library.playlist.PlaylistCrossSyncScreen as LibraryPlaylistCrossSyncScreen
 import com.tanos.inami.feature.library.smart.SmartPlaylistEditorScreen as LibrarySmartPlaylistEditorScreen
-import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEditorScreen
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
-import com.tanos.inami.feature.shell.nav.TagEditor
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.RemoteTrack
 
@@ -86,20 +84,6 @@ fun PlaylistCrossSyncScreen(
             contentPadding = contentPadding,
         )
     }
-}
-
-@Composable
-fun TagEditorScreen(
-    key: TagEditor,
-    onNavigateUp: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LibraryTagEditorScreen(
-        songId = key.songId,
-        onNavigateUp = onNavigateUp,
-        onWritten = onNavigateUp,
-        modifier = modifier.fillMaxSize(),
-    )
 }
 
 @Composable

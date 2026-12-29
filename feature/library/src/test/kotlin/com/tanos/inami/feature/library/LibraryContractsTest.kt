@@ -3,7 +3,6 @@ package com.tanos.inami.feature.library
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.CrossSyncPlaylistLink
-import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
@@ -11,8 +10,6 @@ import com.tanos.inami.data.PlaylistResolveController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SmartPlaylistRepository
 import com.tanos.inami.data.StreamingRepository
-import com.tanos.inami.data.TagEditRepository
-import com.tanos.inami.data.TagWriteResult
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.feature.library.model.UiState
@@ -22,8 +19,6 @@ import com.tanos.inami.feature.library.model.toFolderNodes
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.library.smart.SmartPlaylistViewModel
-import com.tanos.inami.feature.library.tageditor.TagEditorPhase
-import com.tanos.inami.feature.library.tageditor.TagEditorViewModel
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RuleCombine
@@ -222,37 +217,6 @@ class LibraryContractsTest {
             SmartPlaylistRule(RuleField.DATE_ADDED, RuleOp.IN_LAST_DAYS, emptyList()),
             viewModel.state.value.ruleSet.rules.single(),
         )
-    }
-
-    @Test
-    fun `tag editor loads sanitizes fields and maps write outcomes`() = runTest(mainDispatcherRule.dispatcher) {
-        val music = mockk<MusicRepository>()
-        coEvery { music.getSong(1) } returns song(1).copy(genres = listOf("Rock"), year = 1999, trackNumber = 4)
-        coEvery { music.getSong(404) } returns null
-        val metadata = mockk<MetadataRepository>(relaxed = true)
-        val writer = mockk<TagEditRepository>()
-        coEvery { writer.write(any()) } returns TagWriteResult.Success
-        val viewModel = TagEditorViewModel(music, metadata, writer)
-
-        viewModel.load(404)
-        advanceUntilIdle()
-        assertEquals(TagEditorPhase.Error, viewModel.state.value.phase)
-        viewModel.load(1)
-        advanceUntilIdle()
-        assertEquals("Rock", viewModel.state.value.editable.genre)
-        viewModel.onTitleChange("  New title  ")
-        viewModel.onYearChange("20x26")
-        viewModel.onTrackNumberChange("#12")
-        viewModel.confirmWrite()
-        advanceUntilIdle()
-        coVerify { writer.write(match { it.newTitle == "New title" && it.newYear == 2026 && it.newTrackNumber == 12 }) }
-        assertEquals(TagEditorPhase.Written, viewModel.state.value.phase)
-
-        coEvery { writer.write(any()) } returns TagWriteResult.NeedsSafGrant("Music")
-        viewModel.confirmWrite()
-        advanceUntilIdle()
-        assertTrue(viewModel.state.value.needsSafGrant)
-        assertTrue(viewModel.state.value.errorMessage.orEmpty().contains("Music"))
     }
 
     private fun song(id: Long, uri: String = "content://song/$id") = Song(

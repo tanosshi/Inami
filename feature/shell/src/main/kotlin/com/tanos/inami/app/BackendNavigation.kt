@@ -7,7 +7,7 @@ fun backendSupports(route: NavKey, policy: BackendUiPolicy): Boolean {
     if (!policy.remote) return true
     return when (route) {
         // This phone's own settings and looks, whichever library is on screen.
-        Home, Settings, Help, PlayerLook, LyricsAppearance, NotificationStyle, ProgressBarStyles, EqualizerSettings,
+        Home, Settings, PlayerLook, LyricsAppearance, NotificationStyle, ProgressBarStyles, EqualizerSettings,
         is SongInfoPage, is AccountLogin, StorageSense, DeviceCapabilities, is HeadGestures,
         is SettingsCategoryDetail -> true
         Library, Tracks, Albums, Artists, Genres, GenresDetail, Folders, Favourites, FavouritesDetail, Search, RecentlyAdded,

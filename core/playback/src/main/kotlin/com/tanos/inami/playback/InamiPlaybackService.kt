@@ -892,7 +892,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         private const val EXACT_SEEK_WINDOW_MS = 1_500L
         private const val WIND_DOWN_MS = 15 * 60_000L
         private const val WIND_DOWN_BEDTIME_CHECK_MS = 60_000L
-        const val NOTIFICATION_CHANNEL_ID = "inami_playback"
         const val SESSION_ID = "inami_session"
     }
 }

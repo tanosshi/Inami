@@ -65,9 +65,6 @@ data object Downloads : NavKey
 data object Search : NavKey
 
 @Serializable
-data object Help : NavKey
-
-@Serializable
 data class AlbumDetail(val albumId: String) : NavKey
 
 @Serializable
@@ -122,9 +119,6 @@ data class OnlinePlaylistDetail(
 
 @Serializable
 data class GenreDetail(val genreId: Long, val genreName: String) : NavKey
-
-@Serializable
-data class TagEditor(val songId: Long) : NavKey
 
 @Serializable
 data object MetadataInspector : NavKey
