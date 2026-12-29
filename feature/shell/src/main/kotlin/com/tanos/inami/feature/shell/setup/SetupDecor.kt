@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -74,7 +75,7 @@ internal class MorphShape(private val morph: Morph, private val progress: Float)
 }
 
 /** One shape that morphs to whatever polygon it is given next; morphs are cached per pair of shapes. */
-private class MorphSlot(initial: RoundedPolygon) {
+internal class MorphSlot(initial: RoundedPolygon) {
     var from: RoundedPolygon = initial
     var to: RoundedPolygon = initial
     val progress = Animatable(1f)
@@ -103,10 +104,12 @@ private class SlotPlacement(val x: Float, val y: Float, val scale: Float)
 
 private fun placement(page: SetupPage, slot: Int): SlotPlacement {
     val wave = sin(page.ordinal * 1.7f + slot * 2.3f)
+    // The welcome page has shapes of its own; these grow in with the page after it.
+    val scale = if (page == SetupPage.WELCOME) 0f else 1f
     return when (slot) {
-        0 -> SlotPlacement(1.02f + wave * 0.04f, 0.04f + wave * 0.03f, 0.56f)
-        1 -> SlotPlacement(-0.12f - wave * 0.03f, 0.48f + wave * 0.1f, 0.4f)
-        else -> SlotPlacement(0.96f + wave * 0.05f, 1.0f - wave * 0.02f, 0.38f)
+        0 -> SlotPlacement(1.02f + wave * 0.04f, 0.04f + wave * 0.03f, 0.56f * scale)
+        1 -> SlotPlacement(-0.12f - wave * 0.03f, 0.48f + wave * 0.1f, 0.4f * scale)
+        else -> SlotPlacement(0.96f + wave * 0.05f, 1.0f - wave * 0.02f, 0.38f * scale)
     }
 }
 
@@ -147,12 +150,14 @@ internal fun SetupBackdrop(page: SetupPage, modifier: Modifier = Modifier) {
             animateFloatAsState(target.scale, motion.slowSpatial(), label = "backdropScale$index"),
         )
     }
-    val spin = rememberSpin(motion.decorative, periodMs = 90_000)
+    val visible by remember { derivedStateOf { placements.any { (_, _, scale) -> scale.value > 0f } } }
+    val spin = rememberSpin(motion.decorative && visible, periodMs = 90_000)
 
     Canvas(modifier.fillMaxSize()) {
         slots.forEachIndexed { index, slot ->
             val (x, y, scale) = placements[index]
             val shapeSize = size.minDimension * scale.value
+            if (shapeSize <= 0f) return@forEachIndexed
             val direction = if (index % 2 == 0) 1f else -1f
             translate(size.width * x.value - shapeSize / 2f, size.height * y.value - shapeSize / 2f) {
                 rotate(spin.value * direction + index * 40f, pivot = Offset(shapeSize / 2f, shapeSize / 2f)) {
