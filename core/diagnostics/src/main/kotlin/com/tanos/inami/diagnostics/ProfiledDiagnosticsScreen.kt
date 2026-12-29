@@ -41,8 +41,6 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -78,6 +76,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.theme.cardShape
 import java.io.File
@@ -287,9 +287,9 @@ private fun SessionHero(
                     IconButton(onClick = { menuOpen = true }, enabled = !busy) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Start new session") },
+                    InamiDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        InamiDropdownMenuItem(
+                            text = "Start new session",
                             leadingIcon = { Icon(Icons.Filled.RestartAlt, contentDescription = null) },
                             enabled = state.phase != ProfiledPhase.NOT_STARTED,
                             onClick = {
@@ -297,8 +297,9 @@ private fun SessionHero(
                                 onNewSession()
                             },
                         )
-                        DropdownMenuItem(
-                            text = { Text("Delete diagnostic data") },
+                        InamiDropdownMenuItem(
+                            text = "Delete diagnostic data",
+                            destructive = true,
                             leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                             enabled = state.phase != ProfiledPhase.NOT_STARTED,
                             onClick = {

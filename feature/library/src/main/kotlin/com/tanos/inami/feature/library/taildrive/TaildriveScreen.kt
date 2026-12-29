@@ -11,15 +11,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -29,10 +24,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
@@ -44,7 +38,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -72,8 +65,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,15 +75,15 @@ import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.designsystem.component.SnackbarHost
-import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.TaildriveFolder
 import com.tanos.inami.model.TaildriveFolderKind
@@ -546,31 +537,39 @@ private fun TaildriveSongSheet(
     onCancel: () -> Unit,
 ) {
     val active = preparing || transfer is TaildriveTransfer.Queued || transfer is TaildriveTransfer.Running
-    val actions = buildList {
-        add(SheetAction(if (saved) "Play" else "Stream now", Icons.Rounded.PlayArrow, run = onStream))
-        if (!saved && !active) add(SheetAction("Save, then play", Icons.Rounded.SaveAlt, run = onSaveAndPlay))
-        add(SheetAction("Play next", Icons.AutoMirrored.Rounded.PlaylistPlay, run = onPlayNext))
-        when {
-            active -> add(SheetAction("Cancel saving", Icons.Rounded.Close, run = onCancel))
-            saved -> add(SheetAction("Saved on this device", Icons.Rounded.DownloadDone, enabled = false) {})
-            else -> add(SheetAction("Save to this device", Icons.Rounded.Download, run = onSave))
-        }
-    }
-    TaildriveActionSheet(
+    InamiActionSheet(
         title = song.label.title,
         subtitle = listOf(song.label.artist, song.label.album).filter(String::isNotBlank).joinToString(" · "),
-        leading = {
-            ArtworkImage(
-                model = artworkUrl,
-                contentDescription = null,
-                shape = InamiArtworkShapes.thumbnail,
-                modifier = Modifier.size(56.dp),
+        detail = "Saved on this device".takeIf { saved },
+        primary = buildList {
+            add(
+                SheetAction(
+                    if (saved) "Play" else "Stream now",
+                    Icons.Rounded.PlayArrow,
+                    shortLabel = if (saved) "Play" else "Stream",
+                    emphasized = true,
+                    onClick = onStream,
+                ),
             )
+            add(SheetAction("Play next", Icons.AutoMirrored.Rounded.QueueMusic, onClick = onPlayNext))
+            if (active || !saved) add(taildriveSaveAction(active, onSave, onCancel))
         },
-        actions = actions,
+        groups = listOf(
+            buildList {
+                if (!saved && !active) add(SheetAction("Save, then play", Icons.Rounded.SaveAlt, onClick = onSaveAndPlay))
+            },
+        ),
         onDismiss = onDismiss,
+        artwork = { ArtworkImage(artworkUrl, null, it, shape = InamiArtworkShapes.thumbnail) },
     )
 }
+
+private fun taildriveSaveAction(active: Boolean, onSave: () -> Unit, onCancel: () -> Unit): SheetAction =
+    if (active) {
+        SheetAction("Cancel saving", Icons.Rounded.Close, shortLabel = "Cancel", onClick = onCancel)
+    } else {
+        SheetAction("Save to this device", Icons.Rounded.Download, shortLabel = "Save", onClick = onSave)
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -585,105 +584,36 @@ private fun TaildriveFolderSheet(
     onToggleStart: () -> Unit,
 ) {
     val active = transfer is TaildriveTransfer.Queued || transfer is TaildriveTransfer.Running
-    val actions = buildList {
-        add(SheetAction("Open", Icons.Rounded.FolderOpen, run = onOpen))
-        if (folder.path.isInsideShare) {
-            if (active) {
-                add(SheetAction("Cancel saving", Icons.Rounded.Close, run = onCancel))
-            } else {
-                add(SheetAction("Save to this device", Icons.Rounded.SaveAlt, run = onSave))
-            }
-        }
-        add(
-            SheetAction(
-                if (isStartFolder) "Stop opening here" else "Open here by default",
-                Icons.Rounded.PushPin,
-                run = onToggleStart,
-            ),
-        )
-    }
-    TaildriveActionSheet(
+    InamiActionSheet(
         title = folder.name,
         subtitle = if (folder.kind == TaildriveFolderKind.FOLDER || folder.kind == TaildriveFolderKind.SHARE) {
             "${folder.kind.label} on ${folder.path.machine.orEmpty()}"
         } else {
             folder.kind.label
         },
-        leading = {
+        primary = buildList {
+            add(SheetAction("Open", Icons.Rounded.FolderOpen, emphasized = true, onClick = onOpen))
+            if (folder.path.isInsideShare) add(taildriveSaveAction(active, onSave, onCancel))
+        },
+        groups = listOf(
+            listOf(
+                SheetAction(
+                    if (isStartFolder) "Stop opening here" else "Open here by default",
+                    Icons.Rounded.PushPin,
+                    onClick = onToggleStart,
+                ),
+            ),
+        ),
+        onDismiss = onDismiss,
+        artwork = { modifier ->
             Box(
-                modifier = Modifier.size(56.dp).background(MaterialTheme.colorScheme.secondaryContainer, cardShapes.large),
+                modifier = modifier.background(MaterialTheme.colorScheme.secondaryContainer, cardShapes.large),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(folder.kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         },
-        actions = actions,
-        onDismiss = onDismiss,
     )
-}
-
-private class SheetAction(
-    val label: String,
-    val icon: ImageVector,
-    val enabled: Boolean = true,
-    val run: () -> Unit,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TaildriveActionSheet(
-    title: String,
-    subtitle: String,
-    leading: @Composable () -> Unit,
-    actions: List<SheetAction>,
-    onDismiss: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                leading()
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 10.dp))
-            actions.forEach { action ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (action.enabled) 1f else 0.6f)
-                        .clickable(enabled = action.enabled) {
-                            haptic.quickClick()
-                            onDismiss()
-                            action.run()
-                        }
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(action.label, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-        }
-    }
 }
 
 private fun subtitleFor(path: TaildrivePath?): String = when {

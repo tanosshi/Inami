@@ -183,7 +183,6 @@ internal fun ClassicTopBar(
     palette: ClassicPalette,
     onClose: () -> Unit,
     onMore: () -> Unit,
-    menu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticController.current
@@ -198,11 +197,8 @@ internal fun ClassicTopBar(
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player", tint = palette.content)
         }
         ClassicSongVideoToggle(palette, Modifier.align(Alignment.Center))
-        Box(Modifier.align(Alignment.CenterEnd)) {
-            IconButton(onClick = { haptic.quickClick(); onMore() }) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "More options", tint = palette.content)
-            }
-            menu()
+        IconButton(onClick = { haptic.quickClick(); onMore() }, modifier = Modifier.align(Alignment.CenterEnd)) {
+            Icon(Icons.Rounded.MoreHoriz, contentDescription = "More options", tint = palette.content)
         }
     }
 }

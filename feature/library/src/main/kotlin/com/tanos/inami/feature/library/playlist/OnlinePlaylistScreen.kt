@@ -162,7 +162,8 @@ fun OnlinePlaylistScreen(
         songActions = SongSheetActions(
             onPlaySongNext = {},
             onPlayOnlineNext = viewModel::playOnlineTrackNext,
-            onRecycleSong = {},
+            onRecycleSong = { _, _ -> },
+            onForceDeleteSong = {},
             onDownload = viewModel::downloadOnlinePlaylistTracks.takeIf { downloadsAvailable },
             onGoToArtist = artistOpener::open,
             onGoToAlbum = {},

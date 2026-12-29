@@ -10,7 +10,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 
 internal class CardAction(val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
@@ -61,8 +61,8 @@ internal fun BackupButtonGroup(first: CardAction, second: CardAction, quiet: Boo
                     }
                 },
                 menuContent = { menuState ->
-                    DropdownMenuItem(
-                        text = { Text(action.label) },
+                    InamiDropdownMenuItem(
+                        text = action.label,
                         leadingIcon = { Icon(action.icon, contentDescription = null) },
                         onClick = {
                             menuState.dismiss()

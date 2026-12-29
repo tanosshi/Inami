@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.feature.library.browse.ALBUM_NOT_FOUND
+import com.tanos.inami.feature.library.browse.albumOf
 import java.io.IOException
 import android.util.Log
 import com.tanos.inami.feature.library.browse.namedLike
@@ -559,18 +561,18 @@ class PlaylistViewModel @Inject constructor(
     private suspend fun displayRows(tracks: List<RemoteTrack>): List<RemoteTrack> =
         withContext(Dispatchers.Default) { streamingRepository.cleanOnlineRows(tracks, OnlineRowPurpose.COLLECTION) }
 
-    fun playYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
+    fun playYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist, shuffled: Boolean = false) {
         viewModelScope.launch {
             accounts.ofPlaylist(playlist.id).playlistTracks(playlist.id)
                 .map { displayRows(it) }
                 .onSuccess { tracks ->
-                    val first = tracks.firstOrNull() ?: return@onSuccess
+                    val first = (if (shuffled) tracks.randomOrNull() else tracks.firstOrNull()) ?: return@onSuccess
                     _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(
                         playlist = playlist,
                         tracks = tracks,
                         isAccountLibraryPlaylist = true,
                     )
-                    playerController.setShuffleEnabled(false)
+                    playerController.setShuffleEnabled(shuffled)
                     playYouTubeMusicTrack(first)
                 }
                 .onFailure { error ->
@@ -786,11 +788,11 @@ class PlaylistViewModel @Inject constructor(
         playerController.playNext(song.toSpec())
     }
 
-    fun playOnlineTrackNext(track: RemoteTrack) {
+    fun playOnlineTrackNext(track: RemoteTrack, onFailed: (String) -> Unit = { _notices.tryEmit(it) }) {
         viewModelScope.launch {
             val cached = _youtubeMusicDetail.value.resolved[track.sourceId]
             val spec = cached ?: (streamingRepository.resolveToSpecForLater(track) as? InamiResult.Success)?.data
-            if (spec != null) playerController.playNext(spec)
+            if (spec != null) playerController.playNext(spec) else onFailed("Couldn't play \"${track.title}\" next.")
         }
     }
 
@@ -799,8 +801,14 @@ class PlaylistViewModel @Inject constructor(
     }
 
     /** Through the library being shown: another device's songs go to its recycle bin, never this phone's. */
-    fun recycleSong(songId: Long) {
-        viewModelScope.launch { runCatching { musicRepository.recycleSongs(listOf(songId)) } }
+    fun recycleSong(song: Song, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onResult(runCatching { musicRepository.recycleSongs(listOf(song.id)) }.getOrDefault(false))
+        }
+    }
+
+    fun forceDeleteSong(song: Song) {
+        viewModelScope.launch { musicRepository.deleteSongsFromDevice(listOf(song.id)) }
     }
 
     fun openArtist(name: String, onFound: (Long) -> Unit, onMissing: () -> Unit) {
@@ -812,12 +820,8 @@ class PlaylistViewModel @Inject constructor(
 
     fun openAlbumFor(song: Song, onFound: (Long) -> Unit) {
         viewModelScope.launch {
-            musicRepository.observeAlbums().first()
-                .firstOrNull { album ->
-                    album.name.equals(song.album, ignoreCase = true) &&
-                        (album.artistName.equals(song.artist, ignoreCase = true) || song.artist.isBlank())
-                }
-                ?.let { onFound(it.id) }
+            val album = musicRepository.albumOf(song)
+            if (album != null) onFound(album.id) else _notices.tryEmit(ALBUM_NOT_FOUND)
         }
     }
 
@@ -994,7 +998,7 @@ class PlaylistViewModel @Inject constructor(
         openSpotifyPlaylist(playlistId)
     }
 
-    fun playPlaylist(playlistId: Long) {
+    fun playPlaylist(playlistId: Long, shuffled: Boolean = false) {
         viewModelScope.launch {
             val unavailable = playlistRepository.observeUnavailableSongIds(playlistId).first()
             val plan = planPlaylistRows(
@@ -1005,7 +1009,7 @@ class PlaylistViewModel @Inject constructor(
                 showOnline = settings.first().streamingEnabled,
             )
             if (plan.rows.isEmpty()) _notices.tryEmit("This playlist is empty.")
-            playRows(playlistId, plan.rows, unavailable, songId = null, shuffled = false)
+            playRows(playlistId, plan.rows, unavailable, songId = null, shuffled = shuffled)
         }
     }
 

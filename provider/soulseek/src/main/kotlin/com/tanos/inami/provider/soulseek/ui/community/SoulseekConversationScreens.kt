@@ -172,6 +172,7 @@ internal fun SoulseekThreadScreen(peer: String, onNavigateUp: () -> Unit, viewMo
                             )
                             InamiDropdownMenuItem(
                                 text = "Clear conversation",
+                                destructive = true,
                                 onClick = {
                                     menuOpen = false
                                     confirmClear = true

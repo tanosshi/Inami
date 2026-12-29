@@ -24,22 +24,30 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -69,9 +77,11 @@ import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.designsystem.component.SnackbarHost
 import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.LoadingState
+import com.tanos.inami.feature.library.browse.SongDeleteDialogs
 import com.tanos.inami.feature.library.tageditor.BulkTagEditSheet
 import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.Playlist
@@ -148,6 +158,7 @@ internal fun PlaylistBuilderContent(
     var showImportLog by remember { mutableStateOf(false) }
     var showResolveLogs by remember { mutableStateOf(false) }
     var songOptions by remember { mutableStateOf<Song?>(null) }
+    var deletingSong by remember { mutableStateOf<Song?>(null) }
     var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
     var playlistPickerSong by remember { mutableStateOf<Song?>(null) }
     var playlistPickerOnlineTrack by remember { mutableStateOf<RemoteTrack?>(null) }
@@ -510,26 +521,56 @@ internal fun PlaylistBuilderContent(
         )
     }
 
+    fun artistAction(credit: String?): SheetAction? = credit?.takeIf(String::isNotBlank)?.let { artist ->
+        SheetAction("Go to artist", Icons.Rounded.Person) { songActions.onGoToArtist(artist) }
+    }
+
+    fun removeAction(onRemove: () -> Unit) =
+        SheetAction("Remove from playlist", Icons.Rounded.RemoveCircleOutline, destructive = true, onClick = onRemove)
+
     songOptions?.let { song ->
         SongOptionsSheet(
             title = song.title,
-            subtitle = song.artist.takeIf { it.isNotBlank() },
-            tertiary = song.album.takeIf { it.isNotBlank() },
+            subtitle = listOf(song.artist, song.album).filter(String::isNotBlank).joinToString(" · "),
             artworkModel = song.artworkUri,
-            options = listOf(
-                SheetOption("Play", Icons.Filled.PlayArrow) { onSongClick(song.id) },
-                SheetOption("Play next", Icons.AutoMirrored.Filled.QueueMusic) { songActions.onPlaySongNext(song) },
-                SheetOption("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { playlistPickerSong = song },
-                SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song.artist) },
-                SheetOption("Go to album", Icons.Filled.Album) { songActions.onGoToAlbum(song) },
-                SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) { onRemoveFromPlaylist(song.id) },
-                SheetOption("Show properties", Icons.Filled.Info) { songActions.onSongProperties(song.id) }.takeIf { backendPolicy.localFiles },
-                SheetOption("Select", Icons.Filled.CheckCircle) { selectedSongIds = selectedSongIds + song.id },
-                SheetOption("Delete", Icons.Filled.DeleteOutline) { songActions.onRecycleSong(song.id) }
-                    .takeIf { backendPolicy.recycleSongs },
-                SheetOption("Share", Icons.Filled.Share) { shareSongFile(context, song) }.takeIf { backendPolicy.localFiles },
-            ).filterNotNull(),
+            primary = listOf(
+                SheetAction("Play", Icons.Rounded.PlayArrow, emphasized = true) { onSongClick(song.id) },
+                SheetAction("Play next", Icons.AutoMirrored.Rounded.QueueMusic) { songActions.onPlaySongNext(song) },
+                SheetAction("Add to playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, shortLabel = "Playlist") {
+                    playlistPickerSong = song
+                },
+            ),
+            groups = listOf(
+                listOfNotNull(
+                    artistAction(song.artist),
+                    SheetAction("Go to album", Icons.Rounded.Album) { songActions.onGoToAlbum(song) }
+                        .takeIf { song.album.isNotBlank() || song.albumId != null },
+                ),
+                buildList {
+                    if (backendPolicy.localFiles) {
+                        add(SheetAction("Show properties", Icons.Rounded.Info) { songActions.onSongProperties(song.id) })
+                    }
+                    add(SheetAction("Select", Icons.Rounded.CheckCircle) { selectedSongIds = selectedSongIds + song.id })
+                    if (backendPolicy.localFiles) add(SheetAction("Share", Icons.Rounded.Share) { shareSongFile(context, song) })
+                },
+                buildList {
+                    add(removeAction { onRemoveFromPlaylist(song.id) })
+                    if (backendPolicy.recycleSongs) {
+                        add(SheetAction("Delete", Icons.Rounded.DeleteOutline, destructive = true) { deletingSong = song })
+                    }
+                },
+            ),
             onDismiss = { songOptions = null },
+        )
+    }
+
+    deletingSong?.let { song ->
+        SongDeleteDialogs(
+            song = song,
+            onDelete = { onResult -> songActions.onRecycleSong(song, onResult) },
+            onForceDelete = { songActions.onForceDeleteSong(song) },
+            onCancel = { deletingSong = null },
+            onDone = { deletingSong = null },
         )
     }
 
@@ -538,33 +579,44 @@ internal fun PlaylistBuilderContent(
         val onRemovedServer = song.streamSourceBackend == StreamSource.SERVER
         SongOptionsSheet(
             title = song.title,
-            subtitle = song.artist.takeIf { it.isNotBlank() },
-            tertiary = missingSongStatusText(recovery, onRemovedServer, inMenu = true),
+            subtitle = song.artist,
+            status = missingSongStatusText(recovery, onRemovedServer, inMenu = true),
+            statusIsError = recovery is MissingSongRecoveryState.Failed,
             artworkModel = song.artworkUri,
-            options = buildList {
+            primary = buildList {
                 if (onRecoverMissingSong != null && backendPolicy.localFiles && !recovery.isRecovering) {
-                    val label = if (recovery is MissingSongRecoveryState.Failed) {
-                        "Try re-downloading again"
-                    } else {
-                        "Re-download and add back"
-                    }
-                    add(SheetOption(label, Icons.Filled.Download) { onRecoverMissingSong(song) })
+                    val failed = recovery is MissingSongRecoveryState.Failed
+                    add(
+                        SheetAction(
+                            if (failed) "Try downloading again" else "Download and add back",
+                            Icons.Rounded.Download,
+                            shortLabel = if (failed) "Try again" else "Download",
+                            emphasized = true,
+                        ) { onRecoverMissingSong(song) },
+                    )
                 }
                 if (onAddMissingAsOnline != null && !recovery.isRecovering) {
-                    val label = if (onRemovedServer) "Re-add as online entry" else "Add as online entry"
-                    add(SheetOption(label, Icons.Filled.Cloud) { onAddMissingAsOnline(song) })
+                    add(
+                        SheetAction(
+                            if (onRemovedServer) "Re-add as online entry" else "Add as online entry",
+                            Icons.Rounded.Cloud,
+                            shortLabel = "Use online",
+                        ) { onAddMissingAsOnline(song) },
+                    )
                 }
-                if (song.artist.isNotBlank()) {
-                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song.artist) })
-                }
-                add(SheetOption("Select", Icons.Filled.CheckCircle) { selectedSongIds = selectedSongIds + song.id })
-                add(
-                    SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
+            },
+            groups = listOf(
+                listOfNotNull(
+                    artistAction(song.artist),
+                    SheetAction("Select", Icons.Rounded.CheckCircle) { selectedSongIds = selectedSongIds + song.id },
+                ),
+                listOf(
+                    removeAction {
                         onDismissRecovery(song.id)
                         onRemoveFromPlaylist(song.id)
                     },
-                )
-            },
+                ),
+            ),
             onDismiss = { missingSongOptions = null },
         )
     }
@@ -574,29 +626,44 @@ internal fun PlaylistBuilderContent(
         SongOptionsSheet(
             title = track.title,
             subtitle = track.artist ?: track.service.label,
-            tertiary = if (item.isStopped) item.failureReason else null,
+            status = item.failureReason.takeIf { item.isStopped },
+            statusIsError = true,
             artworkModel = track.thumbnailUrl,
-            options = buildList {
-                if (item.isStopped) add(SheetOption("Retry download", Icons.Filled.Refresh) { retryItems = listOf(item) })
-                if (streamingEnabled) add(SheetOption("Play online", Icons.Filled.PlayArrow) { onOnlineTrackClick(track) })
-                track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
-                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(artist) })
+            primary = buildList {
+                if (item.isStopped) {
+                    add(
+                        SheetAction("Retry download", Icons.Rounded.Refresh, shortLabel = "Retry", emphasized = true) {
+                            retryItems = listOf(item)
+                        },
+                    )
                 }
-                add(SheetOption("Select", Icons.Filled.CheckCircle) {
-                    selectedPendingIds = selectedPendingIds + item.pending.downloadId
-                })
-                add(
-                    SheetOption(if (item.isStopped) "Dismiss error" else "Stop download", Icons.Filled.Close) {
-                        onRemovePendingTrack(item.pending)
-                    },
-                )
-                if (canRemoveSongs) {
-                    add(SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
-                        onRemovePendingTrack(item.pending)
-                        onRemoveSelection(emptySet(), setOf(track.sourceId))
-                    })
+                if (streamingEnabled) {
+                    add(
+                        SheetAction("Play online", Icons.Rounded.PlayArrow, emphasized = !item.isStopped) { onOnlineTrackClick(track) },
+                    )
                 }
             },
+            groups = listOf(
+                listOfNotNull(
+                    artistAction(track.artist),
+                    SheetAction("Select", Icons.Rounded.CheckCircle) {
+                        selectedPendingIds = selectedPendingIds + item.pending.downloadId
+                    },
+                    SheetAction(if (item.isStopped) "Dismiss error" else "Stop download", Icons.Rounded.Close) {
+                        onRemovePendingTrack(item.pending)
+                    },
+                ),
+                buildList {
+                    if (canRemoveSongs) {
+                        add(
+                            removeAction {
+                                onRemovePendingTrack(item.pending)
+                                onRemoveSelection(emptySet(), setOf(track.sourceId))
+                            },
+                        )
+                    }
+                },
+            ),
             onDismiss = { pendingOptions = null },
         )
     }
@@ -613,60 +680,60 @@ internal fun PlaylistBuilderContent(
         )
     }
 
-    onlineOptions?.takeIf { it.sourceId in detail.unavailableTrackIds }?.let { track ->
+    onlineOptions?.let { track ->
+        val unavailable = track.sourceId in detail.unavailableTrackIds
         val recoveryKey = onlineTrackPlaybackSongId(track)
         val recovery = detail.recoveries[recoveryKey]
         SongOptionsSheet(
             title = track.title,
-            subtitle = track.artist,
-            tertiary = missingSongStatusText(recovery, onRemovedServer = true, inMenu = true),
-            artworkModel = track.thumbnailUrl,
-            options = buildList {
-                if (onReAddOnline != null && !recovery.isRecovering) {
-                    add(SheetOption("Re-add as online entry", Icons.Filled.Cloud) { onReAddOnline(track) })
-                }
-                track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
-                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(artist) })
-                }
-                add(SheetOption("Select", Icons.Filled.CheckCircle) { selectedOnlineTrackIds = selectedOnlineTrackIds + track.sourceId })
-                if (canRemoveSongs) {
-                    add(SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
-                        onDismissRecovery(recoveryKey)
-                        onRemoveSelection(emptySet(), setOf(track.sourceId))
-                    })
-                }
-            },
-            onDismiss = { onlineOptions = null },
-        )
-    }
-
-    onlineOptions?.takeIf { it.sourceId !in detail.unavailableTrackIds }?.let { track ->
-        SongOptionsSheet(
-            title = track.title,
             subtitle = track.artist ?: track.service.label,
-            tertiary = null,
+            status = if (unavailable) missingSongStatusText(recovery, onRemovedServer = true, inMenu = true) else null,
+            statusIsError = recovery is MissingSongRecoveryState.Failed,
             artworkModel = track.thumbnailUrl,
-            options = buildList {
-                add(SheetOption("Play", Icons.Filled.PlayArrow) { onOnlineTrackClick(track) })
-                if (songActions.onDownload != null && track.sourceId !in savedTrackIds) {
-                    add(SheetOption("Download", Icons.Filled.Download) { songActions.onDownload.invoke(listOf(track)) })
+            primary = buildList {
+                if (unavailable) {
+                    if (onReAddOnline != null && !recovery.isRecovering) {
+                        add(SheetAction("Re-add as online entry", Icons.Rounded.Cloud, emphasized = true) { onReAddOnline(track) })
+                    }
+                } else {
+                    add(SheetAction("Play", Icons.Rounded.PlayArrow, emphasized = true) { onOnlineTrackClick(track) })
+                    add(SheetAction("Play next", Icons.AutoMirrored.Rounded.QueueMusic) { songActions.onPlayOnlineNext(track) })
+                    add(
+                        SheetAction("Add to playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, shortLabel = "Playlist") {
+                            playlistPickerOnlineTrack = track
+                        },
+                    )
                 }
-                add(SheetOption("Play next", Icons.AutoMirrored.Filled.QueueMusic) { songActions.onPlayOnlineNext(track) })
-                add(SheetOption("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { playlistPickerOnlineTrack = track })
-                track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
-                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(artist) })
-                }
-                add(SheetOption("Show properties", Icons.Filled.Info) { songActions.onOnlineProperties(track) })
-                if (canRemoveSongs) {
-                    add(SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
-                        onRemoveSelection(emptySet(), setOf(track.sourceId))
-                    })
-                }
-                add(SheetOption("Select", Icons.Filled.CheckCircle) {
-                    selectedOnlineTrackIds = selectedOnlineTrackIds + track.sourceId
-                })
-                add(SheetOption("Share", Icons.Filled.Share) { shareOnlineTrack(context, track) })
             },
+            groups = listOf(
+                buildList {
+                    if (!unavailable && songActions.onDownload != null && track.sourceId !in savedTrackIds) {
+                        add(SheetAction("Download", Icons.Rounded.Download) { songActions.onDownload.invoke(listOf(track)) })
+                    }
+                },
+                listOfNotNull(artistAction(track.artist)),
+                buildList {
+                    if (!unavailable) {
+                        add(SheetAction("Show properties", Icons.Rounded.Info) { songActions.onOnlineProperties(track) })
+                    }
+                    add(
+                        SheetAction("Select", Icons.Rounded.CheckCircle) {
+                            selectedOnlineTrackIds = selectedOnlineTrackIds + track.sourceId
+                        },
+                    )
+                    if (!unavailable) add(SheetAction("Share", Icons.Rounded.Share) { shareOnlineTrack(context, track) })
+                },
+                buildList {
+                    if (canRemoveSongs) {
+                        add(
+                            removeAction {
+                                if (unavailable) onDismissRecovery(recoveryKey)
+                                onRemoveSelection(emptySet(), setOf(track.sourceId))
+                            },
+                        )
+                    }
+                },
+            ),
             onDismiss = { onlineOptions = null },
         )
     }
@@ -832,7 +899,8 @@ private fun PlaylistBuilderContentPreview() {
             songActions = SongSheetActions(
                 onPlaySongNext = {},
                 onPlayOnlineNext = {},
-                onRecycleSong = {},
+                onRecycleSong = { _, _ -> },
+                onForceDeleteSong = {},
                 onDownload = {},
                 onGoToArtist = {},
                 onGoToAlbum = {},

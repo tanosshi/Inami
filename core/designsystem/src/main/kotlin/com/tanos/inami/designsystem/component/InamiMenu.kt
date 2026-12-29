@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.selected
@@ -37,8 +38,8 @@ fun InamiDropdownMenu(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         offset = offset,
-        shape = partShape(CornerPart.MENU),
-        containerColor = menuContainer(),
+        shape = InamiMenuDefaults.shape,
+        containerColor = InamiMenuDefaults.containerColor,
         tonalElevation = 0.dp,
         shadowElevation = MenuShadowElevation,
         content = content,
@@ -54,7 +55,8 @@ fun InamiDropdownMenuItem(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
-) = InamiDropdownMenuItem({ Text(text) }, onClick, modifier, selected, enabled, leadingIcon, trailingIcon)
+    destructive: Boolean = false,
+) = InamiDropdownMenuItem({ Text(text) }, onClick, modifier, selected, enabled, leadingIcon, trailingIcon, destructive)
 
 @Composable
 fun InamiDropdownMenuItem(
@@ -65,10 +67,19 @@ fun InamiDropdownMenuItem(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
+    destructive: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val content = if (selected) colors.onTertiaryContainer else colors.onSurface
-    val icon = if (selected) colors.onTertiaryContainer else colors.onSurfaceVariant
+    val content = when {
+        destructive -> colors.error
+        selected -> colors.onTertiaryContainer
+        else -> colors.onSurface
+    }
+    val icon = when {
+        destructive -> colors.error
+        selected -> colors.onTertiaryContainer
+        else -> colors.onSurfaceVariant
+    }
     DropdownMenuItem(
         text = text,
         onClick = onClick,
@@ -92,14 +103,20 @@ fun InamiDropdownMenuItem(
     )
 }
 
-@Composable
-private fun menuContainer(): Color {
-    val colors = MaterialTheme.colorScheme
-    return if (colors.surface.luminance() < 0.2f) {
-        lerp(colors.surfaceContainerHigh, Color.White, 0.09f)
-    } else {
-        colors.surfaceContainer
-    }
+/** The look of [InamiDropdownMenu], for menus that need their own anchor. */
+object InamiMenuDefaults {
+    val shape: Shape
+        @Composable get() = partShape(CornerPart.MENU)
+
+    val containerColor: Color
+        @Composable get() {
+            val colors = MaterialTheme.colorScheme
+            return if (colors.surface.luminance() < 0.2f) {
+                lerp(colors.surfaceContainerHigh, Color.White, 0.09f)
+            } else {
+                colors.surfaceContainer
+            }
+        }
 }
 
 private val MenuShadowElevation = 3.dp

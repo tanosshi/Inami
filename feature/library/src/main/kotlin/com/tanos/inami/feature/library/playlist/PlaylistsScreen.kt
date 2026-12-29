@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.playlist
 
-import com.tanos.inami.feature.library.browse.PlaylistPinAction
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.model.service
 import com.tanos.inami.data.canOnlyFollow
@@ -439,6 +438,7 @@ private fun PlaylistsTab(
             crossSyncEnabled = !playlist.isSmart && playlist.id !in autoPlaylistIds &&
                 LocalProviders.current.supports(ProviderCapability.STREAM),
             onPlay = { viewModel.playPlaylist(playlist.id) },
+            onShuffle = { viewModel.playPlaylist(playlist.id, shuffled = true) },
             onRename = { renameTarget = playlist },
             onChangeCover = {
                 coverTargetId = playlist.id
@@ -468,6 +468,7 @@ private fun PlaylistsTab(
             crossSyncEnabled = link != null && !link.autoLinked,
             deleteAvailable = !playlist.isLikedSongs && !playlist.isLibrarySongs,
             onPlay = { viewModel.playYouTubeMusicPlaylist(playlist) },
+            onShuffle = { viewModel.playYouTubeMusicPlaylist(playlist, shuffled = true) },
             onDownload = { choice ->
                 if (choice.startsDownloads) viewModel.keepOnlinePlaylistOffline(playlist)
                 else link?.let { viewModel.setKeepOffline(it.localPlaylistId, enabled = false) }

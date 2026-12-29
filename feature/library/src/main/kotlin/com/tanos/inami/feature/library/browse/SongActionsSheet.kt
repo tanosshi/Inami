@@ -2,12 +2,8 @@ package com.tanos.inami.feature.library.browse
 
 import com.tanos.inami.data.SongTrimRepository
 import android.content.Context
-import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +19,9 @@ import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.data.message
 import android.widget.Toast
-import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.Album
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.isOutsideLibrary
@@ -170,14 +168,10 @@ class SongActionsViewModel @Inject constructor(
         }
     }
 
-    fun goToAlbum(song: Song, onFound: (Long) -> Unit) {
+    fun goToAlbum(song: Song, onFound: (Long) -> Unit, onMissing: () -> Unit) {
         viewModelScope.launch {
-            musicRepository.observeAlbums().first()
-                .firstOrNull {
-                    it.name.equals(song.album, ignoreCase = true) &&
-                        (it.artistName.equals(song.artist, ignoreCase = true) || song.artist.isBlank())
-                }
-                ?.let { onFound(it.id) }
+            val album = musicRepository.albumOf(song)
+            if (album != null) onFound(album.id) else onMissing()
         }
     }
 
@@ -214,10 +208,6 @@ fun SongActionsSheet(
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
     val online = song.source == SongSource.STREAM
-    val haptic = LocalHapticController.current
-    LaunchedEffect(Unit) {
-        haptic.accordionUnfold()
-    }
     val context = LocalContext.current
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val savedTrim = viewModel.savedTrims.collectAsStateWithLifecycle().value[song.id]
@@ -253,95 +243,38 @@ fun SongActionsSheet(
         playlists = playlists,
         // Picking between several artists takes this sheet's place instead of closing it.
         onDismiss = { if (!pickingArtist) onDismiss() },
-        onPlay = {
-            haptic.microDialPrecision()
-            if (onPlay != null) onPlay() else viewModel.play(song)
-        },
-        onPlayNext = {
-            haptic.screenTransition()
-            viewModel.playNext(song)
-        },
-        onQueueSimilar = fromPlayer.takeIf { it }?.let {
-            {
-                haptic.screenTransition()
-                viewModel.queueSimilarOnlineSongs(song)
-            }
-        },
-        onOpenSpeed = onOpenSpeed?.let { open ->
-            {
-                haptic.screenTransition()
-                open()
-            }
-        },
+        onPlay = onPlay ?: { viewModel.play(song) },
+        onPlayNext = { viewModel.playNext(song) },
+        fromPlayer = fromPlayer,
+        onQueueSimilar = { viewModel.queueSimilarOnlineSongs(song) },
+        onOpenSpeed = onOpenSpeed,
         speedSummary = speedSummary,
-        onOpenTrim = onOpenTrim?.let { open ->
-            {
-                haptic.screenTransition()
-                open()
-            }
-        },
+        onOpenTrim = onOpenTrim,
         trimSummary = trim?.rangeText,
         // Outside the player there is nothing to listen to while trimming, so only undoing is offered.
-        onForgetTrim = {
-            haptic.successPulse()
-            viewModel.forgetTrim(song)
-        }.takeIf { onOpenTrim == null && savedTrim != null },
-        onAddToPlaylist = { playlistId ->
-            haptic.screenTransition()
-            viewModel.addToPlaylist(song, playlistId)
-        },
+        onForgetTrim = { viewModel.forgetTrim(song) }.takeIf { onOpenTrim == null && savedTrim != null },
+        onAddToPlaylist = { playlistId -> viewModel.addToPlaylist(song, playlistId) },
         onOpenArtist = onOpenArtist?.takeIf { acts.isNotEmpty() }?.let {
-            {
-                if (acts.size > 1) {
-                    pickingArtist = true
-                } else {
-                    haptic.screenTransition()
-                    openArtist(acts.first().name)
-                }
-            }
+            { if (acts.size > 1) pickingArtist = true else openArtist(acts.first().name) }
         },
         onOpenAlbum = onOpenAlbum?.let { open ->
             {
-                haptic.screenTransition()
-                viewModel.goToAlbum(song, open)
-            }
-        },
-        onSelect = onSelect?.let { select ->
-            {
-                haptic.screenTransition()
-                select()
-            }
-        },
-        onDelete = { onResult ->
-            haptic.screenTransition()
-            viewModel.recycle(song, onResult)
-        },
-        onForceDelete = {
-            haptic.screenTransition()
-            viewModel.forceDelete(song)
-        },
-        onShare = {
-            haptic.screenTransition()
-            if (online) shareLink(context, song) else shareSong(context, song)
-        },
-        onOpenProperties = onOpenProperties?.takeUnless { online || song.isOutsideLibrary }?.let { open ->
-            {
-                haptic.screenTransition()
-                open(song.id)
-            }
-        },
-        useActionGrid = false,
-        online = online,
-        onDownload = when {
-            onDownload != null -> {
-                {
-                    haptic.successPulse()
-                    onDownload()
+                val appContext = context.applicationContext
+                viewModel.goToAlbum(song, onFound = open) {
+                    Toast.makeText(appContext, ALBUM_NOT_FOUND, Toast.LENGTH_SHORT).show()
                 }
             }
+        },
+        onSelect = onSelect,
+        onDelete = { onResult -> viewModel.recycle(song, onResult) },
+        onForceDelete = { viewModel.forceDelete(song) },
+        onShare = { if (online) shareSongLink(context, song) else shareSong(context, song) },
+        onOpenProperties = onOpenProperties?.takeUnless { online || song.isOutsideLibrary }?.let { open -> { open(song.id) } },
+        online = online,
+        onDownload = when {
+            onDownload != null -> onDownload
             viewModel.canDownload(song) -> {
                 {
-                    haptic.successPulse()
                     val appContext = context.applicationContext
                     viewModel.download(song) { message -> Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
                 }
@@ -349,7 +282,6 @@ fun SongActionsSheet(
             else -> null
         },
         onRingtone = {
-            haptic.screenTransition()
             val appContext = context.applicationContext
             viewModel.saveAsRingtone(appContext, song) { saved ->
                 val message = if (saved) "Saved. Pick it under Phone ringtone." else "This song could not be saved as a ringtone."
@@ -357,16 +289,30 @@ fun SongActionsSheet(
                 if (saved) openSoundSettings(context)
             }
         }.takeIf { canSaveRingtones && !online && song.source == SongSource.LOCAL },
-        onAddToQueue = onAddToQueue?.let { add ->
-            {
-                haptic.screenTransition()
-                add()
-            }
-        },
+        onAddToQueue = onAddToQueue,
     )
 }
 
-private fun shareLink(context: Context, song: Song) {
+internal const val ALBUM_NOT_FOUND = "This song's album isn't in your library."
+
+/** The album [song] is on. A song from the player may not carry its album, so the library's own entry is asked too. */
+internal suspend fun MusicRepository.albumOf(song: Song): Album? {
+    val known = if (song.albumId == null) getSongs(listOf(song.id)).firstOrNull() ?: song else song
+    return observeAlbums().first().holding(known)
+}
+
+internal fun List<Album>.holding(song: Song): Album? {
+    song.albumId?.let { id -> firstOrNull { it.matchesId(id) } }?.let { return it }
+    val sameName = if (song.album.isBlank()) emptyList() else filter { it.name.equals(song.album, ignoreCase = true) }
+    if (song.artist.isBlank()) return sameName.firstOrNull()
+    // Albums are filed under one act, while a song can credit several.
+    val act = TrackMatching.normalize(ArtistCredit.primary(song.artist))
+    return sameName.firstOrNull { it.artistName.equals(song.artist, ignoreCase = true) }
+        ?: sameName.firstOrNull { TrackMatching.normalize(it.artistName) == act }
+}
+
+/** Shares an online song as its name and link. */
+fun shareSongLink(context: Context, song: Song) {
     // A song on the user's own server has no link that works for anyone else.
     val link = song.streamSourceUrl?.takeUnless(MusicServerUris::isServer)
     runCatching {

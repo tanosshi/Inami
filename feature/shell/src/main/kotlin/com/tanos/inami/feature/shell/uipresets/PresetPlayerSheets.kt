@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.uipresets
 
-import com.tanos.inami.feature.player.TrimSheet
 import com.tanos.inami.designsystem.component.ReportScrub
 import com.tanos.inami.feature.player.style.playerArtistLink
 import android.content.Intent
@@ -47,8 +46,6 @@ import androidx.compose.material.icons.rounded.RepeatOn
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.ShuffleOn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
@@ -83,8 +80,6 @@ import com.tanos.inami.designsystem.component.SwipeSkipDirection
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.player.PlayerUiState
-import com.tanos.inami.feature.player.ambience.AmbienceSheet
-import com.tanos.inami.feature.player.SpeedPitchSheet
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.player.ProvidePlayerSeekData
 import com.tanos.inami.feature.player.QueueSheet
@@ -321,70 +316,32 @@ fun DiscodPlayerSheetContent(
             }
             Spacer(Modifier.width(6.dp))
             var menuOpen by remember { mutableStateOf(false) }
-            var ambienceOpen by remember { mutableStateOf(false) }
-            var speedOpen by remember { mutableStateOf(false) }
-            var trimOpen by remember { mutableStateOf(false) }
-            if (speedOpen) SpeedPitchSheet(onDismiss = { speedOpen = false })
-            if (trimOpen) TrimSheet(onDismiss = { trimOpen = false })
-            if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
-            Box {
-                IconButton(
-                    onClick = { haptic.quickClick(); menuOpen = true },
-                    modifier = Modifier.padding(end = 10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = "More",
-                        tint = ink
-                    )
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (isLyricsAvailable) {
-                        DropdownMenuItem(
-                            text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
-                            onClick = { haptic.quickClick(); menuOpen = false; toggleLyrics() },
-                        )
-                    }
-                    if (showQueue) {
-                        DropdownMenuItem(
-                            text = { Text("Up next") },
-                            onClick = { haptic.quickClick(); menuOpen = false; openQueue() },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Speed and pitch") },
-                        onClick = { haptic.quickClick(); menuOpen = false; speedOpen = true },
-                    )
-                    if (LocalBackendUiPolicy.current.localFiles) {
-                        DropdownMenuItem(
-                            text = { Text("Trim") },
-                            onClick = { haptic.quickClick(); menuOpen = false; trimOpen = true },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Ambience") },
-                        onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },
-                    )
-                    if (showSleepTimer) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (state.sleepTimerActive) "Cancel sleep timer" else "Sleep at end of track",
-                                )
-                            },
-                            onClick = {
-                                haptic.quickClick()
-                                menuOpen = false
-                                if (state.sleepTimerActive) {
-                                    onCancelSleepTimer()
-                                } else {
-                                    onStartSleepTimerEndOfTrack()
-                                }
-                            },
-                        )
-                    }
-                }
+            IconButton(
+                onClick = { haptic.quickClick(); menuOpen = true },
+                modifier = Modifier.padding(end = 10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = "More",
+                    tint = ink
+                )
             }
+            PresetPlayerMenu(
+                open = menuOpen,
+                state = state,
+                lyricsShown = lyricsExpanded,
+                onDismiss = { menuOpen = false },
+                onToggleLyrics = toggleLyrics.takeIf { isLyricsAvailable },
+                onOpenQueue = openQueue.takeIf { showQueue },
+                sleep = if (showSleepTimer) {
+                    PlayerSleepAction(
+                        active = state.sleepTimerActive,
+                        onToggle = if (state.sleepTimerActive) onCancelSleepTimer else onStartSleepTimerEndOfTrack,
+                    )
+                } else {
+                    null
+                },
+            )
         }
         val cover: @Composable (Modifier) -> Unit = { coverModifier ->
             SongSwipeContainer(

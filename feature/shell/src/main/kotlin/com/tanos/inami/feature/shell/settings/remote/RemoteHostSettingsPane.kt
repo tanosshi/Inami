@@ -339,7 +339,7 @@ private fun PairedDeviceRow(
                     InamiDropdownMenuItem(text = stringResource(R.string.settings_change_access), onClick = { menu = false; onChangeAccess() })
                     InamiDropdownMenuItem(text = stringResource(R.string.settings_revoke), onClick = { menu = false; onRevoke() })
                 }
-                InamiDropdownMenuItem(text = stringResource(R.string.settings_forget), onClick = { menu = false; onForget() })
+                InamiDropdownMenuItem(text = stringResource(R.string.settings_forget), destructive = true, onClick = { menu = false; onForget() })
             }
         }
     }

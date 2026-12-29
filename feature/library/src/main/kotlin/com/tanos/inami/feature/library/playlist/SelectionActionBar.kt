@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -151,8 +151,8 @@ private fun MoreActions(actions: List<SelectionAction>) {
         }
         InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             actions.forEach { action ->
-                DropdownMenuItem(
-                    text = { Text(action.label) },
+                InamiDropdownMenuItem(
+                    text = action.label,
                     leadingIcon = { Icon(action.icon, contentDescription = null) },
                     onClick = {
                         haptic.quickClick()

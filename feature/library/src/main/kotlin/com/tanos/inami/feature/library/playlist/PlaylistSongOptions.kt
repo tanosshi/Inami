@@ -1,35 +1,20 @@
 package com.tanos.inami.feature.library.playlist
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.MusicServerUris
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
-import com.tanos.inami.designsystem.component.ModalBottomSheet
-import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
+import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 
 internal data class SongSheetActions(
     val onPlaySongNext: (Song) -> Unit,
     val onPlayOnlineNext: (RemoteTrack) -> Unit,
-    val onRecycleSong: (Long) -> Unit,
+    /** Moves the song to the recycling bin; the callback says whether that worked. */
+    val onRecycleSong: (Song, (Boolean) -> Unit) -> Unit,
+    val onForceDeleteSong: (Song) -> Unit,
     /** Saves online songs in the preferred format; null when this version can't download. */
     val onDownload: ((List<RemoteTrack>) -> Unit)?,
     val onGoToArtist: (credit: String) -> Unit,
@@ -38,94 +23,27 @@ internal data class SongSheetActions(
     val onOnlineProperties: (RemoteTrack) -> Unit,
 )
 
-internal data class SheetOption(
-    val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val action: () -> Unit,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
+/** The menu of one row of a playlist. */
 @Composable
 internal fun SongOptionsSheet(
     title: String,
     subtitle: String?,
-    tertiary: String?,
     artworkModel: Any?,
-    options: List<SheetOption>,
+    primary: List<SheetAction>,
+    groups: List<List<SheetAction>>,
     onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ArtworkImage(
-                    model = artworkModel,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    shape = InamiArtworkShapes.thumbnail,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    subtitle?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    tertiary?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            options.forEach { option ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            option.action()
-                            onDismiss()
-                        }
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        option.icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(option.label, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-        }
-    }
-}
+    status: String? = null,
+    statusIsError: Boolean = false,
+) = InamiActionSheet(
+    title = title,
+    subtitle = subtitle,
+    detail = status,
+    detailIsError = statusIsError,
+    primary = primary,
+    groups = groups,
+    onDismiss = onDismiss,
+    artwork = { ArtworkImage(artworkModel, null, it, shape = InamiArtworkShapes.thumbnail) },
+)
 
 internal fun sharePlaylistSelection(
     context: android.content.Context,
@@ -170,11 +88,16 @@ internal fun shareSongFile(context: android.content.Context, song: Song) {
     }
 }
 
-internal fun shareOnlineTrack(context: android.content.Context, track: RemoteTrack) {
+fun shareOnlineTrack(context: android.content.Context, track: RemoteTrack) {
+    // A song on the user's own server has no link that works for anyone else.
+    val link = track.sourceUrl.takeUnless(MusicServerUris::isServer)
     runCatching {
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_TEXT, "${track.title} — ${track.sourceUrl}")
+            putExtra(
+                android.content.Intent.EXTRA_TEXT,
+                listOfNotNull(track.title, link).joinToString(" — "),
+            )
         }
         context.startActivity(android.content.Intent.createChooser(intent, track.title))
     }

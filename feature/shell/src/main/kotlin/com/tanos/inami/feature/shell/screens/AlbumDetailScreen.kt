@@ -1,15 +1,11 @@
 package com.tanos.inami.feature.shell.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,15 +13,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -53,13 +47,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
-import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.designsystem.component.SnackbarHost
-import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibraryViewModel
@@ -191,13 +184,6 @@ fun AlbumDetailScreen(
     }
 }
 
-private data class MissingSongAction(
-    val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val run: () -> Unit,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MissingSongActionsSheet(
     track: CatalogTrack,
@@ -208,71 +194,23 @@ private fun MissingSongActionsSheet(
     onDownload: () -> Unit,
     onShowProperties: () -> Unit,
     onShare: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    LaunchedEffect(Unit) { haptic.accordionUnfold() }
-    val actions = listOf(
-        MissingSongAction("Play", Icons.Filled.PlayArrow, onPlay),
-        MissingSongAction("Play next", Icons.AutoMirrored.Filled.QueueMusic, onPlayNext),
-        MissingSongAction("Download", Icons.Filled.Download, onDownload),
-        MissingSongAction("Show properties", Icons.Filled.Info, onShowProperties),
-        MissingSongAction("Share", Icons.Filled.Share, onShare),
-    )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ArtworkImage(artworkUri, null, Modifier.size(58.dp))
-                Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artist,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                InamiTooltip("Close") {
-                    IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close")
-                    }
-                }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            actions.forEach { action ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            haptic.quickClick()
-                            onDismiss()
-                            action.run()
-                        }
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = action.icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(action.label, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-        }
-    }
-}
+) = InamiActionSheet(
+    title = track.title,
+    subtitle = track.artist,
+    primary = listOf(
+        SheetAction("Play", Icons.Rounded.PlayArrow, emphasized = true, onClick = onPlay),
+        SheetAction("Play next", Icons.AutoMirrored.Rounded.QueueMusic, onClick = onPlayNext),
+        SheetAction("Download", Icons.Rounded.Download, onClick = onDownload),
+    ),
+    groups = listOf(
+        listOf(
+            SheetAction("Show properties", Icons.Rounded.Info, onClick = onShowProperties),
+            SheetAction("Share", Icons.Rounded.Share, onClick = onShare),
+        ),
+    ),
+    onDismiss = onDismiss,
+    artwork = { ArtworkImage(artworkUri, null, it, shape = InamiArtworkShapes.thumbnail) },
+)
 
 private fun copySongUrl(context: android.content.Context, url: String) {
     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)

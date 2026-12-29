@@ -198,6 +198,7 @@ private fun ServerRow(
                 )
                 InamiDropdownMenuItem(
                     text = "Remove server",
+                    destructive = true,
                     onClick = {
                         menuOpen = false
                         onRemove()

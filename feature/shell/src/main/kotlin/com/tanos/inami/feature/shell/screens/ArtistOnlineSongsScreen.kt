@@ -2,34 +2,31 @@ package com.tanos.inami.feature.shell.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -46,7 +43,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,14 +51,15 @@ import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiErrorState
-import com.tanos.inami.designsystem.component.ModalBottomSheet
-import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
+import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
+import com.tanos.inami.feature.library.playlist.shareOnlineTrack
 import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.feature.shell.ArtistDiscographyUiState
 import com.tanos.inami.feature.shell.ArtistDiscographyViewModel
@@ -279,16 +276,6 @@ internal fun OnlineTrackActionsSheet(
             onDismiss()
         }
     }
-    val startDownload = {
-        haptic.successPulse()
-        if (!downloads.folderReady) {
-            choosingFolder = true
-        } else {
-            downloadsViewModel.download(track)
-            onDismiss()
-        }
-    }
-
     if (choosingPlaylist) {
         val items = (playlists as? UiState.Content)?.data.orEmpty().toPickerItems()
         PlaylistPickerSheet(
@@ -303,34 +290,46 @@ internal fun OnlineTrackActionsSheet(
         return
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                ArtworkImage(track.thumbnailUrl, null, Modifier.size(56.dp), InamiArtworkShapes.tile)
-                Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                    Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOfNotNull(track.artist?.takeIf(String::isNotBlank), track.backend.family().sourceLabel()).joinToString(" · "),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    // Soulseek songs come from another person's phone or computer: nothing to queue ahead or link to.
+    val linked = track.backend != StreamSource.SOULSEEK
+    InamiActionSheet(
+        title = track.title,
+        subtitle = listOfNotNull(track.artist?.takeIf(String::isNotBlank), track.backend.family().sourceLabel()).joinToString(" · "),
+        primary = buildList {
+            add(SheetAction("Play", Icons.Rounded.PlayArrow, emphasized = true, onClick = onPlay))
+            if (linked) {
+                add(
+                    SheetAction("Play next", Icons.AutoMirrored.Rounded.QueueMusic) {
+                        val appContext = context.applicationContext
+                        playlistViewModel.playOnlineTrackNext(track) { message ->
+                            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            OnlineActionRow(Icons.Filled.PlayArrow, "Play") { onPlay(); onDismiss() }
-            if (track.backend != StreamSource.SOULSEEK) {
-                OnlineActionRow(Icons.AutoMirrored.Filled.QueueMusic, "Add to queue") {
-                    haptic.successPulse()
-                    onEnqueue()
-                    onDismiss()
-                }
-            }
-            OnlineActionRow(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") { choosingPlaylist = true }
-            OnlineActionRow(Icons.Filled.Download, "Download") { startDownload() }
-            OnlineActionRow(Icons.Filled.Info, "Song properties") { onOpenProperties(); onDismiss() }
-        }
-    }
+            add(
+                SheetAction("Add to playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, shortLabel = "Playlist", closes = false) {
+                    choosingPlaylist = true
+                },
+            )
+        },
+        groups = listOf(
+            buildList {
+                if (linked) add(SheetAction("Add to queue", Icons.AutoMirrored.Rounded.PlaylistPlay, onClick = onEnqueue))
+                add(
+                    SheetAction("Download", Icons.Rounded.Download, closes = downloads.folderReady) {
+                        if (downloads.folderReady) downloadsViewModel.download(track) else choosingFolder = true
+                    },
+                )
+            },
+            buildList {
+                add(SheetAction("Show properties", Icons.Rounded.Info, onClick = onOpenProperties))
+                if (linked) add(SheetAction("Share", Icons.Rounded.Share) { shareOnlineTrack(context, track) })
+            },
+        ),
+        onDismiss = onDismiss,
+        artwork = { ArtworkImage(track.thumbnailUrl, null, it, shape = InamiArtworkShapes.thumbnail) },
+    )
     if (choosingFolder) {
         AlertDialog(
             onDismissRequest = { choosingFolder = false },
@@ -343,17 +342,5 @@ internal fun OnlineTrackActionsSheet(
                 TextButton(onClick = { choosingFolder = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
-    }
-}
-
-@Composable
-private fun OnlineActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }

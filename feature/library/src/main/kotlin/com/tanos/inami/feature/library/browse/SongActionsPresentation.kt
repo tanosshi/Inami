@@ -2,49 +2,37 @@
 
 package com.tanos.inami.feature.library.browse
 
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.foundation.clickable
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
-import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.RingVolume
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RingVolume
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -60,20 +48,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.SongOrigin
 import com.tanos.inami.data.origin
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
@@ -84,33 +70,18 @@ import com.tanos.inami.model.StreamSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, ConfirmForceDelete, EditInfo, Download }
-
-private data class SongActionItem(
-    val label: String,
-    val icon: ImageVector,
-    /** Acts on playback rather than on the song, so where the song comes from does not matter. */
-    val forAnySource: Boolean = false,
-    val action: () -> Unit,
-)
-
-/** Queueing and sharing need the song's page; a name-only pick (Last.fm) can only be played and looked up. */
-private fun SongActionItem.availableOnline(song: Song): Boolean = when (label) {
-    "Play", "Go to artist", "Show properties", "Queue similar online songs" -> true
-    "Play next", "Add to queue", "Add to playlist", "Download", "Download FLAC", "Download MP3", "Share" ->
-        !song.streamSourceUrl.isNullOrBlank()
-    else -> false
-}
+private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, EditInfo, Download }
 
 @Composable
-fun SongActionsPresentation(
+internal fun SongActionsPresentation(
     song: Song,
     playlists: List<Playlist>,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onPlayNext: () -> Unit,
-    /** When set the sheet came from the player: "Play next" is replaced by this action. */
-    onQueueSimilar: (() -> Unit)? = null,
+    /** The sheet came from the player: the song already plays, so its speed and trim take the place of playing it. */
+    fromPlayer: Boolean = false,
+    onQueueSimilar: () -> Unit = {},
     /** Speed and pitch of what is playing; only the player offers it. */
     onOpenSpeed: (() -> Unit)? = null,
     speedSummary: String? = null,
@@ -126,9 +97,6 @@ fun SongActionsPresentation(
     onForceDelete: () -> Unit,
     onShare: () -> Unit,
     onOpenProperties: (() -> Unit)? = null,
-    useActionGrid: Boolean = true,
-    asDropdown: Boolean = false,
-    dropdownOffset: Offset = Offset.Zero,
     /** A song streamed online: it has no file, album or library entry to act on. */
     online: Boolean = false,
     /** Saves an online song to the library; null hides the action. */
@@ -141,24 +109,14 @@ fun SongActionsPresentation(
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
     var page by remember(song.id) { mutableStateOf(SongModalPage.Actions) }
-    val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     when (page) {
-        SongModalPage.Properties -> {
-            if (asDropdown) {
-                SongPropertiesDialog(song = song, onDismiss = onDismiss)
-            } else {
-                SongPropertiesModal(song, onDismiss) { page = SongModalPage.Actions }
-            }
-        }
-        SongModalPage.ConfirmDelete -> ConfirmDeleteModal(
+        SongModalPage.Properties -> SongPropertiesModal(song, onDismiss) { page = SongModalPage.Actions }
+        SongModalPage.ConfirmDelete -> SongDeleteDialogs(
             song = song,
-            onDismiss = { page = SongModalPage.Actions },
-            onConfirm = {
-                onDelete { success ->
-                    // Another device's songs can only go to its recycle bin, never be deleted from here.
-                    if (success || !policy.localFiles) onDismiss() else page = SongModalPage.ConfirmForceDelete
-                }
-            },
+            onDelete = onDelete,
+            onForceDelete = onForceDelete,
+            onCancel = { page = SongModalPage.Actions },
+            onDone = onDismiss,
         )
         SongModalPage.EditInfo -> remoteLibrary?.let {
             com.tanos.inami.app.RemoteSongInfoEditor(song, it, onDismiss = { page = SongModalPage.Actions }, onSaved = onDismiss)
@@ -166,263 +124,175 @@ fun SongActionsPresentation(
         SongModalPage.Download -> remoteLibrary?.let {
             com.tanos.inami.app.RemoteDownloadNotice(listOf(song.id), it, onDismiss = onDismiss)
         }
-        SongModalPage.ConfirmForceDelete -> ConfirmForceDeleteModal(
-            song = song,
-            onDismiss = { page = SongModalPage.Actions },
-            onConfirm = { closeAfter(onForceDelete) },
-        )
         SongModalPage.Playlists -> {
             PlaylistPickerSheet(
                 items = remember(playlists) { playlists.toPickerItems() },
                 title = "Add ${song.title} to",
                 onDismiss = { page = SongModalPage.Actions },
-                onSelect = { item -> closeAfter { onAddToPlaylist(item.id.toLong()) } },
+                onSelect = { item ->
+                    onAddToPlaylist(item.id.toLong())
+                    onDismiss()
+                },
             )
         }
         SongModalPage.Actions -> {
-            val downloadActions = when {
-                !online -> emptyList()
-                onDownload != null -> listOf(SongActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) })
-                else -> emptyList()
-            }
-            val mainActions = (listOfNotNull(
-                SongActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) },
-                if (onQueueSimilar != null) {
-                    SongActionItem("Queue similar online songs", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onQueueSimilar) }
+            // Queueing and sharing need the song's page; a name-only pick (Last.fm) can only be played and looked up.
+            val linked = !online || !song.streamSourceUrl.isNullOrBlank()
+            val primary = buildList {
+                if (fromPlayer) {
+                    if (onOpenSpeed != null && policy.localFiles) {
+                        add(
+                            SheetAction(
+                                "Speed and pitch",
+                                Icons.Rounded.Speed,
+                                shortLabel = "Speed",
+                                value = speedSummary,
+                                emphasized = speedSummary != null,
+                                onClick = onOpenSpeed,
+                            ),
+                        )
+                    }
+                    if (onOpenTrim != null && policy.localFiles) {
+                        add(
+                            SheetAction(
+                                "Trim",
+                                Icons.Rounded.ContentCut,
+                                value = trimSummary,
+                                emphasized = trimSummary != null,
+                                onClick = onOpenTrim,
+                            ),
+                        )
+                    }
                 } else {
-                    SongActionItem("Play next", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onPlayNext) }
-                },
-                onAddToQueue?.let { SongActionItem("Add to queue", Icons.AutoMirrored.Filled.PlaylistPlay) { closeAfter(it) } },
-                onOpenSpeed?.takeIf { policy.localFiles }?.let { open ->
-                    SongActionItem(
-                        listOfNotNull("Speed and pitch", speedSummary).joinToString(" · "),
-                        Icons.Filled.Speed,
-                        forAnySource = true,
-                    ) { closeAfter(open) }
-                },
-                onOpenTrim?.takeIf { policy.localFiles }?.let { open ->
-                    SongActionItem(
-                        listOfNotNull("Trim", trimSummary).joinToString(" · "),
-                        Icons.Filled.ContentCut,
-                        forAnySource = true,
-                    ) { closeAfter(open) }
-                },
-                onForgetTrim?.takeIf { policy.localFiles }?.let { forget ->
-                    SongActionItem(
-                        listOfNotNull("Forget trim", trimSummary).joinToString(" · "),
-                        Icons.Filled.ContentCut,
-                        forAnySource = true,
-                    ) { closeAfter(forget) }
-                },
-            ) + downloadActions + listOfNotNull(
-                SongActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { page = SongModalPage.Playlists },
-                if (onOpenArtist != null) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
-                if (onOpenAlbum != null) SongActionItem("Go to album", Icons.Filled.Album) { closeAfter(onOpenAlbum) } else null,
-                SongActionItem("Show properties", Icons.Filled.Info) {
-                    if (onOpenProperties == null) page = SongModalPage.Properties else closeAfter(onOpenProperties)
-                },
-                if (onSelect != null) SongActionItem("Select", Icons.Filled.CheckCircle) { closeAfter(onSelect) } else null,
-                // Done by the other device itself (G11, G02).
-                if (remoteLibrary != null && policy.remoteSongInfo) {
-                    SongActionItem("Edit info", Icons.Filled.Edit) { page = SongModalPage.EditInfo }
-                } else null,
-                if (remoteLibrary != null && policy.remoteDownloads) {
-                    SongActionItem("Download on ${remoteLibrary.deviceName}", Icons.Filled.Download) { page = SongModalPage.Download }
-                } else null,
-                if (onRingtone != null && policy.localFiles) {
-                    SongActionItem("Save as ringtone", Icons.Filled.RingVolume) { closeAfter(onRingtone) }
-                } else null,
-                SongActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
-            )).filter { action ->
-                if (online && !action.forAnySource && !action.availableOnline(song)) return@filter false
-                when (action.label) {
-                    "Play" -> policy.playback && policy.queueEditing
-                    "Play next", "Add to queue", "Queue similar online songs" -> policy.queueEditing
-                    "Add to playlist" -> policy.playlistEditing
-                    "Share" -> policy.localFiles
-                    "Go to artist", "Go to album" -> policy.capabilities.libraryBrowsing
-                    else -> true
+                    if (policy.playback && policy.queueEditing) {
+                        add(SheetAction("Play", Icons.Rounded.PlayArrow, emphasized = true, onClick = onPlay))
+                    }
+                    if (policy.queueEditing && linked) {
+                        add(SheetAction("Play next", Icons.AutoMirrored.Rounded.QueueMusic, onClick = onPlayNext))
+                    }
+                }
+                if (policy.playlistEditing && linked) {
+                    add(
+                        SheetAction(
+                            "Add to playlist",
+                            Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            shortLabel = "Playlist",
+                            closes = false,
+                        ) { page = SongModalPage.Playlists },
+                    )
                 }
             }
-            val deleteAction = if (policy.recycleSongs && !online) SongActionItem("Delete", Icons.Filled.DeleteOutline) {
-                page = SongModalPage.ConfirmDelete
-            } else null
-
-            if (asDropdown) {
-                SongActionsDropdown(
-                    actions = mainActions,
-                    deleteAction = deleteAction,
-                    onDismiss = onDismiss,
-                    offset = dropdownOffset,
-                )
-            } else {
-                SongActionsModal(
-                    song = song,
-                    actions = mainActions + listOfNotNull(deleteAction),
-                    onDismiss = onDismiss,
-                    useActionGrid = useActionGrid,
-                )
+            val queue = buildList {
+                if (fromPlayer && policy.queueEditing) {
+                    add(SheetAction("Queue similar online songs", Icons.AutoMirrored.Rounded.QueueMusic, onClick = onQueueSimilar))
+                }
+                if (onAddToQueue != null && policy.queueEditing && linked) {
+                    add(SheetAction("Add to queue", Icons.AutoMirrored.Rounded.PlaylistPlay, onClick = onAddToQueue))
+                }
+                if (online && onDownload != null && linked) {
+                    add(SheetAction("Download", Icons.Rounded.Download, onClick = onDownload))
+                }
+                if (onForgetTrim != null && policy.localFiles) {
+                    add(SheetAction("Forget trim", Icons.Rounded.ContentCut, value = trimSummary, onClick = onForgetTrim))
+                }
+                // Done by the other device itself (G02).
+                if (remoteLibrary != null && policy.remoteDownloads && !online) {
+                    add(
+                        SheetAction("Download on ${remoteLibrary.deviceName}", Icons.Rounded.Download, closes = false) {
+                            page = SongModalPage.Download
+                        },
+                    )
+                }
             }
+            val places = buildList {
+                if (onOpenArtist != null && policy.capabilities.libraryBrowsing) {
+                    add(SheetAction("Go to artist", Icons.Rounded.Person, onClick = onOpenArtist))
+                }
+                if (onOpenAlbum != null && policy.capabilities.libraryBrowsing && !online) {
+                    add(SheetAction("Go to album", Icons.Rounded.Album, onClick = onOpenAlbum))
+                }
+            }
+            val more = buildList {
+                add(
+                    if (onOpenProperties != null) {
+                        SheetAction("Show properties", Icons.Rounded.Info, onClick = onOpenProperties)
+                    } else {
+                        SheetAction("Show properties", Icons.Rounded.Info, closes = false) { page = SongModalPage.Properties }
+                    },
+                )
+                // Done by the other device itself (G11).
+                if (remoteLibrary != null && policy.remoteSongInfo && !online) {
+                    add(SheetAction("Edit info", Icons.Rounded.Edit, closes = false) { page = SongModalPage.EditInfo })
+                }
+                if (onSelect != null && !online) add(SheetAction("Select", Icons.Rounded.CheckCircle, onClick = onSelect))
+                if (onRingtone != null && policy.localFiles && !online) {
+                    add(SheetAction("Save as ringtone", Icons.Rounded.RingVolume, onClick = onRingtone))
+                }
+                if (policy.localFiles && linked) add(SheetAction("Share", Icons.Rounded.Share, onClick = onShare))
+            }
+            val removal = buildList {
+                if (policy.recycleSongs && !online) {
+                    add(
+                        SheetAction("Delete", Icons.Rounded.DeleteOutline, destructive = true, closes = false) {
+                            page = SongModalPage.ConfirmDelete
+                        },
+                    )
+                }
+            }
+            InamiActionSheet(
+                title = song.title,
+                subtitle = song.artist,
+                primary = primary,
+                groups = listOf(queue, places, more, removal),
+                onDismiss = onDismiss,
+                artwork = { ArtworkImage(song.artworkUri, null, it, shape = InamiArtworkShapes.thumbnail) },
+            )
         }
     }
 }
 
+/** Asks before a song is deleted, and again when the recycling bin can't take it. */
 @Composable
-private fun SongActionsDropdown(
-    actions: List<SongActionItem>,
-    deleteAction: SongActionItem?,
-    onDismiss: () -> Unit,
-    offset: Offset,
-) {
-    // A zero-size Box positioned at the exact pixel click location acts as the anchor,
-    // so DropdownMenu opens precisely from the cursor without any Compose auto-centering.
-    Box(Modifier.offset { IntOffset(offset.x.toInt(), offset.y.toInt()) }) {
-        InamiDropdownMenu(
-            expanded = true,
-            onDismissRequest = onDismiss,
-            modifier = Modifier.widthIn(min = 200.dp, max = 260.dp),
-        ) {
-            actions.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(item.label, style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    onClick = item.action,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier.height(40.dp),
-                )
-            }
-            if (deleteAction != null) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            deleteAction.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = deleteAction.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    onClick = deleteAction.action,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier.height(40.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
-    val origin = rememberOrigin(song)
-    val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Song properties") },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    shape = cardShapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ArtworkImage(song.artworkUri, null, Modifier.size(68.dp), shape = InamiArtworkShapes.compact)
-                        Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                            Text(
-                                song.title,
-                                style = MaterialTheme.typography.titleMediumEmphasized,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                song.artist,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                Text("Details", style = MaterialTheme.typography.titleSmallEmphasized)
-                SelectionContainer {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        song.detailRows(origin).forEach { (label, value) -> PropertyRow(label, value) }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Close") }
-        },
-    )
-}
-
-@Composable
-private fun SongActionsModal(
+internal fun SongDeleteDialogs(
     song: Song,
-    actions: List<SongActionItem>,
-    onDismiss: () -> Unit,
-    useActionGrid: Boolean,
+    onDelete: ((Boolean) -> Unit) -> Unit,
+    onForceDelete: () -> Unit,
+    onCancel: () -> Unit,
+    onDone: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            SongModalHeader(song, onDismiss)
-            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            if (useActionGrid) {
-                actions.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        row.forEach { action ->
-                            Row(
-                                modifier = Modifier.weight(1f).clickable(onClick = action.action).padding(horizontal = 24.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(action.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                            }
+    val localFiles = com.tanos.inami.app.LocalBackendUiPolicy.current.localFiles
+    val appContext = LocalContext.current.applicationContext
+    var deleting by remember(song.id) { mutableStateOf(false) }
+    var recyclingFailed by remember(song.id) { mutableStateOf(false) }
+    if (recyclingFailed) {
+        ConfirmForceDeleteModal(
+            song = song,
+            onDismiss = onCancel,
+            onConfirm = {
+                onForceDelete()
+                onDone()
+            },
+        )
+    } else {
+        ConfirmDeleteModal(
+            song = song,
+            enabled = !deleting,
+            onDismiss = onCancel,
+            onConfirm = {
+                deleting = true
+                onDelete { success ->
+                    when {
+                        success -> onDone()
+                        localFiles -> recyclingFailed = true
+                        // Another device's songs can only go to its recycle bin, never be deleted from here.
+                        else -> {
+                            Toast.makeText(appContext, "Couldn't delete \"${song.title}\" on the other device.", Toast.LENGTH_LONG).show()
+                            onDone()
                         }
-                        if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     }
                 }
-            } else {
-                actions.forEach { action ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable(onClick = action.action).padding(horizontal = 24.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(action.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                    }
-                }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -464,7 +334,7 @@ private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () ->
 }
 
 @Composable
-private fun ConfirmDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun ConfirmDeleteModal(song: Song, enabled: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -474,7 +344,9 @@ private fun ConfirmDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () 
         text = {
             Text("“${song.title}”. ${com.tanos.inami.app.deleteOutcomeText(1, com.tanos.inami.app.LocalRecycleBinEnabled.current)}")
         },
-        confirmButton = { Button(onClick = { haptic.successPulse(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text("Delete") } },
+        confirmButton = {
+            Button(onClick = { haptic.successPulse(); onConfirm() }, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Delete") }
+        },
         dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
@@ -489,7 +361,7 @@ private fun ConfirmForceDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm
         confirmButton = {
             Button(
                 onClick = { haptic.successPulse(); onConfirm() },
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                 shapes = ButtonDefaults.shapes(),
             ) {
                 Text("Force Delete")
@@ -497,31 +369,6 @@ private fun ConfirmForceDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm
         },
         dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
-}
-
-@Composable
-private fun SongModalHeader(song: Song, onDismiss: () -> Unit) {
-    val haptic = LocalHapticController.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        ArtworkImage(song.artworkUri, null, Modifier.size(58.dp))
-        Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
-            Text(
-                song.title,
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                song.artist,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        InamiTooltip("Close") {
-            IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
-        }
-    }
 }
 
 @Composable

@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.uipresets
 
-import com.tanos.inami.feature.player.TrimSheet
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -33,10 +32,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -84,8 +80,6 @@ import com.tanos.inami.feature.lyrics.rememberLyricsPlaybackClock
 import com.tanos.inami.feature.player.PlayerUiState
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.player.ProvidePlayerSeekData
-import com.tanos.inami.feature.player.ambience.AmbienceSheet
-import com.tanos.inami.feature.player.SpeedPitchSheet
 import com.tanos.inami.feature.shell.AlbumColorViewModel
 import com.tanos.inami.feature.shell.DefaultCommentsOverlay
 import com.tanos.inami.feature.shell.shells.BlurredCoverBackdrop
@@ -312,9 +306,6 @@ fun ClassicPlayerSheetContent(
     val palette = remember(style.colors, scheme) { classicPalette(style.colors, scheme) }
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    var ambienceOpen by remember { mutableStateOf(false) }
-    var speedOpen by remember { mutableStateOf(false) }
-    var trimOpen by remember { mutableStateOf(false) }
 
     BackHandler(enabled = lyricsExpanded) { lyricsExpanded = false }
     LaunchedEffect(song?.id, autoLoadComments) {
@@ -349,21 +340,6 @@ fun ClassicPlayerSheetContent(
                 palette = palette,
                 onClose = onClose,
                 onMore = { menuOpen = true },
-                menu = {
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        if (isLyricsAvailable) {
-                            DropdownMenuItem(text = { Text("Show lyrics") }, onClick = { menuOpen = false; lyricsExpanded = true })
-                        }
-                        if (showQueue) {
-                            DropdownMenuItem(text = { Text("Up next") }, onClick = { menuOpen = false; onOpenQueue() })
-                        }
-                        DropdownMenuItem(text = { Text("Speed and pitch") }, onClick = { menuOpen = false; speedOpen = true })
-                        if (policy.localFiles && song != null) {
-                            DropdownMenuItem(text = { Text("Trim") }, onClick = { menuOpen = false; trimOpen = true })
-                        }
-                        DropdownMenuItem(text = { Text("Ambience") }, onClick = { menuOpen = false; ambienceOpen = true })
-                    }
-                },
             )
         },
         artwork = { artModifier ->
@@ -480,9 +456,14 @@ fun ClassicPlayerSheetContent(
         }
     }
 
-    if (speedOpen) SpeedPitchSheet(onDismiss = { speedOpen = false })
-    if (trimOpen) TrimSheet(onDismiss = { trimOpen = false })
-    if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
+    PresetPlayerMenu(
+        open = menuOpen,
+        state = state,
+        lyricsShown = lyricsExpanded,
+        onDismiss = { menuOpen = false },
+        onToggleLyrics = { lyricsExpanded = !lyricsExpanded }.takeIf { isLyricsAvailable },
+        onOpenQueue = onOpenQueue.takeIf { showQueue },
+    )
 }
 
 private class ClassicParts(

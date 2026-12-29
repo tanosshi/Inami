@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -260,7 +259,7 @@ private fun LookActionGroup(
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
                 )
                 undoLabels.forEachIndexed { index, label ->
-                    DropdownMenuItem(
+                    InamiDropdownMenuItem(
                         modifier = Modifier.height(UndoRow),
                         text = {
                             Text(

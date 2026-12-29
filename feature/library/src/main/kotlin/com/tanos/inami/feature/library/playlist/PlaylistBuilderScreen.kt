@@ -151,6 +151,7 @@ fun PlaylistBuilderScreen(
             onPlaySongNext = viewModel::playSongNext,
             onPlayOnlineNext = viewModel::playOnlineTrackNext,
             onRecycleSong = viewModel::recycleSong,
+            onForceDeleteSong = viewModel::forceDeleteSong,
             onDownload = { tracks: List<RemoteTrack> -> viewModel.downloadTracks(playlistId, tracks) }.takeIf { downloadsAvailable },
             onGoToArtist = artistOpener::open,
             onGoToAlbum = { song -> viewModel.openAlbumFor(song, onOpenAlbum) },

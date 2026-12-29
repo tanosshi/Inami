@@ -393,6 +393,7 @@ private fun ServerMenu(
             )
             InamiDropdownMenuItem(
                 text = "Remove server",
+                destructive = true,
                 leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
                 onClick = { pick(onRemove) },
             )

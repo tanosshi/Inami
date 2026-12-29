@@ -8,21 +8,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,10 +42,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.LocalNowPlaying
-import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.feature.library.browse.AlbumTile
 import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
@@ -119,7 +121,6 @@ fun ArtistLibraryScreen(
             InamiTooltip("Artist song actions") {
                 IconButton(
                     onClick = {
-                        haptic.sectionOpen()
                         showActions = true
                     },
                     enabled = state.songs.isNotEmpty(),
@@ -229,35 +230,65 @@ fun ArtistLibraryScreen(
         )
     }
     if (showActions) {
-        ModalBottomSheet(onDismissRequest = { showActions = false }) {
-            ArtistActionRow("Play all", Icons.Filled.PlayArrow) {
-                showActions = false
-                handoff.playPlaylist(state.songs)
-            }
-            ArtistActionRow("Shuffle all", Icons.Filled.Shuffle) {
-                showActions = false
-                handoff.shufflePlaylist(state.songs)
-            }
-            ArtistActionRow(
-                if (state.allFavorite) "Remove all songs from favourites" else "Add all songs to favourites",
-                if (state.allFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            ) {
-                showActions = false
-                haptic.quickClick()
-                viewModel.toggleAllFavorites()
-            }
-            ArtistActionRow("Add all to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
-                showActions = false
-                viewModel.showPlaylistPicker()
-                showPlaylistPicker = true
-            }
-            if (com.tanos.inami.app.LocalBackendUiPolicy.current.recycleSongs) {
-                ArtistActionRow("Remove all from library", Icons.Filled.DeleteOutline) {
-                    showActions = false
-                    showRemoveWarning = true
+        val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
+        InamiActionSheet(
+            title = name,
+            subtitle = state.summary(),
+            primary = buildList {
+                if (policy.playback && policy.queueEditing) {
+                    add(
+                        SheetAction("Play all", Icons.Rounded.PlayArrow, shortLabel = "Play", emphasized = true) {
+                            handoff.playPlaylist(state.songs)
+                        },
+                    )
+                    add(
+                        SheetAction("Shuffle all", Icons.Rounded.Shuffle, shortLabel = "Shuffle") {
+                            handoff.shufflePlaylist(state.songs)
+                        },
+                    )
                 }
-            }
-        }
+                if (policy.playlistEditing) {
+                    add(
+                        SheetAction("Add all to playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, shortLabel = "Playlist") {
+                            viewModel.showPlaylistPicker()
+                            showPlaylistPicker = true
+                        },
+                    )
+                }
+            },
+            groups = listOf(
+                buildList {
+                    if (policy.favoritesEditing) {
+                        add(
+                            SheetAction(
+                                if (state.allFavorite) "Remove all songs from favourites" else "Add all songs to favourites",
+                                if (state.allFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                onClick = viewModel::toggleAllFavorites,
+                            ),
+                        )
+                    }
+                },
+                buildList {
+                    if (policy.recycleSongs) {
+                        add(
+                            SheetAction("Remove all from library", Icons.Rounded.DeleteOutline, destructive = true) {
+                                showRemoveWarning = true
+                            },
+                        )
+                    }
+                },
+            ),
+            onDismiss = { showActions = false },
+            artwork = {
+                ArtworkImage(
+                    model = state.artist?.imageUri?.takeIf(String::isNotBlank)
+                        ?: state.albums.firstNotNullOfOrNull { entry -> entry.album.artworkUri },
+                    contentDescription = null,
+                    modifier = it,
+                    shape = CircleShape,
+                )
+            },
+        )
     }
     if (showPlaylistPicker) {
         val closePicker = {
@@ -299,20 +330,6 @@ fun ArtistLibraryScreen(
                 TextButton(onClick = { showRemoveWarning = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
-    }
-}
-
-@Composable
-private fun ArtistActionRow(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-) {
-    ListItem(
-        leadingContent = { Icon(icon, contentDescription = null) },
-        onClick = onClick,
-    ) {
-        Text(label)
     }
 }
 

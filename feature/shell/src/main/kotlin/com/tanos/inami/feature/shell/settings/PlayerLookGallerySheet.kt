@@ -344,7 +344,8 @@ private fun SavedLookMenu(
         HorizontalDivider()
         InamiDropdownMenuItem(
             text = stringResource(R.string.shell_delete),
-            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+            destructive = true,
             onClick = { onAction(LookRowAction.DELETE) },
         )
     }

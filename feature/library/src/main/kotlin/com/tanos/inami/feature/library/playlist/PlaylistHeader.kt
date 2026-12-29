@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.playlist
 
-import com.tanos.inami.feature.library.browse.PlaylistPinAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,6 +126,7 @@ internal fun PlaylistHeader(
                 crossSyncEnabled = onOpenCrossSync != null,
                 deleteAvailable = onlinePlaylistCanDelete,
                 onPlay = onPlay,
+                onShuffle = onShuffle,
                 onDownload = onDownloadChoice,
                 onCrossSync = { onOpenCrossSync?.invoke() },
                 onShare = onShare,
@@ -142,6 +142,7 @@ internal fun PlaylistHeader(
                 onDownload = onDownloadChoice,
                 crossSyncEnabled = onOpenCrossSync != null,
                 onPlay = onPlay,
+                onShuffle = onShuffle,
                 onRename = onRename,
                 onChangeCover = onChangeCover,
                 onCrossSync = { onOpenCrossSync?.invoke() },
