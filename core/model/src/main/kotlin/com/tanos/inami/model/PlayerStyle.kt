@@ -38,6 +38,10 @@ data class PlayerStyle(
     val outputDeviceLook: OutputDeviceLook = OutputDeviceLook.MATCH_BUTTONS,
     /** Show the output device only while another Inami device is nearby or playing here. */
     val outputDeviceOnlyWithDevices: Boolean = false,
+    /** A changed speed or pitch is shown in the top bar, where a tap opens its sheet. */
+    val showSpeedNote: Boolean = true,
+    /** On a background of its own, instead of as bare text. */
+    val speedNoteInPill: Boolean = true,
     val lyricLinePosition: LyricLinePosition = LyricLinePosition.ABOVE_TITLE,
     /** Bottom buttons stand apart with gaps and no shared background, instead of joined in one pill. */
     val separatedBottomActions: Boolean = false,

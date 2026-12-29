@@ -143,6 +143,7 @@ internal fun PreviewFrame(
                         ambienceInPlayer = settings.ambienceInPlayer,
                         progressBarStateStyles = settings.progressBarStateStyles,
                         showHiddenButtons = outline in ButtonSections,
+                        showChangedSpeed = outline == PlayerLookSection.TOP_BAR,
                     )
                 }
             } else {

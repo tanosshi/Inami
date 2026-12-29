@@ -41,6 +41,19 @@ class PlayerLookIntegrityTest {
     }
 
     @Test
+    fun `the speed note is tracked and reset with the top bar`() {
+        listOf(
+            defaults.playerStyle.copy(showSpeedNote = false),
+            defaults.playerStyle.copy(speedNoteInPill = false),
+        ).forEach { style ->
+            val changed = defaults.copy(playerStyle = style)
+            assertNotNull(changed.changeFrom(defaults))
+            assertTrue(!changed.sectionIsDefault(PlayerLookArea.TOP_BAR))
+            assertEquals(defaults, changed.resetArea(PlayerLookArea.TOP_BAR))
+        }
+    }
+
+    @Test
     fun `the turning cover is tracked, kept in range and reset with the cover`() {
         listOf(
             CoverSpin(enabled = true),

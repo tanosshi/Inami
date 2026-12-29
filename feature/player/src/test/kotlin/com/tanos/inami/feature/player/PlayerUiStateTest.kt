@@ -1,7 +1,9 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -22,6 +24,19 @@ class PlayerUiStateTest {
         durationMs = 200_000L,
         sourceUri = "content://$id",
     )
+
+    @Test
+    fun speedNote_showsOnlyAChangedRateTheLookAllows() {
+        val changed = PlayerUiState(
+            rate = PlaybackRate(semitones = 2),
+            sleepTimer = SleepTimerState.Running(0L, 60_000L),
+        )
+        assertEquals("+2 st", changed.speedNote(PlayerStyle())?.shortLabel())
+        assertNull(PlayerUiState().speedNote(PlayerStyle()))
+        val hidden = PlayerStyle(showSpeedNote = false)
+        assertNull(changed.speedNote(hidden))
+        assertEquals("1:00", changed.timerNote())
+    }
 
     @Test
     fun progressFraction_isClampedAndProportional() {

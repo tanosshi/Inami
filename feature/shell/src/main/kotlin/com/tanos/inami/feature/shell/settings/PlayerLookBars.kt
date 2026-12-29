@@ -98,6 +98,32 @@ internal fun TopBarSection(editor: LookEditor, onJump: (PlayerLookSection) -> Un
             )
         }
     }
+    LookGroup {
+        LookSwitch(
+            title = stringResource(R.string.settings_speed_and_pitch_note),
+            supporting = stringResource(R.string.settings_shown_while_changed_tap_it_to_change),
+            checked = style.showSpeedNote,
+            onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(showSpeedNote = on)) } },
+            modified = style.showSpeedNote != PlayerLookDefaults.playerStyle.showSpeedNote,
+            onReset = {
+                editor.commit { it.copy(playerStyle = it.playerStyle.copy(showSpeedNote = PlayerLookDefaults.playerStyle.showSpeedNote)) }
+            },
+        )
+        LookReveal(style.showSpeedNote) {
+            LookSwitch(
+                title = stringResource(R.string.settings_speed_note_in_a_pill),
+                supporting = stringResource(R.string.settings_off_leaves_only_the_text),
+                checked = style.speedNoteInPill,
+                onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(speedNoteInPill = on)) } },
+                modified = style.speedNoteInPill != PlayerLookDefaults.playerStyle.speedNoteInPill,
+                onReset = {
+                    editor.commit {
+                        it.copy(playerStyle = it.playerStyle.copy(speedNoteInPill = PlayerLookDefaults.playerStyle.speedNoteInPill))
+                    }
+                },
+            )
+        }
+    }
     LookPlacedActions(
         title = stringResource(R.string.settings_in_the_top_bar),
         actions = look.actionsAt(PlayerActionPosition.TOP_BAR),

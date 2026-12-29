@@ -148,6 +148,7 @@ fun NowPlayingScreen(
     onOpenQueue: () -> Unit,
     onOpenLyrics: () -> Unit,
     onOpenSongOptions: () -> Unit = {},
+    onOpenSpeed: () -> Unit = {},
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -454,6 +455,8 @@ fun NowPlayingScreen(
         LyricsSourcesDialog(report = lyricsSourceReport, onDismiss = { showLyricsSources = false })
     }
 
+    val rateNote = if (backendPolicy.localFiles) state.speedNote(style) else null
+    val timerNote = state.timerNote()
     val topBar: @Composable () -> Unit = {
         val overArtwork = fullBleed && !showLyrics && state.currentSong != null
         val navigateUp: (() -> Unit)? = when {
@@ -462,7 +465,6 @@ fun NowPlayingScreen(
             else -> null
         }
         val centerDevice = outputRoute.placedAt(style, OutputDevicePosition.CENTER_TOP_BAR) != null
-        val note = state.topBarNote()
         PlayerStyleTheme(style, forceImmersive = overArtwork) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Actions get the bar's free side (half of it beside a centred title); what does not fit goes to
@@ -472,7 +474,7 @@ fun NowPlayingScreen(
                 overflowPosition == PlayerOverflowPosition.TOP_BAR,
                 outputRoute.placedAt(style, OutputDevicePosition.TOP_BAR) != null,
                 topBarStyle == PlayerTopBarStyle.COLLAPSIBLE,
-            ).count { it } - (if (note != null) TopBarNoteWidth else 0.dp)
+            ).count { it } - playbackNotesWidth(rateNote, timerNote)
         val actionSlots = (actionBudget / TopBarSlot).toInt().coerceAtLeast(0)
         val shownTopActions = if (topActions.size <= actionSlots) topActions else topActions.take((actionSlots - 1).coerceAtLeast(0))
         val moreTopActions = topActions.drop(shownTopActions.size)
@@ -529,14 +531,7 @@ fun NowPlayingScreen(
                         }
                     }
                 }
-                if (note != null) {
-                    Text(
-                        text = note,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                }
+                PlaybackNotes(rateNote, timerNote, onOpenSpeed, Modifier.padding(end = 8.dp))
                 outputDevice(OutputDevicePosition.TOP_BAR, false)
                 if (overflowPosition == PlayerOverflowPosition.TOP_BAR) {
                     StyledIconButton(Icons.Filled.MoreHoriz, "Song options", onOpenSongOptions)
@@ -583,7 +578,8 @@ fun NowPlayingScreen(
             showSectionSeparator = showSectionSeparator,
             playShapeCorner = (if (playButtonAnimateRadius && state.isPlaying) playButtonPlayingRadiusDp else playButtonCornerRadiusDp).dp,
             playShapeWide = playButtonWide,
-            note = state.topBarNote(),
+            rateNote = rateNote,
+            timerNote = timerNote,
             coverTurn = coverTurn,
         )
     }
@@ -592,6 +588,7 @@ fun NowPlayingScreen(
         onLyricsLongPress = { showLyricsSources = true },
         onShuffleLongPress = shuffleLongPress,
         onOpenSongOptions = onOpenSongOptions,
+        onOpenSpeed = onOpenSpeed,
         onToggleLyrics = { showLyrics = !showLyrics },
         onOpenQueue = onOpenQueue,
         onPlayPause = onPlayPause,
@@ -1261,4 +1258,3 @@ private val LandscapeLyricMinHeight = 440.dp
 private val TopBarSlot = 48.dp
 private val TopBarNavReserve = 64.dp
 private val TopBarTitleHalf = 64.dp
-private val TopBarNoteWidth = 56.dp

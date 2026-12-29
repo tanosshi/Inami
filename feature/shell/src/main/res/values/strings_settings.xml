@@ -843,6 +843,10 @@
     <string name="settings_song_properties">Song properties</string>
     <string name="settings_overflow_button_with_details_and_tags">Overflow button with details and tags</string>
     <string name="settings_song_options_button">Song options button</string>
+    <string name="settings_speed_and_pitch_note">Speed and pitch</string>
+    <string name="settings_shown_while_changed_tap_it_to_change">Shown while they are changed. Tap it to change them again</string>
+    <string name="settings_speed_note_in_a_pill">In a pill</string>
+    <string name="settings_off_leaves_only_the_text">Off leaves only the text</string>
     <string name="settings_in_the_top_bar">In the top bar</string>
     <string name="settings_output_device">Output device</string>
     <string name="settings_where_audio_plays">Where audio plays</string>

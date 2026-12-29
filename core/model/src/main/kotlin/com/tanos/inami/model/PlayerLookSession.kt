@@ -144,6 +144,8 @@ enum class PlayerLookField(val area: PlayerLookArea, val read: (PlayerLookSnapsh
     LYRICS_ENABLED(PlayerLookArea.TOP_BAR, { it.playerShowLyrics }),
     COMMENTS(PlayerLookArea.TOP_BAR, { it.playerCommentButtonEnabled }),
     OVERFLOW_POSITION(PlayerLookArea.TOP_BAR, { it.playerStyle.overflowPosition }),
+    SPEED_AND_PITCH(PlayerLookArea.TOP_BAR, { it.playerStyle.showSpeedNote }),
+    SPEED_AND_PITCH_PILL(PlayerLookArea.TOP_BAR, { it.playerStyle.speedNoteInPill }),
 
     OUTPUT_DEVICE(PlayerLookArea.BOTTOM, { it.playerStyle.showOutputDevice }),
     OUTPUT_DEVICE_POSITION(PlayerLookArea.BOTTOM, { it.playerStyle.outputDevicePosition }),
@@ -276,7 +278,11 @@ fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
             playerTopShowQueue = d.playerTopShowQueue,
             playerShowLyrics = d.playerShowLyrics,
             playerCommentButtonEnabled = d.playerCommentButtonEnabled,
-            playerStyle = s.copy(overflowPosition = d.playerStyle.overflowPosition),
+            playerStyle = s.copy(
+                overflowPosition = d.playerStyle.overflowPosition,
+                showSpeedNote = d.playerStyle.showSpeedNote,
+                speedNoteInPill = d.playerStyle.speedNoteInPill,
+            ),
         )
         PlayerLookArea.BOTTOM -> copy(
             playerBottomPrefAutoArtworkFallback = d.playerBottomPrefAutoArtworkFallback,

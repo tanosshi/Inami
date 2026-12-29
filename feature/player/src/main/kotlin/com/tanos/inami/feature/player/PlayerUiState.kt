@@ -6,6 +6,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.RecommendationSource
 import com.tanos.inami.model.PlaybackRate
+import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.SongRadioState
 import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.model.hasNextSong
@@ -103,11 +104,12 @@ fun formatTime(ms: Long): String {
     }
 }
 
-/** What the top bar says about playback that is not as usual: changed speed, a running sleep timer. */
-internal fun PlayerUiState.topBarNote(): String? = listOfNotNull(
-    rate.shortLabel(),
-    sleepTimer.takeIf { it is SleepTimerState.Running }?.remainingLabel(),
-).joinToString(" · ").ifEmpty { null }
+/** The changed speed or pitch the top bar shows; null while songs play as recorded or the look hides it. */
+internal fun PlayerUiState.speedNote(style: PlayerStyle): PlaybackRate? =
+    rate.takeIf { style.showSpeedNote && !it.isNormal }
+
+internal fun PlayerUiState.timerNote(): String? =
+    sleepTimer.takeIf { it is SleepTimerState.Running }?.remainingLabel()
 
 fun SleepTimerState.remainingLabel(): String? = when (this) {
     is SleepTimerState.Inactive -> null

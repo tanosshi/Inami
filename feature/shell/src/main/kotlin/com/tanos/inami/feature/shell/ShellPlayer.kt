@@ -75,6 +75,7 @@ internal fun DefaultPlayer(
             commentButtonEnabled = settings.playerCommentButtonEnabled,
             onOpenComments = { pages.showDefaultComments = true },
             onOpenSongOptions = { pages.showPlayerSongOptions = true },
+            onOpenSpeed = { pages.showSpeedPitch = true },
             showBack = settings.playerTopShowBack,
             showSongProperties = settings.playerTopShowSongProperties,
             showSleepTimer = settings.playerTopShowSleepTimer,

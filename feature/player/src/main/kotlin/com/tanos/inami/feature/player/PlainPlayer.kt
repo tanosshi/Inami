@@ -277,7 +277,7 @@ internal fun PlainTopBar(model: SkinModel, callbacks: SkinCallbacks, modifier: M
                 BottomGlyph(Icons.Rounded.KeyboardArrowDown, if (model.showLyrics) "Back to player" else "Minimize player", up)
             }
         }
-        Column(Modifier.align(Alignment.Center).padding(horizontal = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.Center).padding(horizontal = model.headerSide(usual = 56.dp, button = 52.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
             if (style.header != PlayerHeaderStyle.NONE) {
                 val headerSong = rememberHeaderSong(model.song, model.state.minimalQuickFilterEnabled)
                 val headerLabel = headerSong?.album?.takeIf(String::isNotBlank) ?: headerSong?.artist.orEmpty()
@@ -298,9 +298,7 @@ internal fun PlainTopBar(model: SkinModel, callbacks: SkinCallbacks, modifier: M
             PlainOutputDevice(model, OutputDevicePosition.CENTER_TOP_BAR, disc = false)
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-            model.note?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium, color = playerInk.copy(alpha = 0.7f), modifier = Modifier.padding(end = 6.dp))
-            }
+            PlaybackNotes(model.rateNote, model.timerNote, callbacks.onOpenSpeed, Modifier.padding(end = 6.dp))
             model.at(PlayerActionPosition.TOP_BAR).forEach { PlainBottomAction(it, model, callbacks) }
             PlainOutputDevice(model, OutputDevicePosition.TOP_BAR, disc = false)
             if (model.overflowPosition == PlayerOverflowPosition.TOP_BAR) {

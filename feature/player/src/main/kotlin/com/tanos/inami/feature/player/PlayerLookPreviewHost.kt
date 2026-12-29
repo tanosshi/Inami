@@ -41,6 +41,7 @@ import com.tanos.inami.feature.player.style.LocalOutputOpener
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.OutputDevicePosition
+import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerLookSnapshot
@@ -94,6 +95,8 @@ private val PreviewAudioQuality = AudioQuality(
 
 private val PreviewStreamedQuality = PreviewAudioQuality.copy(origin = "Soulseek")
 
+private val PreviewRate = PlaybackRate(speed = 1.25f)
+
 private const val PreviewStartShare = 0.27f
 internal const val PreviewLyric = "A shame, you seemed an honest man"
 internal const val PreviewPreviousLyric = "And you don't seem to understand"
@@ -131,6 +134,8 @@ fun PlayerLookPreviewHost(
     progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     /** For editing the buttons of a look that keeps them hidden. */
     showHiddenButtons: Boolean = false,
+    /** For editing the top bar, whose speed note is only there while the speed is changed. */
+    showChangedSpeed: Boolean = false,
 ) {
     val track = remember(song) {
         Song(
@@ -168,7 +173,7 @@ fun PlayerLookPreviewHost(
             listOf(others.first(), track) + others.drop(1)
         }
     }
-    val state = remember(track, queue, playing, positionMs) {
+    val state = remember(track, queue, playing, positionMs, showChangedSpeed) {
         PlayerUiState(
             playback = PlaybackState(
                 currentSong = track,
@@ -178,6 +183,7 @@ fun PlayerLookPreviewHost(
                 positionMs = positionMs,
                 durationMs = track.durationMs,
             ),
+            rate = if (showChangedSpeed) PreviewRate else PlaybackRate(),
         )
     }
     // The preview answers to the look, never to the backend this install happens to be pointed at: a remote
@@ -210,6 +216,7 @@ fun PlayerLookPreviewHost(
             onOpenQueue = { onTarget(PlayerPreviewTarget.ACTIONS) },
             onOpenLyrics = { onTarget(PlayerPreviewTarget.COVER) },
             onOpenSongOptions = { onTarget(PlayerPreviewTarget.ACTIONS) },
+            onOpenSpeed = { onTarget(PlayerPreviewTarget.TOP_BAR) },
             onPlayPause = { onTarget(PlayerPreviewTarget.CONTROLS) },
             onSkipNext = { onTarget(PlayerPreviewTarget.CONTROLS) },
             onSkipPrevious = { onTarget(PlayerPreviewTarget.CONTROLS) },

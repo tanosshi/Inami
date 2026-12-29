@@ -52,6 +52,7 @@ import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.PlainPlayerLayout
 import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerCustomAction
@@ -90,19 +91,29 @@ internal class SkinModel(
     val showSectionSeparator: Boolean,
     val playShapeCorner: Dp,
     val playShapeWide: Boolean,
-    val note: String?,
+    val rateNote: PlaybackRate?,
+    val timerNote: String?,
     val coverTurn: CoverTurn?,
 ) {
     fun at(position: PlayerActionPosition): List<PlayerCustomAction> =
         actions.filter { it.second == position }.map { it.first }
 
     val lyricsInRegion: Boolean get() = showLyrics
+
+    /** Side padding that keeps a centred header clear of the notes, given the room it needs without them. */
+    fun headerSide(usual: Dp, button: Dp): Dp {
+        val notes = playbackNotesWidth(rateNote, timerNote)
+        return if (notes > 0.dp) (button + notes).coerceIn(usual, HeaderSideMax) else usual
+    }
 }
+
+private val HeaderSideMax = 128.dp
 
 internal class SkinCallbacks(
     val onAction: (PlayerCustomAction) -> Unit,
     val onLyricsLongPress: () -> Unit,
     val onOpenSongOptions: () -> Unit,
+    val onOpenSpeed: () -> Unit,
     val onToggleLyrics: () -> Unit,
     val onOpenQueue: () -> Unit,
     val onPlayPause: () -> Unit,
