@@ -1,5 +1,11 @@
 package com.tanos.inami.data.trim
 
+import org.junit.After
+import io.mockk.unmockkStatic
+import io.mockk.mockkStatic
+import io.mockk.every
+import android.util.Log
+import kotlinx.coroutines.launch
 import com.tanos.inami.database.SongTrimDao
 import com.tanos.inami.database.SongTrimEntity
 import com.tanos.inami.model.SongTrim
@@ -15,13 +21,20 @@ import org.junit.Test
 class SongTrimRepositoryImplTest {
     private val dao = object : SongTrimDao {
         val rows = linkedMapOf<Long, SongTrimEntity>()
+        var full = false
         override suspend fun all() = rows.values.toList()
-        override suspend fun upsert(trims: List<SongTrimEntity>) = trims.forEach { rows[it.songId] = it }
+        override suspend fun upsert(trims: List<SongTrimEntity>) {
+            check(!full) { "disk full" }
+            trims.forEach { rows[it.songId] = it }
+        }
         override suspend fun delete(songId: Long) {
             rows.remove(songId)
         }
     }
     private val trim = SongTrim(10_000, 50_000, 60_000)
+
+    @After
+    fun tearDown() = unmockkStatic(Log::class)
 
     @Test
     fun `a trim that isn't saved ends with the play`() = runTest {
@@ -56,6 +69,28 @@ class SongTrimRepositoryImplTest {
         trims.set(1, trim, remember = true)
         runCurrent()
         assertEquals(trim, trims.trims.value[1])
+        assertEquals(10_000L, dao.rows[1]?.startMs)
+    }
+
+    @Test
+    fun `a trim that can't be written is reported and no longer counts as saved`() = runTest {
+        mockkStatic(Log::class)
+        every { Log.w(any<String>(), any<String>(), any<Throwable>()) } returns 0
+        val trims = SongTrimRepositoryImpl(dao, backgroundScope)
+        val failures = mutableListOf<Long>()
+        backgroundScope.launch { trims.failures.collect(failures::add) }
+        runCurrent()
+        dao.full = true
+        trims.set(1, trim, remember = true)
+        runCurrent()
+        assertEquals(listOf(1L), failures)
+        assertTrue(trims.saved.value.isEmpty())
+        assertEquals(trim, trims.trims.value[1])
+
+        dao.full = false
+        trims.set(1, trim, remember = true)
+        runCurrent()
+        assertEquals(trim, trims.saved.value[1])
         assertEquals(10_000L, dao.rows[1]?.startMs)
     }
 

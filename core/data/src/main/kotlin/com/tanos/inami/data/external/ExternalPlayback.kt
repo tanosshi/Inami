@@ -1,5 +1,7 @@
 package com.tanos.inami.data.external
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -260,7 +262,7 @@ class ExternalPlayback @Inject constructor(
             notify("Turn on YouTube in Settings › Accounts & sources to play YouTube links")
             return
         }
-        val track = withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { youtube.trackInfo(videoId) }
+        val track = sayingSo("Opening the YouTube link…") { withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { youtube.trackInfo(videoId) } }
             ?: RemoteTrack(
                 sourceId = videoId,
                 sourceUrl = "https://music.youtube.com/watch?v=$videoId",
@@ -284,7 +286,9 @@ class ExternalPlayback @Inject constructor(
             notify("Nothing in your library matches \"${request.query}\"")
             return
         }
-        val online = withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { youtube.searchTrack(request.query).getOrNull() }
+        val online = sayingSo("Searching online for \"${request.query}\"…") {
+            withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { youtube.searchTrack(request.query).getOrNull() }
+        }
         if (online == null) {
             notify("Couldn't find \"${request.query}\"")
             return
@@ -325,6 +329,19 @@ class ExternalPlayback @Inject constructor(
         durationMs = durationMs,
     )
 
+    /** Runs [lookup] and shows [message] when the answer isn't there almost at once. */
+    private suspend fun <T> sayingSo(message: String, lookup: suspend () -> T): T = coroutineScope {
+        val hint = launch {
+            delay(QUIET_LOOKUP_MS)
+            notify(message)
+        }
+        try {
+            lookup()
+        } finally {
+            hint.cancel()
+        }
+    }
+
     private suspend fun notify(message: String) = withContext(kotlinx.coroutines.Dispatchers.Main) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
@@ -334,6 +351,7 @@ class ExternalPlayback @Inject constructor(
         const val MAX_FILES = 200
         const val MAX_SEARCH_QUEUE = 100
         const val LOOKUP_TIMEOUT_MS = 6_000L
+        const val QUIET_LOOKUP_MS = 400L
     }
 }
 

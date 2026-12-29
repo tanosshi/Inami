@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
@@ -289,45 +290,12 @@ internal class SyncRepositoryImpl @Inject constructor(
         val backup = readBackup(srcDocumentUri) ?: return@io InamiResult.Error(IllegalStateException("Cannot read backup"))
 
         var playlistsRestored = 0
-        var settingsGroupsRestored = 0
         var statsRestored = 0
         var metadataRestored = 0
 
         val settingsGroups = selection.settingsGroups.intersect(availableSettingsGroups(backup))
-        val storedPreferences = backup.preferences
-        if (storedPreferences != null) {
-            val storedGroups = settingsGroups - BackupSettingsGroup.CUSTOM_PROVIDERS
-            if (storedGroups.isNotEmpty()) {
-                val restored = HashSet<BackupSettingsGroup>()
-                settingsStore.editRaw { prefs -> restored += SettingsBackupKeys.restore(prefs, storedPreferences, storedGroups) }
-                contributors.forEach { contributor ->
-                    if (contributor.group !in storedGroups) return@forEach
-                    val data = backup.extras?.get(contributor.id) ?: return@forEach
-                    contributor.restore(data)
-                    restored += contributor.group
-                }
-                settingsGroupsRestored += restored.size
-                // The launcher alias is a component switch, not a stored value, so it is applied again.
-                if (BackupSettingsGroup.APPEARANCE in restored) {
-                    val current = settingsStore.settings.first()
-                    settingsRepository.setLauncherIdentity(current.launcherIconId, current.launcherNameId)
-                }
-            }
-            val providers = backup.settings
-            if (BackupSettingsGroup.CUSTOM_PROVIDERS in settingsGroups && providers != null) {
-                val s = json.decodeFromJsonElement(AppSettings.serializer(), providers)
-                restoreSettingsGroup(BackupSettingsGroup.CUSTOM_PROVIDERS, s, providers.keys)
-                settingsGroupsRestored++
-            }
-        } else {
-            backup.settings?.let { objectValue ->
-                val s = json.decodeFromJsonElement(AppSettings.serializer(), objectValue)
-                settingsGroups.forEach { group ->
-                    restoreSettingsGroup(group, s, objectValue.keys)
-                    settingsGroupsRestored++
-                }
-            }
-        }
+        // Read before anything is written: a backup that can't be understood changes nothing.
+        val decodedSettings = backup.settings?.let { json.decodeFromJsonElement(AppSettings.serializer(), it) }
 
         val library = songDao.observeAll().first()
         val libraryById = library.associateBy(SongEntity::id)
@@ -403,7 +371,41 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
         }
 
+        // After the library, which is restored whole or not at all.
+        val settingsGroupsRestored = settingsStore.allOrNothing { restoreSettings(backup, settingsGroups, decodedSettings) }
+
         InamiResult.Success(BackupResult(playlistsRestored, settingsGroupsRestored, statsRestored, metadataRestored))
+    }
+
+    /** Returns how many groups were restored. */
+    private suspend fun restoreSettings(backup: LibraryBackup, groups: Set<BackupSettingsGroup>, decoded: AppSettings?): Int {
+        val storedPreferences = backup.preferences
+        if (storedPreferences == null) {
+            if (decoded == null) return 0
+            groups.forEach { group -> restoreSettingsGroup(group, decoded, backup.settings.orEmpty().keys) }
+            return groups.size
+        }
+        val restored = HashSet<BackupSettingsGroup>()
+        val storedGroups = groups - BackupSettingsGroup.CUSTOM_PROVIDERS
+        if (storedGroups.isNotEmpty()) {
+            contributors.forEach { contributor ->
+                if (contributor.group !in storedGroups) return@forEach
+                val data = backup.extras?.get(contributor.id) ?: return@forEach
+                contributor.restore(data)
+                restored += contributor.group
+            }
+            settingsStore.editRaw { prefs -> restored += SettingsBackupKeys.restore(prefs, storedPreferences, storedGroups) }
+            // The launcher alias is a component switch, not a stored value, so it is applied again.
+            if (BackupSettingsGroup.APPEARANCE in restored) {
+                val current = settingsStore.settings.first()
+                settingsRepository.setLauncherIdentity(current.launcherIconId, current.launcherNameId)
+            }
+        }
+        if (BackupSettingsGroup.CUSTOM_PROVIDERS in groups && decoded != null) {
+            restoreSettingsGroup(BackupSettingsGroup.CUSTOM_PROVIDERS, decoded, backup.settings.orEmpty().keys)
+            restored += BackupSettingsGroup.CUSTOM_PROVIDERS
+        }
+        return restored.size
     }
 
     /**
@@ -684,7 +686,15 @@ internal class SyncRepositoryImpl @Inject constructor(
     private fun nowSec(): Long = System.currentTimeMillis() / 1000L
 
     private suspend inline fun <T> io(crossinline block: suspend () -> InamiResult<T>): InamiResult<T> =
-        withContext(ioDispatcher) { runCatching { block() }.getOrElse { InamiResult.Error(it) } }
+        withContext(ioDispatcher) {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                InamiResult.Error(error)
+            }
+        }
 
     private companion object {
         const val CUSTOM_PROVIDERS_KEY = "customMetadataProviders"

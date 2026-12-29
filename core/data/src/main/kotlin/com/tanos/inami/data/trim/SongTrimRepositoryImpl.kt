@@ -1,5 +1,10 @@
 package com.tanos.inami.data.trim
 
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.CancellationException
+import android.util.Log
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SongTrimRepository
 import com.tanos.inami.database.SongTrimDao
@@ -30,6 +35,9 @@ class SongTrimRepositoryImpl @Inject constructor(
     private val _editing = MutableStateFlow<Long?>(null)
     override val editing: StateFlow<Long?> = _editing.asStateFlow()
 
+    private val _failures = MutableSharedFlow<Long>(extraBufferCapacity = 16)
+    override val failures: Flow<Long> = _failures.asSharedFlow()
+
     private val touched = HashSet<Long>()
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
@@ -40,7 +48,7 @@ class SongTrimRepositoryImpl @Inject constructor(
             val untouched = synchronized(touched) { stored - touched }
             _saved.update { untouched + it }
             _trims.update { untouched + it }
-            for (write in writes) runCatching { write() }
+            for (write in writes) write()
         }
     }
 
@@ -51,11 +59,30 @@ class SongTrimRepositoryImpl @Inject constructor(
     override fun set(songId: Long, trim: SongTrim?, remember: Boolean) {
         synchronized(touched) { touched += songId }
         val keep = trim?.takeIf { remember }
-        val changed = _saved.value[songId] != keep
+        val before = _saved.value[songId]
         _saved.update { if (keep == null) it - songId else it + (songId to keep) }
         _trims.update { if (trim == null) it - songId else it + (songId to trim) }
-        if (!changed) return
-        writes.trySend { if (keep == null) dao.delete(songId) else dao.upsert(listOf(keep.toEntity(songId))) }
+        if (before == keep) return
+        writes.trySend { write(songId, keep, before) }
+    }
+
+    private suspend fun write(songId: Long, keep: SongTrim?, before: SongTrim?) {
+        try {
+            if (keep == null) dao.delete(songId) else dao.upsert(listOf(keep.toEntity(songId)))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Trim of song $songId couldn't be written", error)
+            _saved.update { now ->
+                when {
+                    // Changed again meanwhile: that write is still to come.
+                    now[songId] != keep -> now
+                    before == null -> now - songId
+                    else -> now + (songId to before)
+                }
+            }
+            _failures.tryEmit(songId)
+        }
     }
 
     override fun endPlaysExcept(songId: Long?) {
@@ -72,4 +99,8 @@ class SongTrimRepositoryImpl @Inject constructor(
 
     private fun SongTrim.toEntity(songId: Long) =
         SongTrimEntity(songId, startMs, endMs, durationMs, savedAtSec = System.currentTimeMillis() / 1_000)
+
+    private companion object {
+        const val TAG = "SongTrims"
+    }
 }

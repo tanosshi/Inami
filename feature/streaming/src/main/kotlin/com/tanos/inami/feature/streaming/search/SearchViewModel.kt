@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.search
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
 import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.UserGoal
 import java.util.Optional
@@ -118,7 +120,8 @@ class SearchViewModel @Inject constructor(
     private val lyricsQuery = MutableStateFlow<String?>(null)
     private val lyricsMatches = MutableStateFlow<List<SongWithMatchedLyrics>>(emptyList())
     private val matchedLyrics = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
-    private val isLyricsSearchLoading = MutableStateFlow(false)
+    private val lyricsSearchStatus = MutableStateFlow(LyricsSearchStatus.Idle)
+    private val lyricsSearchTries = MutableStateFlow(0)
     private var playJob: Job? = null
 
     private val aiMusicFilter = aiMusicBlocklist.filter.map { it?.fingerprint ?: 0 }.distinctUntilChanged()
@@ -391,31 +394,46 @@ class SearchViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(debouncedLocalQuery, searchByLyricsEnabled) { q, enabled -> q to enabled }
+            combine(debouncedLocalQuery, searchByLyricsEnabled, lyricsSearchTries) { q, enabled, _ -> q to enabled }
                 .collectLatest { (q, enabled) ->
                     if (enabled && q.length >= MIN_QUERY_LENGTH && searchPlaylistLinkOf(q) == null) {
                         lyricsQuery.value = q
-                        isLyricsSearchLoading.value = true
-                        try {
-                            val lyricsText = parseSearchQuery(q).text
-                            val results = if (lyricsText.isBlank()) {
-                                emptyList()
-                            } else {
-                                musicRepository.searchByLyrics(lyricsText)
-                            }
-                            lyricsMatches.value = results
-                            matchedLyrics.value = results.associate { it.song.id to it.matchedLyrics }
-                        } finally {
-                            isLyricsSearchLoading.value = false
-                        }
+                        searchLyrics(q)
                     } else {
                         lyricsQuery.value = null
-                        lyricsMatches.value = emptyList()
-                        matchedLyrics.value = emptyMap()
+                        lyricsSearchStatus.value = LyricsSearchStatus.Idle
+                        showLyricsMatches(emptyList())
                     }
                 }
         }
     }
+
+    private suspend fun searchLyrics(query: String) = coroutineScope {
+        lyricsSearchStatus.value = LyricsSearchStatus.Idle
+        val slowHint = launch {
+            delay(LYRICS_SEARCH_QUIET_MS)
+            lyricsSearchStatus.value = LyricsSearchStatus.Searching
+        }
+        try {
+            val lyricsText = parseSearchQuery(query).text
+            showLyricsMatches(if (lyricsText.isBlank()) emptyList() else musicRepository.searchByLyrics(lyricsText))
+            slowHint.cancelAndJoin()
+            lyricsSearchStatus.value = LyricsSearchStatus.Idle
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            slowHint.cancelAndJoin()
+            showLyricsMatches(emptyList())
+            lyricsSearchStatus.value = LyricsSearchStatus.Failed
+        }
+    }
+
+    private fun showLyricsMatches(matches: List<SongWithMatchedLyrics>) {
+        lyricsMatches.value = matches
+        matchedLyrics.value = matches.associate { it.song.id to it.matchedLyrics }
+    }
+
+    fun retryLyricsSearch() = lyricsSearchTries.update { it + 1 }
 
     private val lastFmTopArtists: Flow<List<com.tanos.inami.model.LastFmArtistPlayCount>> = settingsRepository.observeSettings()
         .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
@@ -509,7 +527,7 @@ class SearchViewModel @Inject constructor(
             libraryState,
             lyricsQuery,
             matchedLyrics,
-            isLyricsSearchLoading,
+            lyricsSearchStatus,
             settingsRepository.observeSettings().map { settings ->
                 SearchDisclosureState(
                     accepted = settings.legalDisclaimerAccepted,
@@ -531,7 +549,7 @@ class SearchViewModel @Inject constructor(
             val library = args[3] as SearchLibraryState
             val lq = args[4] as String?
             val ml = args[5] as Map<Long, List<String>>
-            val ill = args[6] as Boolean
+            val lyricsStatus = args[6] as LyricsSearchStatus
             val disclosure = args[7] as SearchDisclosureState
             SearchUiState(
                 query = q,
@@ -548,7 +566,7 @@ class SearchViewModel @Inject constructor(
                 hiddenMusic = disclosure.hiddenMusic,
                 lyricsQuery = lq,
                 matchedLyrics = ml,
-                isLyricsSearchLoading = ill,
+                lyricsSearchStatus = lyricsStatus,
             )
         }
 
@@ -1013,6 +1031,7 @@ class SearchViewModel @Inject constructor(
         const val RANKED_ARTISTS_NEEDED = 12
         const val LAST_FM_IDLE_ARTIST_LIMIT = 100
         const val SUGGESTION_DELAY_MS = 300L
+        const val LYRICS_SEARCH_QUIET_MS = 300L
         const val MIN_SUGGESTION_QUERY = 2
         const val SUGGESTIONS_SHOWN = 2
 

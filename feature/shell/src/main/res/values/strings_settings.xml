@@ -1068,6 +1068,7 @@
     <string name="settings_inami_stops_counting_what_you_use_play">Inami stops counting what you use. Play counts, history and recommendations keep working. What is there stays until you erase it under Look at the stats.</string>
     <string name="settings_keep_on">Keep on</string>
     <string name="settings_erase_the_stats_5">Erase the stats %1$s/5</string>
+    <string name="settings_erase_the_stats_failed">The stats couldn\'t be erased. Try again.</string>
     <string name="settings_custom_2">Custom %1$s</string>
     <string name="settings_pick_one_to_use_it_instead_of">Pick one to use it instead of your wallpaper</string>
     <string name="settings_while_nothing_plays">%1$s while nothing plays</string>

@@ -27,6 +27,27 @@ import org.junit.Test
 class SettingsDataStoreTest {
 
     @Test
+    fun `a change that fails halfway leaves every setting as it was`() = runTest {
+        val file = File(createTempDirectory("inami-restore").toFile(), "settings.preferences_pb")
+        val store = SettingsDataStore(PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file }))
+        store.edit { it.setThemeMode(ThemeMode.DARK) }
+
+        val failure = runCatching {
+            store.allOrNothing {
+                store.edit { it.setThemeMode(ThemeMode.LIGHT) }
+                store.edit { it.setSmartShuffleEnabled(true) }
+                error("broken backup")
+            }
+        }
+
+        assertEquals("broken backup", failure.exceptionOrNull()?.message)
+        assertEquals(ThemeMode.DARK, store.settings.first().themeMode)
+        assertFalse(store.settings.first().smartShuffleEnabled)
+        assertEquals("done", store.allOrNothing { store.edit { it.setThemeMode(ThemeMode.LIGHT) }; "done" })
+        assertEquals(ThemeMode.LIGHT, store.settings.first().themeMode)
+    }
+
+    @Test
     fun `visual settings are persisted and decoded`() = runTest {
         val file = File(createTempDirectory("inami-ui-settings").toFile(), "settings.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(

@@ -79,6 +79,7 @@ fun TrimSheet(onDismiss: () -> Unit, viewModel: TrimViewModel = hiltViewModel())
     val position = viewModel.positionMs.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     LaunchedEffect(state.songLeft) { if (state.songLeft) onDismiss() }
+    LaunchedEffect(state.saveFailed) { if (state.saveFailed) haptic.elasticBounce() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -196,12 +197,13 @@ internal fun TrimPanel(
                 Text("Remember for this song", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     when {
+                        state.saveFailed -> "That couldn't be saved. Try again."
                         !canRemember -> "Move the start or the end first."
                         state.remembered -> "It plays like this every time, until you tap Forget."
                         else -> "Only this time. After that the whole song plays again."
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (state.saveFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             InamiSwitch(checked = state.remembered, onCheckedChange = null, enabled = canRemember)

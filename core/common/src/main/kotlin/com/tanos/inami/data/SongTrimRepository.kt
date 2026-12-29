@@ -1,5 +1,7 @@
 package com.tanos.inami.data
 
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
 import com.tanos.inami.model.SongTrim
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +16,9 @@ interface SongTrimRepository {
 
     /** The song being trimmed right now; the part that is kept loops meanwhile. */
     val editing: StateFlow<Long?>
+
+    /** Songs whose saved trim couldn't be written; [saved] is back to what is stored by then. */
+    val failures: Flow<Long> get() = emptyFlow()
 
     fun setEditing(songId: Long?)
 

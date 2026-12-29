@@ -52,7 +52,7 @@ data class ForgottenUiState(
 }
 
 sealed interface StorageMessage {
-    data class Freed(val bytes: Long, val targets: Int) : StorageMessage
+    data class Freed(val bytes: Long, val failed: Int) : StorageMessage
     data class Kept(val count: Int) : StorageMessage
     data class Recycled(val count: Int) : StorageMessage
     data class Deleted(val count: Int, val failed: Int) : StorageMessage
@@ -138,8 +138,11 @@ class StorageViewModel @Inject constructor(
         cleanJob = viewModelScope.launch {
             mutableState.update { it.copy(cleaning = targets) }
             try {
-                val freed = repository.clean(targets)
-                messageChannel.send(StorageMessage.Freed(freed, targets.size))
+                val result = repository.clean(targets)
+                messageChannel.send(
+                    if (result.failed.size == targets.size) StorageMessage.Failed
+                    else StorageMessage.Freed(result.freedBytes, failed = result.failed.size),
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

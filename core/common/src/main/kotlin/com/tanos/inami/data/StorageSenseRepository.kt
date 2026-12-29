@@ -9,6 +9,8 @@ import com.tanos.inami.model.StorageSnapshot
 import kotlinx.coroutines.flow.StateFlow
 
 /** Measures Inami's footprint and the music library, cleans caches and finds tracks nobody listens to anymore. */
+class StorageCleanResult(val freedBytes: Long, val failed: Set<StorageCleanTarget>)
+
 interface StorageSenseRepository {
     /** The last [measure] of this app run; null before the first one and after a clean made it wrong. */
     val latest: StateFlow<StorageSnapshot?>
@@ -22,8 +24,8 @@ interface StorageSenseRepository {
     /** What Inami's own files took at the last [measure], also one of an earlier app run; null before the first. */
     suspend fun lastKnownBytes(): Long?
 
-    /** Runs each target in order and returns the bytes freed (database-only targets count as 0). */
-    suspend fun clean(targets: Set<StorageCleanTarget>): Long
+    /** Runs each target in order; one that fails doesn't stop the others. Database-only targets free 0 bytes. */
+    suspend fun clean(targets: Set<StorageCleanTarget>): StorageCleanResult
 
     suspend fun forgottenTracks(query: ForgottenQuery): ForgottenTracksResult
 

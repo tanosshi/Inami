@@ -1,5 +1,7 @@
 package com.tanos.inami.data.internal
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -174,6 +176,22 @@ internal class SettingsDataStore(
 
     suspend fun editRaw(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         dataStore.edit { prefs -> block(prefs) }
+    }
+
+    /** Runs [change] and puts every setting back when it fails, so a half finished change leaves nothing behind. */
+    suspend fun <T> allOrNothing(change: suspend () -> T): T {
+        val before = dataStore.data.first()
+        return try {
+            change()
+        } catch (error: Throwable) {
+            withContext(NonCancellable) {
+                dataStore.edit { prefs ->
+                    prefs.clear()
+                    prefs += before
+                }
+            }
+            throw error
+        }
     }
 
     suspend fun updateSavedPlayerLooks(transform: (List<SavedPlayerLook>) -> List<SavedPlayerLook>) {

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import kotlinx.coroutines.flow.update
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.PlayerController
@@ -35,6 +36,8 @@ data class TrimUiState(
     val remembered: Boolean = false,
     /** The song that was being trimmed is no longer the one playing. */
     val songLeft: Boolean = false,
+    /** The last change to what is remembered didn't reach the database. */
+    val saveFailed: Boolean = false,
 ) {
     val lengthKnown: Boolean get() = durationMs > 0L
     val tooShort: Boolean get() = lengthKnown && durationMs < 2 * SongTrim.MIN_LENGTH_MS
@@ -67,6 +70,16 @@ class TrimViewModel @Inject constructor(
 
     val positionMs: StateFlow<Long> = playerController.positionState.map { it.positionMs }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), playerController.positionState.value.positionMs)
+
+    init {
+        viewModelScope.launch {
+            trims.failures.collect { songId ->
+                _state.update {
+                    if (it.song?.id == songId) it.copy(remembered = songId in trims.saved.value, saveFailed = true) else it
+                }
+            }
+        }
+    }
 
     private var watchJob: Job? = null
     private var commitJob: Job? = null
@@ -145,7 +158,7 @@ class TrimViewModel @Inject constructor(
         val song = now.song ?: return
         if (!now.editable) return
         val trim = SongTrim.of(now.startMs, now.endMs, now.durationMs)
-        if (trim == null) _state.value = now.copy(remembered = false)
+        _state.value = now.copy(remembered = now.remembered && trim != null, saveFailed = false)
         trims.set(song.id, trim, remember = now.remembered)
     }
 

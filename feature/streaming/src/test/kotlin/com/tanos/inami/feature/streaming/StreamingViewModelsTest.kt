@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.streaming
 
+import kotlinx.coroutines.delay
+import com.tanos.inami.data.SongWithMatchedLyrics
+import com.tanos.inami.feature.streaming.search.LyricsSearchStatus
 import com.tanos.inami.data.DownloadFolderProblem
 import com.tanos.inami.data.DownloadFolderAccess
 import java.util.Optional
@@ -278,6 +281,55 @@ class StreamingViewModelsTest {
         assertEquals(2, unfilteredPhase.tracks.size)
         assertEquals("Bloom - Single", unfilteredPhase.tracks.first().title)
         assertEquals(2, viewModel.uiState.value.localResults.size)
+    }
+
+    @Test
+    fun `a failed lyrics search is shown and can be tried again`() = runTest {
+        val song = Song(1, "Bloom", "Ichiko Aoba", "Album", 1, sourceUri = "content://1")
+        var fails = true
+        val music = mockk<MusicRepository> {
+            stubIdleLibrary()
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+            every { observeRecentlyAddedSongs(any()) } returns flowOf(emptyList())
+            coEvery { searchByLyrics(any()) } coAnswers {
+                delay(1_000)
+                if (fails) error("index is broken") else listOf(SongWithMatchedLyrics(song, listOf("in the bloom")))
+            }
+        }
+        val viewModel = SearchViewModel(
+            mockk(relaxed = true),
+            music,
+            mockk(relaxed = true) { every { state } returns MutableStateFlow(PlaybackState()) },
+            mockk(relaxed = true) { every { observeSettings() } returns flowOf(AppSettings(searchByLyricsEnabled = true)) },
+            Optional.of(soulseekControllerMock { every { status } returns MutableStateFlow(null) }),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
+            com.tanos.inami.data.NoAiMusicBlocklist,
+        )
+        viewModel.uiState.launchIn(backgroundScope)
+
+        viewModel.onQueryChange("in the bloom")
+        advanceTimeBy(800)
+        runCurrent()
+        assertEquals(LyricsSearchStatus.Searching, viewModel.uiState.value.lyricsSearchStatus)
+        advanceUntilIdle()
+        assertEquals(LyricsSearchStatus.Failed, viewModel.uiState.value.lyricsSearchStatus)
+
+        fails = false
+        viewModel.retryLyricsSearch()
+        advanceUntilIdle()
+        assertEquals(LyricsSearchStatus.Idle, viewModel.uiState.value.lyricsSearchStatus)
+        assertEquals(listOf("Bloom"), viewModel.uiState.value.localResults.map { it.title })
     }
 
     @Test

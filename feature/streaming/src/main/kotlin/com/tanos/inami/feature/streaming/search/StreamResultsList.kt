@@ -1,5 +1,10 @@
 package com.tanos.inami.feature.streaming.search
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -100,6 +105,8 @@ fun StreamResultsList(
     searchQuery: String = "",
     lyricsQuery: String? = null,
     matchedLyrics: Map<Long, List<String>> = emptyMap(),
+    lyricsSearchStatus: LyricsSearchStatus = LyricsSearchStatus.Idle,
+    onRetryLyrics: () -> Unit = {},
     idle: SearchIdleContent = SearchIdleContent(),
     onApplyQuery: (String) -> Unit = {},
     onRemoveRecentSearch: (String) -> Unit = {},
@@ -241,8 +248,27 @@ fun StreamResultsList(
                     }
                 }
 
+                val searchesLibrary = filter == SearchFilter.All || libraryOnly
+                // The online search has its own indicator; one at a time is enough.
+                val showsLyricsStatus = searchesLibrary && phase !is SearchPhase.PlaylistLink && when (lyricsSearchStatus) {
+                    LyricsSearchStatus.Idle -> false
+                    LyricsSearchStatus.Searching -> libraryOnly || phase !is SearchPhase.Loading
+                    LyricsSearchStatus.Failed -> true
+                }
+                if (showsLyricsStatus) {
+                    item(key = "lyrics-search-status", contentType = "lyrics-search-status") {
+                        LyricsSearchRow(
+                            failed = lyricsSearchStatus == LyricsSearchStatus.Failed,
+                            onRetry = onRetryLyrics,
+                            modifier = Modifier.animateItem(motion.effects(), motion.spatial(), motion.effects()),
+                        )
+                    }
+                }
+
                 if (libraryOnly && phase !is SearchPhase.Results) {
-                    if (localResults.isEmpty()) item { InlineMessage("No library found") }
+                    if (localResults.isEmpty() && lyricsSearchStatus != LyricsSearchStatus.Searching) {
+                        item { InlineMessage("Nothing found in your library") }
+                    }
                 } else when (phase) {
                     is SearchPhase.PlaylistLink -> {
                         item(key = "playlist-link-label") {
@@ -626,6 +652,38 @@ internal fun SectionLabel(text: String) {
 
 internal fun shouldShowOnlineSearchError(reason: String): Boolean =
     !reason.contains("offline mode", ignoreCase = true)
+
+@Composable
+private fun LyricsSearchRow(failed: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticController.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!failed) {
+            LoadingIndicator(Modifier.size(32.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(
+            text = if (failed) "The lyrics couldn't be searched" else "Searching the lyrics",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (failed) {
+            TextButton(
+                onClick = {
+                    haptic.quickClick()
+                    onRetry()
+                },
+            ) { Text("Try again") }
+        }
+    }
+}
 
 @Composable
 private fun InlineMessage(text: String) {

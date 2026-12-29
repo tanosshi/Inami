@@ -116,8 +116,14 @@ fun StorageRoute(
         viewModel.messages.collect { message ->
             val text = when (message) {
                 is StorageMessage.Freed -> {
-                    haptic.raindropSplashClean()
-                    if (message.bytes > 0L) "Freed ${formatBytes(context, message.bytes)}" else "Cleaned"
+                    val done = if (message.bytes > 0L) "Freed ${formatBytes(context, message.bytes)}" else "Cleaned"
+                    if (message.failed > 0) {
+                        haptic.elasticBounce()
+                        "$done, but ${message.failed} of the things you picked couldn't be cleaned"
+                    } else {
+                        haptic.raindropSplashClean()
+                        done
+                    }
                 }
                 is StorageMessage.Kept -> {
                     haptic.successPulse()

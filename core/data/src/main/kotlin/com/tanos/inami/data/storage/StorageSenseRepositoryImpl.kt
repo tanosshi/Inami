@@ -1,5 +1,7 @@
 package com.tanos.inami.data.storage
 
+import com.tanos.inami.data.StorageCleanResult
+import android.util.Log
 import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.os.Environment
@@ -102,14 +104,22 @@ internal class StorageSenseRepositoryImpl @Inject constructor(
         preferences.getLong(LAST_BYTES_KEY, -1L).takeIf { it >= 0L }
     }
 
-    override suspend fun clean(targets: Set<StorageCleanTarget>): Long = cleanLock.withLock {
+    override suspend fun clean(targets: Set<StorageCleanTarget>): StorageCleanResult = cleanLock.withLock {
         withContext(io) {
             var freed = 0L
+            val failed = LinkedHashSet<StorageCleanTarget>()
             StorageCleanTarget.entries.filter { it in targets }.forEach { target ->
-                freed += runCatching { cleanOne(target) }.getOrDefault(0L)
+                try {
+                    freed += cleanOne(target)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Couldn't clean $target", error)
+                    failed += target
+                }
             }
             _latest.value = null
-            freed
+            StorageCleanResult(freed, failed)
         }
     }
 
@@ -371,6 +381,7 @@ internal class StorageSenseRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val TAG = "StorageSense"
         const val PREFERENCES = "storage_sense"
         const val KEPT_KEY = "kept_song_ids"
         const val LAST_BYTES_KEY = "last_bytes"

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ fun TelemetryRoute(
 ) {
     val report by viewModel.report.collectAsStateWithLifecycle()
     var resetTaps by remember { mutableIntStateOf(0) }
+    var eraseFailed by remember { mutableStateOf(false) }
     val haptics = LocalHapticController.current
 
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -68,8 +70,10 @@ fun TelemetryRoute(
                 onClick = {
                     resetTaps++
                     if (resetTaps >= 5) {
-                        haptics.successPulse()
-                        viewModel.reset()
+                        viewModel.reset { erased ->
+                            eraseFailed = !erased
+                            if (erased) haptics.successPulse() else haptics.elasticBounce()
+                        }
                         resetTaps = 0
                     } else {
                         haptics.quickClick()
@@ -81,6 +85,13 @@ fun TelemetryRoute(
                 Text(stringResource(R.string.settings_erase_the_stats_5, resetTaps))
             }
             OutlinedButton(onClick = viewModel::refresh, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_refresh)) }
+        }
+        if (eraseFailed) {
+            Text(
+                text = stringResource(R.string.settings_erase_the_stats_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
         val listState = rememberLazyListState()
         LazyColumn(

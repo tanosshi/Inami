@@ -24,10 +24,13 @@ data class SearchUiState(
     val activityStatus: String? = null,
     val lyricsQuery: String? = null,
     val matchedLyrics: Map<Long, List<String>> = emptyMap(),
-    val isLyricsSearchLoading: Boolean = false,
+    val lyricsSearchStatus: LyricsSearchStatus = LyricsSearchStatus.Idle,
     val isRefreshing: Boolean = false,
     val idle: SearchIdleContent = SearchIdleContent(),
 )
+
+/** Search through the lyrics of the songs in the library, which runs beside the search for their titles. */
+enum class LyricsSearchStatus { Idle, Searching, Failed }
 
 data class SearchIdleContent(
     val recentSearches: List<String> = emptyList(),
