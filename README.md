@@ -34,15 +34,15 @@
     </td>
     <td width="50%" valign="top">
       <img src=".github/icons/feat-audio.svg" width="46" height="46" alt=""><br/>
-      <b>Sound your way</b><br/>
+      <b>Sound it right</b><br/>
       Full lossless quality, custom EQ, gapless transitions, crossfade, with volume balancing.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src=".github/icons/feat-customization.svg" width="46" height="46" alt=""><br/>
-      <b>Make it feel yours</b><br/>
-      Over 90 ways to change the layout, lyrics and themes, make it feel right.
+      <b>Design it your way</b><br/>
+      Over 120 ways to change the layout, lyrics and themes, make it feel right.
     </td>
     <td width="50%" valign="top">
       <img src=".github/icons/feat-earbuds.svg" width="46" height="46" alt=""><br/>
@@ -56,7 +56,7 @@
 
 ## 🤝 Credits & Attributions
 
-Screens, player presets and UI elements are inspired by or adapted from these open-source projects.
+big thanks to the following projects for figuring this stuff out first :)
 
 #### Where it comes from
 
@@ -103,7 +103,7 @@ Screens, player presets and UI elements are inspired by or adapted from these op
 | [jaudiotagger](https://github.com/Kaned1as/jaudiotagger)                                                                                                                      | [Kaned1as](https://github.com/Kaned1as) and the original authors                          | Reading and writing song tags                     |
 | [libsoxr](https://github.com/chirlu/soxr) · [Xiph](https://xiph.org)                                                                                                          | The SoX Resampler and Xiph.Org teams                                                      | Resampling, and decoding Vorbis and Opus          |
 
-> _If you are the author of any referenced project and have concerns about its use, open an issue. I do not endorse any misuse of the referenced work._
+> _If you are the author of any referenced project and have concerns about attribution or how your work is used, open an issue and I will sort it out right away._ 
 
 ## 🗂️ License
 
