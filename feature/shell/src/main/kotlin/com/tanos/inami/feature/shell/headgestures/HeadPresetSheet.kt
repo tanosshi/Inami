@@ -1,41 +1,30 @@
 package com.tanos.inami.feature.shell.headgestures
 
-import androidx.compose.material.icons.rounded.Delete
-import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,11 +37,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiActionRow
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
+import com.tanos.inami.designsystem.component.InamiRowText
+import com.tanos.inami.designsystem.component.InamiSheet
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
@@ -85,6 +82,7 @@ internal fun PresetSheet(
     val haptic = LocalHapticController.current
     val colors = MaterialTheme.colorScheme
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var choosingAction by rememberSaveable { mutableStateOf(false) }
     val trigger = HeadGestureSensitivity.triggerDegrees(sensitivity, preset.peakDegrees).roundToInt()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -147,58 +145,29 @@ internal fun PresetSheet(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        haptic.quickClick()
-                        onTry()
-                    },
-                    enabled = live,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                ) {
-                    Icon(Icons.Filled.TouchApp, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text(stringResource(R.string.shell_try_it), modifier = Modifier.padding(start = 8.dp))
-                }
-                FilledTonalButton(
-                    onClick = {
-                        haptic.quickClick()
-                        onAddScans()
-                    },
-                    enabled = live,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                ) {
-                    Icon(Icons.Filled.AddCircle, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text(stringResource(R.string.head_add_scans), modifier = Modifier.padding(start = 8.dp))
-                }
-            }
-            if (!live) {
-                Text(
-                    stringResource(R.string.head_connect_your_buds_on_the_head_gestures),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            Text(
-                stringResource(R.string.head_what_it_does),
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                color = colors.primary,
-                modifier = Modifier.semantics { heading() },
+            PresetRows(
+                action = preset.action,
+                live = live,
+                onChange = { choosingAction = true },
+                onTry = onTry,
+                onAddScans = onAddScans,
+                onDelete = { confirmDelete = true },
             )
-            ActionPicker(selected = preset.action, onSelect = onAction)
-            TextButton(
-                onClick = {
-                    haptic.quickClick()
-                    confirmDelete = true
+        }
+    }
+    if (choosingAction) {
+        InamiSheet(
+            title = stringResource(R.string.head_what_it_does),
+            subtitle = preset.name,
+            onDismiss = { choosingAction = false },
+        ) {
+            ActionPicker(
+                selected = preset.action,
+                onSelect = {
+                    onAction(it)
+                    choosingAction = false
                 },
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                modifier = Modifier.align(Alignment.End),
-            ) {
-                Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Text(stringResource(R.string.head_delete_gesture), modifier = Modifier.padding(start = 8.dp))
-            }
+            )
         }
     }
     if (confirmDelete) {
@@ -222,40 +191,95 @@ internal fun PresetSheet(
     }
 }
 
-/** Every action as icon chips, grouped by what they control; picks apply at once. */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PresetRows(
+    action: HeadGestureAction,
+    live: Boolean,
+    onChange: () -> Unit,
+    onTry: () -> Unit,
+    onAddScans: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val needsBuds = stringResource(R.string.head_connect_your_buds_on_the_head_gestures)
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+        InamiActionRow(
+            index = 0,
+            count = PRESET_ROWS,
+            title = action.label,
+            detail = stringResource(R.string.head_what_it_does),
+            icon = action.icon,
+            onClick = onChange,
+        ) {
+            Text(
+                stringResource(R.string.head_change),
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        InamiActionRow(
+            index = 1,
+            count = PRESET_ROWS,
+            title = stringResource(R.string.shell_try_it),
+            detail = needsBuds.takeUnless { live },
+            icon = Icons.Rounded.TouchApp,
+            enabled = live,
+            onClick = onTry,
+        )
+        InamiActionRow(
+            index = 2,
+            count = PRESET_ROWS,
+            title = stringResource(R.string.head_add_scans),
+            detail = if (live) stringResource(R.string.head_makes_it_more_reliable) else needsBuds,
+            icon = Icons.Rounded.AddCircle,
+            enabled = live,
+            onClick = onAddScans,
+        )
+        InamiActionRow(
+            index = 3,
+            count = PRESET_ROWS,
+            title = stringResource(R.string.head_delete_gesture),
+            icon = Icons.Rounded.Delete,
+            tint = MaterialTheme.colorScheme.error,
+            onClick = onDelete,
+        )
+    }
+}
+
+private const val PRESET_ROWS = 4
+
+/** Every action as one list, grouped by what it controls; a pick applies at once. */
 @Composable
 internal fun ActionPicker(selected: HeadGestureAction, onSelect: (HeadGestureAction) -> Unit, modifier: Modifier = Modifier) {
-    val haptic = LocalHapticController.current
-    val colors = MaterialTheme.colorScheme
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
         ACTION_GROUPS.forEach { (group, actions) ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(group, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    actions.forEach { action ->
-                        val chosen = action == selected
-                        FilterChip(
-                            selected = chosen,
-                            onClick = {
-                                if (!chosen) {
-                                    haptic.quickClick()
-                                    onSelect(action)
-                                }
-                            },
-                            label = { Text(action.label) },
-                            leadingIcon = {
-                                Icon(
-                                    if (chosen) Icons.Filled.Check else action.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                )
-                            },
-                            modifier = Modifier.semantics { role = Role.RadioButton },
-                        )
-                    }
-                }
+            SegmentedListHeader(group)
+            actions.forEachIndexed { index, action ->
+                ActionChoice(action, index, actions.size, chosen = action == selected) { onSelect(action) }
             }
         }
+    }
+}
+
+@Composable
+private fun ActionChoice(action: HeadGestureAction, index: Int, count: Int, chosen: Boolean, onPick: () -> Unit) {
+    val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
+    val ink = if (chosen) colors.onSecondaryContainer else colors.onSurface
+    SegmentedListItem(
+        index = index,
+        count = count,
+        modifier = Modifier.semantics {
+            role = Role.RadioButton
+            this.selected = chosen
+        },
+        onClick = {
+            haptic.quickClick()
+            onPick()
+        },
+        containerColor = if (chosen) colors.secondaryContainer else colors.surfaceContainerHigh,
+    ) {
+        Icon(action.icon, contentDescription = null, tint = ink)
+        InamiRowText(action.label, detail = null, color = ink)
+        if (chosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = ink)
     }
 }

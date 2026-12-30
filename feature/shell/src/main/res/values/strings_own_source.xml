@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_step_what">What</string>
+    <string name="source_step_where">Where</string>
+    <string name="source_step_test">Test</string>
+    <string name="source_what_does_it_give">What does it give you?</string>
+    <string name="source_where_does_it_look">Where does it look?</string>
+    <string name="source_does_it_work">Does it work?</string>
+    <string name="source_next">Next</string>
+    <string name="source_test_it">Test it</string>
+    <string name="source_test_again">Test again</string>
+    <string name="source_save_unlocks">Save unlocks once the test finds something.</string>
+    <string name="source_it_answers_with">It answers with</string>
+    <string name="source_json">JSON</string>
+    <string name="source_web_page">Web page</string>
+    <string name="source_plain_text">Plain text</string>
+    <string name="source_start_from_one_that_works">Start from one that works</string>
+    <string name="source_fills_everything_in">Fills everything in for you</string>
+    <string name="source_web_address">Web address</string>
+    <string name="source_add">Add</string>
+    <string name="source_where_it_is">Where the %1$s are</string>
+    <string name="source_request_options">Request options</string>
+    <string name="source_headers_and_method">Headers, method</string>
+    <string name="source_not_tested_yet">Not tested yet.</string>
+    <string name="source_asking">Asking for a song</string>
+    <string name="source_go_back_and_change">Go back one step to change the address or where the answer is.</string>
+    <string name="source_what_it_sent">What it sent back</string>
+</resources>

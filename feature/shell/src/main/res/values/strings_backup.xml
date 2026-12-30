@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_everything">Everything</string>
+    <string name="backup_choose">Choose</string>
+    <string name="backup_song_info">Song info</string>
+    <string name="backup_lyrics_covers_credits">Lyrics, covers, credits</string>
+    <string name="backup_chosen_of">%1$d of %2$d</string>
+    <string name="backup_list_open">List open</string>
+    <string name="backup_list_closed">List closed</string>
+    <string name="backup_made_on">Made on %1$s</string>
+    <string name="backup_music_files_not_included">Your music files are not part of it.</string>
+    <string name="backup_settings_are_replaced">Settings on this phone are replaced. Your music files stay as they are.</string>
+    <string name="backup_restore_everything">Restore everything</string>
+    <string name="backup_restore_selected">Restore selected</string>
+</resources>

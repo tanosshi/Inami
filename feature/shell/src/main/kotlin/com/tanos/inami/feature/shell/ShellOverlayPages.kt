@@ -38,7 +38,9 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.tanos.inami.feature.streaming.search.SearchViewModel
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.designsystem.InamiMotion
@@ -62,7 +64,7 @@ import com.tanos.inami.feature.shell.settings.AudioIndexRoute
 import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
 import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
-import com.tanos.inami.feature.shell.settings.LogViewerRoute
+import com.tanos.inami.feature.shell.settings.LogViewerPage
 import com.tanos.inami.feature.shell.settings.LyricsAppearanceRoute
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
@@ -269,9 +271,7 @@ internal fun ShellOverlayPages(
     }
 
     AnimatedScreen(visible = pages.showLogs) {
-        FullScreenOverlay(title = "Logs", onBack = { pages.showLogs = false }) { padding ->
-            LogViewerRoute(contentPadding = padding)
-        }
+        LogViewerPage(onBack = { pages.showLogs = false })
     }
 
     AnimatedScreen(visible = pages.showBpmPredictor) {
@@ -349,8 +349,17 @@ internal fun ShellSearchPage(
     onClose: () -> Unit,
     onOpen: (NavKey) -> Unit,
     onOpenDownloads: () -> Unit,
+    words: String?,
+    onWordsUsed: () -> Unit,
+    searchViewModel: SearchViewModel = hiltViewModel(),
 ) {
     BackHandler { onClose() }
+    LaunchedEffect(words) {
+        if (words != null) {
+            searchViewModel.onQueryChange(words)
+            onWordsUsed()
+        }
+    }
     // Filter tab, open versions and scroll position survive closing search, like its results.
     stateHolder.SaveableStateProvider(SEARCH_STATE_KEY) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {

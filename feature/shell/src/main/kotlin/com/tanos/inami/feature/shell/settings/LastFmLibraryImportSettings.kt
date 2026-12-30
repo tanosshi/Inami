@@ -96,8 +96,8 @@ class LastFmLibraryImportViewModel @Inject constructor(
 
     fun syncNow() = importer.syncNow()
 
-    override fun addExclusion(artist: Boolean, value: String) = update {
-        if (artist) it.copy(excludedArtists = it.excludedArtists + value.trim()) else it.copy(excludedGenres = it.excludedGenres + value.trim())
+    override fun addExclusions(artist: Boolean, values: List<String>) = update {
+        if (artist) it.copy(excludedArtists = it.excludedArtists + values) else it.copy(excludedGenres = it.excludedGenres + values)
     }
 
     override fun removeExclusion(artist: Boolean, value: String) = update {

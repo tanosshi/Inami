@@ -9,14 +9,6 @@
     <string name="storage_songs_with_no_plays_streams_scrobbles_or">Songs with no plays, streams, scrobbles or listening stats for %1$s</string>
     <string name="storage_playlist_songs">Playlist songs</string>
     <string name="storage_only_inami_downloads">Only Inami downloads</string>
-    <string name="storage_could_leave_your_phone">could leave your phone</string>
-    <string name="storage_signals">Signals</string>
-    <string name="storage_plays">Plays</string>
-    <string name="storage_streams">Streams</string>
-    <string name="storage_last_fm_partial">Last.fm · partial</string>
-    <string name="storage_in_a_playlist">In a playlist</string>
-    <string name="storage_in_playlists">In %1$s playlists</string>
-    <string name="storage_downloaded_by_inami">Downloaded by Inami</string>
     <string name="storage_you_liked_here_or_loved_on_last">%1$s you liked here or loved on Last.fm are never suggested.</string>
     <string name="storage_kept_on_purpose">%1$s kept on purpose.</string>
     <string name="storage_show_them_again">Show them again</string>
@@ -69,4 +61,19 @@
     <string name="storage_will_be_deleted_from_your_phone_for">%1$s (%2$s) will be deleted from your phone for good. This can\'t be undone.</string>
     <string name="storage_delete_for_good">Delete for good</string>
     <string name="storage_keep_them">Keep them</string>
+    <string name="storage_not_played_for">Not played for</string>
+    <plurals name="storage_in_songs_you_dont_play">
+        <item quantity="one">in %1$d song you don\'t play</item>
+        <item quantity="other">in %1$d songs you don\'t play</item>
+    </plurals>
+    <string name="storage_filters">Filters</string>
+    <string name="storage_filters_active">Filters · %1$d</string>
+    <string name="storage_all">All</string>
+    <string name="storage_none">None</string>
+    <string name="storage_move_n_to_recycling_bin">Move %1$d to recycling bin</string>
+    <string name="storage_delete_n">Delete %1$d</string>
+    <string name="storage_judged_by_plays_here">Based on what you played in Inami.</string>
+    <string name="storage_judged_by_last_fm">Based on what you played in Inami and your Last.fm history.</string>
+    <string name="storage_judged_by_last_fm_partly">Based on what you played in Inami and the part of your Last.fm history that has arrived so far.</string>
+    <string name="storage_downloaded_by_inami">Downloaded by Inami</string>
 </resources>

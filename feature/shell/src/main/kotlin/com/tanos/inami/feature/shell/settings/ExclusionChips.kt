@@ -10,20 +10,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -31,30 +27,31 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.component.HeroButton
+import com.tanos.inami.designsystem.component.InamiCheckRow
+import com.tanos.inami.designsystem.component.InamiRowIcon
+import com.tanos.inami.designsystem.component.InamiSearchField
+import com.tanos.inami.designsystem.component.InamiSheet
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListItem
-import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.badgeShape
-import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import kotlinx.coroutines.flow.StateFlow
 
@@ -67,7 +64,7 @@ interface ExclusionSource {
     val artistSuggestions: StateFlow<List<String>>
     val genreSuggestions: StateFlow<List<String>>
 
-    fun addExclusion(artist: Boolean, value: String)
+    fun addExclusions(artist: Boolean, values: List<String>)
 
     fun removeExclusion(artist: Boolean, value: String)
 }
@@ -185,7 +182,6 @@ internal fun ExclusionChips(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExclusionPickerSheet(
     kind: ExclusionKind,
@@ -196,70 +192,75 @@ private fun ExclusionPickerSheet(
     val haptic = LocalHapticController.current
     val artists = kind == ExclusionKind.ARTISTS
     val suggestions by (if (artists) viewModel.artistSuggestions else viewModel.genreSuggestions).collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    val excludedKeys = remember(excluded) { excluded.mapTo(HashSet()) { it.lowercase() } }
-    val shown = remember(suggestions, query, excludedKeys) {
-        val needle = query.trim().lowercase()
-        suggestions.asSequence()
-            .filter { it.lowercase() !in excludedKeys && (needle.isEmpty() || needle in it.lowercase()) }
-            .take(MAX_EXCLUSION_SUGGESTIONS)
-            .toList()
-    }
-    val typed = query.trim()
-    val canAddTyped = typed.isNotEmpty() && typed.lowercase() !in excludedKeys && shown.none { it.equals(typed, ignoreCase = true) }
-    fun pick(value: String) {
-        haptic.successPulse()
-        viewModel.addExclusion(artists, value)
-        onDismiss()
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(kind.addLabel, style = MaterialTheme.typography.headlineSmallEmphasized)
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text(if (artists) stringResource(R.string.settings_type_an_artist) else stringResource(R.string.settings_type_a_genre)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (canAddTyped) pick(typed) }),
-                shape = cardShapes.extraLarge,
-                modifier = Modifier.fillMaxWidth(),
+    var query by rememberSaveable { mutableStateOf("") }
+    var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val rows = remember(suggestions, query, excluded, picked) { exclusionRows(suggestions, query, excluded, picked) }
+    InamiSheet(
+        title = stringResource(if (artists) R.string.settings_leave_out_artists else R.string.settings_leave_out_genres),
+        onDismiss = onDismiss,
+        scrollable = false,
+        modifier = Modifier.imePadding(),
+    ) {
+        InamiSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = stringResource(if (artists) R.string.settings_find_an_artist else R.string.settings_find_a_genre),
+        )
+        if (rows.isEmpty()) {
+            SupportingLine(
+                stringResource(if (suggestions.isEmpty()) R.string.settings_nothing_in_your_library_yet_type_a else R.string.settings_no_match_keep_typing),
             )
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
-            ) {
-                val rows = (if (canAddTyped) listOf(typed) else emptyList()) + shown
-                if (rows.isEmpty()) {
-                    item(key = "empty") {
-                        SupportingLine(
-                            if (suggestions.isEmpty()) stringResource(R.string.settings_nothing_in_your_library_yet_type_a) else stringResource(R.string.settings_no_match_keep_typing),
-                        )
-                    }
-                }
-                itemsIndexed(rows, key = { index, value -> if (index == 0 && canAddTyped) "typed" else value }) { index, value ->
-                    SegmentedListItem(
-                        index = index,
-                        count = rows.size,
-                        onClick = { pick(value) },
-                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
-                    ) {
-                        Icon(
-                            if (index == 0 && canAddTyped) Icons.Rounded.Add else if (artists) Icons.Rounded.Person else Icons.Rounded.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            if (index == 0 && canAddTyped) stringResource(R.string.settings_leave_out_2, value) else value,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
+        ) {
+            itemsIndexed(rows, key = { _, row -> if (row.typed) "typed" else "name-${row.name}" }) { index, row ->
+                InamiCheckRow(
+                    index = index,
+                    count = rows.size,
+                    title = row.name,
+                    detail = if (row.typed) stringResource(R.string.settings_not_in_your_library) else null,
+                    checked = row.name in picked,
+                    onCheckedChange = { on -> picked = if (on) picked + row.name else picked - row.name },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = InamiMotion.current.effects(),
+                        placementSpec = InamiMotion.current.spatial(),
+                        fadeOutSpec = InamiMotion.current.effects(),
+                    ),
+                    leading = { InamiRowIcon(kind.icon) },
+                )
             }
         }
+        HeroButton(
+            label = if (picked.isEmpty()) stringResource(R.string.settings_leave_out) else stringResource(R.string.settings_leave_out_count, picked.size),
+            primary = true,
+            enabled = picked.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            haptic.successPulse()
+            viewModel.addExclusions(artists, picked)
+            onDismiss()
+        }
     }
+}
+
+internal data class ExclusionRow(val name: String, val typed: Boolean)
+
+/** Ticked names stay on top whatever is searched for, so nothing is left out unseen. */
+internal fun exclusionRows(suggestions: List<String>, query: String, excluded: Set<String>, picked: List<String>): List<ExclusionRow> {
+    val needle = query.trim()
+    val taken = (excluded + picked).mapTo(HashSet()) { it.lowercase() }
+    val known = suggestions.mapTo(HashSet()) { it.lowercase() }
+    val matches = suggestions.asSequence()
+        .filter { it.lowercase() !in taken && (needle.isEmpty() || it.contains(needle, ignoreCase = true)) }
+        .distinctBy { it.lowercase() }
+        .take(MAX_EXCLUSION_SUGGESTIONS)
+        .map { ExclusionRow(it, typed = false) }
+        .toList()
+    val typed = needle.takeIf { it.isNotEmpty() && it.lowercase() !in taken && it.lowercase() !in known }
+    return listOfNotNull(typed?.let { ExclusionRow(it, typed = true) }) +
+        picked.map { ExclusionRow(it, typed = false) } + matches
 }
 
 private const val MAX_EXCLUSION_SUGGESTIONS = 60

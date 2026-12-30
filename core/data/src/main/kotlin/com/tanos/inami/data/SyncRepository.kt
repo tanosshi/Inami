@@ -109,6 +109,7 @@ data class BackupPreview(
     val smartPlaylists: List<String>,
     val hasStats: Boolean,
     val metadataFields: Set<BackupMetadataField>,
+    val madeAtSec: Long? = null,
 )
 
 @Serializable

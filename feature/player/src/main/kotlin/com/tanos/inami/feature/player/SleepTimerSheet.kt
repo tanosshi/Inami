@@ -208,7 +208,7 @@ private fun stopTime(state: SleepTimerState.Running): String {
     }
 }
 
-private fun formatClock(remainingMs: Long): String {
+internal fun formatClock(remainingMs: Long): String {
     val totalSeconds = (remainingMs.coerceAtLeast(0L) + 999L) / 1_000L
     val hours = totalSeconds / 3_600L
     val minutes = totalSeconds % 3_600L / 60L

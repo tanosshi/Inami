@@ -50,6 +50,9 @@ internal class ShellPages {
     var showSettings by flag()
     var settingsSearchActive by flag()
     var showSearch by flag()
+
+    /** Words the search page should start with, once. */
+    var searchWords by mutableStateOf<String?>(null)
     var showDownloads by subpage()
     var showProgressStyles by subpage()
     var returnToPlayerLook by flag()

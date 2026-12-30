@@ -1,30 +1,15 @@
 package com.tanos.inami.remote.ui
 
-import androidx.compose.material.icons.rounded.LinkOff
-import com.tanos.inami.designsystem.component.InamiConfirmDialog
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.LayersClear
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.tanos.inami.designsystem.component.ModalBottomSheet
+import com.tanos.inami.designsystem.theme.cardShapes
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,21 +18,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
 import com.tanos.inami.remote.protocol.RemoteDownloadDto
-import com.tanos.inami.remote.protocol.RemoteDownloadStatus
 import com.tanos.inami.remote.protocol.RemoteProviderDto
-import com.tanos.inami.remote.protocol.RemoteProviderKind
 import com.tanos.inami.remote.transport.RemoteResult
 import com.tanos.inami.remote.session.InamiDevice
 import com.tanos.inami.remote.session.InamiSession
@@ -98,18 +77,17 @@ fun RemoteDeviceDetailSheet(
         RemoteDeviceDetailContent(detail, nowEpochMs, error, onDisconnect, onClearCache, onForget, modifier)
     }
     if (layoutMode == InamiLayoutMode.Compact) {
-        ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             content(
                 Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             )
         }
     } else {
         Dialog(onDismissRequest = onDismiss) {
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Surface(shape = cardShapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 content(
                     Modifier
                         .widthIn(min = 320.dp, max = 440.dp)
@@ -119,176 +97,6 @@ fun RemoteDeviceDetailSheet(
             }
         }
     }
-}
-
-@Composable
-private fun RemoteDeviceDetailContent(
-    detail: RemoteDeviceDetail,
-    nowEpochMs: Long,
-    error: String?,
-    onDisconnect: () -> Unit,
-    onClearCache: () -> Unit,
-    onForget: () -> Unit,
-    modifier: Modifier,
-) {
-    val haptic = LocalHapticController.current
-    var confirm by remember { mutableStateOf<DetailConfirmation?>(null) }
-    val device = detail.device
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(platformIcon(device.platform), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(device.displayName, style = MaterialTheme.typography.headlineSmallEmphasized)
-        }
-        error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-        Text(RemoteUiText.status(device.status), style = MaterialTheme.typography.bodyMedium)
-        Text(RemoteUiText.platform(device.platform), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        detail.protocolVersion?.let {
-            Text("Protocol v$it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        detail.access?.let {
-            DetailSection("Access")
-            Text(it, style = MaterialTheme.typography.bodyMedium)
-        }
-
-        if (detail.providers.isNotEmpty()) {
-            DetailSection("Online services")
-            detail.providers.forEach { provider ->
-                Text("${provider.name} (${providerKind(provider.kind)}): ${if (provider.enabled) "On" else "Off"}",
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-
-        detail.downloads?.let { items ->
-            DetailSection("Downloads on ${device.displayName}")
-            if (items.isEmpty()) Text("No downloads", style = MaterialTheme.typography.bodyMedium)
-            items.take(MAX_SHOWN_DOWNLOADS).forEach { item ->
-                Text("${item.title.ifBlank { "Song" }}: ${downloadStatus(item)}", style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2)
-            }
-        }
-
-        detail.diagnostics?.let { report ->
-            DetailSection("Diagnostics")
-            val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-            Text("Inami ${report.serverVersion}", style = MaterialTheme.typography.bodyMedium, color = secondary)
-            Text("Connected devices: ${report.connectedDevices}", style = MaterialTheme.typography.bodyMedium, color = secondary)
-            Text("Songs being sent: ${report.activeTransfers}", style = MaterialTheme.typography.bodyMedium, color = secondary)
-            val problem = report.lastErrorCode
-            Text(
-                if (problem == null) "No recent problems"
-                else "Last problem: ${RemoteErrorMessages.forCode(problem, device.displayName)} (${problem.name}), " +
-                    RemoteUiText.ago(report.lastErrorAtMs, nowEpochMs),
-                style = MaterialTheme.typography.bodyMedium,
-                color = secondary,
-            )
-        }
-
-        DetailSection("Cache")
-        if (detail.active) {
-            Text("Last synced: ${RemoteUiText.ago(detail.lastSyncedEpochMs, nowEpochMs)}", style = MaterialTheme.typography.bodyMedium)
-            detail.libraryRevision?.let {
-                Text("Library revision: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            Text("Last connected: ${RemoteUiText.ago(device.lastConnectedEpochMs, nowEpochMs)}", style = MaterialTheme.typography.bodyMedium)
-        }
-
-        DetailSection("Actions")
-        if (detail.active) {
-            DetailAction(Icons.Filled.LinkOff, "Disconnect", MaterialTheme.colorScheme.onSurface) {
-                haptic.quickClick()
-                onDisconnect()
-            }
-        }
-        DetailAction(Icons.Filled.LayersClear, "Clear cached data", MaterialTheme.colorScheme.onSurface) {
-            confirm = DetailConfirmation.CLEAR
-        }
-        DetailAction(Icons.Filled.DeleteForever, "Forget device", MaterialTheme.colorScheme.error) {
-            confirm = DetailConfirmation.FORGET
-        }
-    }
-
-    when (confirm) {
-        DetailConfirmation.CLEAR -> ConfirmDialog(
-            title = "Clear cached data?",
-            text = "The library, artwork and lyrics saved from ${device.displayName} are removed from this device. " +
-                "Pairing is kept, and the library downloads again next time you connect.",
-            confirmLabel = "Clear",
-            onConfirm = {
-                confirm = null
-                haptic.successPulse()
-                onClearCache()
-            },
-            onDismiss = { confirm = null },
-        )
-        DetailConfirmation.FORGET -> ConfirmDialog(
-            title = "Forget ${device.displayName}?",
-            text = "This device forgets the pairing and everything saved from ${device.displayName}. " +
-                "To control it again, you'll need to pair and allow this device on ${device.displayName}.",
-            confirmLabel = "Forget",
-            onConfirm = {
-                confirm = null
-                haptic.successPulse()
-                onForget()
-            },
-            onDismiss = { confirm = null },
-        )
-        null -> Unit
-    }
-}
-
-private enum class DetailConfirmation { CLEAR, FORGET }
-
-internal fun downloadStatus(item: RemoteDownloadDto): String = when (item.status) {
-    RemoteDownloadStatus.QUEUED -> "Waiting"
-    RemoteDownloadStatus.RUNNING -> item.progress?.let { "${(it * 100).toInt()}%" } ?: "Downloading"
-    RemoteDownloadStatus.WAITING -> "Needs attention on the other device"
-    RemoteDownloadStatus.DONE -> "Done"
-    RemoteDownloadStatus.FAILED -> "Failed"
-    RemoteDownloadStatus.CANCELLED -> "Cancelled"
-    RemoteDownloadStatus.UNKNOWN -> "Waiting"
-}
-
-private const val MAX_SHOWN_DOWNLOADS = 20
-
-private fun providerKind(kind: RemoteProviderKind): String = when (kind) {
-    RemoteProviderKind.STREAMING -> "streaming"
-    RemoteProviderKind.LYRICS -> "lyrics"
-    RemoteProviderKind.METADATA -> "song info"
-    RemoteProviderKind.TRANSLATION -> "translation"
-    RemoteProviderKind.SCROBBLING -> "scrobbling"
-}
-
-@Composable
-private fun DetailSection(title: String) {
-    HorizontalDivider(modifier = Modifier.padding(top = 10.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-}
-
-@Composable
-private fun DetailAction(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-        Text(
-            text = label,
-            color = color,
-            modifier = Modifier.weight(1f).padding(start = 12.dp),
-        )
-    }
-}
-
-@Composable
-private fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    InamiConfirmDialog(
-        title = title,
-        text = text,
-        confirmLabel = confirmLabel,
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        icon = Icons.Rounded.LinkOff,
-        destructive = true,
-    )
 }
 
 /**

@@ -137,7 +137,7 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
         it.copy(lookahead = picks.coerceIn(com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_RANGE))
     }
 
-    override fun addExclusion(artist: Boolean, value: String) = updateExclusions(artist) { it + value.trim() }
+    override fun addExclusions(artist: Boolean, values: List<String>) = updateExclusions(artist) { it + values }
 
     override fun removeExclusion(artist: Boolean, value: String) = updateExclusions(artist) { it - value }
 

@@ -80,13 +80,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiRowIcon
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.MorphingShapeBadge
@@ -634,31 +637,46 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
 @Composable
 private fun UnsavedChangesDialog(state: EqualizerUiState, viewModel: EqualizerViewModel) {
     val haptic = LocalHapticController.current
+    val builtIn = state.sourcePresetKind == PresetKind.BUILT_IN
     AlertDialog(
         onDismissRequest = viewModel::cancelPendingNavigation,
-        title = { Text(stringResource(R.string.settings_unsaved_changes), style = MaterialTheme.typography.headlineSmallEmphasized) },
+        icon = { InamiRowIcon(Icons.Filled.GraphicEq) },
+        title = {
+            Text(
+                stringResource(R.string.equalizer_keep_your_changes),
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                textAlign = TextAlign.Center,
+            )
+        },
         text = {
             Text(
-                if (state.sourcePresetKind == PresetKind.BUILT_IN) {
-                    stringResource(R.string.settings_save_this_edited_built_in_as_a)
-                } else {
-                    stringResource(R.string.settings_save_changes_to_this_preset_discard_the)
-                },
+                stringResource(
+                    if (builtIn) R.string.equalizer_you_edited_built_in else R.string.equalizer_you_edited,
+                    state.savedBaseline.name,
+                ),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         },
         confirmButton = {
-            Button(onClick = { haptic.quickClick(); viewModel.requestSave() }, shapes = ButtonDefaults.shapes()) {
-                Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) stringResource(R.string.settings_save_as_new_preset) else stringResource(R.string.settings_save_changes))
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { haptic.quickClick(); viewModel.discardPendingNavigation() }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.settings_discard_changes))
-                }
-                TextButton(onClick = { haptic.quickClick(); viewModel.cancelPendingNavigation() }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.shell_cancel))
-                }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HeroButton(
+                    label = stringResource(if (builtIn) R.string.settings_save_as_new_preset else R.string.settings_save),
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { viewModel.requestSave() },
+                )
+                TextButton(
+                    onClick = { haptic.quickClick(); viewModel.discardPendingNavigation() },
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.equalizer_leave_without_saving)) }
+                TextButton(
+                    onClick = { haptic.quickClick(); viewModel.cancelPendingNavigation() },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.equalizer_keep_editing)) }
             }
         },
     )

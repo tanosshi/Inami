@@ -138,4 +138,6 @@
     <string name="head_sharper_now">Sharper now.</string>
     <string name="head_working_nicely">Working nicely.</string>
     <string name="head_test_finished">Test finished.</string>
+    <string name="head_change">Change</string>
+    <string name="head_makes_it_more_reliable">Makes it more reliable</string>
 </resources>

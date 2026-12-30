@@ -117,7 +117,6 @@ fun InamiShell(
             playerBarViewModel = playerBarViewModel,
             libraryHandoffViewModel = libraryHandoffViewModel,
         )
-        PlaybackErrorDialogHost(playerBarViewModel)
         PlaybackNoticeHost(playerBarViewModel)
         DeviceDeleteHost()
     }
@@ -344,6 +343,15 @@ private fun InamiShellContent(
         pages.showFreshMixPicker = false
         handoff.open(route)
     }
+    PlaybackErrorHost(
+        viewModel = playerBarViewModel,
+        onPickAnother = { words ->
+            closeOverlays()
+            pages.showFullPlayer = false
+            pages.searchWords = words
+            pages.showSearch = true
+        },
+    )
     val playerReady by rememberUpdatedState(miniPlayerActive)
     LaunchedEffect(notificationAction) {
         when (notificationAction) {
@@ -556,6 +564,8 @@ private fun InamiShellContent(
                             stateHolder = searchStateHolder,
                             onClose = closeSearch,
                             onOpen = ::openFromSearch,
+                            words = pages.searchWords,
+                            onWordsUsed = { pages.searchWords = null },
                             onOpenDownloads = {
                                 openDownloads()
                                 pages.returnToSearchAfterDownloads = true

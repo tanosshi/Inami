@@ -117,10 +117,10 @@ internal fun OnlineCopySheet(
             is OnlineCopyStep.Parts -> ExportBackupContent(
                 catalog = step.catalog,
                 onExport = onChoose,
-                onDismiss = onDismiss,
                 title = stringResource(R.string.settings_move_what_comes_along),
                 subtitle = stringResource(R.string.settings_move_pick_what_the_other_phone_gets),
                 action = stringResource(R.string.settings_move_next),
+                heavySongInfo = true,
             )
             is OnlineCopyStep.Lock -> LockContent(step, password, onKeepFor, onMakePassword, onSend)
             is OnlineCopyStep.Sent -> SentContent(step, onDismiss)

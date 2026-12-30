@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logs_title">Logs</string>
+    <string name="logs_more">More</string>
+    <string name="logs_word_or_tag">Word or tag</string>
+    <string name="logs_everything">Everything</string>
+    <string name="logs_problems">Problems · %1$d</string>
+    <string name="logs_no_problems">No problems found</string>
+    <string name="logs_nothing_here">Nothing in the log</string>
+    <string name="logs_try_another_word_or_a_longer_time">Try another word or a longer time.</string>
+    <string name="logs_clear_the_log">Clear the log?</string>
+    <string name="logs_everything_so_far_is_gone">Everything logged so far is gone. Save it first if someone has to look at a problem.</string>
+</resources>

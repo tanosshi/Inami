@@ -9,27 +9,21 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,12 +34,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.ambience.AmbienceStatus
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
-
-private val timerPresetMinutes = listOf(15, 30, 45, 60, 90)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,7 +63,6 @@ fun AmbienceSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AmbiencePanel(
     viewModel: AmbienceViewModel,
@@ -93,6 +85,17 @@ fun AmbiencePanel(
                     label = "ambienceStatus",
                 ) { text ->
                     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (onOpenSettings != null) {
+                InamiTooltip("Ambience settings") {
+                    IconButton(
+                        onClick = {
+                            haptic.quickClick()
+                            onOpenSettings()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) { Icon(Icons.Rounded.Settings, contentDescription = "Ambience settings") }
                 }
             }
             AmbiencePlayButton(on = state.isOn, enabled = available, onClick = viewModel::toggle)
@@ -151,42 +154,12 @@ fun AmbiencePanel(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Text("Stop after", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 8.dp))
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                timerPresetMinutes.forEach { minutes ->
-                    AssistChip(
-                        shape = cardShapes.extraLargeIncreased,
-                        enabled = state.isOn,
-                        onClick = {
-                            haptic.successPulse()
-                            viewModel.startTimer(minutes)
-                        },
-                        label = { Text(if (minutes < 60) "$minutes min" else "${minutes / 60}h${if (minutes % 60 > 0) " ${minutes % 60}m" else ""}") },
-                    )
-                }
-                if (state.timerEndsAtMs != null) {
-                    AssistChip(
-                        shape = cardShapes.extraLargeIncreased,
-                        onClick = {
-                            haptic.quickClick()
-                            viewModel.cancelTimer()
-                        },
-                        label = { Text("Cancel timer") },
-                        leadingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(AssistChipDefaults.IconSize)) },
-                    )
-                }
-            }
-        }
-
-        if (onOpenSettings != null) {
-            TextButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) {
-                Icon(Icons.Rounded.Settings, null, Modifier.size(18.dp))
-                Text("Ambience settings", Modifier.padding(start = 8.dp))
-            }
-        }
+        AmbienceTimer(
+            soundLabel = state.sound?.label,
+            endsAtMs = state.timerEndsAtMs,
+            on = state.isOn,
+            onStart = viewModel::startTimer,
+            onCancel = viewModel::cancelTimer,
+        )
     }
 }

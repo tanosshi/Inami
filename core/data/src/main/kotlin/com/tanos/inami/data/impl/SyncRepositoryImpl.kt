@@ -279,6 +279,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 smartPlaylists = backup.smartPlaylists.orEmpty().map { it.name },
                 hasStats = backup.playStats != null || backup.telemetryCounters != null,
                 metadataFields = availableMetadataFields(backup),
+                madeAtSec = backup.exportedAtSec.takeIf { it > 0 },
             ),
         )
     }
