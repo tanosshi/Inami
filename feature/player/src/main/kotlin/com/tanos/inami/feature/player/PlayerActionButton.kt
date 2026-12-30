@@ -89,7 +89,8 @@ internal fun PlayerActionButton(
     action: PlayerCustomAction,
     state: PlayerUiState,
     lyricsShown: Boolean,
-    enabled: Boolean,
+    /** Looks unavailable but still answers, so a tap or hold can say what is missing. */
+    dimmed: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -100,7 +101,7 @@ internal fun PlayerActionButton(
     val scheme = MaterialTheme.colorScheme
     val iconTint by animateColorAsState(
         targetValue = when {
-            !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
+            dimmed -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
             controlStyle != PlayerControlStyle.MATERIAL && active -> scheme.onSurface
             controlStyle == PlayerControlStyle.GLASS -> scheme.onSurface.copy(alpha = 0.85f)
             active -> scheme.onSecondaryContainer
@@ -111,10 +112,10 @@ internal fun PlayerActionButton(
     )
     val containerColor by animateColorAsState(
         targetValue = when {
-            controlStyle == PlayerControlStyle.GLASS -> scheme.onSurface.copy(alpha = if (active && enabled) 0.26f else 0.10f)
+            controlStyle == PlayerControlStyle.GLASS -> scheme.onSurface.copy(alpha = if (active && !dimmed) 0.26f else 0.10f)
             controlStyle == PlayerControlStyle.PLAIN && variant == ActionButtonVariant.DISC -> scheme.onSurface.copy(alpha = if (active) 0.24f else 0.12f)
             controlStyle == PlayerControlStyle.PLAIN -> scheme.onSurface.copy(alpha = 0f)
-            active && enabled -> scheme.secondaryContainer
+            active && !dimmed -> scheme.secondaryContainer
             else -> scheme.secondaryContainer.copy(alpha = 0f)
         },
         animationSpec = InamiMotion.current.fastEffects(),
@@ -163,7 +164,6 @@ internal fun PlayerActionButton(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
-                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick,

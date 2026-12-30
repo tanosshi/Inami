@@ -50,10 +50,11 @@ class LyricsViewModel @Inject constructor(
 ) : ViewModel() {
 
     val sourceReport: StateFlow<com.tanos.inami.model.LyricsSourceReport?> =
-        combine(lyricsRepository.lastSourceReport, playerController.state) { report, playback ->
-            // Drop reports produced for a previous song so the dialog never shows stale attempts.
-            report?.takeIf { it.songId == null || it.songId == playback.currentSong?.id }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        playerController.state
+            .map { it.currentSong?.id }
+            .distinctUntilChanged()
+            .flatMapLatest { songId -> songId?.let(lyricsRepository::observeSourceReport) ?: flowOf(null) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val transient = MutableStateFlow(TransientState())
     private val syncUpgradeAttempts = BoundedSet<Long>(5)
@@ -221,6 +222,14 @@ class LyricsViewModel @Inject constructor(
                     startTranslate(songId, state.title, state.artist, showWhenDone = true)
                 }
             }
+        }
+    }
+
+    /** Lyrics that were stored in an earlier session load nothing by themselves, so nobody has said yet where they are from. */
+    fun onSourcesOpened() {
+        val song = playerController.state.value.currentSong ?: return
+        viewModelScope.launch {
+            if (lyricsRepository.observeSourceReport(song.id).first() == null && isCurrentSong(song.id)) onLoad()
         }
     }
 

@@ -45,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -94,6 +93,7 @@ internal fun GlassCircleButton(
     activeContainer: Color = playerInk.copy(alpha = 0.92f),
     activeContent: Color = Color(0xFFE91E63),
     enabled: Boolean = true,
+    dimmed: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
@@ -106,7 +106,7 @@ internal fun GlassCircleButton(
     )
     val content by animateColorAsState(
         when {
-            !enabled -> playerInk.copy(alpha = 0.35f)
+            !enabled || dimmed -> playerInk.copy(alpha = 0.35f)
             active -> activeContent
             else -> playerInk.copy(alpha = 0.94f)
         },
@@ -377,6 +377,7 @@ internal fun GlassModeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    dimmed: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
@@ -385,7 +386,7 @@ internal fun GlassModeButton(
     val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = 500f), label = "modePress")
     val content by animateColorAsState(
         when {
-            !enabled -> playerInk.copy(alpha = 0.35f)
+            !enabled || dimmed -> playerInk.copy(alpha = 0.35f)
             active -> MaterialTheme.colorScheme.onPrimaryContainer
             else -> playerInk.copy(alpha = 0.85f)
         },

@@ -8,7 +8,6 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
-import com.tanos.inami.model.LyricsSourceReport
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.TranslatedLyrics
@@ -81,7 +80,8 @@ class LyricsViewModelTranslationTest {
     ) : LyricsRepository {
         val translationFlow = MutableStateFlow<TranslatedLyrics?>(null)
         var translateCount = 0
-        override val lastSourceReport = MutableStateFlow<LyricsSourceReport?>(null)
+        val reports = com.tanos.inami.data.LyricsSourceReports()
+        override fun observeSourceReport(songId: Long) = reports.observe(songId)
         private val lyricsFlow = MutableStateFlow(lyrics)
         override fun observeLyrics(songId: Long): Flow<Lyrics> = lyricsFlow
         fun replaceLyrics(lyrics: Lyrics) {

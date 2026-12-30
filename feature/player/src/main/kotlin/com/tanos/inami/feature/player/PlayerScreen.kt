@@ -134,6 +134,7 @@ fun PlayerScreen(
         PlayerScreenContent(
             uiState = uiState,
             lyricsSourceReport = lyricsSourceReport,
+            onLyricsSourcesOpened = lyricsViewModel::onSourcesOpened,
             showSleepSheet = showSleepSheet,
             onShowSleepSheetChange = {
                 if (it) viewModel.onSleepTimerOpened()
@@ -309,6 +310,7 @@ internal fun PlayerScreenContent(
     lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = uiState.currentSong?.id),
     currentLyricLine: com.tanos.inami.model.LyricLine? = rememberCurrentLyricLine(),
     lyricsSourceReport: com.tanos.inami.model.LyricsSourceReport? = null,
+    onLyricsSourcesOpened: () -> Unit = {},
     playerStyle: PlayerStyle = PlayerStyle(),
     palette: ArtworkPalette? = null,
     audioQuality: AudioQuality? = null,
@@ -379,6 +381,7 @@ internal fun PlayerScreenContent(
             lyricsAvailable = lyricsAvailable,
             currentLyricLine = currentLyricLine,
             lyricsSourceReport = lyricsSourceReport,
+            onLyricsSourcesOpened = onLyricsSourcesOpened,
             lyricsPanel = { panelModifier, containerColor, look, fontScale ->
                 EmbeddedLyricsPanel(
                     modifier = panelModifier,

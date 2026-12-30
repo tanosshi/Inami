@@ -426,7 +426,7 @@ private fun FrostedActionCircle(action: PlayerCustomAction, model: SkinModel, ca
         onClick = { callbacks.onAction(action) },
         onLongClick = callbacks.longPressOf(action),
         active = active || (action == PlayerCustomAction.LIKE && model.state.suggestionAdd?.added == true),
-        enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
+        dimmed = model.isDimmed(action),
     )
 }
 
@@ -436,7 +436,7 @@ private fun FrostedCircle(
     contentDescription: String,
     onClick: () -> Unit,
     active: Boolean = false,
-    enabled: Boolean = true,
+    dimmed: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
@@ -449,7 +449,7 @@ private fun FrostedCircle(
         label = "frostedCircleDisc",
     )
     val glyph by animateColorAsState(
-        (if (active) playerPaper else playerInk).copy(alpha = if (enabled) 1f else 0.3f),
+        (if (active) playerPaper else playerInk).copy(alpha = if (dimmed) 0.3f else 1f),
         motion.effects(),
         label = "frostedCircleGlyph",
     )
@@ -460,7 +460,6 @@ private fun FrostedCircle(
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                enabled = enabled,
                 onLongClick = onLongClick,
             ) {
                 haptic.quickClick()

@@ -411,7 +411,7 @@ internal fun PlainBottomAction(action: PlayerCustomAction, model: SkinModel, cal
         onClick = { callbacks.onAction(action) },
         onLongClick = callbacks.longPressOf(action),
         highlighted = active && action != PlayerCustomAction.LIKE,
-        enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
+        dimmed = model.isDimmed(action),
         badge = badge,
         highlightFill = highlightFill,
     )

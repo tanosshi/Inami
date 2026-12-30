@@ -489,7 +489,7 @@ internal fun BottomGlyph(
     contentDescription: String,
     onClick: () -> Unit,
     highlighted: Boolean = false,
-    enabled: Boolean = true,
+    dimmed: Boolean = false,
     badge: ImageVector? = null,
     onLongClick: (() -> Unit)? = null,
     highlightFill: Boolean = true,
@@ -503,7 +503,6 @@ internal fun BottomGlyph(
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                enabled = enabled,
                 onLongClick = onLongClick,
             ) {
                 haptic.quickClick()
@@ -516,7 +515,7 @@ internal fun BottomGlyph(
             Icon(
                 glyph,
                 contentDescription = null,
-                tint = playerInk.copy(alpha = if (!enabled) 0.3f else if (highlighted) 1f else 0.75f),
+                tint = playerInk.copy(alpha = if (dimmed) 0.3f else if (highlighted) 1f else 0.75f),
                 modifier = Modifier.size(26.dp),
             )
         }

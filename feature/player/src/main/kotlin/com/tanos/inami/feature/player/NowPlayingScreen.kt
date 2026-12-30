@@ -166,6 +166,7 @@ fun NowPlayingScreen(
     lyricsAvailable: Boolean = false,
     currentLyricLine: com.tanos.inami.model.LyricLine? = null,
     lyricsSourceReport: com.tanos.inami.model.LyricsSourceReport? = null,
+    onLyricsSourcesOpened: () -> Unit = {},
     lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit = { _, _, _, _ -> },
     loudLyrics: LoudLyricsSlot = { slotModifier, _, _, _, fallback -> Box(slotModifier) { fallback() } },
     platformBackHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
@@ -259,12 +260,21 @@ fun NowPlayingScreen(
         if (showAmbience && backendPolicy.localFiles) add(PlayerCustomAction.AMBIENCE to ambiencePosition)
     }.sortedBy { (action, _) -> actionOrder.indexOf(action).takeIf { it >= 0 } ?: Int.MAX_VALUE }
     val topActions = configuredActions.filter { it.second == PlayerActionPosition.TOP_BAR }.map { it.first }
+    var showLyricsSources by rememberSaveable { mutableStateOf(false) }
+    val openLyricsSources = {
+        onLyricsSourcesOpened()
+        showLyricsSources = true
+    }
+    val holdLyrics = {
+        haptic.successPulse()
+        openLyricsSources()
+    }
     val actionClick: (PlayerCustomAction) -> Unit = { action ->
         haptic.raindropSplashClean()
         when (action) {
             PlayerCustomAction.LIKE -> onToggleLike()
             PlayerCustomAction.SLEEP_TIMER -> onOpenSleepTimer()
-            PlayerCustomAction.LYRICS -> showLyrics = !showLyrics
+            PlayerCustomAction.LYRICS -> if (lyricsAvailable || showLyrics) showLyrics = !showLyrics else openLyricsSources()
             PlayerCustomAction.QUEUE -> onOpenQueue()
             PlayerCustomAction.SHUFFLE -> onToggleShuffle()
             PlayerCustomAction.REPEAT -> onCycleRepeat()
@@ -276,7 +286,6 @@ fun NowPlayingScreen(
         haptic.successPulse()
         onHoldShuffle()
     }
-    var showLyricsSources by remember { mutableStateOf(false) }
     val artworkPlaybackScale by animateFloatAsState(
         targetValue = if (state.isPlaying || animationSpeed == AnimationSpeed.NONE) 1f else PausedArtworkScale,
         animationSpec = if (animationSpeed == AnimationSpeed.NONE) {
@@ -315,12 +324,10 @@ fun NowPlayingScreen(
             action = action,
             state = state,
             lyricsShown = showLyrics,
-            enabled = action != PlayerCustomAction.LYRICS || lyricsAvailable || showLyrics,
+            dimmed = action == PlayerCustomAction.LYRICS && !lyricsAvailable && !showLyrics,
             onClick = { actionClick(action) },
             onLongClick = when (action) {
-                PlayerCustomAction.LYRICS -> {
-                    { showLyricsSources = true }
-                }
+                PlayerCustomAction.LYRICS -> holdLyrics
                 PlayerCustomAction.SHUFFLE -> shuffleLongPress
                 else -> null
             },
@@ -452,7 +459,7 @@ fun NowPlayingScreen(
         }
     }
     if (showLyricsSources) {
-        LyricsSourcesDialog(report = lyricsSourceReport, onDismiss = { showLyricsSources = false })
+        LyricsSourcesSheet(state.currentSong, lyricsSourceReport, onDismiss = { showLyricsSources = false })
     }
 
     val rateNote = if (backendPolicy.localFiles) state.speedNote(style) else null
@@ -585,7 +592,7 @@ fun NowPlayingScreen(
     }
     val skinCallbacks = SkinCallbacks(
         onAction = actionClick,
-        onLyricsLongPress = { showLyricsSources = true },
+        onLyricsLongPress = holdLyrics,
         onShuffleLongPress = shuffleLongPress,
         onOpenSongOptions = onOpenSongOptions,
         onOpenSpeed = onOpenSpeed,

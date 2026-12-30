@@ -298,9 +298,9 @@ internal fun LooseRow(actions: List<PlayerCustomAction>, more: Boolean = false) 
                 action = action,
                 state = look.state,
                 lyricsShown = model.showLyrics,
-                enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
+                dimmed = model.isDimmed(action),
                 onClick = { look.callbacks.onAction(action) },
-                onLongClick = if (action == PlayerCustomAction.LYRICS) look.callbacks.onLyricsLongPress else look.callbacks.longPressOf(action),
+                onLongClick = look.callbacks.longPressOf(action),
             )
         }
         if (more) {

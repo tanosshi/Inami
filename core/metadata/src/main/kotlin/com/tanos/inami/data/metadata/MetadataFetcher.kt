@@ -208,6 +208,7 @@ class MetadataFetcher(
         allowItunesDurationLookup: Boolean = false,
         onLyricsUpdate: suspend (String) -> Unit = {},
         enabledOptions: Set<MetadataEnricherOption>? = null,
+        onAttempts: (List<com.tanos.inami.model.LyricsSourceAttempt>) -> Unit = {},
     ): LyricsLookup = withContext(Dispatchers.IO) {
         val enabledOptions = allowedOrAll(enabledOptions)
         var attempts = emptyList<com.tanos.inami.model.LyricsSourceAttempt>()
@@ -225,12 +226,13 @@ class MetadataFetcher(
                 normalTrackDurationMs = normalDuration,
                 onLyricsUpdate = onLyricsUpdate,
                 enabledOptions = enabledOptions,
+                onAttempts = onAttempts,
             )
             attempts = detailed.attempts
             detailed.lyrics?.let { OnlineLyricsResult(it, normalDuration, detailed.attempts) }
         }
         recordLyricsLookup(outcome.value != null, outcome.conclusive, attempts)
-        LyricsLookup(outcome.value, outcome.conclusive)
+        LyricsLookup(outcome.value, outcome.conclusive, attempts)
     }
 
     suspend fun fetch(
@@ -1197,7 +1199,11 @@ class MetadataFetcher(
     }
 }
 
-data class LyricsLookup(val result: OnlineLyricsResult?, val conclusive: Boolean)
+data class LyricsLookup(
+    val result: OnlineLyricsResult?,
+    val conclusive: Boolean,
+    val attempts: List<com.tanos.inami.model.LyricsSourceAttempt> = emptyList(),
+)
 
 data class TrackIdentity(
     val artist: String,

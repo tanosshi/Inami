@@ -363,7 +363,7 @@ private fun GlassAction(action: PlayerCustomAction, model: SkinModel, callbacks:
         size = size,
         iconSize = iconSize,
         active = action == PlayerCustomAction.LIKE && active,
-        enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
+        dimmed = model.isDimmed(action),
     )
 }
 
@@ -377,7 +377,7 @@ private fun GlassBottomAction(action: PlayerCustomAction, model: SkinModel, call
         onClick = { callbacks.onAction(action) },
         onLongClick = callbacks.longPressOf(action),
         modifier = modifier,
-        enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
+        dimmed = model.isDimmed(action),
     )
 }
 

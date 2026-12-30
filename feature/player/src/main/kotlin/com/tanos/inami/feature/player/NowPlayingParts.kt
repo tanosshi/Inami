@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Shuffle
@@ -186,47 +185,4 @@ internal fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: 
     }
     PlayerCustomAction.COMMENTS -> "Comments"
     PlayerCustomAction.AMBIENCE -> if (state.ambienceOn) "Ambience on" else "Ambience"
-}
-
-@Composable
-internal fun LyricsSourcesDialog(
-    report: com.tanos.inami.model.LyricsSourceReport?,
-    onDismiss: () -> Unit,
-) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") }
-        },
-        title = { Text("Lyric sources") },
-        text = {
-            if (report == null || report.attempts.isEmpty()) {
-                Text("No lyric sources have been checked for this song yet.")
-            } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    report.chosen?.let {
-                        Text("Using $it", style = MaterialTheme.typography.labelLarge)
-                    }
-                    report.attempts.forEach { attempt ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = if (attempt.matched) "✓ ${attempt.source}" else attempt.source,
-                                color = if (attempt.matched) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            Text("${attempt.accuracyPercent}%")
-                        }
-                    }
-                }
-            }
-        },
-    )
 }

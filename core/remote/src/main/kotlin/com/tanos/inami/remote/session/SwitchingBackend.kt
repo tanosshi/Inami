@@ -243,7 +243,7 @@ class SwitchingHomeStatsRepository(private val active: StateFlow<InamiBackendSer
 class SwitchingLyricsRepository(private val active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : LyricsRepository {
     private val current get() = active.value.lyrics
     override fun observeLyrics(songId: Long) = active.follow { it.lyrics.observeLyrics(songId) }
-    override val lastSourceReport: StateFlow<LyricsSourceReport?> = active.followState(scope) { it.lyrics.lastSourceReport }
+    override fun observeSourceReport(songId: Long) = active.follow { it.lyrics.observeSourceReport(songId) }
     override suspend fun load(songId: Long, title: String, artist: String, album: String): InamiResult<Lyrics> =
         current.load(songId, title, artist, album)
     override fun observeTranslation(songId: Long) = active.follow { it.lyrics.observeTranslation(songId) }

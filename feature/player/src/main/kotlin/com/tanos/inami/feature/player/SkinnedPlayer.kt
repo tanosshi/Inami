@@ -100,6 +100,9 @@ internal class SkinModel(
 
     val lyricsInRegion: Boolean get() = showLyrics
 
+    fun isDimmed(action: PlayerCustomAction): Boolean =
+        action == PlayerCustomAction.LYRICS && !lyricsAvailable && !showLyrics
+
     /** Side padding that keeps a centred header clear of the notes, given the room it needs without them. */
     fun headerSide(usual: Dp, button: Dp): Dp {
         val notes = playbackNotesWidth(rateNote, timerNote)
@@ -123,8 +126,11 @@ internal class SkinCallbacks(
     val onHeroBottom: (Dp) -> Unit,
     val onShuffleLongPress: (() -> Unit)? = null,
 ) {
-    fun longPressOf(action: PlayerCustomAction): (() -> Unit)? =
-        if (action == PlayerCustomAction.SHUFFLE) onShuffleLongPress else null
+    fun longPressOf(action: PlayerCustomAction): (() -> Unit)? = when (action) {
+        PlayerCustomAction.SHUFFLE -> onShuffleLongPress
+        PlayerCustomAction.LYRICS -> onLyricsLongPress
+        else -> null
+    }
 }
 
 @Composable

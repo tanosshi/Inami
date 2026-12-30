@@ -1,5 +1,7 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.model.LyricsSourceAttempt
+import com.tanos.inami.model.LyricsSourceState
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.DURATION_TOLERANCE_MS
 import com.tanos.inami.data.metadata.adjustOnlineLyrics
@@ -20,7 +22,6 @@ import com.tanos.inami.model.SourceOutcome
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
 import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
 import kotlin.math.abs
@@ -33,7 +34,7 @@ import com.tanos.inami.data.metadata.sources.LyricsSource
 data class OnlineLyricsResult(
     val lyrics: String,
     val normalTrackDurationMs: Long? = null,
-    val attempts: List<com.tanos.inami.model.LyricsSourceAttempt> = emptyList(),
+    val attempts: List<LyricsSourceAttempt> = emptyList(),
 )
 
 /**
@@ -88,6 +89,7 @@ class LyricsFetcher(
         onLyricsUpdate: suspend (String) -> Unit = {},
         enabledOptions: Set<MetadataEnricherOption>? = null,
         settleAfterMs: Long? = null,
+        onAttempts: (List<LyricsSourceAttempt>) -> Unit = {},
     ): FetchedLyrics = coroutineScope {
         if (artist.isBlank() && track.isBlank()) return@coroutineScope FetchedLyrics(null, emptyList())
         val ua = InamiConstants.USER_AGENT
@@ -99,6 +101,7 @@ class LyricsFetcher(
         val searches = mutableListOf<ProviderSearch>()
         val completedCandidates = mutableListOf<LyricsCandidate>()
         var bestDeliveredScore = Double.NEGATIVE_INFINITY
+        var delivered: Provider? = null
 
         // Speed-variant requests (slowed/sped/nightcore/…) legitimately mismatch catalog titles,
         // so only they may use candidates below the similarity floor.
@@ -198,6 +201,25 @@ class LyricsFetcher(
             launch(provider, readingIndex = 0, headStartMs = if (slowed) SLOWED_HEAD_START_MS else 0L)
         }
 
+        // One entry per enabled source: how well its best title fits, and whether its lyrics are the ones in use.
+        fun sourceAttempts(used: Provider?, running: Boolean) = providers.map { provider ->
+            val accuracy = completedCandidates.filter { it.provider == provider }
+                .maxOfOrNull { (metaSimilarity(it.reading?.track ?: track, it.title.orEmpty()) * 100).toInt() }
+            LyricsSourceAttempt(
+                source = provider.label,
+                matched = accuracy != null && provider == used,
+                accuracyPercent = accuracy ?: 0,
+                state = when {
+                    running && searches.any { it.provider == provider } -> LyricsSourceState.CHECKING
+                    accuracy != null -> LyricsSourceState.CHECKED
+                    outcomes[provider.label] == SourceOutcome.FAILED -> LyricsSourceState.NO_ANSWER
+                    outcomes[provider.label] == null -> LyricsSourceState.SKIPPED
+                    else -> LyricsSourceState.CHECKED
+                },
+            )
+        }
+        onAttempts(sourceAttempts(used = null, running = true))
+
         // With [settleAfterMs], the first fitting synced lyrics give the others that long to beat them instead of
         // waiting out every provider's timeout; a batch enrich doesn't need the last provider's answer.
         var settleDeadline: Long? = null
@@ -243,6 +265,7 @@ class LyricsFetcher(
                         )
                         if (score > bestDeliveredScore) {
                             bestDeliveredScore = score
+                            delivered = candidate.provider
                             answered.set(true)
                             onLyricsUpdate(candidate.adjusted(playbackDurationMs, normalTrackDurationMs, track, false))
                         }
@@ -272,6 +295,7 @@ class LyricsFetcher(
                         }
                     }
                 }
+                onAttempts(sourceAttempts(delivered, running = true))
             }
             health.reportRace(HEALTH_AREA, outcomes)
             val consensusDuration = consensusDurationMs()
@@ -288,17 +312,7 @@ class LyricsFetcher(
                     consensusLyricEndMs = consensusLyricEnd,
                 )
             }
-            // One entry per provider we tried: its best title-match accuracy, and whether
-            // it produced usable lyrics.
-            val attempts = providers.map { provider ->
-                val accuracy = completedCandidates.filter { it.provider == provider }
-                    .maxOfOrNull { (metaSimilarity(it.reading?.track ?: track, it.title.orEmpty()) * 100).toInt() }
-                com.tanos.inami.model.LyricsSourceAttempt(
-                    source = provider.label,
-                    matched = accuracy != null && provider == best?.provider,
-                    accuracyPercent = accuracy ?: 0,
-                )
-            }
+            val attempts = sourceAttempts(best?.provider, running = false)
             best?.let {
                 val reference = best.durationMs
                     ?: playbackDurationMs?.takeIf { isSpeedVariant(best.title.orEmpty()) }
@@ -556,7 +570,7 @@ class LyricsFetcher(
 data class FetchedLyrics(
     val lyrics: String?,
     val providers: List<String>,
-    val attempts: List<com.tanos.inami.model.LyricsSourceAttempt> = emptyList(),
+    val attempts: List<LyricsSourceAttempt> = emptyList(),
 )
 
 /** Candidates below this title similarity are rejected unless the request is a speed variant. */

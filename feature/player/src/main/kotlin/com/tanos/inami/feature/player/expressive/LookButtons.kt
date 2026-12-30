@@ -69,6 +69,7 @@ internal fun LookButton(
     corners: () -> ButtonCorners,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    dimmed: Boolean = false,
     active: Boolean? = null,
     onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -78,12 +79,12 @@ internal fun LookButton(
     val pressed by interaction.collectIsPressedAsState()
     val press = animateFloatAsState(if (pressed) 1f else 0f, motion.fastSpatial(), label = "lookPress")
     val container = animateColorAsState(
-        if (enabled) colors.container else colors.container.copy(alpha = colors.container.alpha * DisabledContainer),
+        if (enabled && !dimmed) colors.container else colors.container.copy(alpha = colors.container.alpha * DisabledContainer),
         motion.fastEffects(),
         label = "lookContainer",
     )
     val ink by animateColorAsState(
-        if (enabled) colors.ink else colors.ink.copy(alpha = DisabledInk),
+        if (enabled && !dimmed) colors.ink else colors.ink.copy(alpha = DisabledInk),
         motion.fastEffects(),
         label = "lookInk",
     )
@@ -269,7 +270,6 @@ internal fun LookAction(
     val model = look.model
     val state = look.state
     val active = action.isActive(state, model.showLyrics)
-    val enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics
     val on = animateFloatAsState(if (active) 1f else 0f, InamiMotion.current.fastSpatial(), label = "lookActionOn")
     val start = if (startCorner >= Round) startCorner else cardCorner(startCorner)
     val end = if (endCorner >= Round) endCorner else cardCorner(endCorner)
@@ -283,12 +283,9 @@ internal fun LookAction(
                 androidx.compose.ui.unit.lerp(end, OnCorner, on.value),
             )
         },
-        enabled = enabled,
+        dimmed = model.isDimmed(action),
         active = active,
-        onLongClick = when (action) {
-            PlayerCustomAction.LYRICS -> look.callbacks.onLyricsLongPress
-            else -> look.callbacks.longPressOf(action)
-        },
+        onLongClick = look.callbacks.longPressOf(action),
         modifier = modifier.then(action.region()?.let { Modifier.reportPlayerRegion(it) } ?: Modifier),
     ) {
         Crossfade(action.icon(state), animationSpec = InamiMotion.current.fastEffects(), label = "lookActionIcon") { icon ->

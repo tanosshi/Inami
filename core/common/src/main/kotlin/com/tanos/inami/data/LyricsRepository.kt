@@ -6,14 +6,13 @@ import com.tanos.inami.model.LyricsSample
 import com.tanos.inami.model.LyricsSourceReport
 import com.tanos.inami.model.TranslatedLyrics
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 
 interface LyricsRepository {
     fun observeLyrics(songId: Long): Flow<Lyrics>
 
-    /** The provider attempts + accuracy for the most recently loaded song. */
-    val lastSourceReport: StateFlow<LyricsSourceReport?>
+    /** Which sources were asked for the song and what each said, live while a search runs; null before the first [load]. */
+    fun observeSourceReport(songId: Long): Flow<LyricsSourceReport?>
 
     suspend fun load(songId: Long, title: String, artist: String, album: String): InamiResult<Lyrics>
 

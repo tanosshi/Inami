@@ -25,9 +25,8 @@ import com.tanos.inami.model.activeTranslationProviders
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tanos.inami.model.LyricsSourceAttempt
 import com.tanos.inami.model.LyricsSourceReport
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.tanos.inami.model.LyricsSourceState
+import com.tanos.inami.data.LyricsSourceReports
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.tanos.inami.data.metadata.MetadataFetcher
@@ -75,8 +74,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LyricsRepository {
 
-    private val _lastSourceReport = MutableStateFlow<LyricsSourceReport?>(null)
-    override val lastSourceReport: StateFlow<LyricsSourceReport?> = _lastSourceReport.asStateFlow()
+    private val reports = LyricsSourceReports()
+
+    override fun observeSourceReport(songId: Long): Flow<LyricsSourceReport?> = reports.observe(songId)
 
     /** Fire-and-forget scope for background auto-saved translations; survives caller cancellation. */
     private val autoSaveScope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -280,6 +280,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
         artist: String,
         album: String,
     ): InamiResult<Lyrics> = withContext(ioDispatcher) {
+        reports.started(songId)
         runCatching {
             val settings = settingsRepository.observeSettings().first()
             val source = settings.lyricsSource
@@ -353,6 +354,18 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     existing = existing,
                     options = settings.metadataEnricherOptions,
                     customProviders = settings.customMetadataProviders,
+                    onAttempts = { online ->
+                        reports.publish(
+                            songId,
+                            LyricsSourceReport(
+                                attempts = localAttempts(localLyrics) + online,
+                                chosen = online.firstOrNull { it.matched }?.source
+                                    ?: localSourceLabel(localLyrics)
+                                    ?: SOURCE_CACHE.takeIf { cached != null },
+                                searching = true,
+                            ),
+                        )
+                    },
                 )
                 LyricsSource.LOCAL_ONLY, LyricsSource.NONE -> null
             }
@@ -365,7 +378,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 !unsyncedFallback.isNullOrBlank() -> unsyncedFallback
                 else -> online?.lyrics
             }
-            val onlineAttempts = online?.attempts.orEmpty()
+            val onlineAttempts = lookup?.attempts.orEmpty()
                 .map { it.copy(matched = it.matched && it.accuracyPercent > 60) }
             val chosen = when {
                 selectedRaw.isNullOrBlank() -> null
@@ -373,7 +386,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 selectedRaw == cached && selectedRaw != online?.lyrics -> SOURCE_CACHE
                 else -> onlineAttempts.firstOrNull { it.matched }?.source
             }
-            val missAttempt = LyricsSourceAttempt(SOURCE_RECENT_MISS, matched = false, accuracyPercent = 0)
+            val missAttempt = LyricsSourceAttempt(
+                SOURCE_ONLINE, matched = false, accuracyPercent = 0, state = LyricsSourceState.ASKED_RECENTLY,
+            )
                 .takeIf { missedRecently && lookUpOnline && source != LyricsSource.LOCAL_ONLY }
             publishReport(songId, localAttempts(localLyrics) + onlineAttempts + listOfNotNull(missAttempt), chosen)
             if (!selectedRaw.isNullOrBlank()) {
@@ -389,7 +404,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 rememberLyricsMiss(songId, title, artist, album, missSignature)
             }
             LrcParser.parse(selectedRaw)
-        }.fold(
+        }.also { reports.finished(songId) }.fold(
             onSuccess = { InamiResult.Success(it) },
             onFailure = { InamiResult.Error(it) },
         )
@@ -404,6 +419,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
         existing: MetadataCacheEntity?,
         options: Set<MetadataEnricherOption>,
         customProviders: List<CustomMetadataProvider>,
+        onAttempts: (List<LyricsSourceAttempt>) -> Unit,
     ): OnlineLookup? =
         runCatching {
             val lyricsOptions = options.filterTo(mutableSetOf()) { it.name.startsWith("LYRICS_") }
@@ -421,14 +437,21 @@ internal class LyricsRepositoryImpl @Inject constructor(
                         )
                     },
                     enabledOptions = lyricsOptions,
+                    onAttempts = onAttempts,
                 )
             }
             val builtIn = builtInLookup?.result
             var conclusive = builtInLookup?.conclusive ?: true
+            val builtInAttempts = builtInLookup?.attempts.orEmpty()
             var customLyrics: String? = null
             val customAttempts = mutableListOf<LyricsSourceAttempt>()
             for (provider in customProviders) {
                 if (!provider.enabled || provider.category != CustomProviderCategory.LYRICS) continue
+                val label = "${provider.name} (custom)"
+                onAttempts(
+                    builtInAttempts + customAttempts +
+                        LyricsSourceAttempt(label, matched = false, accuracyPercent = 0, state = LyricsSourceState.CHECKING),
+                )
                 val custom = fetcher.testCustomProvider(
                     provider,
                     MetadataInput(title = title, artist = artist, album = album),
@@ -436,14 +459,15 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 if (custom.error != null) conclusive = false
                 customLyrics = custom.lyrics?.takeIf { it.isNotBlank() && fetcher.lyricsFitTrack(it, playbackDurationMs) }
                 customAttempts += LyricsSourceAttempt(
-                    source = "${provider.name} (custom)",
+                    source = label,
                     matched = customLyrics != null,
                     accuracyPercent = if (customLyrics != null) 100 else 0,
+                    state = if (custom.error != null) LyricsSourceState.NO_ANSWER else LyricsSourceState.CHECKED,
                 )
                 if (customLyrics != null) break
             }
             val result = builtIn ?: customLyrics?.let(::OnlineLyricsResult)
-            OnlineLookup(result?.copy(attempts = result.attempts + customAttempts), conclusive)
+            OnlineLookup(result, conclusive, builtInAttempts + customAttempts)
         }.getOrNull()
 
     private suspend fun rememberLyricsMiss(songId: Long, title: String, artist: String, album: String, signature: String) {
@@ -467,7 +491,11 @@ internal class LyricsRepositoryImpl @Inject constructor(
         ).joinToString("|")
     }
 
-    private data class OnlineLookup(val result: OnlineLyricsResult?, val conclusive: Boolean)
+    private data class OnlineLookup(
+        val result: OnlineLyricsResult?,
+        val conclusive: Boolean,
+        val attempts: List<LyricsSourceAttempt>,
+    )
 
     private suspend fun persist(
         songId: Long,
@@ -556,7 +584,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
     }
 
     private fun publishReport(songId: Long, attempts: List<LyricsSourceAttempt>, chosen: String?) {
-        _lastSourceReport.value = LyricsSourceReport(attempts = attempts, chosen = chosen, songId = songId)
+        reports.publish(songId, LyricsSourceReport(attempts, chosen))
     }
 
     /** The two local lookups are always tried first; render them as report rows. */
@@ -582,11 +610,11 @@ internal class LyricsRepositoryImpl @Inject constructor(
     private class LyricsReplacedException : IllegalStateException("Lyrics changed while translating")
 
     private companion object {
-        const val SOURCE_LOCAL_FILE = "Local file (.lrc/.txt)"
-        const val SOURCE_EMBEDDED = "Embedded tags"
+        const val SOURCE_LOCAL_FILE = "Lyrics file next to the song"
+        const val SOURCE_EMBEDDED = "Inside the song file"
         const val SOURCE_EDITED = "Edited by you"
-        const val SOURCE_CACHE = "Cached lyrics"
-        const val SOURCE_RECENT_MISS = "Online sources (nothing found recently, asked again later)"
+        const val SOURCE_CACHE = "Saved earlier"
+        const val SOURCE_ONLINE = "Online sources"
         const val LYRICS_MISS_TTL_MS = 3L * 24 * 60 * 60_000L
 
         /** Raise when a lookup learns to find more, so songs it missed before are asked again at once. */
