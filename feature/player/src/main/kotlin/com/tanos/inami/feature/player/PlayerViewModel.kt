@@ -19,10 +19,10 @@ import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.data.message
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.model.PlaybackState
-import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.showsWaveform
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.SuggestionPlaylist
 import com.tanos.inami.playback.SleepTimerController
@@ -81,13 +81,7 @@ class PlayerViewModel @Inject constructor(
     val waveform: StateFlow<WaveformData?> =
         combine(
             playerController.state.map { it.currentSong to it.isBuffering }.distinctUntilChanged(),
-            settingsRepository.observeSettings().map { settings ->
-                settings.progressBarStyle == ProgressBarStyle.WAVEFORM ||
-                    (settings.progressBarStateStyles.draggingEnabled &&
-                        settings.progressBarStateStyles.draggingStyle == ProgressBarStyle.WAVEFORM) ||
-                    (settings.progressBarStateStyles.pausedEnabled &&
-                        settings.progressBarStateStyles.pausedStyle == ProgressBarStyle.WAVEFORM)
-            }.distinctUntilChanged(),
+            settingsRepository.observeSettings().map { it.showsWaveform }.distinctUntilChanged(),
         ) { playback, needsWaveform -> Triple(playback.first, playback.second, needsWaveform) }
             .flatMapLatest { (song, buffering, needsWaveform) ->
                 if (needsWaveform && !buffering && song != null) {

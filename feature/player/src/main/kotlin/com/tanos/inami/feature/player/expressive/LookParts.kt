@@ -30,6 +30,7 @@ import com.tanos.inami.designsystem.theme.cardCorner
 import com.tanos.inami.feature.player.LocalPlaybackWaveform
 import com.tanos.inami.feature.player.OneLineLyric
 import com.tanos.inami.feature.player.PlaybackProgressBar
+import com.tanos.inami.feature.player.WavyProgressMetrics
 import com.tanos.inami.feature.player.PlayerActionButton
 import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.feature.player.SeekBar
@@ -189,7 +190,11 @@ internal fun LookProgress(modifier: Modifier = Modifier) {
 
 /** The seek bar alone, for layouts that write the time somewhere else. */
 @Composable
-internal fun LookBar(modifier: Modifier = Modifier) {
+internal fun LookBar(
+    modifier: Modifier = Modifier,
+    canvasHeight: Dp = 36.dp,
+    wavyMetrics: WavyProgressMetrics = WavyProgressMetrics.Default,
+) {
     val look = LocalLook.current
     val seek = look.seek
     PlaybackProgressBar(
@@ -207,6 +212,8 @@ internal fun LookBar(modifier: Modifier = Modifier) {
         microTransitions = look.model.style.microTransitions,
         activeColor = MaterialTheme.colorScheme.primary,
         inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
+        canvasHeight = canvasHeight,
+        wavyMetrics = wavyMetrics,
         modifier = modifier.blocksPlayerDrag(),
     )
 }

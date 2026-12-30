@@ -133,7 +133,7 @@ enum class ExpressiveLayout(
     /** Seeking happens on the picture itself instead of on a bar in the chosen style. */
     val seeksOnPicture: Boolean
         get() = when (this) {
-            RING, TIDE, SIDE_BAR, SOUND_BARS, TRAIL, DOTS, DIAL, ONE_LINE -> true
+            RING, TIDE, SIDE_BAR, SOUND_BARS, TRAIL, DOTS, DIAL -> true
             else -> false
         }
 }

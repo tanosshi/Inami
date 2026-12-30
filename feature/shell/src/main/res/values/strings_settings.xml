@@ -1875,8 +1875,9 @@
     <string name="settings_the_page_takes_its_colour_from">The page takes its colour from the cover right now.</string>
     <string name="settings_use_own_colour">Use own colour</string>
     <string name="settings_theme_backdrop_only">Theme backdrop only</string>
-    <string name="settings_this_layout_seeks_on_its_picture">This layout seeks on its picture. The seek bar comes back while lyrics are open.</string>
-    <string name="settings_shown_with_lyrics">Shown while lyrics are open</string>
+    <string name="settings_this_layout_seeks_on_its_picture">This layout seeks on its picture, so the seek bar options are off.</string>
+    <string name="settings_the_picture_replaces_it">The picture replaces it</string>
+    <string name="settings_this_look_has_its_own_seek_control">This player look has its own seek control</string>
     <string name="settings_see_all_looks">See all %1$d</string>
     <string name="settings_this_look_has_its_own_layout">This look has its own layout. Pick one of these to leave it.</string>
     <string name="settings_look_and_its_place">%1$s, look %2$d of %3$d</string>

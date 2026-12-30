@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.player.LocalPlayerDragLock
 import com.tanos.inami.feature.player.SkinCallbacks
 import com.tanos.inami.feature.player.SkinModel
 import com.tanos.inami.model.ExpressiveLayout
@@ -122,6 +123,7 @@ internal fun Modifier.lookGestures(
     val threshold = with(LocalDensity.current) { SwipeThreshold.toPx() }
     val current = rememberUpdatedState(callbacks)
     val canSkip = rememberUpdatedState(LocalBackendUiPolicy.current.playback)
+    val seekLock = rememberUpdatedState(LocalPlayerDragLock.current)
     val hasNext = rememberUpdatedState(model.state.hasNext)
     val hasPrevious = rememberUpdatedState(model.state.hasPrevious)
     val tapLyrics = rememberUpdatedState(tapShowsLyrics && model.lyricsAvailable)
@@ -131,6 +133,8 @@ internal fun Modifier.lookGestures(
         var follow: Job? = null
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = !overButtons)
+            // A seek bar below has taken this touch; a slanted scrub must not skip or open the queue.
+            if (seekLock.value?.isHeld == true) return@awaitEachGesture
             var horizontal: Boolean? = null
             var lifted = false
             var dx = 0f

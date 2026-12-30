@@ -306,15 +306,20 @@ internal fun LookLink(
     value: String,
     buttonLabel: String,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val haptic = LocalHapticController.current
-    LookItem(interaction = Modifier.clickable(onClick = { haptic.quickClick(); onClick() })) {
+    LookItem(interaction = Modifier.clickable(enabled = enabled, onClick = { haptic.quickClick(); onClick() })) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            FilledTonalButton(onClick = onClick) {
+            FilledTonalButton(onClick = onClick, enabled = enabled) {
                 Text(buttonLabel)
                 Spacer(Modifier.size(6.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))

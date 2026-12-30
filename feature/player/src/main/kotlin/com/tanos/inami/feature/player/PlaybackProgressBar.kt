@@ -309,9 +309,11 @@ fun PlaybackProgressBar(
                 val halfStroke = stroke / 2f
                 val gap = wavyMetrics.trackGap.toPx()
                 val thumbHalfWidth = wavyMetrics.thumbWidth.toPx() / 2f
-                val thumbX = activeX.coerceIn(thumbHalfWidth, size.width - thumbHalfWidth)
-                val activeEnd = thumbX - thumbHalfWidth - gap
-                val inactiveStart = thumbX + thumbHalfWidth + gap
+                val thumbless = wavyMetrics.thumbless
+                val edge = if (thumbless) halfStroke else thumbHalfWidth
+                val thumbX = activeX.coerceIn(edge, size.width - edge)
+                val activeEnd = if (thumbless) thumbX else thumbX - thumbHalfWidth - gap
+                val inactiveStart = thumbX + edge + gap
                 if (inactiveStart < size.width - halfStroke) {
                     drawLine(
                         inactiveColor,
@@ -339,6 +341,8 @@ fun PlaybackProgressBar(
                         wavePath.lineTo(x, centerY + sin(angle) * amplitude * ramp)
                     }
                     drawPath(wavePath, activeColor, style = Stroke(stroke, cap = StrokeCap.Round))
+                } else if (thumbless) {
+                    drawCircle(activeColor, halfStroke, Offset(halfStroke, centerY))
                 }
                 drawRoundRect(
                     color = thumbColor,
@@ -530,7 +534,7 @@ private fun ProgressBarStyle.hasContinuousTrack(): Boolean = when (this) {
 
 private fun ProgressBarStyle.thumbClearance(roundedThumbRadius: Dp, wavy: WavyProgressMetrics): Dp = when (this) {
     ProgressBarStyle.ROUNDED -> roundedThumbRadius + 2.dp
-    ProgressBarStyle.WAVY -> wavy.thumbWidth / 2 + wavy.trackGap
+    ProgressBarStyle.WAVY -> (if (wavy.thumbless) wavy.strokeWidth else wavy.thumbWidth) / 2 + wavy.trackGap
     ProgressBarStyle.SPLIT_MARKER -> 9.dp
     ProgressBarStyle.WAVEFORM -> 3.dp
     else -> 0.dp
@@ -566,6 +570,9 @@ data class WavyProgressMetrics(
     val thumbHeight: Dp,
     val stopIndicator: Boolean,
 ) {
+    /** The played line itself marks the position. */
+    val thumbless: Boolean get() = thumbWidth == 0.dp
+
     companion object {
         // From M3 wavy progress tokens: 40dp wavelength, 4dp track gap. Stroke, amplitude and thumb are
         val Default = WavyProgressMetrics(

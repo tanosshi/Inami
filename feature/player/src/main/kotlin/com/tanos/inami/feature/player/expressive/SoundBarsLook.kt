@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.player.expressive
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -22,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.feature.player.LocalPlaybackWaveform
 import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.feature.player.blocksPlayerDrag
@@ -45,6 +52,28 @@ internal fun soundBars(amplitudes: FloatArray, count: Int): FloatArray {
     return bars
 }
 
+/** Bars that grow from one song's heights into the next one's instead of jumping. */
+private class MovingBars(first: FloatArray) {
+    private var from = first
+    private var to by mutableStateOf(first)
+    private val mix = Animatable(1f)
+
+    val size: Int get() = to.size
+
+    operator fun get(index: Int): Float = lerp(from[index], to[index], mix.value)
+
+    suspend fun moveTo(next: FloatArray, spec: FiniteAnimationSpec<Float>) {
+        if (next === to) return
+        // Both ends hold the same heights while the mix restarts, so no frame shows a wrong blend.
+        val start = if (next.size == size) FloatArray(size) { get(it) } else next
+        from = start
+        to = start
+        mix.snapTo(0f)
+        to = next
+        mix.animateTo(1f, spec)
+    }
+}
+
 /** The song itself as tall bars. They shrink to dots while paused, so the page visibly falls silent. */
 @Composable
 internal fun SoundBarsPicture(modifier: Modifier) {
@@ -53,10 +82,13 @@ internal fun SoundBarsPicture(modifier: Modifier) {
     val colors = LocalLookColors.current
     val waveform = LocalPlaybackWaveform.current
     val count = look.style.barCount
-    val bars = remember(waveform, count) {
+    val heard = remember(waveform, count) {
         // A half-read song would be scaled against its own quiet intro, so it keeps the stand-in until it is complete.
         soundBars(waveform?.takeIf { it.complete }?.amplitudes ?: placeholderWaveform(), count)
     }
+    val bars = remember { MovingBars(heard) }
+    val motion = InamiMotion.current
+    LaunchedEffect(heard) { bars.moveTo(heard, motion.spatial()) }
     Box(
         modifier
             .reportPlayerRegion(PlayerPreviewTarget.PROGRESS)
@@ -87,10 +119,10 @@ internal fun SoundBarsPicture(modifier: Modifier) {
             .drawBehind {
                 val slot = size.width / bars.size
                 val width = slot * BarShare
-                val current = (seek.shown * bars.size).toInt().coerceIn(0, bars.lastIndex)
+                val current = (seek.shown * bars.size).toInt().coerceIn(0, bars.size - 1)
                 val tallest = size.height.coerceAtMost(TallestBar.toPx())
                 val awake = look.playing.value.coerceAtLeast(0f)
-                for (index in bars.indices) {
+                for (index in 0 until bars.size) {
                     val loud = lerp(QuietestBar, 1f, bars[index]) * tallest
                     val height = lerp(width, loud, awake).coerceIn(minOf(width, size.height), size.height)
                     drawRoundRect(

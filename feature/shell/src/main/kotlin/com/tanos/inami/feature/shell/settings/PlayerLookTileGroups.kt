@@ -40,6 +40,7 @@ import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.PlayerTitleSize
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.model.usesSeekBarStyle
 
 private val SimpleLyricSizes = setOf(85, 115, 140)
 
@@ -246,12 +247,14 @@ internal fun styleGroups(
         haptic.pillTabSwitch()
         onEdit(change)
     }
+    val barShown = look.usesSeekBarStyle
     val seek = TileGroup(
         label = stringResource(R.string.settings_seek_bar),
+        enabled = barShown,
         note = when {
+            barShown -> null
             look.playerStyle.expressive.layout == ExpressiveLayout.DIAL -> stringResource(R.string.settings_the_dial_replaces_it)
-            look.playerStyle.expressive.layout.seeksOnPicture -> stringResource(R.string.settings_shown_with_lyrics)
-            else -> null
+            else -> stringResource(R.string.settings_the_picture_replaces_it)
         },
         scroll = true,
         options = SeekBarOrder.map { bar ->

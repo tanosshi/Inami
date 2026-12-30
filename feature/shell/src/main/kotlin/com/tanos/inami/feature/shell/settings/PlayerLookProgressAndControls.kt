@@ -16,6 +16,7 @@ import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.TransportIconStyle
 import com.tanos.inami.model.TransportShape
+import com.tanos.inami.model.usesSeekBarStyle
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 
@@ -23,8 +24,9 @@ import com.tanos.inami.provider.ui.LocalProviders
 internal fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit) {
     val look = editor.look
     val style = look.playerStyle
+    val barShown = look.usesSeekBarStyle
     LookGroup {
-        if (style.expressive.layout.seeksOnPicture) {
+        if (!barShown) {
             LookNote(
                 stringResource(
                     if (style.expressive.layout == ExpressiveLayout.DIAL) {
@@ -40,11 +42,13 @@ internal fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Uni
             value = look.progressBarStyle.displayName(),
             buttonLabel = stringResource(R.string.settings_browse),
             onClick = onOpenProgressStyles,
+            enabled = barShown,
         )
         LookSwitch(
             title = stringResource(R.string.settings_fluid_movement),
             supporting = stringResource(R.string.settings_glide_between_positions_instead_of),
             checked = look.fluidProgressEnabled,
+            enabled = barShown,
             onCheckedChange = { on -> editor.commit { it.copy(fluidProgressEnabled = on) } },
             modified = look.fluidProgressEnabled != PlayerLookDefaults.fluidProgressEnabled,
             onReset = { editor.commit { it.copy(fluidProgressEnabled = PlayerLookDefaults.fluidProgressEnabled) } },
@@ -63,6 +67,7 @@ internal fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Uni
             title = stringResource(R.string.settings_seek_bar_micro_transitions),
             supporting = stringResource(R.string.settings_time_digits_roll_and_the_bar_thickens),
             checked = style.microTransitions,
+            enabled = barShown,
             onCheckedChange = { on -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(microTransitions = on)) } },
             modified = style.microTransitions != PlayerLookDefaults.playerStyle.microTransitions,
             onReset = {

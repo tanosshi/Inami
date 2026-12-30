@@ -304,7 +304,7 @@ private fun ExpressiveSection.label(layout: ExpressiveLayout): String = when (th
         else -> "Cover"
     }
     ExpressiveSection.DETAILS -> if (layout == ExpressiveLayout.HEADLINE || layout == ExpressiveLayout.ONE_LINE) "Artist" else "Title and artist"
-    ExpressiveSection.PROGRESS -> if (layout.seeksOnPicture && layout != ExpressiveLayout.ONE_LINE) "Times" else "Seek bar"
+    ExpressiveSection.PROGRESS -> if (layout.seeksOnPicture) "Times" else "Seek bar"
     ExpressiveSection.CONTROLS -> when (layout) {
         ExpressiveLayout.LOUD_LYRICS -> "Song card"
         ExpressiveLayout.BIG_BUTTON -> "Skip buttons"

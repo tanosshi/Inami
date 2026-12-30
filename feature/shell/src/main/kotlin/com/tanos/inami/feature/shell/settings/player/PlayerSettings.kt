@@ -60,6 +60,7 @@ import com.tanos.inami.model.FeatureId
 import com.tanos.inami.model.LikeAction
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.toPlayerLook
+import com.tanos.inami.model.usesSeekBarStyle
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 
@@ -68,14 +69,16 @@ private const val LOOK_TITLE = "Player look"
 @Composable
 internal fun PlayerSettings(settings: AppSettings, viewModel: SettingsViewModel, onOpen: (SettingsCategory) -> Unit) {
     val links = LocalSettingsLinks.current
+    val barShown = remember(settings) { settings.toPlayerLook().usesSeekBarStyle }
 
     SettingsPlainItem { CurrentLookCard(settings, links.playerLook) }
     ManagePlayerStyleRow()
     SettingsNavigationRow(
         icon = settingsIconFor(stringResource(R.string.settings_progress_bar_style)),
         title = stringResource(R.string.settings_progress_bar_style),
-        subtitle = settings.progressBarStyle.displayName(),
+        subtitle = if (barShown) settings.progressBarStyle.displayName() else stringResource(R.string.settings_this_look_has_its_own_seek_control),
         onClick = links.progressStyles,
+        enabled = barShown,
     )
 
     SettingsSubheader(stringResource(R.string.settings_mini_player))

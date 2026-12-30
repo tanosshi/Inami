@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
@@ -35,21 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
-import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
@@ -63,13 +54,11 @@ import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.PlayerPreviewTarget
-import com.tanos.inami.feature.player.rememberEasedClock
+import com.tanos.inami.feature.player.WavyProgressMetrics
 import com.tanos.inami.feature.player.reportPlayerRegion
 import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.QualityBadgePosition
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /** Set by the look editor while it is about the buttons, which the quiet page would hide. */
@@ -251,50 +240,14 @@ internal fun OneLineArtist() {
     }
 }
 
-/** The one line: a thick wave that lies flat while paused. */
+/** The one line, in the listener's own style; the wavy one is thicker here and has no thumb. */
 @Composable
 internal fun OneLineProgress() {
     val look = LocalLook.current
     val seek = look.seek
-    val colors = LocalLookColors.current
-    val rest = LocalContentColor.current.copy(alpha = LineRestInk)
-    val focused = LocalWindowInfo.current.isWindowFocused
-    val clock = rememberEasedClock(running = look.state.isPlaying && focused, wrapSeconds = LinePeriod)
-    val path = remember { Path() }
     Column(Modifier.fillMaxWidth().reportPlayerRegion(PlayerPreviewTarget.PROGRESS)) {
         LyricLine(LyricLinePosition.ABOVE_PROGRESS)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(LineTouch)
-                .seekSemantics(seek)
-                .seekDrag(seek, LineSeek)
-                .drawBehind {
-                    val stroke = LineStroke.toPx()
-                    val swing = LineSwing.toPx() * look.playing.value.coerceIn(0f, 1f)
-                    val length = LineWave.toPx()
-                    val from = stroke / 2f
-                    val until = size.width - stroke / 2f
-                    val now = from + (until - from) * seek.shown
-                    val y = size.height / 2f
-                    val gap = stroke * 1.5f
-                    if (now + gap < until) drawLine(rest, Offset(now + gap, y), Offset(until, y), stroke, StrokeCap.Round)
-                    path.rewind()
-                    val step = LineStep.toPx()
-                    var x = from
-                    path.moveTo(x, y)
-                    while (x < now) {
-                        x = (x + step).coerceAtMost(now)
-                        val calm = (minOf(x - from, now - x) / length * 2f).coerceIn(0f, 1f)
-                        path.lineTo(x, y + swing * calm * sin((x / length - clock.floatValue / LinePeriod) * 2f * PI.toFloat()))
-                    }
-                    if (now - from < 1f) {
-                        drawCircle(colors.barColor, stroke / 2f, Offset(from, y))
-                    } else {
-                        drawPath(path, colors.barColor, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    }
-                },
-        )
+        LookBar(canvasHeight = LineTouch, wavyMetrics = LineWave)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ElapsedText(seek, MaterialTheme.typography.titleLargeEmphasized)
             Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { UnderProgress() }
@@ -316,18 +269,16 @@ internal fun OneLineProgress() {
     }
 }
 
-private object LineSeek : SeekTouch {
-    override fun PointerInputScope.begin(at: Offset): Float = (at.x / size.width).coerceIn(0f, 1f)
-    override fun PointerInputScope.move(from: Offset, to: Offset, fraction: Float): Float = to.x / size.width
-}
-
 private val OneLineCover = 112.dp
 private val LineTouch = 56.dp
-private val LineStroke = 12.dp
-private val LineSwing = 9.dp
-private val LineWave = 48.dp
-private val LineStep = 2.dp
-private const val LinePeriod = 1.8f
-private const val LineRestInk = 0.2f
+private val LineWave = WavyProgressMetrics(
+    wavelength = 48.dp,
+    amplitude = 9.dp,
+    strokeWidth = 12.dp,
+    trackGap = 6.dp,
+    thumbWidth = 0.dp,
+    thumbHeight = 0.dp,
+    stopIndicator = false,
+)
 private const val OneLineSize = 92
 private const val ButtonsStayMs = 4_000L
