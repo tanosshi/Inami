@@ -5,7 +5,7 @@ enum class PlayerLookPreset(
     val description: String,
     val vendor: UiPreset = UiPreset.DEFAULT,
 ) {
-    ARTWORK_FIRST("Artwork first", "Material You card with tonal controls"),
+    ARTWORK_FIRST("Basic", "Material You card with tonal controls"),
     RING("Ring", "Round cover inside a ring you drag to seek"),
     COOKIE("Cookie", "Cover in a turning cookie that settles while paused"),
     BLOCKS("Blocks", "Colour tiles for the cover, title, time and controls"),

@@ -247,7 +247,7 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.PLAYER_LOOK,
         SettingsCategory.PLAYER,
         "Player look",
-        "Choose the player's style, save it as a preset, reset it or import a shared one.",
+        "Choose the player's look, save your own, reset it or import a shared one.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.NOTIFICATION_ICON,

@@ -7,7 +7,7 @@ import org.junit.Test
 class PlayerLookPresetTest {
 
     @Test
-    fun `fresh install reads as the artwork first preset`() {
+    fun `fresh install reads as the basic preset`() {
         assertEquals(PlayerLookPreset.ARTWORK_FIRST, PlayerLookPreset.detect(AppSettings()))
     }
 

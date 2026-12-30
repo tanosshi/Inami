@@ -179,7 +179,7 @@ internal fun PlayerLookManageSheet(
         )
         ManageLookDialog.IMPORT -> imported?.let { file ->
             LookNameDialog(
-                title = stringResource(R.string.settings_import_preset),
+                title = stringResource(R.string.settings_import_look),
                 intro = stringResource(R.string.settings_adds_the_shared_look_to_your_presets),
                 icon = Icons.Rounded.FileOpen,
                 initial = file.name.ifEmpty { stringResource(R.string.settings_imported_look) },
