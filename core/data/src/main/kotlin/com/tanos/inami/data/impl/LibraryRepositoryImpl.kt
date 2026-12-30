@@ -102,6 +102,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
                     quickLaunch = true,
                     replaceExisting = false,
                     quiet = true,
+                    enrichOnlyIfAdded = true,
                 )
             }
         }
@@ -198,6 +199,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
             quickLaunch = false,
             replaceExisting = true,
             expedited = false,
+            enrichOnlyIfAdded = true,
         )
     }
 
@@ -302,6 +304,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
         replaceExisting: Boolean = true,
         expedited: Boolean = true,
         quiet: Boolean = false,
+        enrichOnlyIfAdded: Boolean = false,
     ): InamiResult<Unit> {
         return runCatching {
             val requestBuilder = OneTimeWorkRequestBuilder<LibraryScanWorker>()
@@ -312,6 +315,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
                         LibraryScanWorker.KEY_REMOVE_MISSING to removeMissing,
                         LibraryScanWorker.KEY_QUICK_LAUNCH to quickLaunch,
                         LibraryScanWorker.KEY_QUIET to quiet,
+                        LibraryScanWorker.KEY_ENRICH_ONLY_IF_ADDED to enrichOnlyIfAdded,
                     ),
                 )
             if (expedited && !quickLaunch) {

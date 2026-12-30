@@ -15,8 +15,7 @@ internal class MediaStoreChangeTracker @Inject constructor(
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     fun hasAudioCountChanged(databaseHasSongs: Boolean): Boolean {
-        val currentCount = currentAudioCount() ?: return false
-        val currentGeneration = currentGeneration()
+        val (currentCount, currentGeneration) = currentAudio() ?: return false
         val previousCount = preferences.getInt(KEY_AUDIO_COUNT, COUNT_NOT_SET)
         val previousGeneration = preferences.getLong(KEY_AUDIO_GENERATION, GENERATION_NOT_SET)
 
@@ -34,25 +33,27 @@ internal class MediaStoreChangeTracker @Inject constructor(
     }
 
     fun markCurrentAudioCountSynced() {
-        currentAudioCount()?.let { count -> save(count, currentGeneration()) }
+        currentAudio()?.let { save(it.count, it.generation) }
     }
 
-    private fun currentAudioCount(): Int? = runCatching {
+    private data class AudioState(val count: Int, val generation: Long?)
+
+    /** The generation is that of the audio file changed last: the volume's own also counts photos and screenshots. */
+    private fun currentAudio(): AudioState? = runCatching {
+        val hasGenerations = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         appContext.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Audio.Media._ID),
+            arrayOf(if (hasGenerations) MediaStore.MediaColumns.GENERATION_MODIFIED else MediaStore.Audio.Media._ID),
             "${MediaStore.Audio.Media.IS_MUSIC} != 0",
             null,
-            null,
-        )?.use { it.count }
+            if (hasGenerations) "${MediaStore.MediaColumns.GENERATION_MODIFIED} DESC" else null,
+        )?.use { cursor ->
+            AudioState(
+                count = cursor.count,
+                generation = if (hasGenerations && cursor.moveToFirst()) cursor.getLong(0) else null,
+            )
+        }
     }.getOrNull()
-
-    private fun currentGeneration(): Long? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        return runCatching {
-            MediaStore.getGeneration(appContext, MediaStore.VOLUME_EXTERNAL)
-        }.getOrNull()
-    }
 
     private fun save(count: Int, generation: Long?) {
         preferences.edit()
@@ -66,7 +67,7 @@ internal class MediaStoreChangeTracker @Inject constructor(
     private companion object {
         const val PREFERENCES_NAME = "library_refresh_state"
         const val KEY_AUDIO_COUNT = "media_store_audio_count"
-        const val KEY_AUDIO_GENERATION = "media_store_audio_generation"
+        const val KEY_AUDIO_GENERATION = "media_store_last_audio_generation"
         const val COUNT_NOT_SET = -1
         const val GENERATION_NOT_SET = -1L
     }

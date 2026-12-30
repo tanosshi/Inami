@@ -70,12 +70,12 @@ internal class LibraryScanWorker @AssistedInject constructor(
                 emptyList()
             }
             val mediaStoreItems = mediaStoreScanner.scan(ignoredTrees)
-            indexer.refreshOnLaunch(mediaStoreItems + safItems, repairIds, quiet = quiet)
+            val done = indexer.refreshOnLaunch(mediaStoreItems + safItems, repairIds, quiet = quiet)
             settingsStore.edit { it.setDebugCorruptedSongIds(emptySet()) }
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
             runMetadataBackfillIfNeeded(mediaStoreItems)
             hideDuplicatesIfEnabled()
-            followUp()
+            followUp(done.added)
             return
         }
 
@@ -96,7 +96,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
         } else {
             null
         }
-        indexer.index(items, removal, quiet)
+        val done = indexer.index(items, removal, quiet)
         if (source == null || source == ScanSource.MEDIA_STORE) {
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
             runMetadataBackfillIfNeeded(items)
@@ -105,15 +105,18 @@ internal class LibraryScanWorker @AssistedInject constructor(
             }
         }
         hideDuplicatesIfEnabled()
-        followUp()
+        followUp(done.added)
     }
 
     /**
      * A scan is the moment new songs appear: the audio index follows it so Smart Shuffle never ranks on nulls, and
      * automatic enrichment picks them up. Neither may fail a finished scan.
      */
-    private suspend fun followUp() {
+    private suspend fun followUp(added: Int) {
         runCatching { audioIndex.schedule() }
+        // An earlier attempt may have added songs before it was stopped; this one no longer counts them.
+        val mayHaveNewSongs = added > 0 || runAttemptCount > 0
+        if (inputData.getBoolean(KEY_ENRICH_ONLY_IF_ADDED, false) && !mayHaveNewSongs) return
         runCatching { metadataRepository.get().enrichNewSongs() }
     }
 
@@ -145,6 +148,9 @@ internal class LibraryScanWorker @AssistedInject constructor(
 
         /** Nobody waits for this scan, so it doesn't show as an activity. */
         const val KEY_QUIET = "quiet"
+
+        /** Set on scans the app starts by itself on launch or a file change: without new songs they start no enrichment. */
+        const val KEY_ENRICH_ONLY_IF_ADDED = "enrich_only_if_added"
         const val CURRENT_METADATA_BACKFILL_VERSION = 2
 
         /** Scans of one source used to drop the songs of the other; one full scan brings them back. */
