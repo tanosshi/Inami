@@ -7,13 +7,15 @@ fun onlineTrackKey(title: String, artist: String): String =
     "${artist.trackKeyText()}|${title.trackKeyText()}"
 
 /**
- * Id for a song shown or queued without a library row (streamed, scrobbled, removed from the library). Negative ids
- * never collide with library rows and stay stable across refreshes.
+ * Id for a song shown or queued without a library row (streamed, scrobbled, opened from another app, removed from the
+ * library). It lies far below every library id and stays stable across refreshes. The sign alone proves nothing:
+ * files of picked folders are library songs with a small negative id.
  */
-fun onlineSongId(key: String): Long = -(key.hashCode().toLong() and 0x7fffffffL) - ONLINE_ID_OFFSET
+fun onlineSongId(key: String): Long = -(key.hashCode().toLong() and 0x7fffffffL) + LAST_ONLINE_SONG_ID
 
-fun isOnlineSongId(id: Long): Boolean = id <= -ONLINE_ID_OFFSET
+fun isOnlineSongId(id: Long): Boolean = id <= LAST_ONLINE_SONG_ID
 
 private fun String.trackKeyText(): String = lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
 
-private const val ONLINE_ID_OFFSET = 1_000_000_000_000L
+/** The highest id a song without a library row can have. */
+const val LAST_ONLINE_SONG_ID = -1_000_000_000_000L

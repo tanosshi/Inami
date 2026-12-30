@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.player
 
-import androidx.compose.material3.Button
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -17,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconToggleButton
@@ -50,6 +50,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.isOnlineSongId
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -83,7 +84,7 @@ internal fun planQueueSave(songs: List<Song>): QueueSavePlan {
     var skipped = 0
     for (song in songs) {
         when {
-            song.source == SongSource.LOCAL && song.id > 0 -> local += song.id
+            song.source == SongSource.LOCAL && !isOnlineSongId(song.id) -> local += song.id
             song.source == SongSource.STREAM -> {
                 val videoId = song.youtubeVideoId()
                 val sourceId = videoId ?: song.streamSourceUrl

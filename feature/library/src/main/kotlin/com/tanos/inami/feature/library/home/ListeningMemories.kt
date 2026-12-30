@@ -13,6 +13,7 @@ import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.isOnlineSongId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.ZoneId
@@ -109,7 +110,7 @@ class ListeningMemoriesViewModel @Inject constructor(
             try {
                 val name = "On this day · ${memory.date.format(PlaylistDate)}"
                 val playlistId = playlistRepository.createPlaylist(name)
-                playlistRepository.addToPlaylist(playlistId, memory.songs.map(Song::id).filter { it > 0L })
+                playlistRepository.addToPlaylist(playlistId, memory.songs.map(Song::id).filterNot(::isOnlineSongId))
                 events.send(MemoriesEvent.Saved(name))
             } catch (cancelled: CancellationException) {
                 throw cancelled

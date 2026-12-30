@@ -2,6 +2,7 @@ package com.tanos.inami.database
 
 import androidx.room.Dao
 import androidx.room.Query
+import com.tanos.inami.model.LAST_ONLINE_SONG_ID
 
 /** Read-mostly queries behind Storage Sense: library footprint and every listening signal per song. */
 @Dao
@@ -75,7 +76,7 @@ interface StorageSenseDao {
         FROM songs s
         LEFT JOIN (
             SELECT songId, MAX(playedAtSec) AS lastPlaySec, SUM(completed) AS completed, COUNT(*) AS started
-            FROM play_events WHERE songId > 0 GROUP BY songId
+            FROM play_events WHERE songId > $LAST_ONLINE_SONG_ID GROUP BY songId
         ) lp ON lp.songId = s.id
         LEFT JOIN (
             SELECT lower(title) AS t, lower(artist) AS a, MAX(playedAtSec) AS lastPlaySec

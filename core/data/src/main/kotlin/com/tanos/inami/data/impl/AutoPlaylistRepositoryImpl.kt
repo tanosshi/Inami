@@ -11,34 +11,33 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.LocalBackend
-import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.AutoPlaylistReport
+import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.AutoPlaylistStatus
+import com.tanos.inami.data.HistoryTrack
 import com.tanos.inami.data.ListeningMemoriesRepository
 import com.tanos.inami.data.MusicMercyRepository
-import com.tanos.inami.data.HistoryTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.history.LastFmHistoryCatchUp
+import com.tanos.inami.data.history.LastFmSongLinker
+import com.tanos.inami.data.history.LastFmTrackIdentity
 import com.tanos.inami.data.internal.AutoPlaylistWriter
 import com.tanos.inami.data.internal.HistoryTrackStreams
 import com.tanos.inami.data.internal.spreadByArtist
-import com.tanos.inami.data.history.LastFmTrackIdentity
-import com.tanos.inami.data.history.LastFmSongLinker
-import com.tanos.inami.data.history.LastFmHistoryCatchUp
-import com.tanos.inami.model.ArtistCredit
-import com.tanos.inami.model.ListeningHabitsSettings
-import javax.inject.Provider
-import kotlinx.coroutines.withTimeoutOrNull
 import com.tanos.inami.data.work.AutoPlaylistWorker
 import com.tanos.inami.database.LastFmHistoryDao
 import com.tanos.inami.database.LastFmSongLinkEntity
 import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.database.PlaylistDao
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.AutoPlaylistKind
 import com.tanos.inami.model.LastFmSurface
+import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.isOnlineSongId
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
@@ -46,6 +45,7 @@ import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.math.ln1p
 import kotlinx.coroutines.CancellationException
@@ -54,8 +54,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.onStart
@@ -64,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Singleton
 internal class AutoPlaylistRepositoryImpl @Inject constructor(
@@ -224,7 +225,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
             AutoPlaylistKind.FORGOTTEN_FAVOURITES -> forgottenFavourites(nowSec)
             AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> thisWeekInPastYears(nowSec, offLibrary)
             AutoPlaylistKind.DISLIKED -> disliked(nowSec)
-        }.distinct().filter { it > 0L }
+        }.distinct().filterNot(::isOnlineSongId)
         val filterSkips = skipAware && !kind.isNegative
         val kept = if (filterSkips) withoutUsuallySkipped(ranked) else ranked.take(PLAYLIST_SIZE * 2)
         return Ranked(kept, emptyMap(), found = ranked.size, skipped = if (filterSkips) ranked.size - kept.size else 0)
@@ -387,7 +388,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
 
     private suspend fun write(kind: AutoPlaylistKind, ranked: Ranked, habits: ListeningHabitsSettings) {
         val streams = historyStreams.playable(ranked.ids.mapNotNull(ranked.tracks::get)).associateBy(HistoryTrack::songId)
-        val facets = (ranked.ids.filter { it > 0L } + writer.writtenSongs(kind.name)).distinct().chunked(MAX_SQL_ARGS)
+        val facets = (ranked.ids.filterNot(::isOnlineSongId) + writer.writtenSongs(kind.name)).distinct().chunked(MAX_SQL_ARGS)
             .flatMap { playStatsDao.songFacets(it) }
             .associateBy { it.songId }
         val libraryArtists = facets.mapValues { it.value.artist }
@@ -401,7 +402,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
                 facets[id]?.genre?.split(GENRE_SEPARATORS)?.any { genreKey(it) in excludedGenres } == true
             return artistExcluded || genreExcluded
         }
-        val available = ranked.ids.filter { id -> (id > 0L || id in streams) && !isLeftOut(id) }
+        val available = ranked.ids.filter { id -> (id in facets || id in streams) && !isLeftOut(id) }
         val removedByExclusions = ranked.ids.size - available.size
         fun pick(removed: Set<Long>): List<Long> = if (kind.isNegative) {
             available.filter { it !in removed }.take(PLAYLIST_SIZE)
@@ -423,7 +424,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
                 updatedAtMs = prefs.getLong(keyUpdated(kind), -1L).takeIf { it > 0 },
             ),
             isLeftOut = ::isLeftOut,
-        ) { removed -> pick(removed).filter { it > 0L } }
+        ) { removed -> pick(removed).filter { it in facets } }
         val playlistId = synced.playlistId
         val songIds = synced.songIds
         val onlineBySong = if (synced.edited) {

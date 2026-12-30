@@ -1,17 +1,18 @@
 package com.tanos.inami.playback.queue
 
-import com.tanos.inami.data.OwnNetwork
-import com.tanos.inami.model.visibleTextOrNull
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import com.tanos.inami.data.OwnNetwork
 import com.tanos.inami.model.EXTERNAL_MEDIA_ID_PREFIX
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamDeliveryMethod
+import com.tanos.inami.model.onlineSongId
+import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.remote.backend.RemoteUris
 
 internal fun MediaItemSpec.playbackMimeType(): String? =
@@ -136,10 +137,10 @@ object MediaItemMapper {
 
     /**
      * The [Song.id] a queue item maps to; online items have no numeric id, so their media id hashes. Files opened
-     * from another app hash below zero, so they can never be taken for a library song.
+     * from another app get an id outside the library range, so they can never be taken for a library song.
      */
     fun songIdOf(mediaId: String): Long = mediaId.toLongOrNull() ?: when {
-        mediaId.startsWith(EXTERNAL_MEDIA_ID_PREFIX) -> -(mediaId.hashCode().toLong() and Int.MAX_VALUE.toLong()) - 1L
+        mediaId.startsWith(EXTERNAL_MEDIA_ID_PREFIX) -> onlineSongId(mediaId)
         else -> mediaId.hashCode().toLong()
     }
 

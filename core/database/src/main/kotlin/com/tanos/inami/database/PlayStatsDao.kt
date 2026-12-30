@@ -2,8 +2,9 @@ package com.tanos.inami.database
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.Transaction
 import androidx.room.Query
+import androidx.room.Transaction
+import com.tanos.inami.model.LAST_ONLINE_SONG_ID
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -32,7 +33,7 @@ private const val RECAP_SLOT_SQL =
 
 private const val RECAP_ADD_SQL =
     "UPDATE recap_song_stats SET " +
-        "songId = CASE WHEN :songId > 0 THEN :songId ELSE songId END, " +
+        "songId = CASE WHEN :songId > $LAST_ONLINE_SONG_ID THEN :songId ELSE songId END, " +
         "title = CASE WHEN $RECAP_TITLE <> '' THEN $RECAP_TITLE ELSE title END, " +
         "artist = CASE WHEN $RECAP_ARTIST <> '' THEN $RECAP_ARTIST ELSE artist END, " +
         "album = COALESCE(:album, (SELECT album FROM songs WHERE songs.id = :songId), album), " +
