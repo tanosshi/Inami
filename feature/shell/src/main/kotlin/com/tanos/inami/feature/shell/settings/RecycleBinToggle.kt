@@ -46,7 +46,7 @@ internal fun RecycleBinToggle(viewModel: LibraryDisplaySettingsViewModel = hiltV
         AlertDialog(
             onDismissRequest = { confirmingOff = false },
             icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text(stringResource(R.string.settings_delete_songs_for_good)) },
+            title = { Text(stringResource(R.string.settings_delete_songs_for_good), style = MaterialTheme.typography.headlineSmallEmphasized) },
             text = {
                 Text(
                     stringResource(R.string.settings_without_the_recycling_bin_deleting_a_song),

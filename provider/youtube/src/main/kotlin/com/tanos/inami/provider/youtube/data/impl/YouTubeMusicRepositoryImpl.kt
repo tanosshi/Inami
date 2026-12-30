@@ -148,7 +148,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             val message = if (isYouTubeMusicAuthenticationFailure(error)) {
                 "That YouTube Music session is invalid or expired. Reconnect with fresh cookies."
             } else {
-                ProviderDiagnostics.redact(error.message ?: "Could not link YouTube Music")
+                ProviderDiagnostics.redact(error.message ?: "Couldn't link YouTube Music")
             }
             Log.w(TAG, "connect: failed: ${error.logSummary()}")
             _connection.value = YouTubeMusicConnection.Error(message)
@@ -196,7 +196,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     "Your YouTube Music session expired. Reconnect with fresh cookies."
                 } else {
                     ProviderDiagnostics.redact(
-                        error.message ?: "Could not refresh YouTube Music playlists",
+                        error.message ?: "Couldn't refresh YouTube Music playlists",
                     )
                 }
                 _connection.value = cached?.let {
@@ -217,7 +217,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 YouTubeMusicParser.parsePlaylistMetadata(
                     root = fetchBrowse(cookies, "VL$id", "innertube_playlist_metadata"),
                     playlistId = id,
-                ) ?: error("Could not load this YouTube Music playlist's metadata.")
+                ) ?: error("Couldn't load this YouTube Music playlist's metadata.")
             }
         }
 
@@ -334,7 +334,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 }
 
                 error(
-                    "Could not load playlist tracks. " +
+                    "Couldn't load playlist tracks. " +
                         "API: ${apiAttempt.exceptionOrNull()?.message ?: "no tracks returned"}. " +
                         "HTML fallback: ${htmlAttempt.exceptionOrNull()?.message ?: "no tracks returned"}.",
                 )
@@ -1009,7 +1009,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             val htmlResult = runCatchingCancellable { fetchLibraryHtml(cookies) }
             htmlResult.getOrElse { htmlError ->
                 error(
-                    "Could not load the YouTube Music account library. " +
+                    "Couldn't load the YouTube Music account library. " +
                         "API: ${apiError.message}. HTML fallback: ${htmlError.message}",
                 )
             }

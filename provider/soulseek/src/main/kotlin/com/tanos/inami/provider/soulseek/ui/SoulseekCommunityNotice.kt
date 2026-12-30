@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek.ui
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +30,7 @@ internal fun SoulseekEnableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.VolunteerActivism, contentDescription = null) },
-        title = { Text("Turn on Soulseek?") },
+        title = { Text("Turn on Soulseek?", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -50,7 +52,7 @@ internal fun SoulseekEnableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     haptic.quickClick()
                     onConfirm()

@@ -75,7 +75,7 @@ private fun ResolvePickerContent(
         Text("Pick a match for", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             state.item.displayTitle,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

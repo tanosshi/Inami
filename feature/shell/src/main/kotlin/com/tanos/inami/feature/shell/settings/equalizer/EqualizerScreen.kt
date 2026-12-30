@@ -572,7 +572,7 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
     }
     AlertDialog(
         onDismissRequest = viewModel::dismissSaveDialog,
-        title = { Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) stringResource(R.string.settings_save_preset) else stringResource(R.string.settings_save_changes)) },
+        title = { Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) stringResource(R.string.settings_save_preset) else stringResource(R.string.settings_save_changes), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -636,7 +636,7 @@ private fun UnsavedChangesDialog(state: EqualizerUiState, viewModel: EqualizerVi
     val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = viewModel::cancelPendingNavigation,
-        title = { Text(stringResource(R.string.settings_unsaved_changes)) },
+        title = { Text(stringResource(R.string.settings_unsaved_changes), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Text(
                 if (state.sourcePresetKind == PresetKind.BUILT_IN) {

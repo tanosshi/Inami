@@ -148,7 +148,7 @@ object ProviderFailureMapper {
             ProviderFailureType.PERMANENT_FAILURE,
             retrySafe = false,
             code = "HTTP_$statusCode",
-            message = "$provider could not complete this request.",
+            message = "$provider couldn't complete this request.",
             action = ProviderUserAction.NONE,
         )
         else -> failure(
@@ -192,7 +192,7 @@ object ProviderFailureMapper {
             ProviderFailureType.PROVIDER_UNAVAILABLE,
             retrySafe = true,
             code = "IO_CONNECT",
-            message = "$provider could not be reached.",
+            message = "$provider couldn't be reached.",
             action = ProviderUserAction.RETRY,
         )
         is SecurityException -> failure(
@@ -219,7 +219,7 @@ object ProviderFailureMapper {
             ProviderFailureType.RECOVERABLE_FAILURE,
             retrySafe = true,
             code = "IO_${error.javaClass.simpleName.toDiagnosticCode()}",
-            message = "$provider could not complete the request.",
+            message = "$provider couldn't complete the request.",
             action = ProviderUserAction.RETRY,
         )
         else -> failure(
@@ -228,7 +228,7 @@ object ProviderFailureMapper {
             ProviderFailureType.PERMANENT_FAILURE,
             retrySafe = false,
             code = "UNEXPECTED_${error.javaClass.simpleName.toDiagnosticCode()}",
-            message = "$provider could not complete the request.",
+            message = "$provider couldn't complete the request.",
             action = ProviderUserAction.NONE,
         )
     }
@@ -243,7 +243,7 @@ object ProviderFailureMapper {
         ProviderFailureType.INVALID_PROVIDER_RESPONSE,
         retrySafe = false,
         code = diagnosticCode.toDiagnosticCode(),
-        message = "$provider returned data Inami could not read.",
+        message = "$provider returned data Inami couldn't read.",
         action = ProviderUserAction.NONE,
     )
 

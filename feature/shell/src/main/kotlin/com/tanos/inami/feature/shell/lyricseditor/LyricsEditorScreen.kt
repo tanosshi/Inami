@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.lyricseditor
 
+import androidx.compose.material.icons.rounded.Edit
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -379,15 +380,14 @@ private fun EditorQuestion(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = { haptic.sectionClose(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(confirm) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(dismiss) } },
+    InamiConfirmDialog(
+        title = title,
+        text = text,
+        confirmLabel = confirm,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.Edit,
+        dismissLabel = dismiss,
     )
 }
 

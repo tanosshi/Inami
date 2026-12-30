@@ -214,7 +214,7 @@ private fun ExclusionPickerSheet(
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(kind.addLabel, style = MaterialTheme.typography.titleLarge)
+            Text(kind.addLabel, style = MaterialTheme.typography.headlineSmallEmphasized)
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },

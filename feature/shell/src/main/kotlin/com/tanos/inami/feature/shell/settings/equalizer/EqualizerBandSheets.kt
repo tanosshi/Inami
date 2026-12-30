@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.InamiChoiceRow
+import com.tanos.inami.designsystem.component.InamiSheet
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,8 +19,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -72,7 +73,7 @@ internal fun EqualizerBandLayoutSheet(
     val count = countText.toIntOrNull()?.coerceIn(3, 31) ?: 10
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(stringResource(R.string.settings_band_layout), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.settings_band_layout), style = MaterialTheme.typography.headlineSmallEmphasized)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     EqualizerBandLayoutMode.FIVE_BAND,
@@ -147,7 +148,7 @@ internal fun AddBandDialog(
     val parsedGain = parseGainInput(gain)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_add_frequency_band)) },
+        title = { Text(stringResource(R.string.settings_add_frequency_band), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = frequency, onValueChange = { frequency = it }, label = { Text(stringResource(R.string.settings_frequency)) }, suffix = { Text(stringResource(R.string.settings_hz)) })
@@ -189,11 +190,11 @@ internal fun NumericValueSheet(
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(stringResource(R.string.settings_edit, target.kind.name.lowercase()), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.settings_edit, stringResource(target.kind.label()).lowercase()), style = MaterialTheme.typography.headlineSmallEmphasized)
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
-                label = { Text(target.kind.name.lowercase().replaceFirstChar(Char::uppercase)) },
+                label = { Text(stringResource(target.kind.label())) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = !valid,
                 modifier = Modifier.fillMaxWidth(),
@@ -212,23 +213,17 @@ internal fun FilterTypeSheet(
     onSelect: (EqualizerFilterType) -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.settings_filter_type), style = MaterialTheme.typography.headlineSmall)
-            EqualizerFilterType.entries.forEach { type ->
-                Card(
+    InamiSheet(title = stringResource(R.string.settings_filter_type), onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+            EqualizerFilterType.entries.forEachIndexed { index, type ->
+                InamiChoiceRow(
+                    index = index,
+                    count = EqualizerFilterType.entries.size,
+                    title = type.displayName(),
+                    selected = band.type == type,
                     onClick = { haptic.quickClick(); onSelect(type) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (band.type == type) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(type.displayName())
-                        Text(type.shortName(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                ) { Text(type.shortName(), style = MaterialTheme.typography.labelLarge) }
             }
-            Spacer(Modifier.height(20.dp))
         }
     }
 }
@@ -236,6 +231,13 @@ internal fun FilterTypeSheet(
 internal data class NumericTarget(val band: EqualizerBand, val kind: NumericKind)
 
 internal enum class NumericKind { FREQUENCY, GAIN, Q, BANDWIDTH }
+
+private fun NumericKind.label(): Int = when (this) {
+    NumericKind.FREQUENCY -> R.string.settings_frequency
+    NumericKind.GAIN -> R.string.settings_gain
+    NumericKind.Q -> R.string.eq_value_q
+    NumericKind.BANDWIDTH -> R.string.eq_value_bandwidth
+}
 
 internal fun suggestedFrequency(bands: List<EqualizerBand>, selected: EqualizerBand?): Double {
     val sorted = bands.sortedBy(EqualizerBand::frequencyHz)

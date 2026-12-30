@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material.icons.rounded.DeleteSweep
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +21,6 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Waves
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -170,22 +171,17 @@ fun AudioIndexScreen(
         )
     }
     if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text(stringResource(R.string.settings_clear_measurements_2)) },
-            text = {
-                Text(
-                    stringResource(R.string.settings_every_loudness_tempo_impact_brightness),
-                )
+        InamiConfirmDialog(
+            title = stringResource(R.string.settings_clear_measurements_2),
+            text = stringResource(R.string.settings_every_loudness_tempo_impact_brightness),
+            confirmLabel = stringResource(R.string.settings_clear),
+            onConfirm = {
+                confirmReset = false
+                onReset()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmReset = false
-                    haptic.quickClick()
-                    onReset()
-                }) { Text(stringResource(R.string.settings_clear)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.shell_cancel)) } },
+            onDismiss = { confirmReset = false },
+            icon = Icons.Rounded.DeleteSweep,
+            destructive = true,
         )
     }
 }

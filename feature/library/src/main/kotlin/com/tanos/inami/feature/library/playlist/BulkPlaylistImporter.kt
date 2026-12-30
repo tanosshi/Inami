@@ -142,7 +142,7 @@ internal class BulkPlaylistImporter(
             updateItem(request.key) {
                 it.copy(
                     status = BulkPlaylistImportStatus.FAILED,
-                    error = error.userMessage ?: "Could not import this playlist",
+                    error = error.userMessage ?: "Couldn't import this playlist",
                 )
             }
         }
@@ -172,7 +172,7 @@ internal class BulkPlaylistImporter(
                     status = BulkPlaylistImportStatus.FAILED,
                     note = null,
                     error = error.message?.takeIf(String::isNotBlank)
-                        ?: "Could not import this from Spotify",
+                        ?: "Couldn't import this from Spotify",
                 )
             }
         }

@@ -253,7 +253,7 @@ private fun NsfwCoverFilterDialog(onAgree: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.HideImage, contentDescription = null) },
-        title = { Text(stringResource(R.string.settings_discord_nsfw_filter_question)) },
+        title = { Text(stringResource(R.string.settings_discord_nsfw_filter_question), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.settings_discord_nsfw_filter_requests))

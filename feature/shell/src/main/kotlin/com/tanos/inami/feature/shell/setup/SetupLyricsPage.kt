@@ -23,7 +23,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.LanguagePickerDialog
+import com.tanos.inami.feature.shell.settings.LanguagePickerSheet
 import com.tanos.inami.feature.shell.settings.languageDisplayName
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FeatureId
@@ -113,7 +113,7 @@ internal fun SetupLyricsPage(settings: AppSettings, viewModel: SetupViewModel, m
         }
     }
     if (picking) {
-        LanguagePickerDialog(
+        LanguagePickerSheet(
             current = settings.translationTargetLanguage,
             deviceLanguage = deviceLanguage,
             onSelect = { code ->

@@ -386,7 +386,7 @@ private enum class HeroMode { IDLE, SCANNING, READY, CLEAN, RUNNING }
 @Composable
 private fun HeroIntro(onScan: () -> Unit) {
     HeroBadge(icon = Icons.Filled.GraphicEq)
-    Text("Find songs that could sound better", style = MaterialTheme.typography.headlineSmall)
+    Text("Find songs that could sound better", style = MaterialTheme.typography.headlineSmallEmphasized)
     Text(
         "Inami checks every local file and lists the lossy ones. Each upgrade downloads a lossless copy, " +
             "re-tags it and moves the original to the recycling bin.",
@@ -400,7 +400,7 @@ private fun HeroIntro(onScan: () -> Unit) {
 @Composable
 private fun HeroScanning() {
     ContainedLoadingIndicator(modifier = Modifier.size(72.dp))
-    Text("Scanning your library", style = MaterialTheme.typography.headlineSmall)
+    Text("Scanning your library", style = MaterialTheme.typography.headlineSmallEmphasized)
     Text("Checking formats and bitrates…", style = MaterialTheme.typography.bodyMedium)
 }
 

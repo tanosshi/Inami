@@ -98,7 +98,7 @@ fun RemoteChrome(
             content()
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         }
-        playHere?.let { OnlineMatchDialog(it, deviceName) }
+        playHere?.let { OnlineMatchSheet(it, deviceName) }
         remoteHostSettings?.let { HostPairingDialog(it) }
         if (controls != null && manager != null && session != null && selector.isOpen) {
             val devices by manager.knownDevices.collectAsStateWithLifecycle()

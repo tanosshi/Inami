@@ -150,7 +150,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         val libraryUri = copyIntoTree(tree, cacheFile, sanitized)
         runCatching { cacheFile.delete() }
         if (libraryUri == null) {
-            return result.copy(ok = false, message = "Could not copy into download folder")
+            return result.copy(ok = false, message = "Couldn't copy into download folder")
         }
         MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
         runCatching { libraryRepository.addDownloadedFiles(tree, listOf(libraryUri)) }

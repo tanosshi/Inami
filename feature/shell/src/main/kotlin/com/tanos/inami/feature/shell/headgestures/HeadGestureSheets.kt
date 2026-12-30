@@ -1,29 +1,26 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.InamiSheet
+import com.tanos.inami.designsystem.component.InamiChoiceRow
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Earbuds
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ModalBottomSheet
@@ -99,46 +96,29 @@ internal fun CompatibleModelsSheet(onDismiss: () -> Unit) {
 }
 
 @Composable
-internal fun BudsPickerDialog(
+internal fun BudsPickerSheet(
     candidates: List<BudsDevice>,
     selected: BudsDevice?,
     onSelect: (BudsDevice) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.head_choose_your_buds)) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                candidates.forEach { device ->
-                    val checked = device.address == selected?.address
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = checked, role = Role.RadioButton, onClick = { haptic.quickClick(); onSelect(device) })
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(selected = checked, onClick = null)
-                        Column(Modifier.weight(1f)) {
-                            Text(device.name, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                listOfNotNull(
-                                    stringResource(R.string.head_connected).takeIf { device.audioConnected },
-                                    stringResource(R.string.head_head_tracking).takeIf { device.advertisesService },
-                                ).joinToString(" · ").ifEmpty { stringResource(R.string.head_paired) },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+    InamiSheet(title = stringResource(R.string.head_choose_your_buds), onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+            candidates.forEachIndexed { index, device ->
+                val checked = device.address == selected?.address
+                InamiChoiceRow(
+                    index = index,
+                    count = candidates.size,
+                    title = device.name,
+                    detail = listOfNotNull(
+                        stringResource(R.string.head_connected).takeIf { device.audioConnected },
+                        stringResource(R.string.head_head_tracking).takeIf { device.advertisesService },
+                    ).joinToString(" · ").ifEmpty { stringResource(R.string.head_paired) },
+                    selected = checked,
+                    onClick = { haptic.quickClick(); onSelect(device) },
+                ) { if (checked) Icon(Icons.Rounded.Check, contentDescription = null) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_close)) }
-        },
-    )
+        }
+    }
 }

@@ -64,7 +64,7 @@ internal class LocalLyricsWriter @Inject constructor(
             files.map { LyricsWriteOutcome.Failed("Access to the export folder was denied") }
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            files.map { LyricsWriteOutcome.Failed(error.toUserMessage("Could not write LRC files")) }
+            files.map { LyricsWriteOutcome.Failed(error.toUserMessage("Couldn't write LRC files")) }
         }
     }
 
@@ -85,14 +85,14 @@ internal class LocalLyricsWriter @Inject constructor(
             }
             val target = existing ?: renamedLegacy
                 ?: folder.createFile(LRC_MIME_TYPE, safeFileName)?.also { existingFiles[key] = it }
-                ?: return LyricsWriteOutcome.Failed("Could not create $safeFileName")
+                ?: return LyricsWriteOutcome.Failed("Couldn't create $safeFileName")
             if (writeUri(target.uri, file.lyrics)) LyricsWriteOutcome.Success
-            else LyricsWriteOutcome.Failed("Could not write $safeFileName")
+            else LyricsWriteOutcome.Failed("Couldn't write $safeFileName")
         } catch (error: SecurityException) {
             LyricsWriteOutcome.Failed("Access to $safeFileName was denied")
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            LyricsWriteOutcome.Failed(error.toUserMessage("Could not write $safeFileName"))
+            LyricsWriteOutcome.Failed(error.toUserMessage("Couldn't write $safeFileName"))
         }
     }
 

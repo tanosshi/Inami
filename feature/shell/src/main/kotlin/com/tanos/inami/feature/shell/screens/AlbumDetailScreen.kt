@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.designsystem.component.AppMessages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -217,11 +218,7 @@ private fun copySongUrl(context: android.content.Context, url: String) {
         as android.content.ClipboardManager
     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Song URL", url))
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) return
-    android.widget.Toast.makeText(
-        context,
-        "Song URL copied to clipboard",
-        android.widget.Toast.LENGTH_SHORT,
-    ).show()
+    AppMessages.show("Song URL copied to clipboard")
 }
 
 @Composable

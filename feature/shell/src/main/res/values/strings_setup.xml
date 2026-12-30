@@ -24,7 +24,7 @@
     <string name="setup_saved_metadata">Saved metadata</string>
     <string name="setup_restore_everything">Restore everything</string>
     <string name="setup_equalizer_preset">equalizer preset</string>
-    <string name="setup_log_in_to_last_fm">Log in to Last.fm?</string>
+    <string name="setup_log_in_to_last_fm">Sign in to Last.fm?</string>
     <string name="setup_optional_and_you_can_do_it_later">Optional, and you can do it later from your profile.</string>
     <string name="setup_every_song_you_finish_is_saved_to">Every song you finish is saved to your profile</string>
     <string name="setup_personal_picks">Personal picks</string>
@@ -38,7 +38,7 @@
     <string name="setup_open_again">Open again</string>
     <string name="setup_i_approved_it">I approved it</string>
     <string name="setup_signing_in_as">Signing in as %1$s</string>
-    <string name="setup_log_in_with_last_fm">Log in with Last.fm</string>
+    <string name="setup_log_in_with_last_fm">Sign in with Last.fm</string>
     <string name="setup_stats_loves_and_history">Stats, loves and history</string>
     <string name="setup_need_an_api_key_with_last_fm_pro">These need an API key with Last.fm Pro. You can add one later in Last.fm settings.</string>
     <string name="setup_your_plays_are_sent_from_now_on">Your plays are sent from now on. Stats, loves and history need an API key with Last.fm Pro, which you can add later.</string>
@@ -155,9 +155,9 @@
     <string name="setup_welcome_library_caption">The songs on your phone by album, artist, genre and folder, with missing covers filled in if you want that.</string>
     <string name="setup_guides_to_export">Guides to export from your old apps</string>
     <string name="setup_connected">%1$s connected</string>
-    <string name="setup_log_in_to">Log in to %1$s</string>
+    <string name="setup_log_in_to">Sign in to %1$s</string>
     <string name="setup_loaded">%1$s loaded</string>
-    <string name="setup_log_in">Log in</string>
+    <string name="setup_log_in">Sign in</string>
     <string name="setup_spotify_loads">Loads your playlists. Their songs play from YouTube.</string>
     <string name="setup_youtube_loads">Loads your playlists, liked songs and library.</string>
     <string name="setup_loading_your_playlists">Loading your playlists</string>

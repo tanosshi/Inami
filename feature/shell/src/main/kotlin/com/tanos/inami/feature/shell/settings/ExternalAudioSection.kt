@@ -376,7 +376,7 @@ private fun UsbDacSettings(
     fullLevelRequest?.let { request ->
         AlertDialog(
             onDismissRequest = { fullLevelRequest = null },
-            title = { Text(stringResource(R.string.settings_full_level_output)) },
+            title = { Text(stringResource(R.string.settings_full_level_output), style = MaterialTheme.typography.headlineSmallEmphasized) },
             text = {
                 Text(
                     when (request) {

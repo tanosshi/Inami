@@ -1,24 +1,30 @@
 package com.tanos.inami.feature.shell.settings.remote
 
+import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.InamiSheet
+import com.tanos.inami.designsystem.component.InamiRowText
+import com.tanos.inami.designsystem.component.InamiChoiceRow
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.Icons
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,13 +32,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.theme.cardShapes
@@ -41,7 +45,7 @@ import com.tanos.inami.model.RemoteAccessLevel
 import com.tanos.inami.model.RemotePermission
 
 @Composable
-internal fun <T> ChoiceDialog(
+internal fun <T> ChoiceSheet(
     title: String,
     options: List<T>,
     selected: T,
@@ -50,29 +54,23 @@ internal fun <T> ChoiceDialog(
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                options.forEach { option ->
-                    SelectableOption(
-                        selected = option == selected,
-                        onClick = { haptic.quickClick(); onChoose(option) },
-                    ) {
-                        RadioButton(selected = option == selected, onClick = null)
-                        Text(label(option), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
+    InamiSheet(title = title, onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+            options.forEachIndexed { index, option ->
+                InamiChoiceRow(
+                    index = index,
+                    count = options.size,
+                    title = label(option),
+                    selected = option == selected,
+                    onClick = { haptic.quickClick(); onChoose(option) },
+                ) { if (option == selected) Icon(Icons.Rounded.Check, contentDescription = null) }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
-    )
+        }
+    }
 }
 
 @Composable
-internal fun AccessDialog(
+internal fun AccessSheet(
     device: RemotePairedDeviceUi,
     onConfirm: (RemoteAccessLevel, Set<RemotePermission>) -> Unit,
     onDismiss: () -> Unit,
@@ -81,61 +79,54 @@ internal fun AccessDialog(
     var level by remember { mutableStateOf(device.accessLevel) }
     var custom by remember { mutableStateOf(device.permissions intersect RemoteSettingsText.CUSTOM_PERMISSIONS.toSet()) }
     val customEmpty = level == RemoteAccessLevel.CUSTOM && custom.isEmpty()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_what_can_do, device.name)) },
-        text = {
-            RevealColumn(Modifier.verticalScroll(rememberScrollState()), spacing = 2.dp) {
-                RemoteAccessLevel.entries.forEach { option ->
-                    SelectableOption(
+    InamiSheet(title = stringResource(R.string.settings_what_can_do, device.name), onDismiss = onDismiss) {
+        RevealColumn(spacing = 12.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+                RemoteAccessLevel.entries.forEachIndexed { index, option ->
+                    InamiChoiceRow(
+                        index = index,
+                        count = RemoteAccessLevel.entries.size,
+                        title = RemoteSettingsText.accessLevel(option),
+                        detail = RemoteSettingsText.accessLevelDescription(option),
                         selected = level == option,
                         onClick = { haptic.quickClick(); level = option },
-                    ) {
-                        RadioButton(selected = level == option, onClick = null)
-                        Column(Modifier.weight(1f)) {
-                            Text(RemoteSettingsText.accessLevel(option), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                RemoteSettingsText.accessLevelDescription(option),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ) { if (level == option) Icon(Icons.Rounded.Check, contentDescription = null) }
                 }
-                AnimatedVisibility(visible = level == RemoteAccessLevel.CUSTOM) {
-                    Column(Modifier.padding(start = 12.dp, top = 4.dp)) {
-                        RemoteSettingsText.CUSTOM_PERMISSIONS.forEach { permission ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .toggleable(value = permission in custom, role = Role.Checkbox) { on ->
-                                        haptic.toggleSwitch()
-                                        custom = if (on) custom + permission else custom - permission
-                                    }
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(checked = permission in custom, onCheckedChange = null)
-                                Text(
-                                    RemoteSettingsText.permission(permission),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(start = 12.dp),
-                                )
-                            }
+            }
+            AnimatedVisibility(visible = level == RemoteAccessLevel.CUSTOM) {
+                Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+                    RemoteSettingsText.CUSTOM_PERMISSIONS.forEachIndexed { index, permission ->
+                        val on = permission in custom
+                        SegmentedListItem(
+                            index = index,
+                            count = RemoteSettingsText.CUSTOM_PERMISSIONS.size,
+                            onClick = {
+                                haptic.toggleSwitch()
+                                custom = if (on) custom - permission else custom + permission
+                            },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.semantics {
+                                role = Role.Checkbox
+                                toggleableState = ToggleableState(on)
+                            },
+                        ) {
+                            InamiRowText(RemoteSettingsText.permission(permission), detail = null)
+                            Checkbox(checked = on, onCheckedChange = null)
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(level, if (level == RemoteAccessLevel.CUSTOM) custom else emptySet()) },
-                enabled = !customEmpty,
-                shapes = ButtonDefaults.shapes(),
-            ) { Text(stringResource(R.string.settings_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
-    )
+        }
+        Button(
+            onClick = {
+                haptic.quickClick()
+                onConfirm(level, if (level == RemoteAccessLevel.CUSTOM) custom else emptySet())
+            },
+            enabled = !customEmpty,
+            modifier = Modifier.fillMaxWidth(),
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.settings_save)) }
+    }
 }
 
 @Composable
@@ -152,7 +143,7 @@ internal fun TextEntryDialog(
     val problem = validate(text)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             OutlinedTextField(
                 value = text,
@@ -165,7 +156,7 @@ internal fun TextEntryDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = problem == null && text != initial, shapes = ButtonDefaults.shapes()) {
+            Button(onClick = { onConfirm(text) }, enabled = problem == null && text != initial, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.settings_save))
             }
         },
@@ -175,40 +166,13 @@ internal fun TextEntryDialog(
 
 @Composable
 internal fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = { haptic.quickClick(); onConfirm() }, shapes = ButtonDefaults.shapes()) {
-                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
+    InamiConfirmDialog(
+        title = title,
+        text = text,
+        confirmLabel = confirmLabel,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.LinkOff,
+        destructive = true,
     )
-}
-
-@Composable
-private fun SelectableOption(
-    selected: Boolean,
-    onClick: () -> Unit,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-) {
-    val container by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f),
-        animationSpec = InamiMotion.current.effects(),
-        label = "remoteOptionContainer",
-    )
-    Surface(color = container, shape = cardShapes.large) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
-    }
 }

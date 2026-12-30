@@ -54,7 +54,7 @@ internal class SpotifyRepositoryImpl @Inject constructor(
     }
 
     override suspend fun connect(cookieText: String): Result<YouTubeMusicLibrary> = attempt("connect") {
-        val session = sessionIn(cookieText) ?: throw UserFacingException("That isn't a Spotify login. Log in to Spotify and try again.")
+        val session = sessionIn(cookieText) ?: throw UserFacingException("That isn't a Spotify login. Sign in to Spotify and try again.")
         if (session != store.session) {
             store.clearAccount()
             forgetSongLists()

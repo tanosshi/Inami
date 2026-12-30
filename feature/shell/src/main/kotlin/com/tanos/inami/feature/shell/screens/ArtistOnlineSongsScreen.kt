@@ -1,8 +1,10 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.designsystem.component.AppMessages
+import androidx.compose.material.icons.rounded.FolderOpen
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +24,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -31,7 +32,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -302,7 +302,7 @@ internal fun OnlineTrackActionsSheet(
                     SheetAction("Play next", Icons.AutoMirrored.Rounded.QueueMusic) {
                         val appContext = context.applicationContext
                         playlistViewModel.playOnlineTrackNext(track) { message ->
-                            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                            AppMessages.show(message)
                         }
                     },
                 )
@@ -331,16 +331,13 @@ internal fun OnlineTrackActionsSheet(
         artwork = { ArtworkImage(track.thumbnailUrl, null, it, shape = InamiArtworkShapes.thumbnail) },
     )
     if (choosingFolder) {
-        AlertDialog(
-            onDismissRequest = { choosingFolder = false },
-            title = { Text("Choose a download folder") },
-            text = { Text("Select where songs downloaded from online sources should be saved.") },
-            confirmButton = {
-                TextButton(onClick = { folderPicker.launch(downloadFolderPickerStart(downloads.downloadTreeUri)) }, shapes = ButtonDefaults.shapes()) { Text("Choose folder") }
-            },
-            dismissButton = {
-                TextButton(onClick = { choosingFolder = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
+        InamiConfirmDialog(
+            title = "Choose a download folder",
+            text = "Select where songs downloaded from online sources should be saved.",
+            confirmLabel = "Choose folder",
+            onConfirm = { folderPicker.launch(downloadFolderPickerStart(downloads.downloadTreeUri)) },
+            onDismiss = { choosingFolder = false },
+            icon = Icons.Rounded.FolderOpen,
         )
     }
 }

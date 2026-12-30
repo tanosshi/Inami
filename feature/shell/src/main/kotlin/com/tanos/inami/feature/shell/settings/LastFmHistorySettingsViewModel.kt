@@ -44,7 +44,7 @@ class LastFmHistorySettingsViewModel @Inject constructor(
         loadedUsername = normalized
         viewModelScope.launch {
             runCatching { repository.getSummary(normalized) }
-                .onFailure { showError("Saved Last.fm history could not be loaded.") }
+                .onFailure { showError("Saved Last.fm history couldn't be loaded.") }
         }
     }
 
@@ -66,7 +66,7 @@ class LastFmHistorySettingsViewModel @Inject constructor(
                 }
             }.onFailure { error ->
                 // The card itself says when the key lacks Last.fm Pro.
-                val message = "Last.fm history could not be prepared. Check your connection and retry."
+                val message = "Last.fm history couldn't be prepared. Check your connection and retry."
                     .takeIf { (error as? LastFmApiException)?.code != LASTFM_PRO_REQUIRED }
                 _uiState.update { it.copy(preparing = false, errorMessage = message) }
             }

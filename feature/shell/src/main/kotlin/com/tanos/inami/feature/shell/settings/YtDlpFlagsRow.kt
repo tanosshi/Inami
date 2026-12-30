@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material.icons.rounded.RestartAlt
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -141,26 +142,18 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
     }
 
     if (showResetConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirmation = false },
-            title = { Text(stringResource(R.string.settings_reset_custom_yt_dlp_flags)) },
-            text = { Text(stringResource(R.string.settings_your_flags_are_replaced_with_the_defaults, DEFAULT_YT_DLP_CUSTOM_ARGUMENTS)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        draft = DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
-                        onValueChange(DEFAULT_YT_DLP_CUSTOM_ARGUMENTS)
-                        showResetConfirmation = false
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(stringResource(R.string.settings_reset)) }
+        InamiConfirmDialog(
+            title = stringResource(R.string.settings_reset_custom_yt_dlp_flags),
+            text = stringResource(R.string.settings_your_flags_are_replaced_with_the_defaults, DEFAULT_YT_DLP_CUSTOM_ARGUMENTS),
+            confirmLabel = stringResource(R.string.settings_reset),
+            onConfirm = {
+                draft = DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
+                onValueChange(DEFAULT_YT_DLP_CUSTOM_ARGUMENTS)
+                showResetConfirmation = false
             },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirmation = false }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.shell_cancel))
-                }
-            },
+            onDismiss = { showResetConfirmation = false },
+            icon = Icons.Rounded.RestartAlt,
+            destructive = true,
         )
     }
 }

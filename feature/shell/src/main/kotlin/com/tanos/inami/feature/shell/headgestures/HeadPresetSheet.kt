@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import androidx.compose.material.icons.rounded.Delete
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +22,6 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -201,33 +202,22 @@ internal fun PresetSheet(
         }
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-            title = { Text(stringResource(R.string.head_delete, preset.name.lowercase())) },
-            text = {
-                Text(
-                    if (preset.scans > 0) {
-                        stringResource(R.string.head_its_go_with_it_you_can_record, preset.sourceLabel())
-                    } else {
-                        stringResource(R.string.head_you_can_bring_it_back_later_with)
-                    },
-                )
+        InamiConfirmDialog(
+            title = stringResource(R.string.head_delete, preset.name.lowercase()),
+            text = if (preset.scans > 0) {
+                stringResource(R.string.head_its_go_with_it_you_can_record, preset.sourceLabel())
+            } else {
+                stringResource(R.string.head_you_can_bring_it_back_later_with)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        confirmDelete = false
-                        onDelete()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                ) { Text(stringResource(R.string.shell_delete)) }
+            confirmLabel = stringResource(R.string.shell_delete),
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_keep)) }
-            },
+            onDismiss = { confirmDelete = false },
+            icon = Icons.Rounded.Delete,
+            destructive = true,
+            dismissLabel = stringResource(R.string.shell_keep),
         )
     }
 }

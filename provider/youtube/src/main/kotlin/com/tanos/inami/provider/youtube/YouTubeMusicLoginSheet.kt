@@ -27,7 +27,7 @@ internal fun YouTubeMusicLoginSheet(
     var signedIn by rememberSaveable { mutableStateOf(false) }
     LoginBrowserSheet(
         site = YouTubeMusicSite,
-        note = "Complete sign-in below, open YouTube Music, then tap Use this login. Cookies are encrypted on this device.",
+        note = "Complete sign-in below, open YouTube Music, then tap Use this account. Cookies are encrypted on this device.",
         onDismiss = onDismiss,
         onPage = { url -> signedIn = Uri.parse(url).host == MUSIC_HOST && SIGN_IN_COOKIE in musicCookies() },
     ) {
@@ -40,7 +40,7 @@ internal fun YouTubeMusicLoginSheet(
             enabled = signedIn,
             modifier = Modifier.fillMaxWidth(),
             shapes = ButtonDefaults.shapes(),
-        ) { Text(if (signedIn) "Use this login" else "Sign in first") }
+        ) { Text(if (signedIn) "Use this account" else "Sign in first") }
     }
 }
 

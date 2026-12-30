@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material3.AlertDialog
@@ -21,14 +23,14 @@ internal fun TelemetryOffDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.QueryStats, contentDescription = null) },
-        title = { Text(stringResource(R.string.settings_turn_off_listening_stats)) },
+        title = { Text(stringResource(R.string.settings_turn_off_listening_stats), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Text(
                 stringResource(R.string.settings_inami_stops_counting_what_you_use_play),
             )
         },
         confirmButton = {
-            TextButton(onClick = { haptic.successPulse(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_turn_off)) }
+            Button(onClick = { haptic.successPulse(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_turn_off)) }
         },
         dismissButton = {
             TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_keep_on)) }

@@ -1,10 +1,11 @@
 package com.tanos.inami.feature.streaming.search
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.runtime.Composable
@@ -18,7 +19,7 @@ fun LegalDisclaimerDialog(
     AlertDialog(
         onDismissRequest = { /* must explicitly accept; not dismissible */ },
         icon = { Icon(Icons.Filled.Gavel, contentDescription = null) },
-        title = { Text("Before you search") },
+        title = { Text("Before you search", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Text(
                 "Inami does not host, bundle, or distribute any audio. It is a generic extractor " +
@@ -28,7 +29,7 @@ fun LegalDisclaimerDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { haptic.quickClick(); onAccept() }, shapes = ButtonDefaults.shapes()) { Text("I understand") }
+            Button(onClick = { haptic.quickClick(); onAccept() }, shapes = ButtonDefaults.shapes()) { Text("I understand") }
         },
     )
 }

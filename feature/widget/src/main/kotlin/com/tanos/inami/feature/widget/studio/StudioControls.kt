@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.widget.studio
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -260,6 +262,7 @@ internal fun StudioColorRow(index: Int, count: Int, title: String, color: Long?,
 
 @Composable
 private fun ColorPickerDialog(title: String, initial: Long?, allowAuto: Boolean, onDismiss: () -> Unit, onPick: (Long?) -> Unit) {
+    val haptic = LocalHapticController.current
     val start = remember { FloatArray(3).also { ColorUtils.colorToHSL((initial ?: 0xFF7E57C2).toInt(), it) } }
     var hue by remember { mutableFloatStateOf(start[0]) }
     var saturation by remember { mutableFloatStateOf(start[1]) }
@@ -268,23 +271,28 @@ private fun ColorPickerDialog(title: String, initial: Long?, allowAuto: Boolean,
     var hex by remember(current) { mutableStateOf("%06X".format(current.toArgb() and 0xFFFFFF)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.fillMaxWidth().height(56.dp).clip(cardShapes.largeIncreased).background(current))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Swatches.forEach { swatch ->
+                        val color = Color(swatch.toInt())
                         Box(
                             Modifier
-                                .size(30.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Color(swatch.toInt()))
-                                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape)
-                                .clickable {
+                                .clickable(role = Role.Button, onClickLabel = "Use this colour") {
+                                    haptic.quickClick()
                                     val hsl = FloatArray(3)
                                     ColorUtils.colorToHSL(swatch.toInt(), hsl)
                                     hue = hsl[0]; saturation = hsl[1]; lightness = hsl[2]
-                                },
+                                }
+                                .semantics { contentDescription = "Colour %06X".format(swatch and 0xFFFFFF) }
+                                .padding(4.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape),
                         )
                     }
                 }
@@ -310,12 +318,12 @@ private fun ColorPickerDialog(title: String, initial: Long?, allowAuto: Boolean,
             }
         },
         confirmButton = {
-            TextButton(onClick = { onPick(current.toArgb().toLong() and 0xFFFFFFFFL) }) { Text("Use color") }
+            Button(onClick = { haptic.quickClick(); onPick(current.toArgb().toLong() and 0xFFFFFFFFL) }, shapes = ButtonDefaults.shapes()) { Text("Use colour") }
         },
         dismissButton = {
             Row {
-                if (allowAuto) TextButton(onClick = { onPick(null) }) { Text("Auto") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                if (allowAuto) TextButton(onClick = { haptic.quickClick(); onPick(null) }, shapes = ButtonDefaults.shapes()) { Text("Auto") }
+                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             }
         },
     )
@@ -334,12 +342,12 @@ internal fun NameDialog(title: String, initial: String, confirm: String, onDismi
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             OutlinedTextField(value = name, onValueChange = { name = it.take(40) }, singleLine = true, label = { Text("Name") })
         },
-        confirmButton = { TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 

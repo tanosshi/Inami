@@ -329,7 +329,7 @@ internal class DownloadWorker @AssistedInject constructor(
         val existing = runCatching { tree.findFile(cacheFile.name) }
             .getOrElse {
                 return PublishResult.Failure(
-                    "Inami could not inspect the download folder.",
+                    "Inami couldn't inspect the download folder.",
                     DownloadFailureKind.DESTINATION_PERMISSION,
                     "Choose download folder",
                 )
@@ -368,7 +368,7 @@ internal class DownloadWorker @AssistedInject constructor(
             if (!temporary.renameTo(cacheFile.name)) {
                 temporary.delete()
                 return PublishResult.Failure(
-                    "The destination could not publish the completed file.",
+                    "The destination couldn't publish the completed file.",
                     DownloadFailureKind.PROCESSING,
                 )
             }
@@ -387,7 +387,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 reason = if (kind == DownloadFailureKind.STORAGE_FULL) {
                     "The destination is out of storage space. Free space and retry."
                 } else {
-                    "The completed file could not be moved to the destination."
+                    "The completed file couldn't be moved to the destination."
                 },
                 kind = kind,
                 recoveryAction = if (kind == DownloadFailureKind.STORAGE_FULL) "Free storage space" else null,

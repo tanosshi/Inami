@@ -79,7 +79,7 @@ internal fun ActivityMuteDialog(onMute: (untilMs: Long) -> Unit, onDismiss: () -
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.NotificationsOff, contentDescription = null) },
-        title = { Text("Mute background activity") },
+        title = { Text("Mute background activity", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AnimatedContent(

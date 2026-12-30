@@ -1,7 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.designsystem.component.AppMessages
 import android.app.Activity
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,7 +49,7 @@ internal fun DeviceDeleteHost(viewModel: DeviceDeleteHostViewModel = hiltViewMod
                     else -> null
                 }
             }
-            if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            if (message != null) AppMessages.show(message)
         }
     }
 }

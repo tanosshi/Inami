@@ -236,7 +236,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 KindBadge(icon = report.kind.icon, alert = true)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(report.kind.label, style = MaterialTheme.typography.titleLarge)
+                    Text(report.kind.label, style = MaterialTheme.typography.headlineSmallEmphasized)
                     Text(
                         DateUtils.formatDateTime(
                             context,

@@ -133,7 +133,7 @@ internal fun LazyListScope.missingSongItems(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LoadingIndicator(Modifier.size(20.dp))
-            Text("Checking for missing tracks…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Checking for missing songs…", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (missingSongs.isNotEmpty()) {

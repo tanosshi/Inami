@@ -80,21 +80,14 @@ class LibrarySortFilterTest {
     }
 
     @Test
-    fun `sort choices split into primary and overflow pages`() {
-        val choices = LibrarySortField.entries
-        val primary = sortChoicesPage(choices, showingMore = false)
-        val overflow = sortChoicesPage(choices, showingMore = true)
-
-        assertEquals(5, primary.size)
-        assertEquals(choices, primary + overflow)
-    }
-
-    @Test
-    fun `short sort choices stay together on both pages`() {
-        val choices = LibrarySortField.entries.take(4)
-
-        assertEquals(choices, sortChoicesPage(choices, showingMore = false))
-        assertEquals(choices, sortChoicesPage(choices, showingMore = true))
+    fun `a new sort starts in its usual order and a second tap turns it around`() {
+        val byPlays = LibrarySortFilterState().picked(LibrarySortField.MOST_PLAYED)
+        assertEquals("Most plays first", byPlays.directionLabel())
+        assertEquals("Fewest plays first", byPlays.picked(LibrarySortField.MOST_PLAYED).directionLabel())
+        assertEquals("A to Z", byPlays.picked(LibrarySortField.TITLE).directionLabel())
+        val shuffled = byPlays.picked(LibrarySortField.SHUFFLED)
+        assertEquals(shuffled, shuffled.picked(LibrarySortField.SHUFFLED))
+        assertEquals(null, shuffled.directionLabel())
     }
 
     @Test

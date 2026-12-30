@@ -233,7 +233,7 @@ private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
     val json = remember(result) { result?.toJson(pretty = true) ?: "Nothing found yet. Look this song up first" }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_everything_inami_knows)) },
+        title = { Text(stringResource(R.string.settings_everything_inami_knows), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             SelectionContainer {
                 Column(

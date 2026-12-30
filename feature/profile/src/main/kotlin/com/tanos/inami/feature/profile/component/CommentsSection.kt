@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.profile.component
 
+import androidx.compose.material3.Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -234,7 +235,7 @@ private fun CommentRow(
 
             if (isLong) {
                 Text(
-                    text = if (expanded) "collapse" else "show more",
+                    text = if (expanded) "Show less" else "Show more",
                     style = MaterialTheme.typography.labelLargeEmphasized.copy(
                         textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
                     ),
@@ -266,7 +267,7 @@ private fun AddCommentDialog(
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Comment at ${formatTimestamp(positionMs)}") },
+        title = { Text("Comment at ${formatTimestamp(positionMs)}", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             OutlinedTextField(
                 value = text,
@@ -276,7 +277,7 @@ private fun AddCommentDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = { onConfirm(text) },
                 enabled = text.isNotBlank(),
                 shapes = ButtonDefaults.shapes(),

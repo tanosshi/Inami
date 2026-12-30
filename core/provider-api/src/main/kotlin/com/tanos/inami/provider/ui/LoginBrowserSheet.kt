@@ -215,7 +215,7 @@ fun LoginBrowserSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!isShort) {
-                Text("Log in to ${site.name}", style = MaterialTheme.typography.titleLargeEmphasized)
+                Text("Sign in to ${site.name}", style = MaterialTheme.typography.headlineSmallEmphasized)
                 Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box(Modifier.weight(1f, fill = false).fillMaxWidth().height(520.dp)) {

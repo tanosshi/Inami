@@ -114,9 +114,9 @@ class ArtistLibraryViewModel @Inject constructor(
             val favorite = !state.allFavorite
             runCatching { favoritesRepository.setFavorites(state.songs.map(Song::id), favorite) }
                 .onSuccess {
-                    message.value = if (favorite) "Added all songs to favorites" else "Removed all songs from favorites"
+                    message.value = if (favorite) "Added all songs to favourites" else "Removed all songs from favourites"
                 }
-                .onFailure { message.value = it.userMessage ?: "Could not change favorites" }
+                .onFailure { message.value = it.userMessage ?: "Couldn't change favourites" }
         }
     }
 
@@ -126,7 +126,7 @@ class ArtistLibraryViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { playlistRepository.addToPlaylist(playlistId, songIds) }
                 .onSuccess { message.value = "Added ${countOf(songIds.size, "song")} to playlist" }
-                .onFailure { message.value = it.userMessage ?: "Could not add songs to playlist" }
+                .onFailure { message.value = it.userMessage ?: "Couldn't add songs to playlist" }
         }
     }
 
@@ -144,8 +144,8 @@ class ArtistLibraryViewModel @Inject constructor(
         viewModelScope.launch {
             // Through the library being shown: another device's songs go to its recycle bin, never this phone's.
             runCatching { musicRepository.recycleSongs(songIds) }
-                .onSuccess { moved -> message.value = if (moved) "Removed ${countOf(songIds.size, "song")} from your library" else "Could not remove songs from library" }
-                .onFailure { message.value = com.tanos.inami.app.actionFailureText(it, it.userMessage ?: "Could not remove songs from library") }
+                .onSuccess { moved -> message.value = if (moved) "Removed ${countOf(songIds.size, "song")} from your library" else "Couldn't remove songs from library" }
+                .onFailure { message.value = com.tanos.inami.app.actionFailureText(it, it.userMessage ?: "Couldn't remove songs from library") }
         }
     }
 

@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell
 
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.Icons
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -9,10 +13,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,7 +35,6 @@ internal fun RuntimePermissionOnboarding(
     onAudioPermissionGranted: () -> Unit,
     onChooseMusicFolder: () -> Unit,
 ) {
-    val haptic = LocalHapticController.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val markHandled: (String) -> Unit = remember(context, scope) { { key -> scope.markPromptHandled(context, key) } }
@@ -93,97 +92,66 @@ internal fun RuntimePermissionOnboarding(
     }
 
     if (showAudioExplanation) {
-        AlertDialog(
-            onDismissRequest = {
+        InamiConfirmDialog(
+            title = "Allow access to your music?",
+            text = "Inami uses audio access to find music already stored on this device. " +
+            "Your files stay on your device unless you choose an online feature. " +
+            "You can instead select individual music folders.",
+            confirmLabel = "Allow music access",
+            onConfirm = {
+                showAudioExplanation = false
+                audioPermissionLauncher.launch(audioPermission)
+            },
+            onDismiss = {
                 showAudioExplanation = false
                 markHandled(KEY_AUDIO_PROMPT_HANDLED)
             },
-            title = { Text("Allow access to your music?") },
-            text = {
-                Text(
-                    "Inami uses audio access to find music already stored on this device. " +
-                        "Your files stay on your device unless you choose an online feature. " +
-                        "You can instead select individual music folders.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    haptic.quickClick()
-                    showAudioExplanation = false
-                    audioPermissionLauncher.launch(audioPermission)
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("Allow music access") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    haptic.quickClick()
-                    showAudioExplanation = false
-                    markHandled(KEY_AUDIO_PROMPT_HANDLED)
-                    onChooseMusicFolder()
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("Choose folders") }
+            icon = Icons.Rounded.LibraryMusic,
+            dismissLabel = "Choose folders",
+            onDecline = {
+                showAudioExplanation = false
+                markHandled(KEY_AUDIO_PROMPT_HANDLED)
+                onChooseMusicFolder()
             },
         )
     }
 
     if (showAudioDenied) {
-        AlertDialog(
-            onDismissRequest = { showAudioDenied = false },
-            title = { Text("Music access wasn't granted") },
-            text = {
-                Text(
-                    "You can select music folders without granting access to all audio, or " +
-                        "enable music access later in Android's app settings.",
-                )
+        InamiConfirmDialog(
+            title = "Music access wasn't granted",
+            text = "You can select music folders without granting access to all audio, or " +
+            "enable music access later in Android's app settings.",
+            confirmLabel = "Choose folders",
+            onConfirm = {
+                showAudioDenied = false
+                onChooseMusicFolder()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    haptic.quickClick()
-                    showAudioDenied = false
-                    onChooseMusicFolder()
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("Choose folders") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    haptic.quickClick()
-                    showAudioDenied = false
-                    appSettingsLauncher.launch(context.applicationSettingsIntent())
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("App settings") }
+            onDismiss = { showAudioDenied = false },
+            icon = Icons.Rounded.LibraryMusic,
+            dismissLabel = "App settings",
+            onDecline = {
+                showAudioDenied = false
+                appSettingsLauncher.launch(context.applicationSettingsIntent())
             },
         )
     }
 
     if (showNotificationExplanation) {
-        AlertDialog(
-            onDismissRequest = {
+        InamiConfirmDialog(
+            title = "Show playback controls?",
+            text = "Allow notifications to control playback from the lock screen and notification " +
+            "shade, and to see progress for downloads and other long jobs.",
+            confirmLabel = "Allow notifications",
+            onConfirm = {
+                showNotificationExplanation = false
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            },
+            onDismiss = {
                 showNotificationExplanation = false
                 markHandled(KEY_NOTIFICATION_PROMPT_HANDLED)
             },
-            title = { Text("Show playback controls?") },
-            text = {
-                Text(
-                    "Allow notifications to control playback from the lock screen and notification " +
-                        "shade, and to see progress for downloads and other long jobs.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    haptic.quickClick()
-                    showNotificationExplanation = false
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("Allow notifications") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    haptic.quickClick()
-                    showNotificationExplanation = false
-                    markHandled(KEY_NOTIFICATION_PROMPT_HANDLED)
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("Not now") }
-            },
+            icon = Icons.Rounded.Notifications,
+            dismissLabel = "Not now",
         )
     }
 }

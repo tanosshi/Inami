@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.material.icons.rounded.SyncDisabled
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -26,7 +28,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.SyncAlt
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -40,7 +41,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -455,32 +455,22 @@ private fun StopSyncing(link: CrossSyncPlaylistLink, onStop: () -> Unit) {
         ) { Text("Stop syncing") }
     }
     if (asking) {
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text("Stop syncing?") },
-            text = {
-                Text(
-                    if (link.fromYouTubeMusic) {
-                        "This becomes a normal playlist on this phone and keeps its songs. The one on ${link.service.label} stays as it is."
-                    } else if (link.followOnly) {
-                        "This playlist keeps its songs, but new ones from ${link.service.label} no longer show up."
-                    } else {
-                        "Both playlists keep their songs. From then on, changes in one stay out of the other."
-                    },
-                )
+        InamiConfirmDialog(
+            title = "Stop syncing?",
+            text = if (link.fromYouTubeMusic) {
+                "This becomes a normal playlist on this phone and keeps its songs. The one on ${link.service.label} stays as it is."
+            } else if (link.followOnly) {
+                "This playlist keeps its songs, but new ones from ${link.service.label} no longer show up."
+            } else {
+                "Both playlists keep their songs. From then on, changes in one stay out of the other."
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        asking = false
-                        onStop()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Stop syncing") }
+            confirmLabel = "Stop syncing",
+            onConfirm = {
+                asking = false
+                onStop()
             },
-            dismissButton = {
-                TextButton(onClick = { asking = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
+            onDismiss = { asking = false },
+            icon = Icons.Rounded.SyncDisabled,
         )
     }
 }

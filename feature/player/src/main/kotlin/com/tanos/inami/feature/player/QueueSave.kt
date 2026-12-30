@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import androidx.compose.material3.Button
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -179,7 +180,7 @@ internal fun QueueSaveDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, contentDescription = null) },
-        title = { Text("Save queue as playlist") },
+        title = { Text("Save queue as playlist", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
@@ -212,7 +213,7 @@ internal fun QueueSaveDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = ::submit, enabled = canSave, shapes = ButtonDefaults.shapes()) {
+            Button(onClick = ::submit, enabled = canSave, shapes = ButtonDefaults.shapes()) {
                 AnimatedContent(
                     targetState = saving || submitted,
                     transitionSpec = {

@@ -57,7 +57,7 @@ class MusicMercyViewModel @Inject constructor(
                 .getOrElse { error ->
                     MusicMercyUiState(
                         status = MusicMercyStatus.Error,
-                        message = error.message ?: "Music Mercy could not be calculated.",
+                        message = error.message ?: "Music Mercy couldn't be calculated.",
                     )
                 }
         }

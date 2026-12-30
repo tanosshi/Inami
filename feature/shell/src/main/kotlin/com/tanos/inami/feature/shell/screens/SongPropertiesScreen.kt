@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.screens
 
+import androidx.compose.material.icons.rounded.EditOff
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -41,7 +43,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.MusicOff
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -55,7 +56,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -301,33 +301,22 @@ fun SongPropertiesScreen(
     }
 
     if (confirmDiscard) {
-        AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
-            title = { Text("Discard changes?") },
-            text = {
-                Text(
-                    if (editor?.lookup != null) {
-                        "Your edits and what Inami found won't be saved."
-                    } else {
-                        "Your edits won't be saved."
-                    },
-                )
+        InamiConfirmDialog(
+            title = "Discard changes?",
+            text = if (editor?.lookup != null) {
+                "Your edits and what Inami found won't be saved."
+            } else {
+                "Your edits won't be saved."
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDiscard = false
-                        haptic.sectionClose()
-                        viewModel.cancelEditing()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Discard") }
+            confirmLabel = "Discard",
+            onConfirm = {
+                confirmDiscard = false
+                viewModel.cancelEditing()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }, shapes = ButtonDefaults.shapes()) {
-                    Text("Keep editing")
-                }
-            },
+            onDismiss = { confirmDiscard = false },
+            icon = Icons.Rounded.EditOff,
+            destructive = true,
+            dismissLabel = "Keep editing",
         )
     }
 }

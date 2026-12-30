@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.translation
 
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,11 +10,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -131,19 +128,14 @@ private fun finishedLine(done: TranslationBatchStatus.Completed): String {
 
 @Composable
 private fun PlanDialog(plan: LibraryTranslationPlan, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val haptic = LocalHapticController.current
     val size = formatBytes(LocalContext.current, plan.bytes)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (plan.songs == 1) stringResource(R.string.settings_translate_1_song) else stringResource(R.string.settings_translate_songs, plan.songs.grouped())) },
-        text = {
-            Text(stringResource(R.string.settings_that_takes_about_of_data_and_goes, size))
-        },
-        dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_not_now)) }
-        },
-        confirmButton = {
-            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_translate)) }
-        },
+    InamiConfirmDialog(
+        title = if (plan.songs == 1) stringResource(R.string.settings_translate_1_song) else stringResource(R.string.settings_translate_songs, plan.songs.grouped()),
+        text = stringResource(R.string.settings_that_takes_about_of_data_and_goes, size),
+        confirmLabel = stringResource(R.string.settings_translate),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.Translate,
+        dismissLabel = stringResource(R.string.shell_not_now),
     )
 }

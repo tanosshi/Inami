@@ -1,6 +1,6 @@
 package com.tanos.inami.feature.shell
 
-import android.widget.Toast
+import com.tanos.inami.designsystem.component.AppMessages
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -91,12 +91,12 @@ internal fun PlaybackErrorDialogHost(
         onIgnoreUploader = { name ->
             dismissedKey = key
             uploadersViewModel.ignoreForAnHour(name)
-            Toast.makeText(context, "$name is hidden from Soulseek results for 1 hour", Toast.LENGTH_SHORT).show()
+            AppMessages.show("$name is hidden from Soulseek results for 1 hour")
         },
         onBlockUploader = { name ->
             dismissedKey = key
             uploadersViewModel.block(name)
-            Toast.makeText(context, "$name is blocked. Unblock in Settings › Accounts & sources › Soulseek.", Toast.LENGTH_SHORT).show()
+            AppMessages.show("$name is blocked. Unblock in Settings › Accounts & sources › Soulseek.")
         },
         onDismiss = { dismissedKey = key },
         onRetry = {

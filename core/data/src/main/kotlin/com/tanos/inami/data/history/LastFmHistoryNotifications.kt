@@ -205,8 +205,8 @@ private fun com.tanos.inami.data.LastFmImportFailure.userMessage(): String = whe
     com.tanos.inami.data.LastFmImportFailure.STORAGE_CAP_REACHED -> "Last.fm storage safety limit reached."
     com.tanos.inami.data.LastFmImportFailure.CORRUPT_RESPONSE -> "Last.fm returned invalid history data."
     com.tanos.inami.data.LastFmImportFailure.CORRUPT_CHECKPOINT -> "Saved history progress needs repair."
-    com.tanos.inami.data.LastFmImportFailure.PERMISSION_OR_FILE_FAILURE -> "History storage could not be accessed."
+    com.tanos.inami.data.LastFmImportFailure.PERMISSION_OR_FILE_FAILURE -> "History storage couldn't be accessed."
     com.tanos.inami.data.LastFmImportFailure.CANCELLED -> "History download was cancelled."
     com.tanos.inami.data.LastFmImportFailure.UNKNOWN_RECOVERABLE -> "Temporary Last.fm failure. Saved progress can be resumed."
-    com.tanos.inami.data.LastFmImportFailure.UNKNOWN_PERMANENT -> "Last.fm history could not be downloaded."
+    com.tanos.inami.data.LastFmImportFailure.UNKNOWN_PERMANENT -> "Last.fm history couldn't be downloaded."
 }

@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.soulseek.ui.community
 
+import androidx.compose.material3.Button
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -576,7 +577,7 @@ private fun NewMessageDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null) },
-        title = { Text("New message") },
+        title = { Text("New message", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -590,7 +591,7 @@ private fun NewMessageDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
             )
         },
         confirmButton = {
-            TextButton(onClick = { onOpen(name.trim()) }, enabled = valid, shapes = ButtonDefaults.shapes()) { Text("Open") }
+            Button(onClick = { onOpen(name.trim()) }, enabled = valid, shapes = ButtonDefaults.shapes()) { Text("Open") }
         },
         dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )

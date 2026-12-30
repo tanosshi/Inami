@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material.icons.rounded.Warning
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -224,21 +226,14 @@ fun CustomProviderEditorScreen(
     )
 
     if (!onYourOwnAccepted) {
-        AlertDialog(
-            onDismissRequest = onNavigateUp,
-            icon = { Icon(Icons.Filled.Warning, contentDescription = null) },
-            title = { Text(stringResource(R.string.settings_youre_on_your_own)) },
-            text = {
-                Text(
-                    stringResource(R.string.settings_this_is_a_source_you_add_yourself),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { haptic.quickClick(); onYourOwnAccepted = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_i_understand)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_go_back)) }
-            },
+        InamiConfirmDialog(
+            title = stringResource(R.string.settings_youre_on_your_own),
+            text = stringResource(R.string.settings_this_is_a_source_you_add_yourself),
+            confirmLabel = stringResource(R.string.settings_i_understand),
+            onConfirm = { onYourOwnAccepted = true },
+            onDismiss = onNavigateUp,
+            icon = Icons.Rounded.Warning,
+            dismissLabel = stringResource(R.string.settings_go_back),
         )
     }
 
@@ -628,7 +623,7 @@ private fun ProviderTestResultDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (success != null) stringResource(R.string.settings_the_source_works) else stringResource(R.string.settings_the_source_didnt_answer)) },
+        title = { Text(if (success != null) stringResource(R.string.settings_the_source_works) else stringResource(R.string.settings_the_source_didnt_answer), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             RevealColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),

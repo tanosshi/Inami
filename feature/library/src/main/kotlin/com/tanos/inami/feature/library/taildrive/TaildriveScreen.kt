@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.taildrive
 
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,8 +35,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -49,7 +48,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -385,37 +383,21 @@ fun TaildriveScreen(
     }
 
     if (askForDownloadFolder) {
-        AlertDialog(
-            onDismissRequest = {
+        InamiConfirmDialog(
+            title = "Choose a download folder",
+            text = "Saved Taildrive songs go into a Taildrive folder inside it, laid out like the share. " +
+            "You can change it later in Settings › Downloads.",
+            confirmLabel = "Choose folder",
+            onConfirm = {
+                askForDownloadFolder = false
+                folderPicker.launch(downloadFolderPickerStart(viewModel.currentDownloadFolder.value))
+            },
+            onDismiss = {
                 askForDownloadFolder = false
                 viewModel.onDownloadFolderDeclined()
             },
-            icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
-            title = { Text("Choose a download folder") },
-            text = {
-                Text(
-                    "Saved Taildrive songs go into a Taildrive folder inside it, laid out like the share. " +
-                        "You can change it later in Settings › Downloads.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        askForDownloadFolder = false
-                        folderPicker.launch(downloadFolderPickerStart(viewModel.currentDownloadFolder.value))
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Choose folder") }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        askForDownloadFolder = false
-                        viewModel.onDownloadFolderDeclined()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Not now") }
-            },
+            icon = Icons.Rounded.FolderOpen,
+            dismissLabel = "Not now",
         )
     }
 }

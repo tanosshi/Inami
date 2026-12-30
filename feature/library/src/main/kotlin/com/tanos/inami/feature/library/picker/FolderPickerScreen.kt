@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.picker
 
+import androidx.compose.material.icons.rounded.FolderOff
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -47,7 +49,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -62,7 +63,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -661,36 +661,20 @@ private fun RemoveFolderDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-        title = { Text("Remove ${folder.name}?") },
-        text = {
-            Text(
-                buildString {
-                    if (folder.songCount > 0) {
-                        append(songCount(folder.songCount).replaceFirstChar(Char::uppercase))
-                        append(" from this folder will leave your library. ")
-                    }
-                    append("Files stay on your device, and you can add the folder again any time.")
-                },
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-                shapes = ButtonDefaults.shapes(),
-            ) {
-                Text("Remove")
+    InamiConfirmDialog(
+        title = "Remove ${folder.name}?",
+        text = buildString {
+            if (folder.songCount > 0) {
+                append(songCount(folder.songCount).replaceFirstChar(Char::uppercase))
+                append(" from this folder will leave your library. ")
             }
+            append("Files stay on your device, and you can add the folder again any time.")
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-        },
+        confirmLabel = "Remove",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.FolderOff,
+        destructive = true,
     )
 }
 

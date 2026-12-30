@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.designsystem.component.AppMessages
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.runtime.Composable
@@ -72,14 +73,13 @@ fun HomeDashboardScreen(
     ReportDrawnWhen { state.isLoaded }
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val lastFmState by lastFmViewModel.uiState.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val currentOnSongClick by androidx.compose.runtime.rememberUpdatedState(onSongClick)
     val currentOnOpenAlbum by androidx.compose.runtime.rememberUpdatedState(onOpenAlbum)
     androidx.compose.runtime.LaunchedEffect(lastFmViewModel) {
         lastFmViewModel.eventFlow.collect { event ->
             when (event) {
                 is LastFmHomeEvent.PlayLocal -> currentOnSongClick(event.songId)
-                is LastFmHomeEvent.Message -> android.widget.Toast.makeText(context, event.text, android.widget.Toast.LENGTH_SHORT).show()
+                is LastFmHomeEvent.Message -> AppMessages.show(event.text)
             }
         }
     }

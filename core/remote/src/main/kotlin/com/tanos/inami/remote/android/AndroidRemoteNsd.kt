@@ -52,7 +52,7 @@ class AndroidRemoteNsd @Inject constructor(@ApplicationContext private val conte
     private fun withdraw(registration: Registration) {
         try { manager.unregisterService(registration.listener) }
         catch (_: IllegalArgumentException) { /* Already unregistered. */ }
-        catch (_: Exception) { currentError.value = "Nearby discovery could not be withdrawn." }
+        catch (_: Exception) { currentError.value = "Nearby discovery couldn't be withdrawn." }
     }
 
     private inner class Registration(val configuration: Configuration) {
@@ -72,7 +72,7 @@ class AndroidRemoteNsd @Inject constructor(@ApplicationContext private val conte
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = synchronized(this@AndroidRemoteNsd) {
                 // Bounded retry, no timer, job or immortal listener while Remote is OFF.
                 if (retries++ == 0) withdraw(this@Registration)
-                else currentError.value = "Nearby discovery could not be withdrawn."
+                else currentError.value = "Nearby discovery couldn't be withdrawn."
             }
         }
     }

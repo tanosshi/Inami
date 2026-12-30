@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.library
 
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +14,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -25,7 +23,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -193,17 +190,14 @@ private fun MissingSongRecoveryState.told(): String = when (this) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RemoveDialog(total: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.PlaylistRemove, contentDescription = null) },
-        title = { Text(stringResource(R.string.library_take_out_title)) },
-        text = { Text(pluralStringResource(R.plurals.library_take_out_text, total, total.grouped())) },
-        confirmButton = {
-            Button(onClick = { haptic.quickClick(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.library_take_out)) }
-        },
-        dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.storage_keep_them)) }
-        },
+    InamiConfirmDialog(
+        title = stringResource(R.string.library_take_out_title),
+        text = pluralStringResource(R.plurals.library_take_out_text, total, total.grouped()),
+        confirmLabel = stringResource(R.string.library_take_out),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.PlaylistRemove,
+        destructive = true,
+        dismissLabel = stringResource(R.string.storage_keep_them),
     )
 }

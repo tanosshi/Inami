@@ -1,5 +1,6 @@
 package com.tanos.inami.app
 
+import androidx.compose.material3.Button
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -130,7 +131,7 @@ fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: (
     val request = draft.request(original)
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text("Edit song info") },
+        title = { Text("Edit song info", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Saved on ${actions.deviceName}.", style = MaterialTheme.typography.bodyMedium,
@@ -154,9 +155,9 @@ fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: (
             }
         },
         confirmButton = {
-            TextButton(enabled = request != null && !saving, onClick = {
+            Button(enabled = request != null && !saving, onClick = {
                 haptic.quickClick()
-                val changes = request ?: return@TextButton
+                val changes = request ?: return@Button
                 saving = true
                 error = null
                 scope.launch {
@@ -215,7 +216,7 @@ fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onD
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Download on ${actions.deviceName}") },
+        title = { Text("Download on ${actions.deviceName}", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             androidx.compose.animation.AnimatedContent(
                 targetState = text,
@@ -243,6 +244,6 @@ fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onD
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("OK") } },
+        confirmButton = { Button(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("OK") } },
     )
 }

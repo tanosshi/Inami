@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import androidx.compose.material.icons.rounded.Delete
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +23,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -211,12 +211,14 @@ internal fun EqualizerFrequencyEditor(
     }
     pendingRemove?.let { band ->
         if (abs(band.gainDb) > 0.001 || visibleBands.size <= if (state.settings.uiMode == EqualizerUiMode.SIMPLE) 3 else 1) {
-            AlertDialog(
-                onDismissRequest = { pendingRemove = null },
-                title = { Text(stringResource(R.string.settings_remove_band, formatFrequency(band.frequencyHz))) },
-                text = { Text(if (abs(band.gainDb) > 0.001) stringResource(R.string.settings_this_band_has_gain, formatGain(band.gainDb)) else stringResource(R.string.settings_this_is_the_final_editable_band)) },
-                confirmButton = { Button(onClick = { haptic.quickClick(); viewModel.removeBand(band.id); pendingRemove = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_remove)) } },
-                dismissButton = { TextButton(onClick = { haptic.quickClick(); pendingRemove = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
+            InamiConfirmDialog(
+                title = stringResource(R.string.settings_remove_band, formatFrequency(band.frequencyHz)),
+                text = if (abs(band.gainDb) > 0.001) stringResource(R.string.settings_this_band_has_gain, formatGain(band.gainDb)) else stringResource(R.string.settings_this_is_the_final_editable_band),
+                confirmLabel = stringResource(R.string.settings_remove),
+                onConfirm = { viewModel.removeBand(band.id); pendingRemove = null },
+                onDismiss = { pendingRemove = null },
+                icon = Icons.Rounded.Delete,
+                destructive = true,
             )
         } else {
             LaunchedEffect(band.id) {

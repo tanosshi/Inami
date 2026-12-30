@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.library
 
+import com.tanos.inami.feature.shell.settings.EmptyBinDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,10 +21,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.FilterNone
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -36,9 +35,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,7 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -99,7 +95,7 @@ internal fun LibraryCleanupSection(
         }
     }
     if (confirming && cleanup != null && cleanup.recycled > 0) {
-        EmptyBinDialog(cleanup, onConfirm = { confirming = false; onEmptyBin() }, onDismiss = { confirming = false })
+        EmptyBinDialog(cleanup.recycled, cleanup.recycledBytes, onConfirm = { confirming = false; onEmptyBin() }, onDismiss = { confirming = false })
     }
 }
 
@@ -322,31 +318,6 @@ private fun DuplicateCheck.told(): String? = when (this) {
     DuplicateCheck.NONE, DuplicateCheck.RUNNING -> null
     DuplicateCheck.DONE -> stringResource(R.string.library_checked_now)
     DuplicateCheck.FAILED -> stringResource(R.string.library_check_failed)
-}
-
-@Composable
-private fun EmptyBinDialog(cleanup: LibraryCleanup, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val haptic = LocalHapticController.current
-    val colors = MaterialTheme.colorScheme
-    LaunchedEffect(Unit) { haptic.elasticBounce() }
-    val songs = pluralStringResource(R.plurals.library_songs, cleanup.recycled, cleanup.recycled.grouped())
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = colors.error) },
-        title = { Text(stringResource(R.string.storage_empty_the_recycling_bin)) },
-        text = { Text(stringResource(R.string.storage_will_be_deleted_from_your_phone_for, songs, formatBytes(context, cleanup.recycledBytes))) },
-        confirmButton = {
-            Button(
-                onClick = { haptic.quickClick(); onConfirm() },
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-            ) { Text(stringResource(R.string.storage_delete_for_good)) }
-        },
-        dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.storage_keep_them)) }
-        },
-    )
 }
 
 private val TileGap = 4.dp

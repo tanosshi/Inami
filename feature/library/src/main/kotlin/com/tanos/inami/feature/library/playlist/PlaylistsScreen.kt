@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.Icons
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.model.service
 import com.tanos.inami.data.canOnlyFollow
@@ -14,21 +17,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +50,6 @@ import com.tanos.inami.feature.library.browse.LibraryCollection
 import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.feature.library.browse.playlistListFastScrollLabel
 import com.tanos.inami.model.Playlist
-import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.model.isLibrarySongs
 import com.tanos.inami.data.YouTubeMusicConnection
@@ -517,32 +511,23 @@ private fun PlaylistsTab(
 
     deleteTarget?.let { playlist ->
         val link = crossSyncLinks.firstOrNull { it.localPlaylistId == playlist.id }
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete playlist?") },
-            text = {
-                Text(
-                    if (link != null && link.fromYouTubeMusic && link.editsOnline) {
-                        link.service.deleteEverywhereText()
-                    } else if (link != null) {
-                        "This deletes the playlist from this phone. Songs stay in your library, and the playlist stays on ${link.service.label}."
-                    } else {
-                        "The playlist will be permanently deleted. Songs remain in your library."
-                    },
-                )
+        InamiConfirmDialog(
+            title = "Delete “${playlist.name}”?",
+            text = if (link != null && link.fromYouTubeMusic && link.editsOnline) {
+                link.service.deleteEverywhereText()
+            } else if (link != null) {
+                "This deletes the playlist from this phone. Songs stay in your library, and the playlist stays on ${link.service.label}."
+            } else {
+                "The playlist is gone for good. Its songs stay in your library."
             },
-            confirmButton = {
-                Button(onClick = {
-                    viewModel.deletePlaylist(playlist.id)
-                    deleteTarget = null
-                },
-                    shapes = ButtonDefaults.shapes(),) {
-                    Text("Delete")
-                }
+            confirmLabel = "Delete",
+            onConfirm = {
+                viewModel.deletePlaylist(playlist.id)
+                deleteTarget = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
+            onDismiss = { deleteTarget = null },
+            icon = Icons.Rounded.Delete,
+            destructive = true,
         )
     }
 
@@ -550,29 +535,18 @@ private fun PlaylistsTab(
         val linked = crossSyncLinks.any {
             !it.fromYouTubeMusic && it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL")
         }
-        AlertDialog(
-            onDismissRequest = { onlineDeleteTarget = null },
-            title = { Text("Delete online playlist?") },
-            text = {
-                Text(
-                    playlist.service.deleteOnlineText(localStays = linked),
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteYouTubeMusicPlaylist(playlist) {
-                            onlineDeleteTarget = null
-                        }
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Delete")
+        InamiConfirmDialog(
+            title = "Delete “${playlist.title}” online?",
+            text = playlist.service.deleteOnlineText(localStays = linked),
+            confirmLabel = "Delete",
+            onConfirm = {
+                viewModel.deleteYouTubeMusicPlaylist(playlist) {
+                    onlineDeleteTarget = null
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { onlineDeleteTarget = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
+            onDismiss = { onlineDeleteTarget = null },
+            icon = Icons.Rounded.Delete,
+            destructive = true,
         )
     }
 
@@ -586,104 +560,5 @@ private fun PlaylistsTab(
         } else {
             null
         },
-    )
-}
-
-@Composable
-fun PlaylistImportStateDialog(
-    state: PlaylistImportState,
-    onDismiss: () -> Unit,
-    onOpenPlaylist: (Long) -> Unit,
-    onResolveNotFound: ((Long, PlaylistImportLog) -> Unit)? = null,
-) {
-    when (val current = state) {
-        PlaylistImportState.Idle -> Unit
-        PlaylistImportState.Importing -> AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Importing playlist") },
-            text = { Row { LoadingIndicator(modifier = Modifier.size(24.dp)); Text("  Matching songs in your library…") } },
-            confirmButton = {},
-        )
-        is PlaylistImportState.Complete -> PlaylistImportReportDialog(
-            playlistName = current.playlistName,
-            log = current.log,
-            onDismiss = onDismiss,
-            onOpenPlaylist = {
-                onDismiss()
-                onOpenPlaylist(current.playlistId)
-            },
-            onResolveNotFound = if (onResolveNotFound != null && current.log.notFound.isNotEmpty()) {
-                {
-                    onResolveNotFound(current.playlistId, current.log)
-                    onDismiss()
-                }
-            } else {
-                null
-            },
-        )
-        is PlaylistImportState.Error -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(current.title) },
-            text = { Text(current.message) },
-            confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("OK") } },
-        )
-    }
-}
-
-
-@Composable
-fun PlaylistImportReportDialog(
-    playlistName: String,
-    log: PlaylistImportLog,
-    onDismiss: () -> Unit,
-    onOpenPlaylist: (() -> Unit)? = null,
-    onResolveNotFound: (() -> Unit)? = null,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Import complete") },
-        text = {
-            LazyColumn {
-                item {
-                    Text("From ${log.sourceName}\n$playlistName: ${log.added.size} added, ${log.notFound.size} not found")
-                }
-                if (log.added.isNotEmpty()) {
-                    item { Text("Added", style = androidx.compose.material3.MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp)) }
-                    itemsIndexed(log.added, key = { index, _ -> "added_$index" }) { _, item ->
-                        ListItem(
-                            headlineContent = { Text(item.matchedTitle.orEmpty(), maxLines = 1) },
-                            supportingContent = { Text(item.matchedArtist.orEmpty(), maxLines = 1) },
-                        )
-                    }
-                }
-                if (log.notFound.isNotEmpty()) {
-                    item { Text("Not found", style = androidx.compose.material3.MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp)) }
-                    itemsIndexed(log.notFound, key = { index, _ -> "missing_$index" }) { _, item ->
-                        ListItem(headlineContent = { Text(item.sourceEntry.substringAfterLast('/').substringAfterLast('\\'), maxLines = 2) })
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (onOpenPlaylist != null) TextButton(onClick = onOpenPlaylist, shapes = ButtonDefaults.shapes()) { Text("View playlist") }
-            else {
-                Row {
-                    if (onResolveNotFound != null) {
-                        TextButton(onClick = onResolveNotFound, shapes = ButtonDefaults.shapes()) { Text("Resolve not found") }
-                    }
-                    TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Done") }
-                }
-            }
-        },
-        dismissButton = if (onOpenPlaylist != null) {
-            {
-                Row {
-                    if (onResolveNotFound != null) {
-                        TextButton(onClick = onResolveNotFound, shapes = ButtonDefaults.shapes()) { Text("Resolve not found") }
-                    }
-                    TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Done") }
-                }
-            }
-        } else null,
     )
 }

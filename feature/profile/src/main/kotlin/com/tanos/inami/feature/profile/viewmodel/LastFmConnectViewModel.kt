@@ -84,7 +84,7 @@ class LastFmConnectViewModel @Inject constructor(
                                 LastFmAuthState.Error(
                                     result.throwable.keyProblemMessage()
                                         ?: result.throwable.userMessage
-                                        ?: "Could not start Last.fm sign-in",
+                                        ?: "Couldn't start Last.fm sign-in",
                                 ),
                                 "Token request error",
                             )
@@ -175,7 +175,7 @@ class LastFmConnectViewModel @Inject constructor(
                     LastFmDebugLog.e("ui/confirm", "Connection save failed", result.throwable)
                     setState(
                         verification.copy(
-                            errorMessage = result.throwable.userMessage ?: "Could not save Last.fm connection",
+                            errorMessage = result.throwable.userMessage ?: "Couldn't save Last.fm connection",
                         ),
                         "Connection save error",
                     )
@@ -228,7 +228,7 @@ class LastFmConnectViewModel @Inject constructor(
         viewModelScope.launch {
             lastFmRepository.signOut()
             setState(LastFmAuthState.Idle, "Signed out")
-            messages.send("Logged out of Last.fm")
+            messages.send("Signed out of Last.fm")
         }
     }
 

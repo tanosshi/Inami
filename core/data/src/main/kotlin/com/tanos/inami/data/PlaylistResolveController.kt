@@ -215,7 +215,7 @@ class PlaylistResolveController @Inject constructor(
                 }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                val message = error.toUserMessage("Could not resolve track")
+                val message = error.toUserMessage("Couldn't resolve track")
                 updateItem(item.id) { ResolveItemState.Failed(message) }
                 log("Retry failed: ${item.displayTitle} — $message", isError = true)
             }

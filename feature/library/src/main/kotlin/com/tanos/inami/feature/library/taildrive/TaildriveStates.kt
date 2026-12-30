@@ -220,7 +220,7 @@ internal fun TaildriveAddressDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Link, contentDescription = null) },
-        title = { Text("Go to address") },
+        title = { Text("Go to address", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -249,7 +249,7 @@ internal fun TaildriveAddressDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = submit, enabled = input.text.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text("Open") }
+            Button(onClick = submit, enabled = input.text.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text("Open") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }

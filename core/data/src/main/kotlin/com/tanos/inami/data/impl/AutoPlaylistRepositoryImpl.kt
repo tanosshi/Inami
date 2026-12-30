@@ -174,7 +174,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
                 publish(kind, current(kind).copy(refreshing = false))
                 throw cancelled
             } catch (error: Exception) {
-                publish(kind, current(kind).copy(refreshing = false, failure = error.message ?: "Could not update"))
+                publish(kind, current(kind).copy(refreshing = false, failure = error.message ?: "Couldn't update"))
             }
         }
     }

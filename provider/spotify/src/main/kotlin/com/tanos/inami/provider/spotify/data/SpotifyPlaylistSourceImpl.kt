@@ -255,7 +255,7 @@ class SpotifyPlaylistSourceImpl @Inject constructor(
             }
         }
         throw SpotifyImportException(
-            "Spotify could not be reached. Check your connection and try again.",
+            "Spotify couldn't be reached. Check your connection and try again.",
             cause = lastError,
         )
     }

@@ -1,13 +1,11 @@
 package com.tanos.inami.feature.shell.settings.songinfo
 
+import androidx.compose.material.icons.rounded.Forum
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -215,22 +213,15 @@ private val ASKS_FIRST = setOf(MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC, Me
 
 @Composable
 private fun SourceQuestion(option: MetadataEnricherOption, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val haptic = LocalHapticController.current
     val youTube = option == MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (youTube) stringResource(R.string.settings_show_comments_from_youtube) else stringResource(R.string.settings_show_comments_from_last_fm)) },
-        text = {
-            Text(
-                if (youTube) stringResource(R.string.settings_inami_then_asks_youtube_for_the_comments)
-                else stringResource(R.string.settings_last_fm_is_a_small_service_that),
-            )
-        },
-        dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_keep_off)) }
-        },
-        confirmButton = {
-            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_turn_on)) }
-        },
+    InamiConfirmDialog(
+        title = if (youTube) stringResource(R.string.settings_show_comments_from_youtube) else stringResource(R.string.settings_show_comments_from_last_fm),
+        text = if (youTube) stringResource(R.string.settings_inami_then_asks_youtube_for_the_comments)
+        else stringResource(R.string.settings_last_fm_is_a_small_service_that),
+        confirmLabel = stringResource(R.string.shell_turn_on),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.Forum,
+        dismissLabel = stringResource(R.string.settings_keep_off),
     )
 }

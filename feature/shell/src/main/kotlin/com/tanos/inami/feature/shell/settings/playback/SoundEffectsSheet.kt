@@ -108,7 +108,7 @@ internal fun SoundEffectsPanel(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.settings_effects),
-                style = MaterialTheme.typography.titleLargeEmphasized,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
                 modifier = Modifier.weight(1f),
             )
             TextButton(

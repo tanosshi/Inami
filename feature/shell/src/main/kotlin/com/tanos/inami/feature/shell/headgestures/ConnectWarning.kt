@@ -70,7 +70,7 @@ internal fun ConnectWarningDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.Earbuds, contentDescription = null) },
-        title = { Text(stringResource(R.string.head_your_galaxy_buds_app_will_disconnect)) },
+        title = { Text(stringResource(R.string.head_your_galaxy_buds_app_will_disconnect), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(

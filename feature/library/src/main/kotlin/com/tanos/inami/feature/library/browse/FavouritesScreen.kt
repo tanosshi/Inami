@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.AppMessages
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -134,14 +135,13 @@ fun FavouritesScreen(
     val artists by favouritesViewModel.favouriteArtists.collectAsStateWithLifecycle()
     val loved by favouritesViewModel.lastFmLoved.collectAsStateWithLifecycle()
     val resolving by favouritesViewModel.resolvingKey.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val currentOnSongClick by androidx.compose.runtime.rememberUpdatedState(onSongClick)
     androidx.compose.runtime.LaunchedEffect(favouritesViewModel) {
         favouritesViewModel.events.collect { event ->
             when (event) {
                 is FavouritesEvent.PlayLocal -> currentOnSongClick(event.songId)
                 is FavouritesEvent.Message ->
-                    android.widget.Toast.makeText(context, event.text, android.widget.Toast.LENGTH_SHORT).show()
+                    AppMessages.show(event.text)
             }
         }
     }

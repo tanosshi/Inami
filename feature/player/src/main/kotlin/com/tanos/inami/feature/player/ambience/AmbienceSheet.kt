@@ -86,7 +86,7 @@ fun AmbiencePanel(
     RevealColumn(modifier, spacing = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Ambience", style = MaterialTheme.typography.headlineSmall)
+                Text("Ambience", style = MaterialTheme.typography.headlineSmallEmphasized)
                 AnimatedContent(
                     targetState = ambienceStatusText(state, settings),
                     transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },

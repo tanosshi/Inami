@@ -95,7 +95,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
                 _states.update { it - key }
                 throw error
             } catch (error: Throwable) {
-                setState(key, MissingSongRecoveryState.Failed(error.toUserMessage("Could not bring this song back.")))
+                setState(key, MissingSongRecoveryState.Failed(error.toUserMessage("Couldn't bring this song back.")))
             } finally {
                 jobs.remove(key)
             }

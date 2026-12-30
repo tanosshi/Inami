@@ -1,11 +1,7 @@
 package com.tanos.inami.feature.shell.settings.accounts
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,31 +30,19 @@ internal fun rememberTurnOnYouTube(viewModel: SettingsViewModel = hiltViewModel(
     val then = pending
     LaunchedEffect(then != null) { if (then != null) haptic.sectionOpen() }
     if (then != null) {
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            icon = { Icon(YouTubeLogo, contentDescription = null) },
-            title = { Text(stringResource(R.string.settings_turn_on_youtube)) },
-            text = {
-                Text(
-                    stringResource(R.string.settings_online_search_and_streaming_use_youtube),
-                )
+        InamiConfirmDialog(
+            title = stringResource(R.string.settings_turn_on_youtube),
+            text = stringResource(R.string.settings_online_search_and_streaming_use_youtube),
+            confirmLabel = stringResource(R.string.shell_turn_on),
+            onConfirm = {
+                pending = null
+                health.turnOn(FeatureId.YOUTUBE) {
+                    viewModel.setStreamingEnabled(true)
+                    then()
+                }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        pending = null
-                        health.turnOn(FeatureId.YOUTUBE) {
-                            viewModel.setStreamingEnabled(true)
-                            then()
-                        }
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(stringResource(R.string.shell_turn_on)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pending = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
-            },
+            onDismiss = { pending = null },
+            icon = YouTubeLogo,
         )
     }
     return remember { { pending = it } }

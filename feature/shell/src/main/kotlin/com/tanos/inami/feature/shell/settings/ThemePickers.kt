@@ -577,7 +577,7 @@ private fun CustomAccentSheet(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.settings_custom_accent), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.settings_custom_accent), style = MaterialTheme.typography.headlineSmallEmphasized)
                 Text(
                     text = stringResource(R.string.settings_inami_builds_the_palette_from_this_colour),
                     style = MaterialTheme.typography.bodyMedium,

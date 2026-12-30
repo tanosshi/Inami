@@ -122,7 +122,7 @@ internal fun rememberPlaylistFileImporter(
         if (uri != null) scope.launch {
             runCatching { withContext(Dispatchers.IO) { readPlaylistFile(context, uri, currentName()) } }
                 .onSuccess { (playlistName, sourceName, content) -> currentImport(playlistName, sourceName, content) }
-                .onFailure { currentError(it.userMessage ?: "The selected file could not be read") }
+                .onFailure { currentError(it.userMessage ?: "The selected file couldn't be read") }
         }
     }
     return remember(launcher) { { launcher.launch(PlaylistMimeTypes) } }
@@ -133,7 +133,7 @@ private fun readPlaylistFile(context: Context, uri: Uri, typedName: String): Tri
         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         ?: "Imported playlist.m3u"
     val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        ?: error("The selected file could not be read")
+        ?: error("The selected file couldn't be read")
     val playlistName = typedName.ifBlank { sourceName.substringBeforeLast('.').ifBlank { "Imported playlist" } }
     return Triple(playlistName, sourceName, content)
 }

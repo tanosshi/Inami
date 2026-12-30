@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.Button
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -223,7 +224,7 @@ private fun TaildriveStartFolderDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
-        title = { Text(stringResource(R.string.settings_start_folder)) },
+        title = { Text(stringResource(R.string.settings_start_folder), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -249,7 +250,7 @@ private fun TaildriveStartFolderDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     haptic.quickClick()
                     viewModel.saveStartFolder(input)

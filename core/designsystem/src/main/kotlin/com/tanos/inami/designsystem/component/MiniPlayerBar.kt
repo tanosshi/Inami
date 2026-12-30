@@ -484,7 +484,7 @@ private fun emergingArtworkShape(size: Dp, travelPx: Float): Shape {
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
     playbackError != null -> com.tanos.inami.model.PlaybackErrorSummary.from(playbackError.orEmpty()).title
-    isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
+    isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM -> "Buffering stream…"
     else -> artist
 }
 

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.AppMessages
 import com.tanos.inami.data.SongTrimRepository
 import android.content.Context
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -219,10 +220,9 @@ fun SongActionsSheet(
             onOpenArtist == null -> Unit
             online && onOpenArtistByName != null -> onOpenArtistByName(name)
             else -> {
-                val appContext = context.applicationContext
                 viewModel.goToArtist(name, onFound = onOpenArtist) {
                     onOpenArtistByName?.invoke(name)
-                        ?: Toast.makeText(appContext, "$name isn't in your library.", Toast.LENGTH_SHORT).show()
+                        ?: AppMessages.show("$name isn't in your library.")
                 }
             }
         }
@@ -259,9 +259,8 @@ fun SongActionsSheet(
         },
         onOpenAlbum = onOpenAlbum?.let { open ->
             {
-                val appContext = context.applicationContext
                 viewModel.goToAlbum(song, onFound = open) {
-                    Toast.makeText(appContext, ALBUM_NOT_FOUND, Toast.LENGTH_SHORT).show()
+                    AppMessages.show(ALBUM_NOT_FOUND)
                 }
             }
         },
@@ -275,8 +274,7 @@ fun SongActionsSheet(
             onDownload != null -> onDownload
             viewModel.canDownload(song) -> {
                 {
-                    val appContext = context.applicationContext
-                    viewModel.download(song) { message -> Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
+                    viewModel.download(song) { message -> AppMessages.show(message) }
                 }
             }
             else -> null
@@ -284,9 +282,13 @@ fun SongActionsSheet(
         onRingtone = {
             val appContext = context.applicationContext
             viewModel.saveAsRingtone(appContext, song) { saved ->
-                val message = if (saved) "Saved. Pick it under Phone ringtone." else "This song could not be saved as a ringtone."
-                Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
-                if (saved) openSoundSettings(context)
+                if (saved) {
+                    // Android's own settings cover Inami now, so only a toast is seen there.
+                    Toast.makeText(appContext, "Saved. Pick it under Phone ringtone.", Toast.LENGTH_LONG).show()
+                    openSoundSettings(context)
+                } else {
+                    AppMessages.show("Couldn't save this song as a ringtone.")
+                }
             }
         }.takeIf { canSaveRingtones && !online && song.source == SongSource.LOCAL },
         onAddToQueue = onAddToQueue,

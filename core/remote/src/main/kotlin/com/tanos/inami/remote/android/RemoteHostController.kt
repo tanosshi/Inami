@@ -164,7 +164,7 @@ class RemoteHostController @Inject constructor(
         val intent = Intent(context, RemoteHostService::class.java)
         if (enabled && settingsStore.settings.value.keepAvailableInBackground && currentStatus.value.running) {
             try { context.startForegroundService(intent) }
-            catch (_: Exception) { currentStatus.value = currentStatus.value.copy(error = "Background availability could not be started") }
+            catch (_: Exception) { currentStatus.value = currentStatus.value.copy(error = "Background availability couldn't be started") }
         } else context.stopService(intent)
     }
 

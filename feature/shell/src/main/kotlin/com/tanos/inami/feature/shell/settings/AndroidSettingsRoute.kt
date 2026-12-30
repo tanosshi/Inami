@@ -174,4 +174,4 @@ private fun rememberAccountActions(
     }
 }
 
-private const val COOKIE_FILE_PROBLEM = "The selected cookies file could not be read."
+private const val COOKIE_FILE_PROBLEM = "The selected cookies file couldn't be read."

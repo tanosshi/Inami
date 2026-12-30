@@ -1,12 +1,13 @@
 package com.tanos.inami.feature.library.playlist
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Button
+import com.tanos.inami.designsystem.component.InamiSheet
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PlaylistRemove
+import androidx.compose.material.icons.Icons
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,8 +35,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.ResolveLogEntry
-import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.util.keyedUniquely
 
 @Composable
@@ -78,7 +77,7 @@ private fun PlaylistNameDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             OutlinedTextField(
                 value = field,
@@ -91,61 +90,8 @@ private fun PlaylistNameDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = ::submit, enabled = field.text.isNotBlank() && !submitted, shapes = ButtonDefaults.shapes()) { Text(action) }
+            Button(onClick = ::submit, enabled = field.text.isNotBlank() && !submitted, shapes = ButtonDefaults.shapes()) { Text(action) }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-        },
-    )
-}
-
-@Composable
-internal fun ChangeCoverDialog(
-    detail: PlaylistDetailState,
-    onSetCover: (String?) -> Unit,
-    onPickImage: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val coverChoices = (
-        detail.tracks.mapNotNull { it.artworkUri } +
-            detail.onlineTracks.mapNotNull { it.thumbnailUrl }
-        ).distinct().take(12)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Change cover") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (coverChoices.isNotEmpty()) {
-                    Text("Pick a song cover", style = MaterialTheme.typography.labelLarge)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(coverChoices, key = { it }) { uri ->
-                            ArtworkImage(
-                                model = uri,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clickable {
-                                        onSetCover(uri)
-                                        onDismiss()
-                                    },
-                                shape = InamiArtworkShapes.thumbnail,
-                            )
-                        }
-                    }
-                }
-                TextButton(onClick = onPickImage, shapes = ButtonDefaults.shapes()) {
-                    Text("Pick an image from this device")
-                }
-                if (detail.playlist?.customArtworkUri != null) {
-                    TextButton(onClick = {
-                        onSetCover(null)
-                        onDismiss()
-                    },
-                        shapes = ButtonDefaults.shapes(),) { Text("Remove custom cover") }
-                }
-            }
-        },
-        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         },
@@ -154,60 +100,46 @@ internal fun ChangeCoverDialog(
 
 @Composable
 internal fun RemoveSongsDialog(text: String, onRemove: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Remove selected songs?") },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = onRemove, shapes = ButtonDefaults.shapes()) {
-                Text("Remove", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-        },
+    InamiConfirmDialog(
+        title = "Remove selected songs?",
+        text = text,
+        confirmLabel = "Remove",
+        onConfirm = onRemove,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.PlaylistRemove,
+        destructive = true,
     )
 }
 
 @Composable
-internal fun DeletePlaylistDialog(text: String, onDelete: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Delete playlist?") },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = {
-                onDismiss()
-                onDelete()
-            },
-                shapes = ButtonDefaults.shapes(),) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+internal fun DeletePlaylistDialog(name: String?, text: String, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    InamiConfirmDialog(
+        title = if (name.isNullOrBlank()) "Delete playlist?" else "Delete “$name”?",
+        text = text,
+        confirmLabel = "Delete",
+        onConfirm = {
+            onDismiss()
+            onDelete()
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.Delete,
+        destructive = true,
     )
 }
 
 @Composable
 internal fun ResolveLogsDialog(resolveLogs: List<ResolveLogEntry>, onDismiss: () -> Unit) {
     val newestLogs = remember(resolveLogs) { resolveLogs.keyedUniquely(::resolveLogStableKey).asReversed() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Resolve logs") },
-        text = {
-            LazyColumn {
-                items(newestLogs, key = { it.key }) { (_, entry) ->
-                    Text(
-                        text = entry.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (entry.isError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.padding(vertical = 2.dp),
-                    )
-                }
+    InamiSheet(title = "Search log", onDismiss = onDismiss, scrollable = false) {
+        LazyColumn {
+            items(newestLogs, key = { it.key }) { (_, entry) ->
+                Text(
+                    text = entry.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (entry.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Done") } },
-    )
+        }
+    }
 }

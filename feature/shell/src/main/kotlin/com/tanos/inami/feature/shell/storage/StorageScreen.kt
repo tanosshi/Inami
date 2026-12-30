@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.storage
 
+import com.tanos.inami.feature.shell.settings.EmptyBinDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -298,8 +299,7 @@ private fun StorageScreen(
         )
     }
     if (confirmEmptyBin && snapshot != null) {
-        EmptyBinDialog(
-            music = snapshot.music,
+        EmptyBinDialog(snapshot.music.recycledSongs, snapshot.music.recycledBytes,
             onConfirm = {
                 confirmEmptyBin = false
                 viewModel.emptyRecyclingBin()
@@ -740,34 +740,6 @@ private fun CleanConfirmDialog(items: List<CleanableItem>, onConfirm: () -> Unit
         },
         dismissButton = {
             TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
-        },
-    )
-}
-
-@Composable
-private fun EmptyBinDialog(music: MusicFootprint, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val haptic = LocalHapticController.current
-    val colors = MaterialTheme.colorScheme
-    LaunchedEffect(Unit) { haptic.elasticBounce() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.DeleteForever, contentDescription = null, tint = colors.error) },
-        title = { Text(stringResource(R.string.storage_empty_the_recycling_bin)) },
-        text = {
-            Text(
-                stringResource(R.string.storage_will_be_deleted_from_your_phone_for, songCount(music.recycledSongs), formatBytes(context, music.recycledBytes)),
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = { haptic.quickClick(); onConfirm() },
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-            ) { Text(stringResource(R.string.storage_delete_for_good)) }
-        },
-        dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.storage_keep_them)) }
         },
     )
 }

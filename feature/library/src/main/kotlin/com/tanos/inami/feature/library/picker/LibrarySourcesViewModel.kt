@@ -121,7 +121,7 @@ class LibrarySourcesViewModel @Inject constructor(
         current.copy(audioIndex = index)
     }
         .catch { error ->
-            _message.value = error.userMessage ?: "Could not load library sources"
+            _message.value = error.userMessage ?: "Couldn't load library sources"
             emit(LibrarySourcesUiState(loading = false, scan = ScanState.Error(error.userMessage ?: "Unavailable")))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibrarySourcesUiState())
@@ -202,7 +202,7 @@ class LibrarySourcesViewModel @Inject constructor(
 
     private suspend fun rescan(source: ScanSource?, quiet: Boolean) {
         when (val result = libraryRepository.rescan(source)) {
-            is InamiResult.Error -> _message.value = result.throwable.userMessage ?: "Could not start a scan"
+            is InamiResult.Error -> _message.value = result.throwable.userMessage ?: "Couldn't start a scan"
             else -> if (!quiet) _message.value = "Scan started"
         }
     }
@@ -213,7 +213,7 @@ class LibrarySourcesViewModel @Inject constructor(
             withContext(NonCancellable) {
                 mutations.withLock {
                     runCatching { block() }.onFailure { error ->
-                        _message.value = error.userMessage ?: "Could not update library sources"
+                        _message.value = error.userMessage ?: "Couldn't update library sources"
                     }
                 }
             }

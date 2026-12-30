@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.streaming.search
 
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.Icons
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -8,13 +11,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,7 +57,6 @@ fun SearchScreen(
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
     recognitionViewModel: SongRecognitionViewModel = hiltViewModel(),
 ) {
-    val haptic = LocalHapticController.current
     val state by searchViewModel.uiState.collectAsStateWithLifecycle()
     val queryText by searchViewModel.queryText.collectAsStateWithLifecycle()
     val downloadState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
@@ -121,20 +119,13 @@ fun SearchScreen(
     }
 
     pendingDownload?.let {
-        AlertDialog(
-            onDismissRequest = { pendingDownload = null },
-            title = { Text("Choose a download folder") },
-            text = { Text(downloadState.folderProblem?.takeIf { it != DownloadFolderProblem.NOT_CHOSEN }?.let { "${it.reason} Choose where songs should be saved." } ?: "Select where songs downloaded from online search should be saved.") },
-            confirmButton = {
-                TextButton(onClick = { haptic.quickClick(); downloadTreePicker.launch(downloadFolderPickerStart(downloadState.downloadTreeUri)) }, shapes = ButtonDefaults.shapes()) {
-                    Text("Choose folder")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { haptic.quickClick(); pendingDownload = null }, shapes = ButtonDefaults.shapes()) {
-                    Text("Cancel")
-                }
-            },
+        InamiConfirmDialog(
+            title = "Choose a download folder",
+            text = downloadState.folderProblem?.takeIf { it != DownloadFolderProblem.NOT_CHOSEN }?.let { "${it.reason} Choose where songs should be saved." } ?: "Select where songs downloaded from online search should be saved.",
+            confirmLabel = "Choose folder",
+            onConfirm = { downloadTreePicker.launch(downloadFolderPickerStart(downloadState.downloadTreeUri)) },
+            onDismiss = { pendingDownload = null },
+            icon = Icons.Rounded.FolderOpen,
         )
     }
 

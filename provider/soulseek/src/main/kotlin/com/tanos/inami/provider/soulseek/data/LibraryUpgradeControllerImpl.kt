@@ -103,7 +103,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
                 _state.update {
                     it.copy(
                         phase = if (it.items.isEmpty()) LibraryUpgradePhase.IDLE else LibraryUpgradePhase.READY,
-                        scanError = error.toUserMessage("Could not read your library"),
+                        scanError = error.toUserMessage("Couldn't read your library"),
                     )
                 }
             }

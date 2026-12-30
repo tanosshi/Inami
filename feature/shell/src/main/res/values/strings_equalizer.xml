@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="eq_auto_title">Sound that switches itself</string>
+    <string name="eq_auto_switch">Switch automatically</string>
+    <string name="eq_auto_switch_detail">Uses the saved sound below when it fits</string>
+    <string name="eq_auto_saved">Saved</string>
+    <string name="eq_auto_save_for">Save this sound for</string>
+    <string name="eq_auto_connected">Connected now</string>
+    <string name="eq_auto_album_playing">Album playing now</string>
+    <string name="eq_auto_artist_playing">Artist playing now</string>
+    <string name="eq_auto_replaces">%1$s · replaces the saved sound</string>
+    <string name="eq_auto_something_else">Something else</string>
+    <string name="eq_auto_something_else_detail">Pick from your library</string>
+    <string name="eq_auto_pick_title">Save this sound for</string>
+    <string name="eq_auto_artists">Artists</string>
+    <string name="eq_auto_albums">Albums</string>
+    <string name="eq_auto_search">Search your library</string>
+    <string name="eq_auto_nothing">Nothing matches</string>
+    <string name="eq_auto_update">Use the current sound</string>
+    <string name="eq_auto_more">More for %1$s</string>
+    <string name="eq_target_speaker">Speaker or output</string>
+    <string name="eq_target_headphones">Headphones</string>
+    <string name="eq_target_bluetooth">Bluetooth</string>
+    <string name="eq_target_usb">USB audio</string>
+    <string name="eq_target_album">Album</string>
+    <string name="eq_target_artist">Artist</string>
+    <string name="eq_fidelity_exact">Exact copy</string>
+    <string name="eq_fidelity_same">Sounds the same</string>
+    <string name="eq_fidelity_close">Close match</string>
+    <string name="eq_fidelity_partial">Some parts are missing</string>
+    <string name="eq_fidelity_unsupported">Not supported</string>
+    <string name="eq_value_q">Width (Q)</string>
+    <string name="eq_value_bandwidth">Bandwidth</string>
+    <plurals name="eq_import_presets">
+        <item quantity="one">%1$s · %2$d preset</item>
+        <item quantity="other">%1$s · %2$d presets</item>
+    </plurals>
+</resources>

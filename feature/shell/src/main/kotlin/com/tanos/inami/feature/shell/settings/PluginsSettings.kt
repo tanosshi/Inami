@@ -693,7 +693,7 @@ private fun AddressDialog(
     AlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
         icon = { Icon(icon, contentDescription = null) },
-        title = { Text(title) },
+        title = { Text(title, style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

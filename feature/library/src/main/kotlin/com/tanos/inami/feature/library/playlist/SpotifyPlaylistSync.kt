@@ -168,7 +168,7 @@ internal class SpotifyPlaylistSync(
                     if (existing != null) add("already in your library, updated")
                     if (matchedUris.size < songs) add("${matchedUris.size} of $songs songs matched")
                     if (searchQueue.isNotEmpty()) add("${searchQueue.size} not searched yet, refresh later")
-                    if (snapshot.skippedTracks > 0) add("${snapshot.skippedTracks} could not be read from Spotify")
+                    if (snapshot.skippedTracks > 0) add("${snapshot.skippedTracks} couldn't be read from Spotify")
                     if (combined > 0) add("duplicate songs combined")
                 }.joinToString(" · ").ifEmpty { null },
             )

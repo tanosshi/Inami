@@ -20,9 +20,10 @@ class RecyclingBinViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
 ) : ViewModel() {
 
-    val songs: StateFlow<List<Song>> =
+    /** Null until the bin was read, so a full bin never looks empty for a moment. */
+    val songs: StateFlow<List<Song>?> =
         recyclingBin.observeRecycled()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun restore(songId: Long) {
         viewModelScope.launch { recyclingBin.restore(listOf(songId)) }
@@ -31,10 +32,10 @@ class RecyclingBinViewModel @Inject constructor(
     fun purge(songId: Long) = deviceDelete.delete(listOf(songId))
 
     fun restoreAll() {
-        viewModelScope.launch { recyclingBin.restore(songs.value.map { it.id }) }
+        viewModelScope.launch { recyclingBin.restore(songs.value.orEmpty().map { it.id }) }
     }
 
-    fun emptyNow() = deviceDelete.delete(songs.value.map { it.id })
+    fun emptyNow() = deviceDelete.delete(songs.value.orEmpty().map { it.id })
 
     fun grantFolderAccess(treeUri: String) {
         viewModelScope.launch { runCatching { libraryRepository.addSafTree(treeUri) } }

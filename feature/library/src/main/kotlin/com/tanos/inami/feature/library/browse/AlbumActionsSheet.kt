@@ -1,9 +1,11 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.AppMessages
+import androidx.compose.material.icons.rounded.Delete
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -12,11 +14,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,37 +167,23 @@ private fun LibraryCollectionActionsSheet(
     }
 
     if (showDeleteConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text(deleteTitle) },
-            text = {
-                Text(
-                    deleteMessage(loadedSongs.size) + " " +
-                        com.tanos.inami.app.deleteOutcomeText(loadedSongs.size, com.tanos.inami.app.LocalRecycleBinEnabled.current),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val appContext = context.applicationContext
-                        viewModel.recycle(loadedSongs.mapTo(linkedSetOf(), Song::id)) { deleted ->
-                            if (!deleted) {
-                                Toast.makeText(appContext, "Couldn't delete the songs of \"$title\".", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                        showDeleteConfirmation = false
-                        onDismiss()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Delete")
+        InamiConfirmDialog(
+            title = deleteTitle,
+            text = deleteMessage(loadedSongs.size) + " " +
+            com.tanos.inami.app.deleteOutcomeText(loadedSongs.size, com.tanos.inami.app.LocalRecycleBinEnabled.current),
+            confirmLabel = "Delete",
+            onConfirm = {
+                viewModel.recycle(loadedSongs.mapTo(linkedSetOf(), Song::id)) { deleted ->
+                    if (!deleted) {
+                        AppMessages.show("Couldn't delete the songs of “$title”.")
+                    }
                 }
+                showDeleteConfirmation = false
+                onDismiss()
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmation = false }, shapes = ButtonDefaults.shapes()) {
-                    Text("Cancel")
-                }
-            },
+            onDismiss = { showDeleteConfirmation = false },
+            icon = Icons.Rounded.Delete,
+            destructive = true,
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.soulseek.ui.community
 
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -112,23 +111,18 @@ internal fun SoulseekThreadScreen(peer: String, onNavigateUp: () -> Unit, viewMo
     LaunchedEffect(messages?.size) { if (messages != null) viewModel.markRead() }
 
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
-            title = { Text("Clear this conversation?") },
-            text = { Text("Messages with $peer are removed from this phone. They can't be brought back.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        confirmClear = false
-                        viewModel.clear()
-                        onNavigateUp()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Clear") }
+        InamiConfirmDialog(
+            title = "Clear this conversation?",
+            text = "Messages with $peer are removed from this phone. They can't be brought back.",
+            confirmLabel = "Clear",
+            onConfirm = {
+                confirmClear = false
+                viewModel.clear()
+                onNavigateUp()
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+            onDismiss = { confirmClear = false },
+            icon = Icons.Rounded.DeleteSweep,
+            destructive = true,
         )
     }
 

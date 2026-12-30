@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.screens
 
+import androidx.compose.material.icons.rounded.Delete
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,15 +19,11 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -306,29 +304,18 @@ fun ArtistLibraryScreen(
         )
     }
     if (showRemoveWarning) {
-        AlertDialog(
-            onDismissRequest = { showRemoveWarning = false },
-            title = { Text("Remove all songs?") },
-            text = {
-                Text(
-                    (if (state.songs.size == 1) "The only song by $artistName. " else "All ${countOf(state.songs.size, "song")} by $artistName. ") +
-                        com.tanos.inami.app.deleteOutcomeText(state.songs.size, com.tanos.inami.app.LocalRecycleBinEnabled.current),
-                )
+        InamiConfirmDialog(
+            title = "Remove all songs?",
+            text = (if (state.songs.size == 1) "The only song by $artistName. " else "All ${countOf(state.songs.size, "song")} by $artistName. ") +
+            com.tanos.inami.app.deleteOutcomeText(state.songs.size, com.tanos.inami.app.LocalRecycleBinEnabled.current),
+            confirmLabel = "Remove",
+            onConfirm = {
+                showRemoveWarning = false
+                viewModel.removeAllFromLibrary()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showRemoveWarning = false
-                        viewModel.removeAllFromLibrary()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Remove")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveWarning = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
+            onDismiss = { showRemoveWarning = false },
+            icon = Icons.Rounded.Delete,
+            destructive = true,
         )
     }
 }

@@ -1,6 +1,11 @@
 package com.tanos.inami.feature.shell
 
-import android.widget.Toast
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.Alignment
+import com.tanos.inami.designsystem.component.AppMessageHost
+import com.tanos.inami.designsystem.component.AppMessages
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.diagnostics.ProfiledDiagnosticsHost
@@ -53,6 +58,7 @@ fun InamiAppContent(
     onNotificationActionConsumed: () -> Unit = {},
     onContentComposed: () -> Unit = {},
     onFirstFrameRendered: () -> Unit = {},
+    overlay: @Composable () -> Unit = {},
     appViewModel: AppViewModel = hiltViewModel(),
     albumColorViewModel: AlbumColorViewModel = hiltViewModel(),
     remoteClientViewModel: RemoteClientViewModel = hiltViewModel(),
@@ -77,10 +83,9 @@ fun InamiAppContent(
         appViewModel.onFirstFrameRendered()
     }
 
-    val messageContext = LocalContext.current
     LaunchedEffect(appViewModel) {
         withFrameNanos { }
-        appViewModel.messages.collect { Toast.makeText(messageContext, it, Toast.LENGTH_SHORT).show() }
+        appViewModel.messages.collect (AppMessages::show)
     }
 
     // Detect audio-permission grants/revokes made in system settings while the app was backgrounded.
@@ -154,6 +159,11 @@ fun InamiAppContent(
                 }
             }
             FeatureSheetHost()
+            overlay()
+        }
+        Box(Modifier.fillMaxSize()) {
+            // Clears the mini player and the navigation bar's own row.
+            AppMessageHost(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
         }
         ProfiledDiagnosticsHost()
         if (TestersBuild.enabled) PerfHudOverlay()

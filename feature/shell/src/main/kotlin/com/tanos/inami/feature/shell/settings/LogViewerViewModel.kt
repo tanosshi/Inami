@@ -53,7 +53,7 @@ class LogViewerViewModel @Inject constructor(
             _loading.value = true
             withContext(Dispatchers.IO) {
                 _crashReports.value = CrashReports.list(context)
-                _lines.value = runCatching(::readAppLog).getOrElse { listOf(it.userMessage ?: "Could not read device logs.") }
+                _lines.value = runCatching(::readAppLog).getOrElse { listOf(it.userMessage ?: "Couldn't read device logs.") }
             }
             _loading.value = false
         }

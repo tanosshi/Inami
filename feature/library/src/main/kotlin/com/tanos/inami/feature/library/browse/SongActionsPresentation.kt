@@ -2,22 +2,14 @@
 
 package com.tanos.inami.feature.library.browse
 
-import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
+import com.tanos.inami.designsystem.component.AppMessages
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Delete
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCut
@@ -30,45 +22,19 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RingVolume
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import com.tanos.inami.data.SongOrigin
-import com.tanos.inami.data.origin
-import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.SheetAction
-import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
-import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
-import com.tanos.inami.model.StreamSource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, EditInfo, Download }
 
@@ -110,7 +76,7 @@ internal fun SongActionsPresentation(
     val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
     var page by remember(song.id) { mutableStateOf(SongModalPage.Actions) }
     when (page) {
-        SongModalPage.Properties -> SongPropertiesModal(song, onDismiss) { page = SongModalPage.Actions }
+        SongModalPage.Properties -> SongPropertiesSheet(song, onDismiss) { page = SongModalPage.Actions }
         SongModalPage.ConfirmDelete -> SongDeleteDialogs(
             song = song,
             onDelete = onDelete,
@@ -261,7 +227,6 @@ internal fun SongDeleteDialogs(
     onDone: () -> Unit,
 ) {
     val localFiles = com.tanos.inami.app.LocalBackendUiPolicy.current.localFiles
-    val appContext = LocalContext.current.applicationContext
     var deleting by remember(song.id) { mutableStateOf(false) }
     var recyclingFailed by remember(song.id) { mutableStateOf(false) }
     if (recyclingFailed) {
@@ -286,7 +251,7 @@ internal fun SongDeleteDialogs(
                         localFiles -> recyclingFailed = true
                         // Another device's songs can only go to its recycle bin, never be deleted from here.
                         else -> {
-                            Toast.makeText(appContext, "Couldn't delete \"${song.title}\" on the other device.", Toast.LENGTH_LONG).show()
+                            AppMessages.show("Couldn't delete “${song.title}” on the other device.")
                             onDone()
                         }
                     }
@@ -297,129 +262,29 @@ internal fun SongDeleteDialogs(
 }
 
 @Composable
-private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () -> Unit) {
-    val origin = rememberOrigin(song)
-    val haptic = LocalHapticController.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp, 8.dp, 20.dp, 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Song properties", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                InamiTooltip("Back to actions") {
-                    IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Back to actions") }
-                }
-            }
-            Surface(shape = cardShapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ArtworkImage(song.artworkUri, null, Modifier.size(88.dp))
-                    Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                        Text(song.title, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            Text("Details", style = MaterialTheme.typography.titleMedium)
-            SelectionContainer {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    song.detailRows(origin).forEach { (label, value) -> PropertyRow(label, value) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ConfirmDeleteModal(song: Song, enabled: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(if (com.tanos.inami.app.LocalRecycleBinEnabled.current) "Move song to recycling bin?" else "Delete song for good?")
-        },
-        text = {
-            Text("“${song.title}”. ${com.tanos.inami.app.deleteOutcomeText(1, com.tanos.inami.app.LocalRecycleBinEnabled.current)}")
-        },
-        confirmButton = {
-            Button(onClick = { haptic.successPulse(); onConfirm() }, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Delete") }
-        },
-        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+    val recycles = com.tanos.inami.app.LocalRecycleBinEnabled.current
+    InamiConfirmDialog(
+        title = if (recycles) "Move “${song.title}” to the recycling bin?" else "Delete “${song.title}” for good?",
+        text = com.tanos.inami.app.deleteOutcomeText(1, recycles),
+        confirmLabel = if (recycles) "Move to bin" else "Delete",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.Delete,
+        destructive = true,
+        confirmEnabled = enabled,
     )
 }
 
 @Composable
 private fun ConfirmForceDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Recycling failed", color = MaterialTheme.colorScheme.error) },
-        text = { Text("Could not move \"${song.title}\" to the recycling bin. Would you like to force delete it from the device permanently?") },
-        confirmButton = {
-            Button(
-                onClick = { haptic.successPulse(); onConfirm() },
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-                shapes = ButtonDefaults.shapes(),
-            ) {
-                Text("Force Delete")
-            }
-        },
-        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+    InamiConfirmDialog(
+        title = "Delete “${song.title}” for good?",
+        text = "It couldn't be moved to the recycling bin. You can delete it from this device instead, but that can't be undone.",
+        confirmLabel = "Delete for good",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.DeleteForever,
+        destructive = true,
     )
-}
-
-@Composable
-private fun PropertyRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, modifier = Modifier.padding(start = 24.dp).weight(1f, fill = false), maxLines = 8, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Null for the moment it takes to ask Android where the file lies. */
-@Composable
-private fun rememberOrigin(song: Song): SongOrigin? {
-    val context = LocalContext.current.applicationContext
-    return produceState<SongOrigin?>(null, song) { value = withContext(Dispatchers.IO) { song.origin(context) } }.value
-}
-
-private fun Song.detailRows(origin: SongOrigin?): List<Pair<String, String>> = buildList {
-    if (album.isNotBlank()) add("Album" to album)
-    if (durationMs > 0) add("Duration" to formatDuration(durationMs))
-    if (trackNumber > 0) add("Track number" to trackNumber.toString())
-    if (discNumber > 0) add("Disc" to discNumber.toString())
-    if (year > 0) add("Year" to year.toString())
-    if (genres.isNotEmpty()) add("Genres" to genres.joinToString(", "))
-    mimeType?.let { add("Format" to it) }
-    bitrate?.takeIf { it > 0 }?.let { add("Bitrate" to "${it / 1_000} kbps") }
-    sampleRate?.takeIf { it > 0 }?.let { add("Sample rate" to sampleRateLabel(it, mimeType)) }
-    if (sizeBytes > 0) add("File size" to formatBytes(sizeBytes))
-    trackGainDb?.let { add("Track gain" to "${rounded(it)} dB") }
-    albumGainDb?.let { add("Album gain" to "${rounded(it)} dB") }
-    streamSourceBackend?.takeIf { it != StreamSource.SERVER }?.let { add("Stream backend" to it.name) }
-    origin?.let { add(it.label to it.value) }
-}
-
-private fun formatDuration(durationMs: Long): String {
-    val seconds = durationMs / 1_000
-    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-}
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1_073_741_824 -> "${rounded(bytes / 1_073_741_824.0)} GB"
-    bytes >= 1_048_576 -> "${rounded(bytes / 1_048_576.0)} MB"
-    bytes >= 1_024 -> "${bytes / 1_024} KB"
-    else -> "$bytes B"
-}
-
-private fun rounded(value: Double): String = ((value * 100).toLong() / 100.0).toString()
-
-private fun sampleRateLabel(sampleRate: Int, mimeType: String?): String {
-    val dsd = mimeType?.lowercase()?.let { "dsf" in it || "dff" in it || "dsd" in it } == true || sampleRate > 1_000_000
-    if (!dsd) return "${"%.1f".format(sampleRate / 1000.0)} kHz"
-    val multiple = if (sampleRate % 44_100 == 0) sampleRate / 44_100 else sampleRate / 48_000
-    return "DSD$multiple · ${"%.4f".format(sampleRate / 1_000_000.0)} MHz"
 }

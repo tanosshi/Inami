@@ -21,7 +21,7 @@
         <item quantity="other">%1$d days ago</item>
     </plurals>
     <string name="studio_restore">Bring back as a look</string>
-    <string name="studio_delete_forever">Delete forever</string>
+    <string name="studio_delete_forever">Delete for good</string>
     <string name="studio_change_something">Not saved yet</string>
     <string name="studio_saving">Saving…</string>
     <string name="studio_all_changes_saved">All changes saved</string>
@@ -29,4 +29,10 @@
     <string name="studio_save_as_a_new_look">Save as a new look</string>
     <string name="studio_rename_look">Rename look</string>
     <string name="studio_start_over">Start over with this layout</string>
+    <string name="studio_delete_question">Delete “%1$s” for good?</string>
+    <string name="studio_cannot_undo">This can\'t be undone.</string>
+    <plurals name="studio_empty_question">
+        <item quantity="one">Delete %1$d look for good?</item>
+        <item quantity="other">Delete %1$d looks for good?</item>
+    </plurals>
 </resources>

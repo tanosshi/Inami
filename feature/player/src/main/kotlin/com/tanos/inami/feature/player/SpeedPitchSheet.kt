@@ -98,7 +98,7 @@ internal fun SpeedPitchPanel(
 
     RevealColumn(modifier, spacing = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Speed and pitch", style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
+            Text("Speed and pitch", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.weight(1f))
             TextButton(
                 onClick = {
                     haptic.successPulse()

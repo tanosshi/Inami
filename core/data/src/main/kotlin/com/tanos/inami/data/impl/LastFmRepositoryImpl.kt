@@ -752,7 +752,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             pendingProfile = null
             pendingVerification = null
             configProvider.updateSessionKey(sessionStore.profile.value?.sessionKey)
-            val error = IllegalStateException("Last.fm session could not be saved on this device")
+            val error = IllegalStateException("Last.fm session couldn't be saved on this device")
             LastFmDebugLog.e("auth/confirm", "Session persistence failed", error)
             return@withContext InamiResult.Error(error)
         }

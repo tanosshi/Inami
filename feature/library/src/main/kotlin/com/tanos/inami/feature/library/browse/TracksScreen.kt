@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.library.browse
 
 
+import androidx.compose.material.icons.rounded.Delete
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -13,11 +15,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -168,23 +165,18 @@ fun TracksScreen(
     }
 
     if (showDeleteConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text("Delete selected songs?") },
-            text = { Text(com.tanos.inami.app.deleteOutcomeText(selection.selectedIds.size, com.tanos.inami.app.LocalRecycleBinEnabled.current)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        actionsViewModel.recycle(selection.selectedIds)
-                        showDeleteConfirmation = false
-                        selection.clear()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        InamiConfirmDialog(
+            title = "Delete selected songs?",
+            text = com.tanos.inami.app.deleteOutcomeText(selection.selectedIds.size, com.tanos.inami.app.LocalRecycleBinEnabled.current),
+            confirmLabel = "Delete",
+            onConfirm = {
+                actionsViewModel.recycle(selection.selectedIds)
+                showDeleteConfirmation = false
+                selection.clear()
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmation = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
+            onDismiss = { showDeleteConfirmation = false },
+            icon = Icons.Rounded.Delete,
+            destructive = true,
         )
     }
 }

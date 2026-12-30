@@ -242,7 +242,7 @@ class EqualizerViewModel @Inject constructor(
             pendingExport = io.pendingExport,
             message = io.message,
             errorMessage = if (base.equalizer.activePresetMissing) {
-                "The selected preset could not be loaded. Flat was restored."
+                "The selected preset couldn't be loaded. Flat was restored."
             } else {
                 null
             },

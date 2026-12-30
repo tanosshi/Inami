@@ -1,6 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
-import android.widget.Toast
+import com.tanos.inami.designsystem.component.AppMessages
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -251,13 +250,12 @@ fun GenreDetailScreen(
     viewModel: GenreDetailViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(genreId, genreName) { viewModel.setGenre(genreId, genreName) }
-    val context = LocalContext.current
     val currentOnSongClick by rememberUpdatedState(onSongClick)
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 is GenreDetailEvent.PlayLocal -> currentOnSongClick(event.songId)
-                is GenreDetailEvent.Message -> Toast.makeText(context, event.text, Toast.LENGTH_SHORT).show()
+                is GenreDetailEvent.Message -> AppMessages.show(event.text)
             }
         }
     }

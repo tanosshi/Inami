@@ -96,7 +96,7 @@ class BulkPlaylistImportViewModelTest {
             val failed = fixture.viewModel.bulkImportItems.value
                 .first { it.request.playlistId == "PL_retry" }
             assertEquals(BulkPlaylistImportStatus.FAILED, failed.status)
-            assertEquals("Could not import this playlist", failed.error)
+            assertEquals("Couldn't import this playlist", failed.error)
 
             fixture.viewModel.retryBulkPlaylistImport(failed.request.key)
             advanceUntilIdle()

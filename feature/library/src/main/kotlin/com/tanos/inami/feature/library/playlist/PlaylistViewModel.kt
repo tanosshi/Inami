@@ -373,7 +373,7 @@ class PlaylistViewModel @Inject constructor(
                     .onFailure { error ->
                         _youtubeMusicDetail.update { current ->
                             if (current.playlist?.id != playlist.id) current
-                            else current.copy(error = error.userMessage ?: "Could not refresh this playlist.")
+                            else current.copy(error = error.userMessage ?: "Couldn't refresh this playlist.")
                         }
                     }
             } finally {
@@ -451,7 +451,7 @@ class PlaylistViewModel @Inject constructor(
                     }
                 }
                 .onFailure { error ->
-                    updateIfOpen { it.copy(loading = false, error = error.userMessage ?: "Could not load this playlist.") }
+                    updateIfOpen { it.copy(loading = false, error = error.userMessage ?: "Couldn't load this playlist.") }
                 }
         }
     }
@@ -509,7 +509,7 @@ class PlaylistViewModel @Inject constructor(
                 if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                         libraryUpdating = false,
-                        error = error.userMessage ?: "Could not update this playlist in your library.",
+                        error = error.userMessage ?: "Couldn't update this playlist in your library.",
                     )
                 }
             }
@@ -551,7 +551,7 @@ class PlaylistViewModel @Inject constructor(
                 )
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
-                    error.userMessage ?: "Could not open this playlist.",
+                    error.userMessage ?: "Couldn't open this playlist.",
                 )
             }
         }
@@ -577,7 +577,7 @@ class PlaylistViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     _importState.value = PlaylistImportState.Error(
-                        error.userMessage ?: "Could not play this playlist.",
+                        error.userMessage ?: "Couldn't play this playlist.",
                     )
                 }
         }
@@ -623,7 +623,7 @@ class PlaylistViewModel @Inject constructor(
                 onDeleted()
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
-                    error.userMessage ?: "Could not delete this playlist.",
+                    error.userMessage ?: "Couldn't delete this playlist.",
                     title = "Couldn't delete",
                 )
             }
@@ -950,7 +950,7 @@ class PlaylistViewModel @Inject constructor(
                     _importState.value = PlaylistImportState.Complete(playlistId, name.trim(), log)
                 }
                 .onFailure { error ->
-                    _importState.value = PlaylistImportState.Error(error.userMessage ?: "Could not import playlist")
+                    _importState.value = PlaylistImportState.Error(error.userMessage ?: "Couldn't import playlist")
                 }
         }
     }
@@ -987,7 +987,7 @@ class PlaylistViewModel @Inject constructor(
                 throw cancelled
             } catch (error: Throwable) {
                 _spotifyOpen.value = SpotifyPlaylistOpenState(
-                    error = error.userMessage ?: "Could not open this from Spotify.",
+                    error = error.userMessage ?: "Couldn't open this from Spotify.",
                 )
             }
         }
@@ -1206,7 +1206,7 @@ class PlaylistViewModel @Inject constructor(
                 .flowOn(defaultDispatcher)
                 .catch { error ->
                     updateDetailIfCurrent(playlistId) {
-                        it.copy(loaded = true, error = error.userMessage ?: "Could not load playlist details")
+                        it.copy(loaded = true, error = error.userMessage ?: "Couldn't load playlist details")
                     }
                 }
                 .collect { update ->

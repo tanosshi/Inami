@@ -127,7 +127,7 @@ internal fun TrimPanel(
     val motion = InamiMotion.current
     RevealColumn(modifier, spacing = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Trim", style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
+            Text("Trim", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.weight(1f))
             TextButton(onClick = onReset, enabled = state.editable && state.trimmed, shapes = ButtonDefaults.shapes()) {
                 AnimatedContent(state.remembered, transitionSpec = motion.crossfade(), label = "trimReset") {
                     Text(if (it) "Forget" else "Reset")

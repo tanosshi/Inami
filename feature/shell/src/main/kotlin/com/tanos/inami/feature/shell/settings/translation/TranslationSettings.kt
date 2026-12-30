@@ -1,10 +1,9 @@
 package com.tanos.inami.feature.shell.settings.translation
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.Icons
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -26,7 +25,7 @@ import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.designsystem.health.FeatureLineContent
 import com.tanos.inami.designsystem.health.FeatureLineText
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.feature.shell.settings.LanguagePickerDialog
+import com.tanos.inami.feature.shell.settings.LanguagePickerSheet
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsNote
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
@@ -116,7 +115,7 @@ private fun LanguageRow(code: String, onSelect: (String) -> Unit) {
         onClick = { choosing = true },
     )
     if (choosing) {
-        LanguagePickerDialog(
+        LanguagePickerSheet(
             current = code,
             deviceLanguage = deviceLanguage,
             onSelect = {
@@ -212,17 +211,14 @@ private fun UsedEngines(used: List<TranslationProvider>, onChange: (List<Transla
 
 @Composable
 private fun MusixmatchDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_use_musixmatch)) },
-        text = { Text(stringResource(R.string.settings_it_only_translates_lyrics_it_delivered)) },
-        dismissButton = {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_keep_off)) }
-        },
-        confirmButton = {
-            TextButton(onClick = { haptic.toggleSwitch(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_turn_on)) }
-        },
+    InamiConfirmDialog(
+        title = stringResource(R.string.settings_use_musixmatch),
+        text = stringResource(R.string.settings_it_only_translates_lyrics_it_delivered),
+        confirmLabel = stringResource(R.string.shell_turn_on),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.Translate,
+        dismissLabel = stringResource(R.string.settings_keep_off),
     )
 }
 

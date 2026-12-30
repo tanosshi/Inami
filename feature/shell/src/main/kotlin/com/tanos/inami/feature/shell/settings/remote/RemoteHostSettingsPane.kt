@@ -383,7 +383,7 @@ private fun HostDialogs(
             onConfirm = { name -> perform("Couldn't rename this device. Try again") { host.rename(dialog.device.id, name.trim()) } },
             onDismiss = onDismiss,
         )
-        is HostDialog.Access -> AccessDialog(
+        is HostDialog.Access -> AccessSheet(
             device = dialog.device,
             onConfirm = { level, permissions ->
                 perform("Couldn't change access. Try again") { host.changeAccess(dialog.device.id, level, permissions) }

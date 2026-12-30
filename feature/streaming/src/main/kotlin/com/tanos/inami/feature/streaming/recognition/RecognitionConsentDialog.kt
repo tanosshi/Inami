@@ -32,7 +32,7 @@ fun RecognitionConsentDialog(agreeLabel: String, onAgree: () -> Unit, onDismiss:
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
-        title = { Text("Identify songs with Shazam?") },
+        title = { Text("Identify songs with Shazam?", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 ConsentPoint(

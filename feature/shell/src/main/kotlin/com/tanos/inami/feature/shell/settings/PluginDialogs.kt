@@ -89,7 +89,7 @@ internal fun InstallPluginDialog(plugin: AvailablePlugin, onConfirm: () -> Unit,
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { PluginAvatar(remember(entry) { entry.look() }, installed = plugin.installed != null) },
-        title = { Text(if (plugin.installed == null) stringResource(R.string.settings_install, entry.name) else stringResource(R.string.settings_update, entry.name)) },
+        title = { Text(if (plugin.installed == null) stringResource(R.string.settings_install, entry.name) else stringResource(R.string.settings_update, entry.name), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.bodyMedium)
@@ -119,7 +119,7 @@ internal fun DownloadEverythingDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
-        title = { Text(stringResource(R.string.settings_download_everything)) },
+        title = { Text(stringResource(R.string.settings_download_everything), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -170,7 +170,7 @@ internal fun InstalledPluginDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { PluginAvatar(remember(installed, entry) { entry?.look() ?: installed.look() }, installed = true) },
-        title = { Text(installed.name) },
+        title = { Text(installed.name, style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 entry?.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

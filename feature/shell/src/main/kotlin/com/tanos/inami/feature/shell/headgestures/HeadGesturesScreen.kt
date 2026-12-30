@@ -506,7 +506,7 @@ fun HeadGesturesRoute(
         )
     }
     if (showPicker) {
-        BudsPickerDialog(
+        BudsPickerSheet(
             candidates = candidates,
             selected = device,
             onSelect = { picked ->

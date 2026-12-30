@@ -1,8 +1,6 @@
 package com.tanos.inami.feature.library.home
 
-import android.app.DatePickerDialog
-import android.content.Context
-import android.content.DialogInterface
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +39,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -97,12 +94,12 @@ fun ListeningHistoryRoute(
         ListeningHistoryUiState(mode = mode, activeSort = defaultHistorySort(mode))
     }
     val listState = rememberLazyListState()
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val canStream = LocalProviders.current.supports(ProviderCapability.STREAM)
     var sheetSection by remember { mutableStateOf<LibrarySortFilterSection?>(null) }
     var actionSong by remember { mutableStateOf<Song?>(null) }
+    var pickingDate by rememberSaveable { mutableStateOf(false) }
 
     ListeningHistoryScreen(
         mode = mode,
@@ -112,14 +109,7 @@ fun ListeningHistoryRoute(
         onNavigateUp = onNavigateUp,
         onSortClick = { sheetSection = LibrarySortFilterSection.SORT },
         onFilterClick = { sheetSection = LibrarySortFilterSection.FILTER },
-        onDateClick = {
-            showHistoryDatePicker(
-                context = context,
-                selectedDate = state.selectedDate,
-                onSelected = viewModel::selectDate,
-                onClear = viewModel::clearDate,
-            )
-        },
+        onDateClick = { pickingDate = true },
         onRandomClick = viewModel::chooseRandom,
         onSongClick = { entry -> if (entry.fromLastFm) viewModel.playLastFm(entry) else onSongClick(entry.songId) },
         onMoreClick = { entry ->
@@ -156,6 +146,15 @@ fun ListeningHistoryRoute(
         }
     }
 
+    if (pickingDate) {
+        HistoryDateDialog(
+            selectedDate = state.selectedDate,
+            onSelected = viewModel::selectDate,
+            onClear = viewModel::clearDate,
+            onDismiss = { pickingDate = false },
+        )
+    }
+
     sheetSection?.let { initialSection ->
         LibrarySortFilterSheet(
             entityType = when (mode) {
@@ -163,10 +162,7 @@ fun ListeningHistoryRoute(
                 ListeningHistoryMode.MOST_PLAYED -> LibraryEntityType.MOST_HISTORY
             },
             current = state.activeSort,
-            onApply = {
-                viewModel.applySort(it)
-                sheetSection = null
-            },
+            onApply = viewModel::applySort,
             onDismiss = { sheetSection = null },
             initialSection = initialSection,
         )
@@ -523,25 +519,6 @@ private fun HistoryEntryUi.accessibilityLabel(): String = listOfNotNull(
     album,
     if (isPlayingNow) "Playing now" else trailingInfo,
 ).joinToString(", ")
-
-private fun showHistoryDatePicker(
-    context: Context,
-    selectedDate: LocalDate?,
-    onSelected: (LocalDate) -> Boolean,
-    onClear: () -> Unit,
-) {
-    val initial = selectedDate ?: LocalDate.now()
-    DatePickerDialog(
-        context,
-        { _, year, month, day -> onSelected(LocalDate.of(year, month + 1, day)) },
-        initial.year,
-        initial.monthValue - 1,
-        initial.dayOfMonth,
-    ).apply {
-        datePicker.maxDate = System.currentTimeMillis()
-        setButton(DialogInterface.BUTTON_NEUTRAL, "Clear") { _, _ -> onClear() }
-    }.show()
-}
 
 private fun historyDateHeader(date: LocalDate): String {
     val today = LocalDate.now()

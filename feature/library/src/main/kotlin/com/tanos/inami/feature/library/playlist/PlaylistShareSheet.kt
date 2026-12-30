@@ -1,10 +1,10 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.component.AppMessages
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -260,7 +260,7 @@ internal fun PlaylistShareSheet(
             }
             if (saved) {
                 haptic.successPulse()
-                Toast.makeText(context, "Saved $name.m3u", Toast.LENGTH_SHORT).show()
+                AppMessages.show("Saved $name.m3u")
                 exportState = ExportState.Idle
                 close()
             } else {

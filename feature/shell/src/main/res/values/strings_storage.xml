@@ -66,7 +66,7 @@
     <string name="storage_free_up">Free up %1$s?</string>
     <string name="storage_clean_items">Clean %1$s items?</string>
     <string name="storage_empty_the_recycling_bin">Empty the recycling bin?</string>
-    <string name="storage_will_be_deleted_from_your_phone_for">%1$s (%2$s) will be deleted from your phone for good. Android asks you to confirm before anything goes.</string>
+    <string name="storage_will_be_deleted_from_your_phone_for">%1$s (%2$s) will be deleted from your phone for good. This can\'t be undone.</string>
     <string name="storage_delete_for_good">Delete for good</string>
     <string name="storage_keep_them">Keep them</string>
 </resources>

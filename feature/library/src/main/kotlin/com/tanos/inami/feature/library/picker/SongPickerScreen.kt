@@ -1,6 +1,6 @@
 package com.tanos.inami.feature.library.picker
 
-import android.widget.Toast
+import com.tanos.inami.designsystem.component.AppMessages
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -70,7 +70,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -118,7 +117,6 @@ fun SongPickerScreen(
     viewModel: SongPickerViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(target) { viewModel.bind(target) }
-    val context = LocalContext.current
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val tracks = viewModel.tracks.collectAsLazyPagingItems()
@@ -149,7 +147,7 @@ fun SongPickerScreen(
             when (event) {
                 is SongPickerEvent.Saved -> {
                     haptic.successPulse()
-                    Toast.makeText(context, savedText(event), Toast.LENGTH_SHORT).show()
+                    AppMessages.show(savedText(event))
                     onNavigateUp()
                 }
                 is SongPickerEvent.Message -> launch { snackbar.showSnackbar(event.text) }

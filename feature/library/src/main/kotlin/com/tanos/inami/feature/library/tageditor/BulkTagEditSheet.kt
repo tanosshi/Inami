@@ -2,6 +2,8 @@
 
 package com.tanos.inami.feature.library.tageditor
 
+import androidx.compose.material.icons.rounded.Edit
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PriorityHigh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -250,30 +251,17 @@ private fun BulkTagForm(songs: Int, summary: BulkTagSummary?, onStart: (SharedTa
     ) { Text("Change ${countOf(songs, "song")}", style = ButtonDefaults.textStyleFor(height)) }
 
     confirming?.let { wanted ->
-        AlertDialog(
-            onDismissRequest = { confirming = null },
-            title = { Text("Change ${countOf(songs, "song")}?") },
-            text = {
-                Text("The ${wanted.fieldNames()} of ${if (songs == 1) "this song is" else "these songs are"} replaced, also inside the files. This can't be undone.")
+        InamiConfirmDialog(
+            title = "Change ${countOf(songs, "song")}?",
+            text = "The ${wanted.fieldNames()} of ${if (songs == 1) "this song is" else "these songs are"} replaced, also inside the files. This can't be undone.",
+            confirmLabel = "Change",
+            onConfirm = {
+                confirming = null
+                onStart(wanted)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirming = null
-                        onStart(wanted)
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Change") }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        confirming = null
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Cancel") }
-            },
+            onDismiss = { confirming = null },
+            icon = Icons.Rounded.Edit,
+            destructive = true,
         )
     }
 }

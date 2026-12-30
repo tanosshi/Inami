@@ -268,7 +268,7 @@ open class ArtistDetailStateModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(message = error.userMessage ?: "Could not play this song") }
+                _state.update { it.copy(message = error.userMessage ?: "Couldn't play this song") }
             } finally {
                 if (queueJob === kotlinx.coroutines.currentCoroutineContext()[Job]) {
                     _state.update { it.copy(resolvingIds = emptySet()) }

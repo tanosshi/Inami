@@ -474,7 +474,7 @@ private fun upgradeTask(state: LibraryUpgradeState): ActivityTask? {
                 phase = if (issues > 0) ActivityPhase.ATTENTION else ActivityPhase.DONE,
                 title = when {
                     run.cancelled -> "Upgrade stopped"
-                    issues > 0 -> "${countOf(issues, "song")} could not be upgraded"
+                    issues > 0 -> "${countOf(issues, "song")} couldn't be upgraded"
                     else -> "Upgraded ${countOf(run.upgraded, "song")}"
                 },
                 detail = if (issues > 0) "${run.upgraded} upgraded" else null,
@@ -591,7 +591,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
     is EnrichmentStatus.Completed -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
         phase = if (status.failed > 0) ActivityPhase.ATTENTION else ActivityPhase.DONE,
-        title = if (status.failed > 0) "${countOf(status.failed, "song")} could not be enriched" else "Enriched ${countOf(status.enriched, "song")}",
+        title = if (status.failed > 0) "${countOf(status.failed, "song")} couldn't be enriched" else "Enriched ${countOf(status.enriched, "song")}",
         detail = if (status.failed > 0) "${status.enriched} enriched" else null,
         canRetry = status.failed > 0,
     )
@@ -874,11 +874,11 @@ private fun lastFmTask(state: LastFmWarmupState): ActivityTask? = when (state) {
 private data class DemoSample(val title: String, val done: String, val problem: String, val determinate: Boolean = true)
 
 private fun demoSample(kind: ActivityKind): DemoSample = when (kind) {
-    ActivityKind.QUALITY_UPGRADE -> DemoSample("Upgrading to lossless", "Upgraded 40 songs", "3 songs could not be upgraded")
+    ActivityKind.QUALITY_UPGRADE -> DemoSample("Upgrading to lossless", "Upgraded 40 songs", "3 songs couldn't be upgraded")
     ActivityKind.DOWNLOADS -> DemoSample("Downloading 5 songs", "5 downloads finished", "A download failed")
     ActivityKind.SOULSEEK -> DemoSample("Downloading from Soulseek", "Saved from Soulseek", "Soulseek download failed", determinate = false)
     ActivityKind.PLAYLIST_RESOLVE -> DemoSample("Matching playlist songs", "Playlist songs matched", "4 playlist songs not found")
-    ActivityKind.ENRICHMENT -> DemoSample("Enriching your songs", "Enriched 40 songs", "2 songs could not be enriched")
+    ActivityKind.ENRICHMENT -> DemoSample("Enriching your songs", "Enriched 40 songs", "2 songs couldn't be enriched")
     ActivityKind.METADATA_APPLY -> DemoSample("Saving tags to files", "Saved tags to 40 files", "Tag saving needs folder access")
     ActivityKind.LIBRARY_SCAN -> DemoSample("Scanning library", "Library up to date", "Library scan failed")
     ActivityKind.TRANSLATION -> DemoSample("Translating lyrics", "Translated 40 songs", "3 translations failed")

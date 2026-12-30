@@ -1,5 +1,7 @@
 package com.tanos.inami.remote.ui
 
+import androidx.compose.material.icons.rounded.LinkOff
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LayersClear
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -136,7 +137,7 @@ private fun RemoteDeviceDetailContent(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(platformIcon(device.platform), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(device.displayName, style = MaterialTheme.typography.titleLarge)
+            Text(device.displayName, style = MaterialTheme.typography.headlineSmallEmphasized)
         }
         error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         Text(RemoteUiText.status(device.status), style = MaterialTheme.typography.bodyMedium)
@@ -279,12 +280,14 @@ private fun DetailAction(icon: ImageVector, label: String, color: Color, onClick
 
 @Composable
 private fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text(confirmLabel, color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+    InamiConfirmDialog(
+        title = title,
+        text = text,
+        confirmLabel = confirmLabel,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.LinkOff,
+        destructive = true,
     )
 }
 

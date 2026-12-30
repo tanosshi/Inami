@@ -208,7 +208,7 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
 
     when (dialog) {
         null -> Unit
-        PlayHereDialog.Space -> ChoiceDialog(
+        PlayHereDialog.Space -> ChoiceSheet(
             title = stringResource(R.string.settings_space_for_saved_songs),
             options = PlayHereSettingsText.SPACE_CHOICES,
             selected = controller.savedAudioMaxBytes,

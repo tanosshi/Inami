@@ -1,5 +1,10 @@
 package com.tanos.inami.feature.widget.studio
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.rounded.DeleteForever
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -192,13 +197,36 @@ private fun ProgressRefresh(seconds: Int, onChange: (Int) -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun LazyListScope.deletedLooks(trash: List<TrashedStyle>, viewModel: WidgetStudioViewModel) {
     item(key = "deleted") {
+        val haptic = LocalHapticController.current
+        var confirming by rememberSaveable { mutableStateOf(false) }
         Row(Modifier.padding(end = PagePadding), verticalAlignment = Alignment.CenterVertically) {
             StudioHeader(stringResource(R.string.studio_recently_deleted), Modifier.weight(1f))
-            TextButton(onClick = viewModel::emptyTrash, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.studio_empty)) }
+            TextButton(onClick = { haptic.quickClick(); confirming = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.studio_empty)) }
+        }
+        if (confirming) {
+            DeleteForGoodDialog(
+                title = pluralStringResource(R.plurals.studio_empty_question, trash.size, trash.size),
+                onConfirm = {
+                    confirming = false
+                    viewModel.emptyTrash()
+                },
+                onDismiss = { confirming = false },
+            )
         }
     }
     itemsIndexed(trash, key = { _, item -> "trash-${item.style.id}" }) { index, item ->
         val haptic = LocalHapticController.current
+        var confirming by rememberSaveable { mutableStateOf(false) }
+        if (confirming) {
+            DeleteForGoodDialog(
+                title = stringResource(R.string.studio_delete_question, item.style.displayName()),
+                onConfirm = {
+                    confirming = false
+                    viewModel.deleteForever(item.style.id)
+                },
+                onDismiss = { confirming = false },
+            )
+        }
         val days = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - item.deletedAt).toInt().coerceAtLeast(0)
         val age = if (days == 0) stringResource(R.string.studio_today) else pluralStringResource(R.plurals.studio_days_ago, days, days)
         SegmentedListItem(index = index, count = trash.size, modifier = Modifier.studioRow(this)) {
@@ -212,12 +240,25 @@ private fun LazyListScope.deletedLooks(trash: List<TrashedStyle>, viewModel: Wid
                 }
             }
             InamiTooltip(stringResource(R.string.studio_delete_forever)) {
-                IconButton(onClick = { haptic.quickClick(); viewModel.deleteForever(item.style.id) }, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = { haptic.quickClick(); confirming = true }, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.studio_delete_forever))
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DeleteForGoodDialog(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    InamiConfirmDialog(
+        title = title,
+        text = stringResource(R.string.studio_cannot_undo),
+        confirmLabel = stringResource(R.string.studio_delete_forever),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Rounded.DeleteForever,
+        destructive = true,
+    )
 }
 
 @Composable

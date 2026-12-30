@@ -1,120 +1,69 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.foundation.clickable
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.InamiSheet
+import com.tanos.inami.designsystem.component.InamiSearchField
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiChoiceRow
+import com.tanos.inami.designsystem.LocalHapticController
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.theme.cardShapes
 
 @Composable
-internal fun LanguagePickerDialog(
+internal fun LanguagePickerSheet(
     current: String,
     deviceLanguage: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    val filtered = filterLanguages(query)
+    val haptic = LocalHapticController.current
+    var query by rememberSaveable { mutableStateOf("") }
+    val filtered = remember(query) { filterLanguages(query) }
+    val offset = if (query.isBlank()) 1 else 0
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Language to translate to") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search languages") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
-                    if (query.isBlank()) {
-                        item(key = "system-default") {
-                            LanguageRow(
-                                name = "System default",
-                                detail = languageDisplayName(deviceLanguage),
-                                selected = current.isBlank(),
-                                onClick = { onSelect("") },
-                            )
-                        }
-                    }
-                    items(filtered, key = { it.code }) { language ->
-                        LanguageRow(
-                            name = language.name,
-                            detail = language.code.uppercase(),
-                            selected = current == language.code,
-                            onClick = { onSelect(language.code) },
-                        )
+    InamiSheet(title = "Translate to", onDismiss = onDismiss, scrollable = false) {
+        InamiSearchField(query, { query = it }, "Search languages")
+        if (filtered.isEmpty()) {
+            InamiEmptyState("No language matches", icon = Icons.Rounded.SearchOff, compact = true)
+            return@InamiSheet
+        }
+        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+            if (offset == 1) {
+                item(key = "system-default") {
+                    LanguageRow("System default", languageDisplayName(deviceLanguage), 0, filtered.size + 1, current.isBlank()) {
+                        haptic.quickClick()
+                        onSelect("")
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-        },
-    )
+            itemsIndexed(filtered, key = { _, language -> language.code }) { index, language ->
+                LanguageRow(language.name, null, index + offset, filtered.size + offset, current == language.code) {
+                    haptic.quickClick()
+                    onSelect(language.code)
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun LanguageRow(
-    name: String,
-    detail: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShapes.medium)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+private fun LanguageRow(name: String, detail: String?, index: Int, count: Int, selected: Boolean, onClick: () -> Unit) {
+    InamiChoiceRow(index = index, count = count, title = name, selected = selected, onClick = onClick, detail = detail) {
+        if (selected) Icon(Icons.Rounded.Check, contentDescription = null)
     }
 }
 

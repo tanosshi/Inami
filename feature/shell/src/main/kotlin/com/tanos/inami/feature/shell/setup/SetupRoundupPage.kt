@@ -89,9 +89,9 @@ internal fun SetupRoundupPage(
                 "Soulseek".takeIf { settings.soulseekEnabled },
             ).joinToString(", ").ifEmpty { "Local library only" }
             SetupPage.LAST_FM -> if (lastFmProfile.isLoggedIn) {
-                "Logged in as ${lastFmProfile.username}" + if (settings.scrobblingEnabled) " · scrobbling" else ""
+                "Signed in as ${lastFmProfile.username}" + if (settings.scrobblingEnabled) " · scrobbling" else ""
             } else {
-                "Not logged in"
+                "Not signed in"
             }
             SetupPage.PERSONALIZE -> listOfNotNull(
                 when (settings.themeMode) {

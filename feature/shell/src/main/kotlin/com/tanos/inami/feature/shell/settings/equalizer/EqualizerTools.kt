@@ -1,5 +1,14 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.InamiSheet
+import com.tanos.inami.designsystem.component.InamiSearchField
+import com.tanos.inami.designsystem.component.InamiRowText
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.res.pluralStringResource
+import com.tanos.inami.model.EqualizerImportFidelity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -8,7 +17,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,15 +59,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.data.equalizerAlbumAssignmentKey
-import com.tanos.inami.data.equalizerArtistAssignmentKey
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -76,14 +79,10 @@ import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
-import com.tanos.inami.model.EqualizerAssignment
-import com.tanos.inami.model.EqualizerAssignmentTargetType
 import com.tanos.inami.model.EqualizerExportFormat
 import com.tanos.inami.model.EqualizerPreset
 import com.tanos.inami.model.ListeningLabSize
 import com.tanos.inami.model.SpectrumPosition
-import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -250,7 +249,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
     }
 
     if (showSongPicker) {
-        SongPickerDialog(
+        SongPickerSheet(
             songs = state.librarySongs,
             onDismiss = { showSongPicker = false },
             onSong = { songToPlay ->
@@ -290,233 +289,36 @@ private fun ListeningLabSizeControls(
 }
 
 @Composable
-private fun SongPickerDialog(
+private fun SongPickerSheet(
     songs: List<com.tanos.inami.model.Song>,
     onDismiss: () -> Unit,
     onSong: (com.tanos.inami.model.Song) -> Unit,
 ) {
     val haptic = LocalHapticController.current
     var query by rememberSaveable { mutableStateOf("") }
-    val matches = songs.asSequence()
-        .filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
-        .take(100)
-        .toList()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_choose_listening_song)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.settings_search_library)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                LazyColumn(modifier = Modifier.height(360.dp)) {
-                    if (matches.isEmpty()) {
-                        item { InamiEmptyState(message = stringResource(R.string.settings_no_matching_songs), icon = Icons.Outlined.SearchOff, compact = true) }
-                    }
-                    items(matches, key = { it.id }) { song ->
-                        TextButton(
-                            onClick = { haptic.quickClick(); onSong(song) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(song.title)
-                                Text(song.artist, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_close)) } },
-    )
-}
-
-@Composable
-internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerViewModel) {
-    val haptic = LocalHapticController.current
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var targetTypeName by rememberSaveable { mutableStateOf(EqualizerAssignmentTargetType.OUTPUT_DEVICE.name) }
-    var targetKey by rememberSaveable { mutableStateOf("") }
-    var pendingCopy by rememberSaveable { mutableStateOf<String?>(null) }
-    val targetType = EqualizerAssignmentTargetType.valueOf(targetTypeName)
-    val pendingType = pendingCopy?.substringBefore('|')?.let(EqualizerAssignmentTargetType::valueOf)
-    val pendingKey = pendingCopy?.substringAfter('|', missingDelimiterValue = "").orEmpty()
-    LaunchedEffect(targetType, state.outputRoute.assignmentKeys, state.playback.currentSong?.id) {
-        if (targetKey.isBlank()) targetKey = suggestedTargetKey(targetType, state).orEmpty()
+    val matches = remember(songs, query) {
+        songs.asSequence()
+            .filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
+            .take(100)
+            .toList()
     }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = cardShapes.extraLarge,
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { haptic.quickClick(); expanded = !expanded }
-                    .semantics {
-                        role = Role.Button
-                        stateDescription = if (expanded) "Expanded" else "Collapsed"
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_preset_assignments), style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        stringResource(R.string.settings_automatically_use_this_configuration_for),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        if (state.assignments.isEmpty()) stringResource(R.string.settings_no_assignments) else "${state.assignments.size} assignments",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Text(if (expanded) stringResource(R.string.shell_collapse) else stringResource(R.string.shell_expand))
-            }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
-                exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.spatial()),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SettingSwitch(
-                        stringResource(R.string.settings_automatic_assignment_selection),
-                        state.settings.assignmentAutomationEnabled,
-                        viewModel::setAssignmentAutomationEnabled,
-                    )
-                    Text(stringResource(R.string.settings_current_output, state.outputRoute.label), style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.settings_target), style = MaterialTheme.typography.titleSmall)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(EqualizerAssignmentTargetType.entries, key = { it.name }) { type ->
-                            FilterChip(
-                                shape = cardShapes.extraLargeIncreased,
-                                selected = targetType == type,
-                                onClick = {
-                                    haptic.quickClick()
-                                    targetTypeName = type.name
-                                    targetKey = suggestedTargetKey(type, state).orEmpty()
-                                },
-                                label = { Text(type.name.replace('_', ' ')) },
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = targetKey,
-                        onValueChange = { targetKey = it },
-                        label = { Text(stringResource(R.string.settings_target_key)) },
-                        supportingText = { Text(stringResource(R.string.settings_current_output_artist_and_album_targets)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(
-                        enabled = targetKey.isNotBlank(),
-                        onClick = {
-                            haptic.quickClick()
-                            if (state.isDirty) {
-                                pendingCopy = "${targetType.name}|$targetKey"
-                            } else {
-                                viewModel.copyCurrentConfigurationToAssignment(targetType, targetKey)
-                            }
-                        },
-                        shapes = ButtonDefaults.shapes(),
-                    ) { Text(stringResource(R.string.settings_use_current_configuration)) }
-                    if (state.assignments.isEmpty()) {
-                        InamiEmptyState(message = stringResource(R.string.settings_no_saved_assignments), icon = Icons.Outlined.Tune, hint = stringResource(R.string.settings_save_the_current_sound_for_a_song), compact = true)
-                    } else {
-                        state.assignments
-                            .sortedWith(compareBy({ it.targetType.name }, { it.targetKey }))
-                            .forEach { assignment ->
-                                AssignmentCard(
-                                    assignment = assignment,
-                                    onEnabled = { viewModel.setAssignmentEnabled(assignment, it) },
-                                    onUpdate = {
-                                        if (state.isDirty) {
-                                            pendingCopy = "${assignment.targetType.name}|${assignment.targetKey}"
-                                        } else {
-                                            viewModel.copyCurrentConfigurationToAssignment(
-                                                assignment.targetType,
-                                                assignment.targetKey,
-                                            )
-                                        }
-                                    },
-                                    onRemove = { viewModel.removeAssignment(assignment) },
-                                )
-                            }
+    InamiSheet(title = stringResource(R.string.settings_choose_listening_song), onDismiss = onDismiss, scrollable = false) {
+        InamiSearchField(query, { query = it }, stringResource(R.string.settings_search_library))
+        if (matches.isEmpty()) {
+            InamiEmptyState(message = stringResource(R.string.settings_no_matching_songs), icon = Icons.Outlined.SearchOff, compact = true)
+        } else {
+            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+                itemsIndexed(matches, key = { _, song -> song.id }) { index, song ->
+                    SegmentedListItem(
+                        index = index,
+                        count = matches.size,
+                        onClick = { haptic.quickClick(); onSong(song) },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        ArtworkImage(song.artworkUri, contentDescription = null, modifier = Modifier.size(48.dp))
+                        InamiRowText(song.title, song.artist)
                     }
                 }
-            }
-        }
-    }
-    if (pendingType != null && pendingKey.isNotBlank()) {
-        AlertDialog(
-            onDismissRequest = { pendingCopy = null },
-            title = { Text(stringResource(R.string.settings_use_unsaved_settings)) },
-            text = { Text(stringResource(R.string.settings_this_assignment_will_use_your_current)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        haptic.quickClick()
-                        viewModel.copyCurrentConfigurationToAssignment(pendingType, pendingKey)
-                        pendingCopy = null
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(stringResource(R.string.settings_use_current_settings)) }
-            },
-            dismissButton = { TextButton(onClick = { haptic.quickClick(); pendingCopy = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) } },
-        )
-    }
-}
-
-@Composable
-private fun AssignmentCard(
-    assignment: EqualizerAssignment,
-    onEnabled: (Boolean) -> Unit,
-    onUpdate: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(assignment.targetType.name.replace('_', ' '), style = MaterialTheme.typography.titleSmall)
-                    Text(assignment.targetKey, style = MaterialTheme.typography.bodySmall)
-                }
-                InamiSwitch(checked = assignment.enabled, onCheckedChange = { haptic.toggleSwitch(); onEnabled(it) })
-            }
-            val snapshot = assignment.configurationSnapshot
-            Text(
-                if (snapshot == null) {
-                    stringResource(R.string.settings_linked_preset, assignment.sourcePresetNameAtCopyTime ?: assignment.presetId)
-                } else {
-                    stringResource(R.string.settings_copied_from, assignment.sourcePresetNameAtCopyTime ?: snapshot.name)
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (assignment.copiedAtEpochMs > 0L) {
-                Text(
-                    stringResource(R.string.settings_updated, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(assignment.copiedAtEpochMs))),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { haptic.quickClick(); onUpdate() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_update_from_current)) }
-                TextButton(onClick = { haptic.quickClick(); onRemove() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_remove)) }
             }
         }
     }
@@ -545,7 +347,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.settings_import_export), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.settings_import_export), style = MaterialTheme.typography.titleLargeEmphasized)
             Text(
                 stringResource(R.string.settings_import_compatible_presets_or_export_the),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -576,13 +378,13 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
     state.importPreview?.let { preview ->
         AlertDialog(
             onDismissRequest = viewModel::dismissImportPreview,
-            title = { Text(stringResource(R.string.shell_import, preview.formatName)) },
+            title = { Text(stringResource(R.string.shell_import, preview.formatName), style = MaterialTheme.typography.headlineSmallEmphasized) },
             text = {
                 LazyColumn(
                     modifier = Modifier.height(360.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item { Text(stringResource(R.string.settings_preset_s, preview.fidelity.name.replace('_', ' '), preview.presets.size)) }
+                    item { Text(pluralStringResource(R.plurals.eq_import_presets, preview.presets.size, stringResource(preview.fidelity.label()), preview.presets.size)) }
                     items(preview.presets, key = EqualizerPreset::id) { preset ->
                         Text(stringResource(R.string.settings_filters_db_preamp, preset.name, preset.bands.size, preset.preamp.userPreampDb.db()))
                     }
@@ -627,7 +429,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (document == null) stringResource(R.string.settings_export_current_configuration) else document.displayName,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
@@ -646,29 +448,20 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                     )
                 }
                 if (document == null) {
-                    EXPORT_FORMAT_OPTIONS.forEach { option ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { haptic.quickClick(); viewModel.prepareExport(option.format) },
-                            colors = CardDefaults.cardColors(
+                    Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+                        EXPORT_FORMAT_OPTIONS.forEachIndexed { index, option ->
+                            SegmentedListItem(
+                                index = index,
+                                count = EXPORT_FORMAT_OPTIONS.size,
+                                onClick = { haptic.quickClick(); viewModel.prepareExport(option.format) },
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(option.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(option.description, style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        option.compatibility,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                }
-                                Text("›", style = MaterialTheme.typography.headlineSmall)
+                                InamiRowText(option.name, option.description)
+                                Text(
+                                    option.compatibility,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
                             }
                         }
                     }
@@ -680,7 +473,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(document.fidelity.name.replace('_', ' '))
+                    Text(stringResource(document.fidelity.label()))
                     document.warnings.forEach { warning -> Text("• $warning") }
                     Button(
                         enabled = exportFileName.isNotBlank(),
@@ -693,6 +486,14 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
             }
         }
     }
+}
+
+private fun EqualizerImportFidelity.label(): Int = when (this) {
+    EqualizerImportFidelity.LOSSLESS -> R.string.eq_fidelity_exact
+    EqualizerImportFidelity.FUNCTIONALLY_EQUIVALENT -> R.string.eq_fidelity_same
+    EqualizerImportFidelity.APPROXIMATED -> R.string.eq_fidelity_close
+    EqualizerImportFidelity.PARTIAL -> R.string.eq_fidelity_partial
+    EqualizerImportFidelity.DETECT_ONLY, EqualizerImportFidelity.UNSUPPORTED -> R.string.eq_fidelity_unsupported
 }
 
 private data class ExportFormatOption(
@@ -728,17 +529,6 @@ private val EXPORT_FORMAT_OPTIONS = listOf(
         "Converted",
     ),
 )
-
-private fun suggestedTargetKey(
-    type: EqualizerAssignmentTargetType,
-    state: EqualizerUiState,
-): String? = when (type) {
-    EqualizerAssignmentTargetType.ALBUM ->
-        state.playback.currentSong?.album?.takeIf(String::isNotBlank)?.let(::equalizerAlbumAssignmentKey)
-    EqualizerAssignmentTargetType.ARTIST ->
-        state.playback.currentSong?.artist?.takeIf(String::isNotBlank)?.let(::equalizerArtistAssignmentKey)
-    else -> state.outputRoute.assignmentKeys.firstOrNull { it.first == type }?.second
-}
 
 @Composable
 private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {

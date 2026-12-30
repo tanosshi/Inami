@@ -803,7 +803,7 @@ internal fun PlaylistBuilderContent(
     }
 
     if (showCoverPicker) {
-        ChangeCoverDialog(
+        ChangeCoverSheet(
             detail = detail,
             onSetCover = onSetCover,
             onPickImage = { imagePicker.launch(arrayOf("image/*")) },
@@ -828,6 +828,7 @@ internal fun PlaylistBuilderContent(
 
     if (showDeleteConfirmation) {
         DeletePlaylistDialog(
+            name = detail.playlist?.name,
             text = if (isOnlineOnly && onOpenCrossSync != null) {
                 onlineService.deleteOnlineText(localStays = true)
             } else if (detail.crossSyncLink?.let { it.fromYouTubeMusic && it.editsOnline } == true) {
@@ -835,7 +836,7 @@ internal fun PlaylistBuilderContent(
             } else if (isOnlineOnly) {
                 onlineService.deleteOnlineText(localStays = false)
             } else {
-                "This removes the playlist, but keeps its songs in your library."
+                "The playlist is gone for good. Its songs stay in your library."
             },
             onDelete = onDeletePlaylist,
             onDismiss = { showDeleteConfirmation = false },
@@ -844,7 +845,7 @@ internal fun PlaylistBuilderContent(
 
     if (showImportLog) {
         detail.playlist?.importLog?.let { log ->
-            PlaylistImportReportDialog(
+            PlaylistImportReportSheet(
                 playlistName = detail.playlist.name,
                 log = log,
                 onDismiss = { showImportLog = false },

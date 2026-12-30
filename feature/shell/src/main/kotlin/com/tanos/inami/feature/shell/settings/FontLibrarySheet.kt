@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiSheet
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -260,7 +261,7 @@ internal fun AppFontSheet(
         )
     }
     (importState as? FontImportState.Choose)?.let { choice ->
-        FontChoiceDialog(
+        FontChoiceSheet(
             title = stringResource(R.string.settings_pick_a_font),
             body = stringResource(R.string.settings_that_import_holds_families_pick_the_one, choice.candidates.size),
             fonts = choice.candidates,
@@ -424,7 +425,7 @@ private fun FontLinkDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Link, contentDescription = null) },
-        title = { Text(stringResource(R.string.settings_import_from_a_link)) },
+        title = { Text(stringResource(R.string.settings_import_from_a_link), style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -458,7 +459,7 @@ private fun FontLinkDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FontChoiceDialog(
+private fun FontChoiceSheet(
     title: String,
     body: String,
     fonts: List<CustomFont>,
@@ -466,35 +467,21 @@ private fun FontChoiceDialog(
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(body, style = MaterialTheme.typography.bodyMedium)
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.heightIn(max = 360.dp),
-                ) {
-                    itemsIndexed(fonts, key = { _, font -> font.id }) { index, font ->
-                        FontRow(
-                            name = font.name,
-                            family = remember(font) { customFontFamily(font) },
-                            selected = false,
-                            top = if (index == 0) FontRowOuter else FontRowInner,
-                            bottom = if (index == fonts.lastIndex) FontRowOuter else FontRowInner,
-                            supporting = faceSummary(font),
-                            onClick = { haptic.quickClick(); onPick(font) },
-                        )
-                    }
-                }
+    InamiSheet(title = title, subtitle = body, onDismiss = onDismiss, scrollable = false) {
+        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            itemsIndexed(fonts, key = { _, font -> font.id }) { index, font ->
+                FontRow(
+                    name = font.name,
+                    family = remember(font) { customFontFamily(font) },
+                    selected = false,
+                    top = if (index == 0) FontRowOuter else FontRowInner,
+                    bottom = if (index == fonts.lastIndex) FontRowOuter else FontRowInner,
+                    supporting = faceSummary(font),
+                    onClick = { haptic.quickClick(); onPick(font) },
+                )
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.shell_cancel)) }
-        },
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
