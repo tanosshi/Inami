@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.countOf
 import com.tanos.inami.data.MissingSongRecoveryState
 import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.designsystem.InamiMotion
@@ -741,8 +742,10 @@ internal fun PlaylistBuilderContent(
     playlistPickerSong?.let { song ->
         PlaylistPickerSheet(
             items = availablePlaylists.toPickerItems(),
-            onSelect = { item ->
-                onAddSongToPlaylist(item.id.toLong(), song)
+            subtitle = song.pickerSubtitle(),
+            songId = song.id,
+            onAdd = { playlistIds ->
+                playlistIds.forEach { onAddSongToPlaylist(it, song) }
                 playlistPickerSong = null
             },
             onDismiss = { playlistPickerSong = null },
@@ -752,8 +755,9 @@ internal fun PlaylistBuilderContent(
     playlistPickerOnlineTrack?.let { track ->
         PlaylistPickerSheet(
             items = availablePlaylists.toPickerItems(),
-            onSelect = { item ->
-                onAddOnlineTrackToPlaylist(item.id.toLong(), track)
+            subtitle = listOfNotNull(track.title, track.artist).joinToString(" · "),
+            onAdd = { playlistIds ->
+                playlistIds.forEach { onAddOnlineTrackToPlaylist(it, track) }
                 playlistPickerOnlineTrack = null
             },
             onDismiss = { playlistPickerOnlineTrack = null },
@@ -763,10 +767,12 @@ internal fun PlaylistBuilderContent(
     if (showSelectionPlaylistPicker) {
         PlaylistPickerSheet(
             items = availablePlaylists.toPickerItems(),
-            onSelect = { item ->
-                val targetPlaylistId = item.id.toLong()
-                selectedSongs.forEach { song -> onAddSongToPlaylist(targetPlaylistId, song) }
-                selectedOnlineTracks.forEach { track -> onAddOnlineTrackToPlaylist(targetPlaylistId, track) }
+            subtitle = countOf(selectedSongs.size + selectedOnlineTracks.size, "song"),
+            onAdd = { playlistIds ->
+                playlistIds.forEach { playlistId ->
+                    selectedSongs.forEach { song -> onAddSongToPlaylist(playlistId, song) }
+                    selectedOnlineTracks.forEach { track -> onAddOnlineTrackToPlaylist(playlistId, track) }
+                }
                 showSelectionPlaylistPicker = false
                 clearSelection()
             },

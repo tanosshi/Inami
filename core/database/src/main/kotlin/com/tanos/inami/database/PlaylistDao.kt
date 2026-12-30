@@ -183,6 +183,9 @@ interface PlaylistDao {
     @Query("SELECT playlistId FROM playlist_songs WHERE songId = :songId")
     suspend fun playlistIdsContaining(songId: Long): List<Long>
 
+    @Query("SELECT playlistId FROM playlist_songs WHERE songId = :songId")
+    fun observePlaylistIdsContaining(songId: Long): Flow<List<Long>>
+
     @Query("SELECT EXISTS(SELECT 1 FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId)")
     suspend fun isMember(playlistId: Long, songId: Long): Boolean
 

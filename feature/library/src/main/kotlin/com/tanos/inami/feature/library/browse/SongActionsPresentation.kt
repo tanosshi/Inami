@@ -32,6 +32,7 @@ import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
+import com.tanos.inami.feature.library.playlist.pickerSubtitle
 import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
@@ -93,10 +94,11 @@ internal fun SongActionsPresentation(
         SongModalPage.Playlists -> {
             PlaylistPickerSheet(
                 items = remember(playlists) { playlists.toPickerItems() },
-                title = "Add ${song.title} to",
+                subtitle = song.pickerSubtitle(),
+                songId = song.id.takeUnless { online },
                 onDismiss = { page = SongModalPage.Actions },
-                onSelect = { item ->
-                    onAddToPlaylist(item.id.toLong())
+                onAdd = { playlistIds ->
+                    playlistIds.forEach(onAddToPlaylist)
                     onDismiss()
                 },
             )

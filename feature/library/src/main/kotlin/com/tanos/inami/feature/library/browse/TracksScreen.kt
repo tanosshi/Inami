@@ -2,6 +2,7 @@ package com.tanos.inami.feature.library.browse
 
 
 import androidx.compose.material.icons.rounded.Delete
+import com.tanos.inami.common.countOf
 import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import android.content.Context
 import android.content.Intent
@@ -155,8 +156,10 @@ fun TracksScreen(
     if (showPlaylistPicker) {
         PlaylistPickerSheet(
             items = playlists.toPickerItems(),
-            onSelect = { item ->
-                actionsViewModel.addToPlaylist(selection.selectedIds.toList(), item.id.toLong())
+            subtitle = countOf(selection.selectedIds.size, "song"),
+            onAdd = { playlistIds ->
+                val songIds = selection.selectedIds.toList()
+                playlistIds.forEach { actionsViewModel.addToPlaylist(songIds, it) }
                 showPlaylistPicker = false
                 selection.clear()
             },

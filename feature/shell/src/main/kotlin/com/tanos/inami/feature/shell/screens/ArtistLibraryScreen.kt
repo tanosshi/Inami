@@ -295,9 +295,10 @@ fun ArtistLibraryScreen(
         }
         PlaylistPickerSheet(
             items = state.playlists.toPickerItems(),
-            onSelect = { item ->
+            subtitle = countOf(state.songs.size, "song"),
+            onAdd = { playlistIds ->
                 haptic.successPulse()
-                viewModel.addAllToPlaylist(item.id.toLong())
+                viewModel.addAllToPlaylists(playlistIds)
                 closePicker()
             },
             onDismiss = closePicker,

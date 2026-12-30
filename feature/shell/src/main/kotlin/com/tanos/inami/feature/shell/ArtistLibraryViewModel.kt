@@ -120,12 +120,12 @@ class ArtistLibraryViewModel @Inject constructor(
         }
     }
 
-    fun addAllToPlaylist(playlistId: Long) {
+    fun addAllToPlaylists(playlistIds: List<Long>) {
         val songIds = uiState.value.songs.map(Song::id)
         if (songIds.isEmpty()) return
         viewModelScope.launch {
-            runCatching { playlistRepository.addToPlaylist(playlistId, songIds) }
-                .onSuccess { message.value = "Added ${countOf(songIds.size, "song")} to playlist" }
+            runCatching { playlistIds.forEach { playlistRepository.addToPlaylist(it, songIds) } }
+                .onSuccess { message.value = "Added ${countOf(songIds.size, "song")} to ${countOf(playlistIds.size, "playlist")}" }
                 .onFailure { message.value = it.userMessage ?: "Couldn't add songs to playlist" }
         }
     }

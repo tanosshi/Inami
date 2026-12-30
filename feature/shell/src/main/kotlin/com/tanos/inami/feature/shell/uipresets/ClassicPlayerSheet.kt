@@ -58,7 +58,6 @@ import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
-import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.HERO_ARTWORK_REQUEST_PX
 import com.tanos.inami.designsystem.component.ModalBottomSheet
@@ -69,6 +68,7 @@ import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.library.browse.SongActionsViewModel
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
+import com.tanos.inami.feature.library.playlist.pickerSubtitle
 import com.tanos.inami.feature.library.playlist.toPickerItems
 import com.tanos.inami.feature.lyrics.LyricsPlaybackClock
 import com.tanos.inami.feature.lyrics.LyricsUiState
@@ -242,14 +242,14 @@ private fun ClassicArtworkColors(enabled: Boolean, content: @Composable () -> Un
 @Composable
 internal fun PresetPlaylistPicker(song: Song, onDismiss: () -> Unit, viewModel: SongActionsViewModel = hiltViewModel()) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
-    val haptic = LocalHapticController.current
     PlaylistPickerSheet(
         items = remember(playlists) {
             playlists.toPickerItems()
         },
-        onSelect = { item ->
-            haptic.quickClick()
-            viewModel.addToPlaylist(song, item.id.toLong())
+        subtitle = song.pickerSubtitle(),
+        songId = song.id.takeUnless { song.source == SongSource.STREAM },
+        onAdd = { playlistIds ->
+            playlistIds.forEach { viewModel.addToPlaylist(song, it) }
             onDismiss()
         },
         onDismiss = onDismiss,

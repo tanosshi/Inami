@@ -29,6 +29,9 @@ interface PlaylistRepository {
 
     fun observePlaylistTracks(playlistId: Long): Flow<List<Song>>
 
+    /** The playlists that already hold this library song. */
+    fun observePlaylistsWith(songId: Long): Flow<Set<Long>> = flowOf(emptySet())
+
     fun observeUnavailableSongIds(playlistId: Long): Flow<Set<Long>> = flowOf(emptySet())
 
     suspend fun replaceMissingSong(missingSongId: Long, replacementSongId: Long): Int = 0

@@ -157,8 +157,10 @@ private fun LibraryCollectionActionsSheet(
     if (showPlaylistPicker) {
         PlaylistPickerSheet(
             items = playlists.toPickerItems(),
-            onSelect = { playlist ->
-                viewModel.addToPlaylist(loadedSongs.map(Song::id), playlist.id.toLong())
+            subtitle = countOf(loadedSongs.size, "song"),
+            onAdd = { playlistIds ->
+                val songIds = loadedSongs.map(Song::id)
+                playlistIds.forEach { viewModel.addToPlaylist(songIds, it) }
                 showPlaylistPicker = false
                 onDismiss()
             },

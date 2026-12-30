@@ -280,8 +280,9 @@ internal fun OnlineTrackActionsSheet(
         val items = (playlists as? UiState.Content)?.data.orEmpty().toPickerItems()
         PlaylistPickerSheet(
             items = items,
-            onSelect = { item ->
-                playlistViewModel.addOnlineTrackToPlaylist(item.id.toLong(), track)
+            subtitle = listOfNotNull(track.title, track.artist).joinToString(" · "),
+            onAdd = { playlistIds ->
+                playlistIds.forEach { playlistViewModel.addOnlineTrackToPlaylist(it, track) }
                 haptic.successPulse()
                 onDismiss()
             },

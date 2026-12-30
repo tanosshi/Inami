@@ -140,6 +140,7 @@ class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServ
     override suspend fun setPlaylistPinned(keys: List<String>, pinned: Boolean) = current.setPlaylistPinned(keys, pinned)
     override fun observePlaylist(playlistId: Long) = active.follow { it.playlists.observePlaylist(playlistId) }
     override fun observePlaylistTracks(playlistId: Long) = active.follow { it.playlists.observePlaylistTracks(playlistId) }
+    override fun observePlaylistsWith(songId: Long) = active.follow { it.playlists.observePlaylistsWith(songId) }
     override fun observeUnavailableSongIds(playlistId: Long) = active.follow { it.playlists.observeUnavailableSongIds(playlistId) }
     override suspend fun replaceMissingSong(missingSongId: Long, replacementSongId: Long) =
         current.replaceMissingSong(missingSongId, replacementSongId)

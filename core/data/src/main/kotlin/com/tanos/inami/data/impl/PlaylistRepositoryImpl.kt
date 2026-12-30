@@ -175,6 +175,9 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     override fun observePlaylistTracks(playlistId: Long): Flow<List<Song>> =
         playlistDao.observePlaylistTracks(playlistId).map { rows -> rows.map { it.toSong() } }
 
+    override fun observePlaylistsWith(songId: Long): Flow<Set<Long>> =
+        playlistDao.observePlaylistIdsContaining(songId).map(List<Long>::toSet).distinctUntilChanged()
+
     override fun observeCrossSyncLinks(): Flow<List<CrossSyncPlaylistLink>> =
         playlistDao.observeYouTubeMusicLinks().map { links -> links.map { it.toModel() } }
 
