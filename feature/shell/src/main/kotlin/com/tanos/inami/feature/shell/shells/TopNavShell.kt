@@ -105,6 +105,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.graphicsLayer
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.SideNavStyle
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.saveable.rememberSaveable
 
 private const val DetailScale = 0.96f
 private const val BackPreviewMinAlpha = 0.6f
@@ -123,6 +129,7 @@ fun TopNavShell(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     navRailSide: NavRailSide = NavRailSide.LEFT,
+    sideNavStyle: SideNavStyle = SideNavStyle.TEXT,
     onOpenSettings: () -> Unit = {},
     showDownloadsAction: Boolean = false,
     onOpenDownloads: () -> Unit = {},
@@ -134,6 +141,7 @@ fun TopNavShell(
     bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
     bottomBarLabels: Boolean = false,
     bottomBarAlbumBackdrop: Boolean = true,
+    dockCover: @Composable () -> Unit = {},
     miniPlayer: @Composable (includeNavigationBarInset: Boolean, transparent: Boolean) -> Unit = { _, _ -> },
 ) {
     val haptic = LocalHapticController.current
@@ -160,7 +168,15 @@ fun TopNavShell(
     val selectionActive = atTabRoot && backStack.topLevelRoute == Tracks && trackSelection.isActive
     // Driven directly: MutableTransitionState is snapshot-backed, so writes from effects animate immediately.
     val detailTransition = remember { MutableTransitionState(!atTabRoot) }
-    var tabPageTop by remember { mutableStateOf(0.dp) }
+    val useNavigationRail = supportsTwoPane()
+    val bottomNav = navMode == NavMode.BOTTOM && !useNavigationRail
+    val topNav = navMode == NavMode.TOP_AUXIO && !useNavigationRail
+    val sideNav = navMode == NavMode.SIDE && !useNavigationRail
+    val menuNav = navMode == NavMode.MENU && !useNavigationRail
+    val headline = topNav && tabIndicatorStyle == TabIndicatorStyle.HEADLINE
+    var devicesBelowTitle by remember { mutableStateOf(false) }
+    // Another style has a top bar of another height, so what was measured before no longer counts.
+    var tabPageTop by remember(topNav, headline, menuNav, devicesBelowTitle) { mutableStateOf(0.dp) }
     val motion = InamiMotion.current
     val closingDetail = remember { mutableStateOf(false) }
     var detailBackProgress by remember { mutableFloatStateOf(0f) }
@@ -234,10 +250,8 @@ fun TopNavShell(
         }
     }
 
-    val useNavigationRail = supportsTwoPane()
-    val bottomNav = navMode == NavMode.BOTTOM && !useNavigationRail
-    // Bottom bar and rail switch tabs with a fade through instead of sliding past every page in between.
-    val fadesBetweenTabs = bottomNav || useNavigationRail
+    // Only tabs in a row above the pages slide past every page in between; the others fade through.
+    val fadesBetweenTabs = !topNav
     val tabEntrance = remember { Animatable(1f) }
 
     fun goToPage(index: Int) {
@@ -280,6 +294,14 @@ fun TopNavShell(
             }
         }
     }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    val menuFits = menuNav && atTabRoot && !selectionActive && !chromeCovered
+    LaunchedEffect(menuFits) { if (!menuFits) menuOpen = false }
+    val closeMenu: () -> Unit = {
+        haptic.sectionClose()
+        menuOpen = false
+    }
+
     // Left and right are physical edges, so RTL swaps which Row end each one maps to.
     val railAtEnd = (navRailSide == NavRailSide.RIGHT) != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     val railEdge = if (railAtEnd) Alignment.End else Alignment.Start
@@ -323,8 +345,24 @@ fun TopNavShell(
                         } else {
                             Column {
                                 val devicesAvailable = com.tanos.inami.app.rememberOtherDevicesAvailable()
+                                SideEffect { devicesBelowTitle = menuNav && devicesAvailable }
                                 InamiTopBar(
                                     title = {
+                                        if (menuNav) {
+                                            NavMenuTitle(
+                                                label = visibleTabs.getOrNull(shownTab)?.let { routeMeta(it).label }.orEmpty(),
+                                                expanded = menuOpen,
+                                                onToggle = {
+                                                    if (menuOpen) {
+                                                        closeMenu()
+                                                    } else {
+                                                        haptic.sectionOpen()
+                                                        menuOpen = true
+                                                    }
+                                                },
+                                            )
+                                            return@InamiTopBar
+                                        }
                                         // With another device around, the target chip (D12) takes the title's place.
                                         AnimatedContent(
                                             targetState = devicesAvailable,
@@ -337,7 +375,7 @@ fun TopNavShell(
                                         ) { available ->
                                             if (available) {
                                                 com.tanos.inami.app.DeviceTargetChip(available = true)
-                                            } else {
+                                            } else if (!headline) {
                                                 Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
@@ -376,7 +414,17 @@ fun TopNavShell(
                                         )
                                     },
                                 )
-                                if (!useNavigationRail && !bottomNav) {
+                                // The page name keeps the title's place here, so the target chip goes under it.
+                                AnimatedVisibility(
+                                    visible = menuNav && devicesAvailable,
+                                    enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                                    exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
+                                ) {
+                                    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                                        com.tanos.inami.app.DeviceTargetChip(available = true)
+                                    }
+                                }
+                                if (topNav) {
                                     InamiSwipeLinkedTabRow(
                                         labels = visibleTabs.map { routeMeta(it).label },
                                         pagerState = pagerState,
@@ -415,6 +463,7 @@ fun TopNavShell(
                         labels = bottomBarLabels,
                         albumBackdrop = bottomBarAlbumBackdrop,
                         onSelect = selectBottomTab,
+                        dockCover = dockCover,
                         miniPlayer = miniPlayer,
                     )
                 } else {
@@ -438,16 +487,15 @@ fun TopNavShell(
             // screen, so the pages always keep the top bar's full height instead.
             if (atTabRoot) SideEffect { tabPageTop = maxOf(tabPageTop, innerPadding.calculateTopPadding()) }
             val layoutDirection = LocalLayoutDirection.current
-            val pagePadding = if (tabPageTop > 0.dp) {
-                PaddingValues(
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    top = tabPageTop,
-                    end = innerPadding.calculateEndPadding(layoutDirection),
-                    bottom = innerPadding.calculateBottomPadding(),
-                )
-            } else {
-                innerPadding
-            }
+            val pageTop = if (tabPageTop > 0.dp) tabPageTop else innerPadding.calculateTopPadding()
+            // The side bar takes its edge's inset along, so the pages next to it have none left there.
+            val pagePadding = PaddingValues(
+                start = if (sideNav && !railAtEnd) 0.dp else innerPadding.calculateStartPadding(layoutDirection),
+                top = pageTop,
+                end = if (sideNav && railAtEnd) 0.dp else innerPadding.calculateEndPadding(layoutDirection),
+                bottom = innerPadding.calculateBottomPadding(),
+            )
+            val sideWidth = if (sideNav) sideNavWidth(sideNavStyle, railAtEnd) else 0.dp
             val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
             val detailPadding = PaddingValues(
                 start = innerPadding.calculateStartPadding(layoutDirection),
@@ -460,6 +508,10 @@ fun TopNavShell(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(
+                            start = if (railAtEnd) 0.dp else sideWidth,
+                            end = if (railAtEnd) sideWidth else 0.dp,
+                        )
                         .then(
                             if (fadesBetweenTabs) {
                                 Modifier.graphicsLayer {
@@ -484,6 +536,42 @@ fun TopNavShell(
                         miniPlayerActive = miniPlayerActive,
                         trackSelectionController = trackSelection,
                         libraryViewModel = libraryViewModel,
+                    )
+                }
+
+                if (sideNav) {
+                    SideNavBar(
+                        style = sideNavStyle,
+                        tabs = visibleTabs,
+                        pagerState = pagerState,
+                        selectedIndex = tappedTab ?: selectedIndex,
+                        enabled = !selectionActive,
+                        atEnd = railAtEnd,
+                        onRight = navRailSide == NavRailSide.RIGHT,
+                        bottomPadding = maxOf(
+                            innerPadding.calculateBottomPadding(),
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        ),
+                        onSelect = { index -> if (index != (tappedTab ?: selectedIndex)) goToPage(index) },
+                        modifier = Modifier
+                            .align(if (railAtEnd) Alignment.TopEnd else Alignment.TopStart)
+                            .padding(top = pageTop)
+                            .fillMaxHeight(),
+                    )
+                }
+                if (menuNav) {
+                    NavMenuPanel(
+                        visible = menuOpen && menuFits,
+                        tabs = visibleTabs,
+                        selectedIndex = shownTab,
+                        topPadding = pageTop,
+                        bottomPadding = innerPadding.calculateBottomPadding(),
+                        onSelect = { index ->
+                            menuOpen = false
+                            if (index != shownTab) goToPage(index) else haptic.quickClick()
+                        },
+                        onDismiss = closeMenu,
+                        counts = { libraryPageCounts() },
                     )
                 }
 

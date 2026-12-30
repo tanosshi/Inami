@@ -112,6 +112,7 @@ interface SettingsRepository {
     suspend fun updateCorners(transform: (CornerSettings) -> CornerSettings) = Unit
     suspend fun setTabIndicatorStyle(style: TabIndicatorStyle)
     suspend fun setNavRailSide(side: com.tanos.inami.model.NavRailSide)
+    suspend fun setSideNavStyle(style: com.tanos.inami.model.SideNavStyle)
     suspend fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle)
     suspend fun setBottomBarLabels(enabled: Boolean)
     suspend fun setBottomBarAlbumBackdrop(enabled: Boolean)

@@ -55,4 +55,14 @@
     <string name="shell_show_all">Show all %1$s</string>
     <string name="shell_keep">Keep</string>
     <string name="shell_try_it">Try it</string>
+    <string name="shell_dock_cover">%1$s by %2$s</string>
+    <string name="shell_dock_cover_failed">%1$s by %2$s, couldn\'t play</string>
+    <string name="shell_dock_open_player">Open the player</string>
+    <string name="shell_dock_play">Play</string>
+    <string name="shell_dock_pause">Pause</string>
+    <string name="shell_dock_retry">Try again</string>
+    <string name="shell_menu_show">Show all pages</string>
+    <string name="shell_menu_hide">Close the page list</string>
+    <string name="shell_menu_open">Page list open</string>
+    <string name="shell_menu_closed">Page list closed</string>
 </resources>

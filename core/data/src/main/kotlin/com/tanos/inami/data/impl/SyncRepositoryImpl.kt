@@ -82,6 +82,8 @@ internal class SyncRepositoryImpl @Inject constructor(
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
+        // A backup from a newer version may name a choice this one doesn't have yet.
+        coerceInputValues = true
         encodeDefaults = true
     }
 
@@ -434,6 +436,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 }
                 settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
                 settingsRepository.setNavRailSide(s.navRailSide)
+                settingsRepository.setSideNavStyle(s.sideNavStyle)
                 settingsRepository.setBottomBarStyle(s.bottomBarStyle)
                 settingsRepository.setBottomBarLabels(s.bottomBarLabels)
                 settingsRepository.setBottomBarAlbumBackdrop(s.bottomBarAlbumBackdrop)

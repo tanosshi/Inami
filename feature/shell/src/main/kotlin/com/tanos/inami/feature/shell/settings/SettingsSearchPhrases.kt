@@ -800,6 +800,8 @@ internal val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> =
         "switch tabs from the bottom of the screen",
         "nav mode layout",
         "put library tabs at the top again",
+        "tabs on the left or right side",
+        "page menu grid behind the title",
     ),
     SettingsSearchId.BOTTOM_BAR_STYLE to listOf(
         "floating navigation bar pill",
@@ -810,6 +812,8 @@ internal val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> =
         "change how the bottom bar looks",
         "material navigation bar",
         "liquid tab indicator",
+        "square tiles blocks",
+        "dock with round cover instead of mini player",
     ),
     SettingsSearchId.MUSIC_INSIGHT to listOf(
         "stats",

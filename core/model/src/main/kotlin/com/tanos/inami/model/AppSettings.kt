@@ -115,6 +115,7 @@ data class AppSettings(
     @Serializable(with = CornerOverridesSerializer::class) val cornerOverrides: Map<CornerPart, Int> = emptyMap(),
     val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     val navRailSide: NavRailSide = NavRailSide.LEFT,
+    val sideNavStyle: SideNavStyle = SideNavStyle.TEXT,
     val bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
     val bottomBarLabels: Boolean = false,
     val bottomBarAlbumBackdrop: Boolean = true,

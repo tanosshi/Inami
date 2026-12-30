@@ -34,13 +34,23 @@ enum class TabIndicatorStyle {
 
     /** Every tab in its own container, like a connected button group. */
     CONNECTED,
+
+    /** Page names in display type, starting with the open one. */
+    HEADLINE,
 }
 
-/** Screen edge the navigation rail docks to on tablets and other wide windows. */
+/** Screen edge of the navigation rail on wide windows, and of the side bar on phones. */
 @Serializable
 enum class NavRailSide {
     LEFT,
     RIGHT,
+}
+
+/** Look of the side bar while [NavMode.SIDE] is active. */
+@Serializable
+enum class SideNavStyle {
+    TEXT,
+    ICONS,
 }
 
 /** Look of the bottom navigation bar while [NavMode.BOTTOM] is active. */
@@ -50,6 +60,12 @@ enum class BottomBarStyle {
     STANDARD,
     TEXT,
     SPOTLIGHT,
+
+    /** Square connected tiles; the open one turns round. */
+    BLOCKS,
+
+    /** A floating tab pill next to the round cover of the playing song, which replaces the mini player. */
+    DOCK,
 }
 
 @Serializable

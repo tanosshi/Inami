@@ -3,8 +3,6 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,14 +16,10 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RoundedCorner
@@ -45,9 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -55,7 +47,6 @@ import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.component.ModalBottomSheet
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.badgeShape
-import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.designsystem.theme.partCorner
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
@@ -66,7 +57,9 @@ import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.CornerSettings
 import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.NavRailSide
 import com.tanos.inami.model.ReduceMotion
+import com.tanos.inami.model.SideNavStyle
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.corners
 
@@ -137,10 +130,14 @@ internal fun TabsSettingsContent(settings: AppSettings, viewModel: SettingsViewM
     } else {
         PhoneNavigationCards(
             navMode = settings.navMode,
+            navRailSide = settings.navRailSide,
+            sideNavStyle = settings.sideNavStyle,
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
             tabIndicatorStyle = settings.tabIndicatorStyle,
             onNavModeChange = viewModel::setNavMode,
+            onNavRailSideChange = viewModel::setNavRailSide,
+            onSideNavStyleChange = viewModel::setSideNavStyle,
             onBottomBarStyleChange = viewModel::setBottomBarStyle,
             onBottomBarLabelsChange = viewModel::setBottomBarLabels,
             onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
@@ -195,10 +192,14 @@ private fun CornersRow(corners: CornerSettings) {
 @Composable
 private fun PhoneNavigationCards(
     navMode: NavMode,
+    navRailSide: NavRailSide,
+    sideNavStyle: SideNavStyle,
     bottomBarStyle: BottomBarStyle,
     bottomBarLabels: Boolean,
     tabIndicatorStyle: TabIndicatorStyle,
     onNavModeChange: (NavMode) -> Unit,
+    onNavRailSideChange: (NavRailSide) -> Unit,
+    onSideNavStyleChange: (SideNavStyle) -> Unit,
     onBottomBarStyleChange: (BottomBarStyle) -> Unit,
     onBottomBarLabelsChange: (Boolean) -> Unit,
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
@@ -206,17 +207,24 @@ private fun PhoneNavigationCards(
     val motion = InamiMotion.current
     NavigationLayoutCard(selected = navMode, onSelect = onNavModeChange)
     AnimatedContent(
-        targetState = navMode == NavMode.BOTTOM,
+        targetState = navMode,
         transitionSpec = {
             (fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()))
                 .using(SizeTransform(clip = false) { _, _ -> motion.spatial() })
         },
         label = "navStyleCard",
-    ) { bottom ->
-        if (bottom) {
-            BottomBarStyleCard(selected = bottomBarStyle, standardLabels = bottomBarLabels, onSelect = onBottomBarStyleChange)
-        } else {
-            TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
+    ) { mode ->
+        when (mode) {
+            NavMode.BOTTOM ->
+                BottomBarStyleCard(selected = bottomBarStyle, standardLabels = bottomBarLabels, onSelect = onBottomBarStyleChange)
+            NavMode.TOP_AUXIO -> TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
+            NavMode.SIDE -> SideNavStyleCard(
+                selected = sideNavStyle,
+                side = navRailSide,
+                onSelect = onSideNavStyleChange,
+                onSideChange = onNavRailSideChange,
+            )
+            NavMode.MENU -> NavMenuCard()
         }
     }
     val bottomNav = navMode == NavMode.BOTTOM
@@ -235,79 +243,7 @@ private fun PhoneNavigationCards(
 }
 
 @Composable
-private fun TabIndicatorStyleCard(selected: TabIndicatorStyle, onSelect: (TabIndicatorStyle) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = stringResource(R.string.settings_tab_indicator))
-        Row(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TabIndicatorStyle.entries.forEach { style ->
-                TabIndicatorTile(
-                    style = style,
-                    selected = style == selected,
-                    onClick = { onSelect(style) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabIndicatorTile(
-    style: TabIndicatorStyle,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
-    val container by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        motion.effects(),
-        label = "tabTileContainer",
-    )
-    val content by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        motion.effects(),
-        label = "tabTileContent",
-    )
-    val corner by animateDpAsState(if (selected) 12.dp else 20.dp, motion.fastSpatial(), label = "tabTileCorner")
-    val shape = cardShape(corner)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(container, shape)
-            .selectable(selected = selected, role = Role.RadioButton) {
-                if (!selected) {
-                    haptic.quickClick()
-                    onClick()
-                }
-            }
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.heightIn(min = 32.dp), contentAlignment = Alignment.Center) {
-            TabIndicatorSample(style = style, color = content)
-        }
-        Text(
-            stringResource(
-                when (style) {
-                    TabIndicatorStyle.UNDERLINE -> R.string.settings_underline
-                    TabIndicatorStyle.PILL -> R.string.settings_filled
-                    TabIndicatorStyle.CONNECTED -> R.string.settings_tab_connected
-                },
-            ),
-            style = MaterialTheme.typography.labelLarge,
-            color = content,
-        )
-    }
-}
-
-@Composable
-private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
+internal fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
     when (style) {
         TabIndicatorStyle.UNDERLINE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(stringResource(R.string.settings_tab), style = MaterialTheme.typography.labelLarge, color = color)
@@ -327,6 +263,20 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
             contentAlignment = Alignment.Center,
         ) {
             Text(stringResource(R.string.settings_tab), style = MaterialTheme.typography.labelLarge, color = color)
+        }
+        TabIndicatorStyle.HEADLINE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.settings_tab),
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                color = color,
+                maxLines = 1,
+            )
+            Text(
+                stringResource(R.string.settings_tab),
+                style = MaterialTheme.typography.headlineSmall,
+                color = color.copy(alpha = 0.45f),
+                maxLines = 1,
+            )
         }
         TabIndicatorStyle.CONNECTED -> Row(
             modifier = Modifier.height(IntrinsicSize.Min),

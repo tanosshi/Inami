@@ -40,6 +40,10 @@ import com.tanos.inami.data.metadata.BatchMetadataWorker
 import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.data.work.FileWriteWorker
 import com.tanos.inami.data.work.TranslationBatchWorker
+import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.BottomBarStyle
+import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
+import com.tanos.inami.feature.shell.shells.ShellDockCover
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.LocalCoversWait
 import com.tanos.inami.designsystem.component.LocalMiniPlayerStretch
@@ -444,6 +448,7 @@ private fun InamiShellContent(
             animationSpeed = settings.animationSpeed,
             tabIndicatorStyle = settings.tabIndicatorStyle,
             navRailSide = settings.navRailSide,
+            sideNavStyle = settings.sideNavStyle,
             onOpenSettings = { pages.showSettings = true },
             showDownloadsAction = hasUnseenDownloads && LocalProviders.current.supports(ProviderCapability.DOWNLOAD),
             onOpenDownloads = openDownloads,
@@ -455,6 +460,7 @@ private fun InamiShellContent(
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
             bottomBarAlbumBackdrop = settings.bottomBarAlbumBackdrop,
+            dockCover = { ShellDockCover(playerBarViewModel, onClick = openFullPlayer) },
             miniPlayer = { includeNavigationBarInset, transparent ->
                 if (!pages.showLastFmConnect && !pages.showPlayerLook) {
                     ShellMiniPlayer(
@@ -532,6 +538,15 @@ private fun InamiShellContent(
         0.dp
     }
 
+    // The dock has no bar to drop onto: there the player leaves the screen while its cover flies back into the ring.
+    val playerDropHeight = if (
+        settings.navMode == NavMode.BOTTOM && settings.bottomBarStyle == BottomBarStyle.DOCK && !supportsTwoPane() && !pages.coverTabs
+    ) {
+        0.dp
+    } else {
+        miniPlayerBarHeight()
+    }
+
     val openArtistByName: (String) -> Unit = remember(backStack) { { name -> backStack.add(artistByName(name)) } }
     val miniPlayerStretch = remember { MiniPlayerStretchState() }
     SharedTransitionLayout(Modifier.fillMaxSize()) {
@@ -585,7 +600,7 @@ private fun InamiShellContent(
                 ExpandedPlayerOverlay(
                     visible = pages.showFullPlayer,
                     onDismiss = closeInWindowPlayer,
-                    collapsedHeight = miniPlayerBarHeight(),
+                    collapsedHeight = playerDropHeight,
                     theme = { themed ->
                         val schemes by albumColorViewModel.playerSchemes.collectAsStateWithLifecycle()
                         PlayerArtworkTheme(schemes = schemes, content = themed)

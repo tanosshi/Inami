@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,12 +44,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NavRailSide
+import com.tanos.inami.model.SideNavStyle
+import com.tanos.inami.model.TabIndicatorStyle
 
 private val PreviewIdleIcons: List<ImageVector> = listOf(
     Icons.Outlined.MusicNote,
@@ -63,25 +67,141 @@ private val BottomBarStyleGrid: List<BottomBarStyle> = listOf(
     BottomBarStyle.FLOATING,
     BottomBarStyle.TEXT,
     BottomBarStyle.SPOTLIGHT,
+    BottomBarStyle.BLOCKS,
+    BottomBarStyle.DOCK,
 )
+
+private val NavModeOrder: List<NavMode> = listOf(NavMode.TOP_AUXIO, NavMode.BOTTOM, NavMode.SIDE, NavMode.MENU)
 
 @Composable
 internal fun NavigationLayoutCard(selected: NavMode, onSelect: (NavMode) -> Unit) {
+    val labels = NavModeOrder.associateWith { mode ->
+        stringResource(
+            when (mode) {
+                NavMode.TOP_AUXIO -> R.string.settings_nav_top
+                NavMode.BOTTOM -> R.string.settings_nav_bottom
+                NavMode.SIDE -> R.string.settings_nav_side
+                NavMode.MENU -> R.string.settings_nav_menu
+            },
+        )
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsTitleRow(title = stringResource(R.string.settings_navigation_layout), subtitle = stringResource(R.string.settings_where_the_library_tabs_live))
-        Row(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(NavMode.TOP_AUXIO, NavMode.BOTTOM).forEach { mode ->
-                NavChoiceTile(
-                    label = if (mode == NavMode.BOTTOM) stringResource(R.string.shell_bottom_bar) else stringResource(R.string.shell_top_tabs),
-                    selected = mode == selected,
-                    onClick = { onSelect(mode) },
-                    modifier = Modifier.weight(1f),
-                ) { content -> LayoutPreview(bottom = mode == NavMode.BOTTOM, color = content) }
+        InamiConnectedChoiceGroup(
+            options = NavModeOrder,
+            selected = selected,
+            onSelect = onSelect,
+            label = labels::getValue,
+            modifier = Modifier.fillMaxWidth(),
+            maxPerLine = if (LocalDensity.current.fontScale > 1.3f) 2 else 4,
+        )
+    }
+}
+
+/** The styles of one place, two in a row, with a line about the chosen one. */
+@Composable
+private fun <T> NavStyleCard(
+    title: String,
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: @Composable (T) -> String,
+    description: String,
+    preview: @Composable (style: T, content: Color) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsTitleRow(title = title)
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { style ->
+                        NavChoiceTile(
+                            label = label(style),
+                            selected = style == selected,
+                            onClick = { onSelect(style) },
+                            modifier = Modifier.weight(1f),
+                        ) { content -> preview(style, content) }
+                    }
+                }
             }
         }
+        NavStyleNote(description)
+    }
+}
+
+@Composable
+private fun NavStyleNote(text: String) {
+    Text(text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun TabIndicatorStyleCard(selected: TabIndicatorStyle, onSelect: (TabIndicatorStyle) -> Unit) {
+    NavStyleCard(
+        title = stringResource(R.string.settings_tab_indicator),
+        options = TabIndicatorStyle.entries,
+        selected = selected,
+        onSelect = onSelect,
+        label = { style ->
+            stringResource(
+                when (style) {
+                    TabIndicatorStyle.UNDERLINE -> R.string.settings_underline
+                    TabIndicatorStyle.PILL -> R.string.settings_filled
+                    TabIndicatorStyle.CONNECTED -> R.string.settings_tab_connected
+                    TabIndicatorStyle.HEADLINE -> R.string.settings_tab_headline
+                },
+            )
+        },
+        description = stringResource(
+            when (selected) {
+                TabIndicatorStyle.UNDERLINE -> R.string.settings_underline_note
+                TabIndicatorStyle.PILL -> R.string.settings_filled_note
+                TabIndicatorStyle.CONNECTED -> R.string.settings_tab_connected_note
+                TabIndicatorStyle.HEADLINE -> R.string.settings_tab_headline_note
+            },
+        ),
+    ) { style, content -> TabIndicatorSample(style = style, color = content) }
+}
+
+@Composable
+internal fun SideNavStyleCard(
+    selected: SideNavStyle,
+    side: NavRailSide,
+    onSelect: (SideNavStyle) -> Unit,
+    onSideChange: (NavRailSide) -> Unit,
+) {
+    val left = stringResource(R.string.settings_left)
+    val right = stringResource(R.string.settings_right)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        NavStyleCard(
+            title = stringResource(R.string.settings_side_bar_style),
+            options = SideNavStyle.entries,
+            selected = selected,
+            onSelect = onSelect,
+            label = { stringResource(if (it == SideNavStyle.TEXT) R.string.settings_side_text else R.string.settings_side_icons) },
+            description = stringResource(
+                if (selected == SideNavStyle.TEXT) R.string.settings_side_text_note else R.string.settings_side_icons_note,
+            ),
+        ) { style, content -> SidePreview(style, right = side == NavRailSide.RIGHT, color = content) }
+        InamiConnectedChoiceGroup(
+            options = NavRailSide.entries,
+            selected = side,
+            onSelect = onSideChange,
+            label = { if (it == NavRailSide.LEFT) left else right },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** The menu has one look only, so there is nothing to pick and just the way it works to show. */
+@Composable
+internal fun NavMenuCard() {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        MenuPreview(MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.weight(1f)) { NavStyleNote(stringResource(R.string.settings_nav_menu_note)) }
     }
 }
 
@@ -108,49 +228,36 @@ internal fun NavRailSideCard(selected: NavRailSide, onSelect: (NavRailSide) -> U
 
 @Composable
 internal fun BottomBarStyleCard(selected: BottomBarStyle, standardLabels: Boolean, onSelect: (BottomBarStyle) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = stringResource(R.string.settings_bottom_bar_style))
-        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BottomBarStyleGrid.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { style ->
-                        NavChoiceTile(
-                            label = style.label,
-                            selected = style == selected,
-                            onClick = { onSelect(style) },
-                            modifier = Modifier.weight(1f),
-                        ) { content -> BottomBarPreview(style = style, color = content, labels = standardLabels) }
-                    }
-                }
-            }
-        }
-        Text(
-            text = if (selected == BottomBarStyle.STANDARD && !standardLabels) stringResource(R.string.settings_classic_docked_bar_icons_only) else selected.description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    NavStyleCard(
+        title = stringResource(R.string.settings_bottom_bar_style),
+        options = BottomBarStyleGrid,
+        selected = selected,
+        onSelect = onSelect,
+        label = { style ->
+            stringResource(
+                when (style) {
+                    BottomBarStyle.FLOATING -> R.string.settings_bar_floating
+                    BottomBarStyle.STANDARD -> R.string.settings_bar_standard
+                    BottomBarStyle.TEXT -> R.string.settings_bar_text
+                    BottomBarStyle.SPOTLIGHT -> R.string.settings_bar_spotlight
+                    BottomBarStyle.BLOCKS -> R.string.settings_bar_blocks
+                    BottomBarStyle.DOCK -> R.string.settings_bar_dock
+                },
+            )
+        },
+        description = stringResource(
+            when (selected) {
+                BottomBarStyle.FLOATING -> R.string.settings_bar_floating_note
+                BottomBarStyle.STANDARD ->
+                    if (standardLabels) R.string.settings_bar_standard_note else R.string.settings_classic_docked_bar_icons_only
+                BottomBarStyle.TEXT -> R.string.settings_bar_text_note
+                BottomBarStyle.SPOTLIGHT -> R.string.settings_bar_spotlight_note
+                BottomBarStyle.BLOCKS -> R.string.settings_bar_blocks_note
+                BottomBarStyle.DOCK -> R.string.settings_bar_dock_note
+            },
+        ),
+    ) { style, content -> BottomBarPreview(style = style, color = content, labels = standardLabels) }
 }
-
-private val BottomBarStyle.label: String
-    get() = when (this) {
-        BottomBarStyle.FLOATING -> "Floating"
-        BottomBarStyle.STANDARD -> "Standard"
-        BottomBarStyle.TEXT -> "Text only"
-        BottomBarStyle.SPOTLIGHT -> "Spotlight"
-    }
-
-private val BottomBarStyle.description: String
-    get() = when (this) {
-        BottomBarStyle.FLOATING ->
-            "Floating pill, liquid indicator"
-        BottomBarStyle.STANDARD ->
-            "Classic docked bar with labels"
-        BottomBarStyle.TEXT ->
-            "Tab names in a soft pill"
-        BottomBarStyle.SPOTLIGHT ->
-            "Selected tab expands with its name"
-    }
 
 @Composable
 private fun NavChoiceTile(
@@ -196,49 +303,80 @@ private fun NavChoiceTile(
     }
 }
 
+/** A small page next to its side bar. Left and right are physical, so the preview matches its label in RTL too. */
 @Composable
-private fun LayoutPreview(bottom: Boolean, color: Color) {
-    Column(
-        modifier = Modifier
-            .width(64.dp)
-            .height(56.dp)
-            .clip(cardShapes.medium)
-            .background(color.copy(alpha = 0.08f))
-            .padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (!bottom) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(3) { index ->
+private fun SidePreview(style: SideNavStyle, right: Boolean, color: Color) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier.width(72.dp).height(56.dp).clip(cardShapes.medium).background(color.copy(alpha = 0.08f)),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val bar: @Composable () -> Unit = {
+                Column(
+                    Modifier.width(18.dp).fillMaxHeight().background(color.copy(alpha = 0.16f)).padding(vertical = 8.dp),
+                    horizontalAlignment = if (right) Alignment.End else Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    repeat(3) { index ->
+                        val open = index == 0
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            if (style == SideNavStyle.TEXT) {
+                                if (open) {
+                                    val block = if (right) cardShape(topStart = 6.dp, bottomStart = 6.dp) else cardShape(topEnd = 6.dp, bottomEnd = 6.dp)
+                                    Box(
+                                        Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart)
+                                            .width(15.dp).fillMaxHeight().clip(block).background(MaterialTheme.colorScheme.primary),
+                                    )
+                                }
+                                Box(
+                                    Modifier.size(width = 3.dp, height = 9.dp).clip(CircleShape)
+                                        .background(if (open) MaterialTheme.colorScheme.onPrimary else color.copy(alpha = 0.45f)),
+                                )
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Box(
+                                        Modifier.size(width = if (open) 12.dp else 6.dp, height = 6.dp).clip(CircleShape)
+                                            .background(color.copy(alpha = if (open) 1f else 0.45f)),
+                                    )
+                                    PreviewLabel(color, width = 10.dp, alpha = if (open) 1f else 0.45f, height = 2.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!right) bar()
+            Column(
+                Modifier.weight(1f).padding(start = if (right) 8.dp else 0.dp, end = if (right) 0.dp else 8.dp, top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                repeat(4) { index ->
                     Box(
-                        Modifier.size(width = 12.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(color.copy(alpha = if (index == 0) 1f else 0.35f)),
+                        Modifier.height(4.dp).fillMaxWidth(if (index % 2 == 0) 0.9f else 0.65f).clip(CircleShape)
+                            .background(color.copy(alpha = 0.35f)),
                     )
                 }
             }
+            if (right) bar()
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(if (bottom) 4 else 3) { index ->
-                Box(
-                    Modifier.height(4.dp)
-                        .fillMaxWidth(if (index % 2 == 0) 0.9f else 0.65f)
-                        .clip(CircleShape)
-                        .background(color.copy(alpha = 0.35f)),
-                )
-            }
-        }
-        if (bottom) {
-            Row(
-                Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(3) { index ->
+    }
+}
+
+@Composable
+private fun MenuPreview(color: Color) {
+    Column(
+        modifier = Modifier.width(96.dp).clip(cardShapes.medium).background(color.copy(alpha = 0.08f)).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(Modifier.padding(bottom = 4.dp)) { PreviewLabel(color, width = 36.dp, alpha = 1f, height = 6.dp) }
+        repeat(2) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(2) { column ->
+                    val open = row == 0 && column == 0
                     Box(
-                        Modifier.size(width = if (index == 0) 12.dp else 5.dp, height = 5.dp)
-                            .clip(CircleShape)
-                            .background(color.copy(alpha = if (index == 0) 1f else 0.45f)),
+                        Modifier.weight(1f).height(18.dp)
+                            .clip(cardShape(if (open) 8.dp else 3.dp))
+                            .background(if (open) MaterialTheme.colorScheme.primary else color.copy(alpha = 0.2f)),
                     )
                 }
             }
@@ -338,6 +476,44 @@ private fun BottomBarPreview(style: BottomBarStyle, color: Color, labels: Boolea
             repeat(3) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     PreviewLabel(color, width = 16.dp, alpha = 0.45f, height = 4.dp)
+                }
+            }
+        }
+        BottomBarStyle.BLOCKS -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            val tile = Modifier.weight(1f).height(32.dp)
+            Box(tile.clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                PreviewIcon(Icons.Filled.Home, MaterialTheme.colorScheme.onPrimary)
+            }
+            PreviewIdleIcons.forEachIndexed { index, icon ->
+                val end = if (index == PreviewIdleIcons.lastIndex) 12.dp else 3.dp
+                val shape = cardShape(topStart = 3.dp, topEnd = end, bottomEnd = end, bottomStart = 3.dp)
+                Box(tile.clip(shape).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                    PreviewIcon(icon, color.copy(alpha = 0.6f))
+                }
+            }
+        }
+        BottomBarStyle.DOCK -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f, fill = false).shadow(2.dp, CircleShape).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) { PreviewIcon(Icons.Filled.Home, MaterialTheme.colorScheme.onPrimary) }
+                PreviewIdleIcons.take(2).forEach { icon ->
+                    Box(Modifier.size(width = 22.dp, height = 24.dp), contentAlignment = Alignment.Center) {
+                        PreviewIcon(icon, MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Box(
+                Modifier.size(32.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                    PreviewIcon(Icons.Outlined.Album, MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

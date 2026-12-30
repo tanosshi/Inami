@@ -334,6 +334,9 @@ internal class SettingsDataStore(
         fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) {
             prefs[Keys.NAV_RAIL_SIDE] = side.name
         }
+        fun setSideNavStyle(style: com.tanos.inami.model.SideNavStyle) {
+            prefs[Keys.SIDE_NAV_STYLE] = style.name
+        }
         fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) {
             prefs[Keys.BOTTOM_BAR_STYLE] = style.name
         }
@@ -1015,6 +1018,7 @@ internal class SettingsDataStore(
         val CORNER_OVERRIDES = stringPreferencesKey("corner_overrides")
         val TAB_INDICATOR_STYLE = stringPreferencesKey("tab_indicator_style")
         val NAV_RAIL_SIDE = stringPreferencesKey("nav_rail_side")
+        val SIDE_NAV_STYLE = stringPreferencesKey("side_nav_style")
         val BOTTOM_BAR_STYLE = stringPreferencesKey("bottom_bar_style")
         val BOTTOM_BAR_LABELS = booleanPreferencesKey("bottom_bar_labels")
         val BOTTOM_BAR_ALBUM_BACKDROP = booleanPreferencesKey("bottom_bar_album_backdrop")
@@ -1082,6 +1086,7 @@ internal class SettingsDataStore(
                 defaults.tabIndicatorStyle,
             ),
             navRailSide = enumOrDefault(this[Keys.NAV_RAIL_SIDE], defaults.navRailSide),
+            sideNavStyle = enumOrDefault(this[Keys.SIDE_NAV_STYLE], defaults.sideNavStyle),
             bottomBarStyle = enumOrDefault(this[Keys.BOTTOM_BAR_STYLE], defaults.bottomBarStyle),
             bottomBarLabels = this[Keys.BOTTOM_BAR_LABELS] ?: defaults.bottomBarLabels,
             bottomBarAlbumBackdrop = this[Keys.BOTTOM_BAR_ALBUM_BACKDROP] ?: defaults.bottomBarAlbumBackdrop,

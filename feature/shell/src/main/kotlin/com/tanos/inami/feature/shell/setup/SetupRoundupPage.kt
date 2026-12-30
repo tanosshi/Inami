@@ -115,7 +115,12 @@ internal fun SetupRoundupPage(
                 "normalizing".takeIf { settings.volumeNormalizationEnabled },
             ).joinToString(" · ")
             SetupPage.LAYOUT -> listOf(
-                if (settings.navMode == NavMode.BOTTOM) "Bottom bar" else "Top tabs",
+                when (settings.navMode) {
+                    NavMode.BOTTOM -> "Bottom bar"
+                    NavMode.TOP_AUXIO -> "Top tabs"
+                    NavMode.SIDE -> "Side bar"
+                    NavMode.MENU -> "Page menu"
+                },
                 "${settings.activeLook().name()} player",
                 when (settings.animationSpeed) {
                     AnimationSpeed.FAST -> "lively motion"

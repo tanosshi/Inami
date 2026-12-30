@@ -438,6 +438,9 @@ class SettingsViewModel @Inject constructor(
     fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) =
         launchUpdate { settingsRepository.setNavRailSide(side) }
 
+    fun setSideNavStyle(style: com.tanos.inami.model.SideNavStyle) =
+        launchUpdate { settingsRepository.setSideNavStyle(style) }
+
     fun setNavMode(mode: com.tanos.inami.model.NavMode) =
         launchUpdate { settingsRepository.setNavMode(mode) }
 

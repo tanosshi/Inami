@@ -193,6 +193,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setTabIndicatorStyle(style) }
     override suspend fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) =
         store.edit { it.setNavRailSide(side) }
+    override suspend fun setSideNavStyle(style: com.tanos.inami.model.SideNavStyle) =
+        store.edit { it.setSideNavStyle(style) }
     override suspend fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) =
         store.edit { it.setBottomBarStyle(style) }
     override suspend fun setBottomBarLabels(enabled: Boolean) =

@@ -11,6 +11,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
@@ -81,6 +82,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.InamiMotion
@@ -101,7 +104,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-private const val DisabledAlpha = 0.38f
+internal const val DisabledAlpha = 0.38f
 private const val SpotlightGrowth = 2.4f
 private const val LiquidSquash = 0.14f
 private const val LiquidStretchPerVelocity = 0.045f
@@ -110,7 +113,7 @@ private const val TextPreferredVisibleTabs = 4
 
 private val FloatingItemWidth = 64.dp
 private val FloatingItemHeight = 48.dp
-private val FloatingPadding = 8.dp
+internal val FloatingPadding = 8.dp
 private val FloatingIndicatorInset = 4.dp
 private val DockedBarHeight = 64.dp
 private val TextTabMinWidth = 88.dp
@@ -138,7 +141,7 @@ private fun coverage(low: Float, high: Float, index: Int): Float =
     (min(index + 1f, high + 1f) - max(index.toFloat(), low)).coerceIn(0f, 1f)
 
 @Composable
-private fun rememberNavIndicator(pagerState: PagerState, selectedIndex: Int, tabCount: Int): NavIndicatorState {
+internal fun rememberNavIndicator(pagerState: PagerState, selectedIndex: Int, tabCount: Int): NavIndicatorState {
     val motion = InamiMotion.current
     val state = remember { NavIndicatorState(Animatable(selectedIndex.toFloat())) }
     val dragged by pagerState.interactionSource.collectIsDraggedAsState()
@@ -165,7 +168,7 @@ private fun rememberNavIndicator(pagerState: PagerState, selectedIndex: Int, tab
  * own after a tap so tabs between the old and new one stay untouched.
  */
 @Composable
-private fun rememberTabProgress(index: Int, selected: Boolean, indicator: NavIndicatorState): Animatable<Float, AnimationVector1D> {
+internal fun rememberTabProgress(index: Int, selected: Boolean, indicator: NavIndicatorState): Animatable<Float, AnimationVector1D> {
     val motion = InamiMotion.current
     val progress = remember { Animatable(if (selected) 1f else 0f) }
     LaunchedEffect(indicator.following, selected, index) {
@@ -181,7 +184,8 @@ private fun rememberTabProgress(index: Int, selected: Boolean, indicator: NavInd
 /**
  * Mini player plus bottom navigation. Docked bars sit under a full-width mini player so both read
  * as one sheet, optionally over the blurred cover of the playing song; the floating bar hovers
- * above it and takes the cover on its own pill, with the mini player matching separately.
+ * above it and takes the cover on its own pill, with the mini player matching separately. The dock
+ * has [dockCover] instead of a mini player, which only comes back below a page that covers the tabs.
  * The bar's top is published to the mini player anchor so floating activity indicators clear it.
  */
 @Composable
@@ -196,6 +200,7 @@ internal fun BottomNavChrome(
     labels: Boolean,
     albumBackdrop: Boolean,
     onSelect: (Int) -> Unit,
+    dockCover: @Composable () -> Unit,
     miniPlayer: @Composable (includeNavigationBarInset: Boolean, transparent: Boolean) -> Unit,
 ) {
     val anchor = LocalMiniPlayerAnchor.current
@@ -208,7 +213,8 @@ internal fun BottomNavChrome(
         Modifier.onGloballyPositioned { anchor.navBarTopInWindow = it.boundsInWindow().top }
     }
     Column(Modifier.fillMaxWidth()) {
-        if (style == BottomBarStyle.FLOATING) {
+        if (style == BottomBarStyle.FLOATING || style == BottomBarStyle.DOCK) {
+            val dock = style == BottomBarStyle.DOCK
             AlbumCoverTheme(enabled = albumBackdrop) { cover ->
                 if (!chromeCovered) {
                     InamiBottomNavBar(
@@ -219,15 +225,25 @@ internal fun BottomNavChrome(
                         enabled = enabled,
                         onSelect = onSelect,
                         modifier = reportTop,
-                        navigationBarInset = !miniPlayerActive,
+                        navigationBarInset = dock || !miniPlayerActive,
                         cover = cover,
+                        dockCover = dockCover.takeIf { miniPlayerActive },
                     )
+                    if (dock) {
+                        DisposableEffect(anchor) {
+                            // The mini player that was here under the last covering page left its place behind.
+                            anchor?.topInWindow = Float.NaN
+                            onDispose { }
+                        }
+                    }
                 }
-                // Around the rounded mini player the tab below would peek out under a covering page.
-                Box(if (chromeCovered) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier) {
-                    WideMiniPlayerHost {
-                        AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
-                            miniPlayer(true, cover != null)
+                if (!dock || chromeCovered) {
+                    // Around the rounded mini player the tab below would peek out under a covering page.
+                    Box(if (chromeCovered) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier) {
+                        WideMiniPlayerHost(if (dock) Modifier.fadesIn() else Modifier) {
+                            AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
+                                miniPlayer(true, cover != null)
+                            }
                         }
                     }
                 }
@@ -272,6 +288,7 @@ internal fun InamiBottomNavBar(
     labels: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     cover: String? = null,
+    dockCover: (@Composable () -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
     val indicator = rememberNavIndicator(pagerState, selectedIndex, tabs.size)
@@ -289,7 +306,18 @@ internal fun InamiBottomNavBar(
         BottomBarStyle.STANDARD -> StandardNavBar(tabs, shownIndex, indicator, enabled, onSelect, labels, containerColor, modifier)
         BottomBarStyle.TEXT -> TextNavBar(tabs, shownIndex, indicator, enabled, onSelect, containerColor, dim, modifier)
         BottomBarStyle.SPOTLIGHT -> SpotlightNavBar(tabs, shownIndex, indicator, enabled, onSelect, containerColor, dim, modifier)
+        BottomBarStyle.BLOCKS -> BlocksNavBar(tabs, shownIndex, indicator, enabled, onSelect, containerColor, dim, modifier)
+        BottomBarStyle.DOCK -> DockNavBar(tabs, shownIndex, indicator, enabled, onSelect, navigationBarInset, dim, modifier, cover, dockCover)
     }
+}
+
+/** Brings in something that takes another's place, which a hard swap would make jump. */
+@Composable
+internal fun Modifier.fadesIn(): Modifier {
+    val motion = InamiMotion.current
+    val entrance = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { entrance.animateTo(1f, motion.effects()) }
+    return graphicsLayer { alpha = entrance.value }
 }
 
 private fun navSpring(motion: InamiMotion, dampingRatio: Float, stiffness: Float): AnimationSpec<Float> =
@@ -299,7 +327,7 @@ private fun navSpring(motion: InamiMotion, dampingRatio: Float, stiffness: Float
         AnimationSpeed.SLOW -> spring(motion.damping(dampingRatio), stiffness / 2.5f)
     }
 
-private fun Modifier.navTab(
+internal fun Modifier.navTab(
     meta: RouteMeta,
     selected: Boolean,
     enabled: Boolean,
@@ -315,7 +343,36 @@ private fun Modifier.navTab(
 ).testTag("tab_" + meta.label.lowercase())
 
 @Composable
-private fun dockedInsets(): WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+internal fun dockedInsets(): WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+
+/** Scrolls a bar of equally long tabs only as far as it takes to show the selected one. */
+@Composable
+internal fun KeepSelectedTabInView(
+    indicator: NavIndicatorState,
+    scrollState: ScrollState,
+    tabSizePx: Int,
+    tabsStartPx: Int,
+    viewportPx: Int,
+) {
+    val motion = InamiMotion.current
+    LaunchedEffect(indicator, scrollState, tabSizePx, tabsStartPx, viewportPx) {
+        snapshotFlow { indicator.position.targetValue.roundToInt() to scrollState.maxValue }
+            .distinctUntilChanged()
+            .collectLatest { (tab, maxScroll) ->
+                val target = topNavigationScrollTarget(
+                    tabIndex = tab,
+                    tabWidthPx = tabSizePx,
+                    tabsStartOffsetPx = tabsStartPx,
+                    viewportWidthPx = viewportPx,
+                    scrollValue = scrollState.value,
+                    maxScrollValue = maxScroll,
+                )
+                if (target != null && target != scrollState.value) {
+                    scrollState.animateScrollTo(target, motion.spatial())
+                }
+            }
+    }
+}
 
 /**
  * A pill that floats over the content. The selected tab sits in a liquid indicator: while it
@@ -335,16 +392,7 @@ private fun FloatingNavBar(
     modifier: Modifier,
     cover: String?,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val count = tabs.size
-    val indicatorColor = colors.primary
-    val activeColor = colors.onPrimary
-    val idleColor = colors.onSurfaceVariant
-    val range = remember(indicator, count) { LiquidRange(indicator.position, (count - 1).toFloat()) }
     val insets = if (navigationBarInset) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier
-    val barShape = partShape(CornerPart.FLOATING_BAR)
-    val barCorner = partCorner(CornerPart.FLOATING_BAR)
-    val itemCorner = if (barCorner >= CornerPart.FLOATING_BAR.largest.dp) FloatingItemHeight / 2 else (barCorner - FloatingPadding).coerceAtLeast(0.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -352,74 +400,107 @@ private fun FloatingNavBar(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = FloatingItemWidth * count + FloatingPadding * 2)
-                .fillMaxWidth()
-                .shadow(6.dp, barShape)
-                .clip(barShape),
-        ) {
-            AlbumCoverSurface(
-                cover = cover,
-                modifier = Modifier.matchParentSize(),
-                shape = barShape,
-                base = colors.surfaceContainerHigh,
-                blurRadius = 20.dp,
-                followsPull = false,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        if (cover == null) colors.surfaceContainerHigh else Color.Transparent,
-                        barShape,
+        FloatingPill(
+            tabs = tabs,
+            selectedIndex = selectedIndex,
+            indicator = indicator,
+            enabled = enabled,
+            onSelect = onSelect,
+            dim = dim,
+            cover = cover,
+            modifier = Modifier.widthIn(max = FloatingItemWidth * tabs.size + FloatingPadding * 2).fillMaxWidth(),
+        )
+    }
+}
+
+/** The pill itself. With a [contentWidth] wider than the pill its tabs scroll sideways on [scrollState]. */
+@Composable
+internal fun FloatingPill(
+    tabs: List<NavKey>,
+    selectedIndex: Int,
+    indicator: NavIndicatorState,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+    dim: Modifier,
+    cover: String?,
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState? = null,
+    contentWidth: Dp = Dp.Unspecified,
+    indicatorInset: Dp = FloatingIndicatorInset,
+) {
+    val colors = MaterialTheme.colorScheme
+    val count = tabs.size
+    val indicatorColor = colors.primary
+    val activeColor = colors.onPrimary
+    val idleColor = colors.onSurfaceVariant
+    val range = remember(indicator, count) { LiquidRange(indicator.position, (count - 1).toFloat()) }
+    val barShape = partShape(CornerPart.FLOATING_BAR)
+    val barCorner = partCorner(CornerPart.FLOATING_BAR)
+    val itemCorner = if (barCorner >= CornerPart.FLOATING_BAR.largest.dp) FloatingItemHeight / 2 else (barCorner - FloatingPadding).coerceAtLeast(0.dp)
+    Box(
+        modifier = modifier
+            .shadow(6.dp, barShape)
+            .clip(barShape),
+    ) {
+        AlbumCoverSurface(
+            cover = cover,
+            modifier = Modifier.matchParentSize(),
+            shape = barShape,
+            base = colors.surfaceContainerHigh,
+            blurRadius = 20.dp,
+            followsPull = false,
+        )
+        Row(
+            modifier = (if (scrollState == null) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scrollState).width(contentWidth))
+                .background(
+                    if (cover == null) colors.surfaceContainerHigh else Color.Transparent,
+                    barShape,
+                )
+                .drawBehind {
+                    val pad = FloatingPadding.toPx()
+                    val inset = indicatorInset.toPx()
+                    val cell = (size.width - pad * 2) / count
+                    val start = range.low()
+                    val end = range.high()
+                    val height = (size.height - pad * 2) * (1f - LiquidSquash * (end - start).coerceAtMost(1f))
+                    val left = pad + start * cell + inset
+                    val right = pad + (end + 1f) * cell - inset
+                    drawRoundRect(
+                        color = indicatorColor,
+                        topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - right else left, (size.height - height) / 2f),
+                        size = Size(right - left, height),
+                        cornerRadius = CornerRadius(itemCorner.toPx().coerceAtMost(height / 2f)),
                     )
-                    .drawBehind {
-                        val pad = FloatingPadding.toPx()
-                        val inset = FloatingIndicatorInset.toPx()
-                        val cell = (size.width - pad * 2) / count
-                        val start = range.low()
-                        val end = range.high()
-                        val height = (size.height - pad * 2) * (1f - LiquidSquash * (end - start).coerceAtMost(1f))
-                        val left = pad + start * cell + inset
-                        val right = pad + (end + 1f) * cell - inset
-                        drawRoundRect(
-                            color = indicatorColor,
-                            topLeft = Offset(left, (size.height - height) / 2f),
-                            size = Size(right - left, height),
-                            cornerRadius = CornerRadius(itemCorner.toPx().coerceAtMost(height / 2f)),
-                        )
+                }
+                .padding(FloatingPadding)
+                .selectableGroup(),
+        ) {
+            tabs.forEachIndexed { index, route ->
+                key(route) {
+                    val meta = routeMeta(route)
+                    val source = remember { MutableInteractionSource() }
+                    val covered = remember(range, index) { { coverage(range.low(), range.high(), index) } }
+                    val tint = remember(covered, activeColor, idleColor) {
+                        ColorProducer { lerp(idleColor, activeColor, covered()) }
                     }
-                    .padding(FloatingPadding)
-                    .selectableGroup(),
-            ) {
-                tabs.forEachIndexed { index, route ->
-                    key(route) {
-                        val meta = routeMeta(route)
-                        val source = remember { MutableInteractionSource() }
-                        val covered = remember(range, index) { { coverage(range.low(), range.high(), index) } }
-                        val tint = remember(covered, activeColor, idleColor) {
-                            ColorProducer { lerp(idleColor, activeColor, covered()) }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(FloatingItemHeight)
-                                .clip(RoundedCornerShape(itemCorner))
-                                .indication(source, ripple())
-                                .navTab(meta, index == selectedIndex, enabled, source) { onSelect(index) }
-                                .semantics { contentDescription = meta.label }
-                                .then(dim),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NavTabIcon(
-                                meta = meta,
-                                selected = index == selectedIndex,
-                                interactionSource = source,
-                                tint = tint,
-                                fill = covered,
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(FloatingItemHeight)
+                            .clip(RoundedCornerShape(itemCorner))
+                            .indication(source, ripple())
+                            .navTab(meta, index == selectedIndex, enabled, source) { onSelect(index) }
+                            .semantics { contentDescription = meta.label }
+                            .then(dim),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        NavTabIcon(
+                            meta = meta,
+                            selected = index == selectedIndex,
+                            interactionSource = source,
+                            tint = tint,
+                            fill = covered,
+                        )
                     }
                 }
             }
@@ -506,7 +587,6 @@ private fun TextNavBar(
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val motion = InamiMotion.current
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
     val pillColor = colors.secondaryContainer
@@ -525,23 +605,7 @@ private fun TextNavBar(
             val tabsStartPx = with(density) { tabsStart.roundToPx() }
             val viewportPx = constraints.maxWidth
 
-            LaunchedEffect(tabWidthPx, tabsStartPx, viewportPx) {
-                snapshotFlow { indicator.position.targetValue.roundToInt() to scrollState.maxValue }
-                    .distinctUntilChanged()
-                    .collectLatest { (tab, maxScroll) ->
-                        val target = topNavigationScrollTarget(
-                            tabIndex = tab,
-                            tabWidthPx = tabWidthPx,
-                            tabsStartOffsetPx = tabsStartPx,
-                            viewportWidthPx = viewportPx,
-                            scrollValue = scrollState.value,
-                            maxScrollValue = maxScroll,
-                        )
-                        if (target != null && target != scrollState.value) {
-                            scrollState.animateScrollTo(target, motion.spatial())
-                        }
-                    }
-            }
+            KeepSelectedTabInView(indicator, scrollState, tabWidthPx, tabsStartPx, viewportPx)
 
             Box(Modifier.fillMaxSize().horizontalScroll(scrollState).then(dim)) {
                 Row(
@@ -551,10 +615,11 @@ private fun TextNavBar(
                         .drawBehind {
                             val inset = TextPillInset.toPx()
                             val height = TextPillHeight.toPx()
+                            val start = tabsStartPx + tabWidthPx * indicator.position.value
                             drawRoundRect(
                                 color = pillColor,
                                 topLeft = Offset(
-                                    x = tabsStartPx + tabWidthPx * indicator.position.value + inset,
+                                    x = (if (layoutDirection == LayoutDirection.Rtl) size.width - start - tabWidthPx else start) + inset,
                                     y = (size.height - height) / 2f,
                                 ),
                                 size = Size(tabWidthPx - inset * 2, height),

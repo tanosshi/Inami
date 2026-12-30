@@ -44,7 +44,7 @@ internal enum class HomePart(val label: String, val icon: ImageVector, val searc
     TABS(
         "Tabs",
         Icons.Rounded.Tab,
-        setOf("Manage tabs", "Show tab labels", "Tab indicator", "Navigation layout", "Bottom bar style"),
+        setOf("Manage tabs", "Show tab labels", "Tab indicator", "Navigation layout", "Bottom bar style", "Side bar style"),
     ),
     LISTS(
         "Lists",

@@ -62,10 +62,11 @@ fun InamiSwipeLinkedTabRow(
 ) {
     if (labels.isEmpty()) return
 
-    if (indicatorStyle == TabIndicatorStyle.CONNECTED) {
-        ConnectedTabRow(labels, pagerState, selectedIndex, onTabClick, modifier, icon)
-    } else {
-        SlidingIndicatorTabRow(labels, pagerState, selectedIndex, filled = indicatorStyle == TabIndicatorStyle.PILL, onTabClick, modifier)
+    when (indicatorStyle) {
+        TabIndicatorStyle.CONNECTED -> ConnectedTabRow(labels, pagerState, selectedIndex, onTabClick, modifier, icon)
+        TabIndicatorStyle.HEADLINE -> HeadlineTabRow(labels, pagerState, selectedIndex, onTabClick, modifier)
+        TabIndicatorStyle.UNDERLINE, TabIndicatorStyle.PILL ->
+            SlidingIndicatorTabRow(labels, pagerState, selectedIndex, filled = indicatorStyle == TabIndicatorStyle.PILL, onTabClick, modifier)
     }
 }
 

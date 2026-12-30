@@ -98,7 +98,13 @@ internal fun lookLine(settings: AppSettings, dynamicColorSupported: Boolean): St
 
 internal fun tabsLine(settings: AppSettings): String {
     val count = settings.enabledTabs.size
-    return "$count ${if (count == 1) "tab" else "tabs"} at the ${if (settings.navMode == NavMode.BOTTOM) "bottom" else "top"}"
+    val place = when (settings.navMode) {
+        NavMode.BOTTOM -> "at the bottom"
+        NavMode.TOP_AUXIO -> "at the top"
+        NavMode.SIDE -> "at the side"
+        NavMode.MENU -> "in a menu"
+    }
+    return "$count ${if (count == 1) "tab" else "tabs"} $place"
 }
 
 internal fun playerLine(settings: AppSettings): String = PlayerLookPreset.detect(settings)?.title ?: "Your own look"

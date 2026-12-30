@@ -765,13 +765,13 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.NAVIGATION_LAYOUT,
         SettingsCategory.HOME,
         "Navigation layout",
-        "Put the library tabs at the top or in a bar at the bottom.",
+        "Library tabs at the top, at the bottom, along the side or in a menu behind the title.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.BOTTOM_BAR_STYLE,
         SettingsCategory.HOME,
         "Bottom bar style",
-        "Floating, standard, text only or Spotlight bottom navigation, tab labels and album cover colours.",
+        "Standard, floating, text only, Spotlight, Blocks or Dock bottom navigation, and tab labels.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SETUP_GUIDE,
