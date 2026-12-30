@@ -74,6 +74,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.InamiSwipeLinkedTabRow
 import com.tanos.inami.designsystem.component.InamiTabPager
+import com.tanos.inami.feature.library.home.HomePageTheme
 import com.tanos.inami.feature.library.browse.LibraryEntityType
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.hasActiveSortOrFilter
@@ -141,6 +142,7 @@ fun TopNavShell(
     bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
     bottomBarLabels: Boolean = false,
     bottomBarAlbumBackdrop: Boolean = true,
+    homeColoursPage: Boolean = false,
     dockCover: @Composable () -> Unit = {},
     miniPlayer: @Composable (includeNavigationBarInset: Boolean, transparent: Boolean) -> Unit = { _, _ -> },
 ) {
@@ -321,6 +323,7 @@ fun TopNavShell(
             )
         }
     }
+    val barColoured = homeColoursPage && visibleTabs.getOrNull(shownTab) == com.tanos.inami.feature.shell.nav.Home
     Row(modifier.fillMaxSize()) {
         if (!railAtEnd) rail()
         Scaffold(
@@ -343,107 +346,109 @@ fun TopNavShell(
                         if (selecting) {
                             TrackSelectionTopBar(trackSelection)
                         } else {
-                            Column {
-                                val devicesAvailable = com.tanos.inami.app.rememberOtherDevicesAvailable()
-                                SideEffect { devicesBelowTitle = menuNav && devicesAvailable }
-                                InamiTopBar(
-                                    title = {
-                                        if (menuNav) {
-                                            NavMenuTitle(
-                                                label = visibleTabs.getOrNull(shownTab)?.let { routeMeta(it).label }.orEmpty(),
-                                                expanded = menuOpen,
-                                                onToggle = {
-                                                    if (menuOpen) {
-                                                        closeMenu()
-                                                    } else {
-                                                        haptic.sectionOpen()
-                                                        menuOpen = true
-                                                    }
-                                                },
-                                            )
-                                            return@InamiTopBar
-                                        }
-                                        // With another device around, the target chip (D12) takes the title's place.
-                                        AnimatedContent(
-                                            targetState = devicesAvailable,
-                                            transitionSpec = {
-                                                (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.9f))
-                                                    .togetherWith(fadeOut(motion.fastEffects()))
-                                            },
-                                            contentAlignment = Alignment.CenterStart,
-                                            label = "topBarTitle",
-                                        ) { available ->
-                                            if (available) {
-                                                com.tanos.inami.app.DeviceTargetChip(available = true)
-                                            } else if (!headline) {
-                                                Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                    },
-                                    actions = {
-                                        DownloadsAction(
-                                            visible = showDownloadsAction,
-                                            onClick = onOpenDownloads,
-                                        )
-                                        com.tanos.inami.feature.library.home.HomeRangeAction(
-                                            visible = visibleTabs.getOrNull(selectedIndex) == com.tanos.inami.feature.shell.nav.Home,
-                                        )
-                                        com.tanos.inami.feature.library.playlist.PlaylistsLayoutAction(
-                                            visible = visibleTabs.getOrNull(selectedIndex) == Playlists,
-                                        )
-                                        InamiTooltip("Search") {
-                                            IconButton(onClick = onOpenSearch, shapes = IconButtonDefaults.shapes()) {
-                                                Icon(Icons.Filled.Search, contentDescription = "Search")
-                                            }
-                                        }
-                                        AnimatedVisibility(
-                                            visible = libraryEntityType != null,
-                                            enter = fadeIn(motion.fastEffects()) +
-                                                expandHorizontally(motion.fastSpatial(), expandFrom = Alignment.End),
-                                            exit = fadeOut(motion.fastEffects()) +
-                                                shrinkHorizontally(motion.fastSpatial(), shrinkTowards = Alignment.End),
-                                        ) {
-                                            SortFilterAction(active = showLibrarySortFilterIndicator) { showLibrarySortFilter.value = true }
-                                        }
-                                        SettingsOrProfileAction(
-                                            showProfile = showProfileAction,
-                                            avatarUrl = avatarUrl,
-                                            badgeCount = profileBadgeCount,
-                                            onOpenProfile = onOpenProfile,
-                                            onOpenSettings = onOpenSettings,
-                                        )
-                                    },
-                                )
-                                // The page name keeps the title's place here, so the target chip goes under it.
-                                AnimatedVisibility(
-                                    visible = menuNav && devicesAvailable,
-                                    enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-                                    exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
-                                ) {
-                                    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
-                                        com.tanos.inami.app.DeviceTargetChip(available = true)
-                                    }
-                                }
-                                if (topNav) {
-                                    InamiSwipeLinkedTabRow(
-                                        labels = visibleTabs.map { routeMeta(it).label },
-                                        pagerState = pagerState,
-                                        selectedIndex = shownTab,
-                                        indicatorStyle = tabIndicatorStyle,
-                                        onTabClick = ::goToPage,
-                                        icon = { index, interactionSource, tint, fill, iconModifier ->
-                                            visibleTabs.getOrNull(index)?.let { route ->
-                                                NavTabIcon(
-                                                    meta = routeMeta(route),
-                                                    selected = index == shownTab,
-                                                    interactionSource = interactionSource,
-                                                    tint = tint,
-                                                    fill = fill,
-                                                    modifier = iconModifier,
+                            HomePageTheme(barColoured) {
+                                Column {
+                                    val devicesAvailable = com.tanos.inami.app.rememberOtherDevicesAvailable()
+                                    SideEffect { devicesBelowTitle = menuNav && devicesAvailable }
+                                    InamiTopBar(
+                                        title = {
+                                            if (menuNav) {
+                                                NavMenuTitle(
+                                                    label = visibleTabs.getOrNull(shownTab)?.let { routeMeta(it).label }.orEmpty(),
+                                                    expanded = menuOpen,
+                                                    onToggle = {
+                                                        if (menuOpen) {
+                                                            closeMenu()
+                                                        } else {
+                                                            haptic.sectionOpen()
+                                                            menuOpen = true
+                                                        }
+                                                    },
                                                 )
+                                                return@InamiTopBar
+                                            }
+                                            // With another device around, the target chip (D12) takes the title's place.
+                                            AnimatedContent(
+                                                targetState = devicesAvailable,
+                                                transitionSpec = {
+                                                    (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.9f))
+                                                        .togetherWith(fadeOut(motion.fastEffects()))
+                                                },
+                                                contentAlignment = Alignment.CenterStart,
+                                                label = "topBarTitle",
+                                            ) { available ->
+                                                if (available) {
+                                                    com.tanos.inami.app.DeviceTargetChip(available = true)
+                                                } else if (!headline) {
+                                                    Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
                                             }
                                         },
+                                        actions = {
+                                            DownloadsAction(
+                                                visible = showDownloadsAction,
+                                                onClick = onOpenDownloads,
+                                            )
+                                            com.tanos.inami.feature.library.home.HomeRangeAction(
+                                                visible = visibleTabs.getOrNull(selectedIndex) == com.tanos.inami.feature.shell.nav.Home,
+                                            )
+                                            com.tanos.inami.feature.library.playlist.PlaylistsLayoutAction(
+                                                visible = visibleTabs.getOrNull(selectedIndex) == Playlists,
+                                            )
+                                            InamiTooltip("Search") {
+                                                IconButton(onClick = onOpenSearch, shapes = IconButtonDefaults.shapes()) {
+                                                    Icon(Icons.Filled.Search, contentDescription = "Search")
+                                                }
+                                            }
+                                            AnimatedVisibility(
+                                                visible = libraryEntityType != null,
+                                                enter = fadeIn(motion.fastEffects()) +
+                                                    expandHorizontally(motion.fastSpatial(), expandFrom = Alignment.End),
+                                                exit = fadeOut(motion.fastEffects()) +
+                                                    shrinkHorizontally(motion.fastSpatial(), shrinkTowards = Alignment.End),
+                                            ) {
+                                                SortFilterAction(active = showLibrarySortFilterIndicator) { showLibrarySortFilter.value = true }
+                                            }
+                                            SettingsOrProfileAction(
+                                                showProfile = showProfileAction,
+                                                avatarUrl = avatarUrl,
+                                                badgeCount = profileBadgeCount,
+                                                onOpenProfile = onOpenProfile,
+                                                onOpenSettings = onOpenSettings,
+                                            )
+                                        },
                                     )
+                                    // The page name keeps the title's place here, so the target chip goes under it.
+                                    AnimatedVisibility(
+                                        visible = menuNav && devicesAvailable,
+                                        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                                        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
+                                    ) {
+                                        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                                            com.tanos.inami.app.DeviceTargetChip(available = true)
+                                        }
+                                    }
+                                    if (topNav) {
+                                        InamiSwipeLinkedTabRow(
+                                            labels = visibleTabs.map { routeMeta(it).label },
+                                            pagerState = pagerState,
+                                            selectedIndex = shownTab,
+                                            indicatorStyle = tabIndicatorStyle,
+                                            onTabClick = ::goToPage,
+                                            icon = { index, interactionSource, tint, fill, iconModifier ->
+                                                visibleTabs.getOrNull(index)?.let { route ->
+                                                    NavTabIcon(
+                                                        meta = routeMeta(route),
+                                                        selected = index == shownTab,
+                                                        interactionSource = interactionSource,
+                                                        tint = tint,
+                                                        fill = fill,
+                                                        modifier = iconModifier,
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -560,19 +565,21 @@ fun TopNavShell(
                     )
                 }
                 if (menuNav) {
-                    NavMenuPanel(
-                        visible = menuOpen && menuFits,
-                        tabs = visibleTabs,
-                        selectedIndex = shownTab,
-                        topPadding = pageTop,
-                        bottomPadding = innerPadding.calculateBottomPadding(),
-                        onSelect = { index ->
-                            menuOpen = false
-                            if (index != shownTab) goToPage(index) else haptic.quickClick()
-                        },
-                        onDismiss = closeMenu,
-                        counts = { libraryPageCounts() },
-                    )
+                    HomePageTheme(barColoured) {
+                        NavMenuPanel(
+                            visible = menuOpen && menuFits,
+                            tabs = visibleTabs,
+                            selectedIndex = shownTab,
+                            topPadding = pageTop,
+                            bottomPadding = innerPadding.calculateBottomPadding(),
+                            onSelect = { index ->
+                                menuOpen = false
+                                if (index != shownTab) goToPage(index) else haptic.quickClick()
+                            },
+                            onDismiss = closeMenu,
+                            counts = { libraryPageCounts() },
+                        )
+                    }
                 }
 
                 androidx.compose.animation.AnimatedVisibility(

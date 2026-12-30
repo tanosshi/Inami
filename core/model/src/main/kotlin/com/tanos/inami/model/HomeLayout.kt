@@ -76,6 +76,10 @@ enum class HomeDataSource(val label: String, val description: String) {
     YOUTUBE_MUSIC("YouTube Music", "Your YouTube Music history and liked songs"),
 }
 
+/** How Home draws its sections. Which ones show, and in what order, is the same in every style. */
+@Serializable
+enum class HomeStyle { STANDARD, BIG_BUTTON, TWO_COLUMNS, TITLE, SENTENCE, CHART }
+
 @Serializable
 data class HomeSectionSetting(val section: HomeSection, val visible: Boolean = true)
 
@@ -100,6 +104,7 @@ data class HomeLayout(
     /** Beats a minute last picked in Match my pace. */
     val paceBpm: Int = DEFAULT_PACE_BPM,
     val growth: HomeGrowth = HomeGrowth(),
+    val style: HomeStyle = HomeStyle.STANDARD,
 ) {
     fun rangeOf(section: HomeSection): HomeRange? = section.defaultRange?.let { ranges[section] ?: it }
 

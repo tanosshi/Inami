@@ -90,6 +90,7 @@ import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.groupInnerCorner
 import com.tanos.inami.designsystem.theme.groupRowShape
+import com.tanos.inami.feature.library.R as LibraryR
 import com.tanos.inami.feature.library.home.HomeHighlightsViewModel
 import com.tanos.inami.feature.library.home.HomeMemoriesState
 import com.tanos.inami.feature.library.home.HomeSectionAvailability
@@ -97,6 +98,7 @@ import com.tanos.inami.feature.library.home.HomeViewModel
 import com.tanos.inami.feature.library.home.LastFmHomeViewModel
 import com.tanos.inami.feature.library.home.ListeningMemoriesViewModel
 import com.tanos.inami.feature.library.home.homeSectionAvailability
+import com.tanos.inami.feature.library.home.styles.HomeStylePicker
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.GoalDefaults
 import com.tanos.inami.model.HomeDataSource
@@ -104,6 +106,7 @@ import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeRange
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.HomeSectionSetting
+import com.tanos.inami.model.HomeStyle
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.reset
 import com.tanos.inami.provider.ProviderCapability
@@ -156,6 +159,8 @@ class HomeSettingsViewModel @Inject constructor(
         sections.add(to, sections.removeAt(from))
         layout.copy(sections = sections)
     }
+
+    fun setStyle(style: HomeStyle) = edit { it.copy(style = style) }
 
     fun setVisible(section: HomeSection, visible: Boolean) = edit { it.withVisible(section, visible) }
 
@@ -226,6 +231,10 @@ internal fun HomeSettingsContent(
         homeSettingsTips(layout, context, lastFmState.connected, availability, homeState.isLoaded, providers.has(ProviderIds.YOUTUBE))
     }
 
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsTitleRow(title = stringResource(LibraryR.string.home_style), subtitle = stringResource(LibraryR.string.home_style_subtitle))
+        HomeStylePicker(layout.style, viewModel::setStyle)
+    }
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         HomePreviewCard(
             sections = sections,

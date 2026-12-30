@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What the Sentence style says. {last} is the song played last, {pick} a suggested song, {artist} and {second} the most played artists, {genre} the top genre, {week} the listening time of this week, {unheard} how many songs were never played. -->
+    <string-array name="home_sentences_morning">
+        <item>Good morning. Coffee first, then {pick}.</item>
+        <item>Good morning. Go on with {last}?</item>
+        <item>Rise and shine. {artist} is already up.</item>
+        <item>New day, same {artist}. No complaints.</item>
+        <item>Wake up slowly. {pick} can help.</item>
+        <item>Morning. Ease in with some {genre}.</item>
+        <item>Toast, tea and {pick}.</item>
+        <item>The day is still quiet. Let {artist} go first.</item>
+        <item>Up already? Here\'s {last} again.</item>
+        <item>Good morning. What wakes you up today?</item>
+    </string-array>
+    <string-array name="home_sentences_afternoon">
+        <item>Good afternoon. Halfway there with {pick}.</item>
+        <item>Good afternoon. {last} again, or something new?</item>
+        <item>Afternoon slump? {artist} disagrees.</item>
+        <item>Lunch is over. {pick} isn\'t.</item>
+        <item>Keep the afternoon moving with {genre}.</item>
+        <item>A short break sounds like {pick}.</item>
+        <item>The day needs a push. {artist} can push.</item>
+        <item>Good afternoon. What are we playing?</item>
+    </string-array>
+    <string-array name="home_sentences_evening">
+        <item>Good evening. Go on with {last}, or hear {artist} again?</item>
+        <item>Day\'s done. {pick} is on.</item>
+        <item>Good evening. The couch and {artist} are ready.</item>
+        <item>Cooking tonight? Add {pick}.</item>
+        <item>Lights low, {genre} on.</item>
+        <item>The evening is yours. Start with {pick}.</item>
+        <item>Long day? {last} gets it.</item>
+        <item>Shoes off. Music on.</item>
+        <item>Dinner, then {artist}. Or the other way round.</item>
+    </string-array>
+    <string-array name="home_sentences_night">
+        <item>Can\'t sleep? {last} can\'t either.</item>
+        <item>Late again. {pick} stays up with you.</item>
+        <item>The street is asleep. {artist} isn\'t.</item>
+        <item>One last song. Maybe {pick}.</item>
+        <item>Night owl hours. {genre} hours.</item>
+        <item>It\'s late. Keep it low and play {last}.</item>
+        <item>Everyone\'s asleep. Headphones on.</item>
+        <item>One more, then bed. Sure.</item>
+    </string-array>
+    <string-array name="home_sentences_monday">
+        <item>Monday. {pick} makes it shorter.</item>
+        <item>It\'s Monday. {artist} is on your side.</item>
+        <item>New week, fresh start, same {last}.</item>
+    </string-array>
+    <string-array name="home_sentences_friday">
+        <item>It\'s Friday. Let {artist} drive.</item>
+        <item>Friday. {pick}, and louder than usual.</item>
+        <item>Week\'s over. {last} one more time?</item>
+    </string-array>
+    <string-array name="home_sentences_weekend">
+        <item>No alarm today. Just {pick}.</item>
+        <item>It\'s the weekend. {artist} all day?</item>
+        <item>Weekend rules: {genre} first, plans later.</item>
+        <item>Nothing to do, and {pick} to do it with.</item>
+        <item>Slow weekend? {last} has time too.</item>
+    </string-array>
+    <string-array name="home_sentences_any">
+        <item>Still thinking about {last}? Play it again.</item>
+        <item>Go on with {last}, or hear {artist} again?</item>
+        <item>{last} was last. What\'s next?</item>
+        <item>One more round of {last}?</item>
+        <item>You and {artist}. It\'s getting serious.</item>
+        <item>How about {pick} today?</item>
+        <item>Nobody is watching. Turn up {pick}.</item>
+        <item>{pick} has been waiting for you.</item>
+        <item>Start with {pick} and see where it goes.</item>
+        <item>First {last}, then {pick}. Deal?</item>
+        <item>{artist} or {second}? Hard choice.</item>
+        <item>{genre} again? Good taste.</item>
+        <item>In the mood for {genre}, or something else?</item>
+        <item>Some days just need {genre}.</item>
+        <item>{week} of music this week. Keep going?</item>
+        <item>This week: {week}. Your ears say thanks.</item>
+        <item>{unheard} songs you never played. Be brave.</item>
+        <item>Your library hides {unheard} songs you haven\'t heard.</item>
+        <item>Press play. Think later.</item>
+        <item>Headphones in. World off.</item>
+        <item>Quiet in here. Fix that.</item>
+        <item>What does today sound like?</item>
+        <item>{artist} keeps winning. {second} wants a word.</item>
+        <item>Everything sounds better after {last}.</item>
+        <item>{pick}. Loud. Now.</item>
+        <item>Not sure what to play? {pick} knows.</item>
+        <item>If today had a title song, maybe {pick}.</item>
+        <item>You run on {genre}. It shows.</item>
+        <item>Once more with {artist}, this time louder.</item>
+        <item>A few minutes free? That\'s one {pick}.</item>
+        <item>Pick up {last}, or let {second} take over.</item>
+        <item>Good songs don\'t get old. Ask {last}.</item>
+    </string-array>
+</resources>

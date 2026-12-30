@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -24,11 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.feature.library.R
 import com.tanos.inami.model.HomeSection
 
 internal const val ARRANGE_LABEL = "Move or hide this section"
@@ -40,6 +43,8 @@ class HomeArrangeActions(
     val onEditHome: () -> Unit,
     /** Keeps the section Home added by itself. */
     val onKeep: () -> Unit = {},
+    /** Shows the Home styles to pick from. */
+    val onPickStyle: () -> Unit = {},
 )
 
 /** Opens the menu of the section it is read in; null where sections can't be changed. */
@@ -124,6 +129,11 @@ private fun ArrangeMenuItems(section: HomeSection, shown: List<HomeSection>, act
         leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
     )
     HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+    InamiDropdownMenuItem(
+        text = stringResource(R.string.home_style),
+        onClick = act(actions.onPickStyle),
+        leadingIcon = { Icon(Icons.Rounded.Dashboard, contentDescription = null) },
+    )
     InamiDropdownMenuItem(
         text = "All sections",
         onClick = act(actions.onEditHome),

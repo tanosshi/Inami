@@ -37,8 +37,9 @@ fun HomeLayout.grown(section: HomeSection, epochDay: Long): HomeLayout {
 
 fun HomeLayout.withoutGrowthNote(): HomeLayout = if (growth.fresh == null) this else copy(growth = growth.copy(fresh = null))
 
-/** The default layout again. A switched off growth stays off, and the next section keeps its distance. */
+/** The default sections again, in the style that was picked. A switched off growth stays off, and the next section keeps its distance. */
 fun HomeLayout.reset(): HomeLayout = HomeLayout(
     dataSources = dataSources,
     growth = HomeGrowth(choice = growth.choice, lastEpochDay = growth.lastEpochDay),
+    style = style,
 )

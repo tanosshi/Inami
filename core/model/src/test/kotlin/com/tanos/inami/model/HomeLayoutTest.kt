@@ -53,6 +53,17 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun `the style is saved, survives a reset, and an unknown one falls back to standard`() {
+        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
+        val layout = HomeLayout(style = HomeStyle.TITLE).withVisible(HomeSection.SHORTCUTS, false)
+
+        assertEquals(layout, json.decodeFromString<HomeLayout>(json.encodeToString(HomeLayout.serializer(), layout)))
+        assertEquals(HomeStyle.TITLE, layout.reset().style)
+        assertEquals(HomeStyle.STANDARD, json.decodeFromString<HomeLayout>("""{"style":"FROM_A_LATER_VERSION"}""").style)
+        assertEquals(HomeStyle.STANDARD, json.decodeFromString<HomeLayout>("{}").style)
+    }
+
+    @Test
     fun `a section moves next to the one people see, past what is hidden between them`() {
         val layout = HomeLayout()
             .withVisible(HomeSection.TOP_ARTISTS, true)

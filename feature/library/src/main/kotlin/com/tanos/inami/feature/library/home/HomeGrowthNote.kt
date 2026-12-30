@@ -58,6 +58,12 @@ internal fun GrownSection(
     }
 }
 
+/** The same note on its own, for styles where a section is too small to carry it. */
+@Composable
+internal fun GrowthNoteFor(section: HomeSection, arrange: HomeArrangeActions, modifier: Modifier = Modifier) {
+    GrowthNote(growthReason(section), arrange.onKeep, { arrange.onHide(section) }, modifier)
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GrowthNote(reason: String, onKeep: () -> Unit, onHide: () -> Unit, modifier: Modifier = Modifier) {

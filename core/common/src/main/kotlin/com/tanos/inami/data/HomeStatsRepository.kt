@@ -8,6 +8,8 @@ data class HomeStats(
     val topSongIds: List<Long> = emptyList(),
     val artistPlayCounts: Map<Long, Int> = emptyMap(),
     val genrePlayCounts: Map<String, Int> = emptyMap(),
+    /** Plays of [topSongIds]; empty when the backend only knows their order. */
+    val songPlayCounts: Map<Long, Int> = emptyMap(),
 )
 
 interface HomeStatsRepository : AutoCloseable {

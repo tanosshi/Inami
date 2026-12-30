@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.tanos.inami.designsystem.component.AppMessages
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.activity.compose.ReportDrawnWhen
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.feature.library.browse.SongActionsSheet
+import com.tanos.inami.feature.library.home.styles.HomeStyleSheet
 import com.tanos.inami.model.Song
 
 @Composable
@@ -117,6 +119,7 @@ fun HomeDashboardScreen(
             }
         }
     }
+    var pickStyle by rememberSaveable { mutableStateOf(false) }
     val actions = HomeDashboardActions(
         onSongClick = { songId -> if (!viewModel.playOnline(songId)) onSongClick(songId) },
         onArtistClick = onArtistClick,
@@ -139,7 +142,7 @@ fun HomeDashboardScreen(
         onOpenArtistByName = onOpenArtistByName,
         onOpenAmbience = onOpenAmbience,
         arrange = remember(viewModel) {
-            HomeArrangeActions(viewModel::moveSection, viewModel::hideSection, onEditHome = { currentOnEditHome() }, onKeep = viewModel::keepNewSection)
+            HomeArrangeActions(viewModel::moveSection, viewModel::hideSection, onEditHome = { currentOnEditHome() }, onKeep = viewModel::keepNewSection, onPickStyle = { pickStyle = true })
         },
     )
     val releaseSheet by viewModel.newReleaseSheet.collectAsStateWithLifecycle()
@@ -171,8 +174,10 @@ fun HomeDashboardScreen(
             onClearRangeOverride = { rangeViewModel.set(null) },
             emptyLibrary = emptyLibrary,
             relaxingSounds = relaxingSounds,
+            sentences = viewModel.sentences,
         )
     }
+    if (pickStyle) HomeStyleSheet(layout.style, viewModel::setStyle, onDismiss = { pickStyle = false })
     songMenu?.let { menu ->
         SongActionsSheet(
             song = menu.song,

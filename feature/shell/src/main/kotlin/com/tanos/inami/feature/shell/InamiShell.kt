@@ -74,6 +74,7 @@ import com.tanos.inami.feature.shell.nav.resolveKey
 import com.tanos.inami.feature.shell.nav.topNavRoutes
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.profile.lastFmProfileUrl
+import com.tanos.inami.feature.library.home.coloursPage
 import com.tanos.inami.feature.shell.settings.LASTFM_KEY_TARGET
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -463,6 +464,7 @@ private fun InamiShellContent(
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
             bottomBarAlbumBackdrop = settings.bottomBarAlbumBackdrop,
+            homeColoursPage = settings.homeLayout.style.coloursPage,
             dockCover = { ShellDockCover(playerBarViewModel, onClick = openFullPlayer) },
             miniPlayer = { includeNavigationBarInset, transparent ->
                 if (!pages.showLastFmConnect && !pages.showPlayerLook) {

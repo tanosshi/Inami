@@ -27,6 +27,7 @@ class PlayStatsHomeStats(
             topSongIds = songs.map { it.songId },
             artistPlayCounts = artists.associate { it.artistId to it.playCount },
             genrePlayCounts = genres.associate { it.genre to it.playCount },
+            songPlayCounts = songs.associate { it.songId to it.playCount },
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HomeStats())
 
@@ -41,6 +42,7 @@ class PlayStatsHomeStats(
                 topSongIds = songs.map { it.songId },
                 artistPlayCounts = artists.associate { it.artistId to it.playCount },
                 genrePlayCounts = genres.associate { it.genre to it.playCount },
+                songPlayCounts = songs.associate { it.songId to it.playCount },
             )
         }
     }

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_style">Home style</string>
+    <string name="home_style_subtitle">Your sections and their order stay the same.</string>
+    <string name="home_style_standard">Standard</string>
+    <string name="home_style_standard_note">Every section in a row of its own, with all it can do.</string>
+    <string name="home_style_big_button">Big button</string>
+    <string name="home_style_big_button_note">One giant play button that picks for you. Sections are blocks below it.</string>
+    <string name="home_style_two_columns">Columns</string>
+    <string name="home_style_two_columns_note">Every section is one block with its own height and shape.</string>
+    <string name="home_style_title">Title</string>
+    <string name="home_style_title_note">One section at a time. Tap its big name to choose another.</string>
+    <string name="home_style_sentence">Sentence</string>
+    <string name="home_style_sentence_note">Home says something new each time you open the app, with covers in the text.</string>
+    <string name="home_style_chart">Chart</string>
+    <string name="home_style_chart_note">Your own top list. The colour behind a song shows how often you played it.</string>
+    <string name="home_loading">Loading home</string>
+    <string name="home_all_hidden">Every section is hidden</string>
+    <string name="home_all_hidden_hint">Bring back what you want to see on Home.</string>
+    <string name="home_none_ready">Nothing to show yet</string>
+    <string name="home_none_ready_hint">The sections you chose fill in as you listen.</string>
+    <string name="home_choose_sections">Choose sections</string>
+    <string name="home_big_button_title">Play something for me</string>
+    <string name="home_big_button_line">Mixed from what you play</string>
+    <string name="home_title_switch">Choose another section</string>
+    <string name="home_sentence_go_on">Go on</string>
+    <string name="home_sentence_play">Play</string>
+    <string name="home_chart_play">Play the chart</string>
+    <string name="home_chart_artist_plays">%1$s, %2$s</string>
+    <string name="home_chart_row">%1$d. %2$s by %3$s</string>
+    <string name="home_chart_row_plays">%1$d. %2$s by %3$s, %4$s</string>
+    <string name="home_chart_empty">Your chart starts with one song</string>
+    <string name="home_chart_empty_hint">Play something and it shows up here, ranked by how often you hear it.</string>
+    <string name="home_block_open">Open %1$s</string>
+    <string name="home_block_play">Play %1$s</string>
+    <string name="home_block_shuffle">Shuffle %1$s</string>
+    <string name="home_block_see_all">See all</string>
+    <string name="home_block_playlists">Your playlists</string>
+    <string name="home_block_sounds_line">On their own or under your music</string>
+    <string name="home_block_speed_dial_line">Your go-to songs</string>
+    <string name="home_block_made_for_you_line">Picked from what you play</string>
+    <string name="home_block_quick_picks_line">Played recently</string>
+    <string name="home_block_recently_added_line">New in your library</string>
+    <string name="home_block_releases_seen">Mark as seen</string>
+    <string name="home_block_forgotten_line">You used to play these a lot</string>
+    <string name="home_block_redraw">Pick others</string>
+    <string name="home_block_plays_of">plays of %1$s</string>
+    <string name="home_block_bpm">beats per minute</string>
+    <string name="home_block_lastfm_tracks">On repeat this week</string>
+    <string name="home_block_lastfm_artists">Your week in artists</string>
+    <string name="home_block_lastfm_discover">Discover</string>
+    <string name="home_block_lastfm_loved">Loved songs</string>
+    <string name="home_block_lastfm_line">From Last.fm</string>
+    <string name="home_shortcut_favourites">Favourites</string>
+    <string name="home_shortcut_recently_played">Recently played</string>
+    <string name="home_shortcut_most_played">Most played</string>
+    <string name="home_shortcut_recently_added">Recently added</string>
+    <plurals name="home_block_song_count">
+        <item quantity="one">%1$s song</item>
+        <item quantity="other">%1$s songs</item>
+    </plurals>
+    <plurals name="home_block_playlist_count">
+        <item quantity="one">%1$s playlist</item>
+        <item quantity="other">%1$s playlists</item>
+    </plurals>
+    <plurals name="home_block_unheard">
+        <item quantity="one">song to go</item>
+        <item quantity="other">songs to go</item>
+    </plurals>
+</resources>

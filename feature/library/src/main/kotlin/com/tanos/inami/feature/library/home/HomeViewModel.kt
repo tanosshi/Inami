@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
@@ -21,11 +22,13 @@ import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.OnlineRowPurpose
+import com.tanos.inami.feature.library.home.styles.HomeSentenceDeck
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
 import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.HomeDataSource
+import com.tanos.inami.model.HomeStyle
 import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.HomeRange
@@ -116,6 +119,7 @@ class HomeViewModel @Inject constructor(
     private val newReleaseRepository: NewReleaseRepository,
     private val rangeOverride: HomeRangeOverride,
     favoritesRepository: FavoritesRepository,
+    val sentences: HomeSentenceDeck,
 ) : ViewModel() {
     private val newReleaseRefresh = MutableStateFlow(0)
     private val releaseSheet = MutableStateFlow<NewReleaseSheetState?>(null)
@@ -569,6 +573,27 @@ class HomeViewModel @Inject constructor(
     }
     .flowOn(Dispatchers.Default)
 
+    /** The most played songs in order, over the window of Speed dial. Only worked out for the style that shows it. */
+    private val chart: Flow<HomeChart> = settings.map { it.homeLayout.style == HomeStyle.CHART }
+        .distinctUntilChanged()
+        .flatMapLatest { shown ->
+            if (!shown) return@flatMapLatest flowOf(HomeChart())
+            rangeFor(HomeSection.SPEED_DIAL).flatMapLatest { range ->
+                chartFor(range).flatMapLatest { chart ->
+                    if (chart.entries.isNotEmpty() || range == HomeRange.ALL_TIME) flowOf(chart) else chartFor(HomeRange.ALL_TIME)
+                }
+            }
+        }
+        .catch { emit(HomeChart(loaded = true)) }
+        .flowOn(Dispatchers.Default)
+
+    private fun chartFor(range: HomeRange): Flow<HomeChart> = statsFor(range)
+        .map { it.topSongIds.take(CHART_LIMIT) to it.songPlayCounts }
+        .distinctUntilChanged()
+        .flatMapLatest { (ids, plays) ->
+            songsInOrder(ids).map { songs -> HomeChart(range, songs.map { ChartEntry(it, plays[it.id] ?: 0) }, loaded = true) }
+        }
+
     val uiState: StateFlow<HomeUiState> = combine(
         dashboardState,
         genreTags,
@@ -587,12 +612,17 @@ class HomeViewModel @Inject constructor(
         )
     }
     .combine(newReleases) { dashboard, releases -> dashboard.copy(newReleases = releases) }
+    .combine(chart) { dashboard, chart -> dashboard.copy(chart = chart) }
     .flowOn(Dispatchers.Default)
     .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(),
     )
+
+    fun setStyle(style: HomeStyle) {
+        viewModelScope.launch { settingsRepository.updateHomeLayout { it.copy(style = style) } }
+    }
 
     fun refresh() {
         if (refreshing.value) return
@@ -795,6 +825,7 @@ class HomeViewModel @Inject constructor(
         const val SPEED_DIAL_LIMIT = 27
         const val QUICK_PICK_LIMIT = 24
         const val QUICK_PLAYLIST_LIMIT = 8
+        const val CHART_LIMIT = 10
         const val ONLINE_SOURCE_LIMIT = 40
         const val ONLINE_CANDIDATE_LIMIT = 40
         const val LOCAL_MATCH_MINIMUM = 0.85f
@@ -869,6 +900,18 @@ data class HomeUiState(
     val sectionRanges: Map<HomeSection, HomeRange> = emptyMap(),
     /** Sections still showing an earlier range while the newly picked one is ranked. */
     val settlingSections: Set<HomeSection> = emptySet(),
+    val chart: HomeChart = HomeChart(),
+)
+
+/** A song on the chart. [plays] is 0 when the library shown only knows the order. */
+@Immutable
+data class ChartEntry(val song: Song, val plays: Int)
+
+@Immutable
+data class HomeChart(
+    val range: HomeRange = HomeRange.ALL_TIME,
+    val entries: List<ChartEntry> = emptyList(),
+    val loaded: Boolean = false,
 )
 
 data class NewReleaseState(

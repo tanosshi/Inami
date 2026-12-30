@@ -239,7 +239,8 @@ internal fun SpeedDialPager(
                     page.chunked(3).forEachIndexed { rowIndex, row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEachIndexed { columnIndex, song ->
-                                val shape = if (rowIndex == 0 && columnIndex == 0) {
+                                val lead = rowIndex == 0 && columnIndex == 0
+                                val shape = if (lead) {
                                     leadShapes[pageIndex % leadShapes.size]
                                 } else {
                                     InamiArtworkShapes.tile
@@ -251,7 +252,7 @@ internal fun SpeedDialPager(
                                     modifier = Modifier.weight(1f),
                                     label = "speedDialTile",
                                 ) { shown ->
-                                    SpeedDialTile(shown, shape, onSongClick, Modifier, shown.id in resolvingIds)
+                                    SpeedDialTile(shown, shape, lead, onSongClick, Modifier, shown.id in resolvingIds)
                                 }
                             }
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -267,7 +268,7 @@ internal fun SpeedDialPager(
 private val SpeedDialMaxPageWidth = 420.dp
 
 @Composable
-private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit, modifier: Modifier, resolving: Boolean) {
+private fun SpeedDialTile(song: Song, shape: Shape, lead: Boolean, onSongClick: (Long) -> Unit, modifier: Modifier, resolving: Boolean) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
@@ -289,7 +290,12 @@ private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp),
+            // The lead shapes have no bottom corner to write in, so their name moves in from the edge.
+            modifier = if (lead) {
+                Modifier.align(Alignment.BottomCenter).padding(start = 26.dp, end = 26.dp, bottom = 18.dp)
+            } else {
+                Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp)
+            },
         )
         OnlinePickOverlay(song = song, resolving = resolving)
     }
