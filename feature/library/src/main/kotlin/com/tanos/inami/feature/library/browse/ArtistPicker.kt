@@ -54,6 +54,7 @@ import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -62,6 +63,9 @@ import kotlinx.coroutines.launch
 
 /** Opens an artist's page by name, also for artists the library does not hold. Null where no such page can open. */
 val LocalOpenArtistByName = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** Opens the full page of a song that is only online. Null where no such page can open. */
+val LocalOpenOnlineProperties = staticCompositionLocalOf<((Song) -> Unit)?> { null }
 
 /** One artist a credit can lead to; [together] marks the whole "A & B" credit, for duos billed under both names. */
 internal data class CreditedAct(val name: String, val together: Boolean = false)

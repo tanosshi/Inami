@@ -27,8 +27,6 @@ data class Song(
 
 const val EXTERNAL_MEDIA_ID_PREFIX = "external:"
 
-val Song.isOutsideLibrary: Boolean get() = source == SongSource.LOCAL && id < 0
-
 enum class SongSource {
     LOCAL,
     STREAM,

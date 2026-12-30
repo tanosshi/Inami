@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell
 
-import com.tanos.inami.feature.player.TrimSheet
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -37,8 +36,9 @@ import com.tanos.inami.designsystem.theme.partTopShape
 import com.tanos.inami.feature.library.browse.ArtistPickerHost
 import com.tanos.inami.feature.library.browse.rememberArtistCreditOpener
 import com.tanos.inami.feature.player.PlayerScreen
-import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.player.SpeedPitchSheet
+import com.tanos.inami.feature.player.TrimSheet
+import com.tanos.inami.feature.player.style.LocalPlayerArtistOpener
 import com.tanos.inami.feature.player.summary
 import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.reportMiniPlayerBounds
@@ -46,6 +46,7 @@ import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
+import com.tanos.inami.feature.shell.nav.onlineProperties
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.uipresets.ClassicPlayerSheet
 import com.tanos.inami.feature.shell.uipresets.DiscodPlayerSheet
@@ -126,6 +127,7 @@ internal fun DefaultPlayer(
                 onOpenAlbum = { id -> onBack(); onOpen(AlbumDetail(id.toString())) },
                 onOpenProperties = { id -> onBack(); onOpen(SongProperties(id)) },
                 onOpenArtistByName = { name -> onBack(); onOpen(artistByName(name)) },
+                onOpenOnlineProperties = { online -> onBack(); onOpen(online.onlineProperties()) },
                 fromPlayer = true,
                 onOpenSpeed = { pages.showSpeedPitch = true },
                 speedSummary = settings.playbackRate.summary(),

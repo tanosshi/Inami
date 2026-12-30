@@ -40,10 +40,6 @@ import com.tanos.inami.data.metadata.BatchMetadataWorker
 import com.tanos.inami.data.work.BackupReminder
 import com.tanos.inami.data.work.FileWriteWorker
 import com.tanos.inami.data.work.TranslationBatchWorker
-import com.tanos.inami.model.NavMode
-import com.tanos.inami.model.BottomBarStyle
-import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
-import com.tanos.inami.feature.shell.shells.ShellDockCover
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.LocalCoversWait
 import com.tanos.inami.designsystem.component.LocalMiniPlayerStretch
@@ -59,9 +55,11 @@ import com.tanos.inami.designsystem.component.miniPlayerBarHeight
 import com.tanos.inami.designsystem.component.rememberModalBottomSheetState
 import com.tanos.inami.designsystem.health.LocalFeatureHealth
 import com.tanos.inami.feature.library.browse.LocalOpenArtistByName
+import com.tanos.inami.feature.library.browse.LocalOpenOnlineProperties
 import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
 import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.MiniPlayerAnchor
+import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.shell.freshmix.FreshMixPickerSheet
 import com.tanos.inami.feature.shell.nav.MusicInsight
 import com.tanos.inami.feature.shell.nav.PlayerLook
@@ -70,6 +68,7 @@ import com.tanos.inami.feature.shell.nav.SongInfoPage
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.keyId
+import com.tanos.inami.feature.shell.nav.onlineProperties
 import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
 import com.tanos.inami.feature.shell.nav.resolveKey
 import com.tanos.inami.feature.shell.nav.topNavRoutes
@@ -79,12 +78,16 @@ import com.tanos.inami.feature.shell.settings.LASTFM_KEY_TARGET
 import com.tanos.inami.feature.shell.settings.LocalSettingsLinks
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
+import com.tanos.inami.feature.shell.shells.ShellDockCover
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.widget.WidgetIntents
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.FreshMixPrompt
+import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.Song
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.ACTION_OPEN_ROUTE_PREFIX
@@ -548,12 +551,14 @@ private fun InamiShellContent(
     }
 
     val openArtistByName: (String) -> Unit = remember(backStack) { { name -> backStack.add(artistByName(name)) } }
+    val openOnlineProperties: (Song) -> Unit = remember(backStack) { { song -> backStack.add(song.onlineProperties()) } }
     val miniPlayerStretch = remember { MiniPlayerStretchState() }
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalOpenProviderRoute provides openProviderRoute,
             LocalSettingsLinks provides settingsLinks,
             LocalOpenArtistByName provides openArtistByName,
+            LocalOpenOnlineProperties provides openOnlineProperties,
             LocalMiniPlayerStretch provides miniPlayerStretch,
             LocalPlayerSharedTransition provides if (inWindowPlayer) {
                 PlayerSharedTransition(scope = this, expanded = pages.showFullPlayer)

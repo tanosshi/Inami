@@ -115,7 +115,7 @@ fun InamiNavDisplay(
     val providers = LocalProviders.current
     val navigateBack by rememberUpdatedState(onNavigateBack)
     val searchTrackOptionsSheet: @Composable (RemoteTrackOptions) -> Unit = { options ->
-        SearchTrackOptionsSheet(options) { name -> onOpenArtist(ArtistDetail(artistId = "lastfm:$name", artistName = name)) }
+        SearchTrackOptionsSheet(options, backStack::add) { name -> onOpenArtist(ArtistDetail(artistId = "lastfm:$name", artistName = name)) }
     }
     val providerNavigator = remember(backStack) {
         object : ProviderNavigator {
@@ -375,7 +375,7 @@ fun InamiNavDisplay(
             entry<Albums> { key ->
                 libraryPage(key) { pageModifier, pagePadding, _ ->
                     if (twoPane) {
-                        AlbumsTwoPane(modifier = pageModifier, contentPadding = pagePadding)
+                        AlbumsTwoPane(backStack, modifier = pageModifier, contentPadding = pagePadding)
                     } else {
                         AlbumsScreen(onOpen = onOpenAlbum, modifier = pageModifier, contentPadding = pagePadding)
                     }
@@ -406,7 +406,7 @@ fun InamiNavDisplay(
             entry<Artists> { key ->
                 libraryPage(key) { pageModifier, pagePadding, _ ->
                     if (twoPane) {
-                        ArtistsTwoPane(modifier = pageModifier, contentPadding = pagePadding)
+                        ArtistsTwoPane(backStack, modifier = pageModifier, contentPadding = pagePadding)
                     } else {
                         ArtistsScreen(onOpen = onOpenArtist, modifier = pageModifier, contentPadding = pagePadding)
                     }
@@ -843,7 +843,7 @@ private fun NotAvailableForThisLibrary(route: NavKey, policy: com.tanos.inami.ap
 }
 
 @Composable
-private fun AlbumsTwoPane(modifier: Modifier, contentPadding: PaddingValues) {
+private fun AlbumsTwoPane(backStack: TopLevelBackStack, modifier: Modifier, contentPadding: PaddingValues) {
     var selected by remember { mutableStateOf<AlbumDetail?>(null) }
     Row(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(0.4f).fillMaxSize()) {
@@ -851,13 +851,18 @@ private fun AlbumsTwoPane(modifier: Modifier, contentPadding: PaddingValues) {
         }
         Box(modifier = Modifier.weight(0.6f).fillMaxSize()) {
             val current = selected
-            if (current == null) DetailPlaceholder() else AlbumDetailScreen(current, contentPadding = contentPadding)
+            if (current == null) DetailPlaceholder() else AlbumDetailScreen(
+                current,
+                contentPadding = contentPadding,
+                onOpenProperties = { backStack.add(SongProperties(it)) },
+                onOpenOnlineProperties = { backStack.add(it.onlineProperties()) },
+            )
         }
     }
 }
 
 @Composable
-private fun ArtistsTwoPane(modifier: Modifier, contentPadding: PaddingValues) {
+private fun ArtistsTwoPane(backStack: TopLevelBackStack, modifier: Modifier, contentPadding: PaddingValues) {
     var selected by remember { mutableStateOf<ArtistDetail?>(null) }
     Row(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(0.4f).fillMaxSize()) {
@@ -865,7 +870,12 @@ private fun ArtistsTwoPane(modifier: Modifier, contentPadding: PaddingValues) {
         }
         Box(modifier = Modifier.weight(0.6f).fillMaxSize()) {
             val current = selected
-            if (current == null) DetailPlaceholder() else ArtistDetailScreen(current, contentPadding = contentPadding)
+            if (current == null) DetailPlaceholder() else ArtistDetailScreen(
+                current,
+                contentPadding = contentPadding,
+                onOpenProperties = { backStack.add(SongProperties(it)) },
+                onOpenOnlineSongProperties = { backStack.add(it.onlineProperties()) },
+            )
         }
     }
 }

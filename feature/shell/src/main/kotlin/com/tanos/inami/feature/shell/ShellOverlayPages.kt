@@ -395,7 +395,7 @@ internal fun ShellSearchPage(
                     onOpenPlaylistLink = { link -> onOpen(link.toNavKey()) },
                     onOpenDownloads = onOpenDownloads,
                     trackOptionsSheet = { options ->
-                        SearchTrackOptionsSheet(options) { name ->
+                        SearchTrackOptionsSheet(options, onOpen) { name ->
                             onOpen(ArtistDetail(artistId = "lastfm:$name", artistName = name))
                         }
                     },

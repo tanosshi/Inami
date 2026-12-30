@@ -6,12 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -40,6 +41,7 @@ import com.tanos.inami.data.needsLosslessUpgrade
 import com.tanos.inami.data.origin
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.HeroButton
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.ModalBottomSheet
@@ -54,18 +56,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Where a song's full page opens. Only a song with its own library entry can be edited there. */
+internal class FullSongPage(val editable: Boolean, val open: () -> Unit)
+
 /** What Inami knows about [song]. The three facts people look for come first, large. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun SongPropertiesSheet(song: Song, onDismiss: () -> Unit, onBack: () -> Unit) {
+internal fun SongPropertiesSheet(song: Song, onDismiss: () -> Unit, onBack: () -> Unit, fullPage: FullSongPage? = null) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) { SongPropertiesContent(song, rememberOrigin(song), onBack) }
+    ) { SongPropertiesContent(song, rememberOrigin(song), onBack, fullPage) }
 }
 
 @Composable
-internal fun SongPropertiesContent(song: Song, origin: SongOrigin?, onBack: () -> Unit) {
+internal fun SongPropertiesContent(song: Song, origin: SongOrigin?, onBack: () -> Unit, fullPage: FullSongPage? = null) {
     val facts = remember(song) { song.facts() }
     val details = remember(song) { song.details() }
     Column(
@@ -82,6 +87,14 @@ internal fun SongPropertiesContent(song: Song, origin: SongOrigin?, onBack: () -
         Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
             details.forEachIndexed { index, (label, value) -> DetailRow(label, value, index, count) }
             origin?.let { OriginRow(it, details.size, count) }
+        }
+        fullPage?.let { page ->
+            HeroButton(
+                label = if (page.editable) "Edit or see everything" else "See everything",
+                primary = true,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = page.open,
+            )
         }
     }
 }

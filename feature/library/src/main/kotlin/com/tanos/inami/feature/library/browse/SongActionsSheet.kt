@@ -1,12 +1,12 @@
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.designsystem.component.AppMessages
-import com.tanos.inami.data.SongTrimRepository
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -14,32 +14,33 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.MusicServerUris
+import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.SongTrimRepository
 import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.data.message
-import android.widget.Toast
-import com.tanos.inami.common.TrackMatching
-import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.designsystem.component.AppMessages
 import com.tanos.inami.model.Album
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.MediaItemSpec
-import com.tanos.inami.model.Song
-import com.tanos.inami.model.isOutsideLibrary
-import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.common.MusicServerUris
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.onlineTrackKey
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
 
 private val YOUTUBE_VIDEO_ID = Regex("""(?:[?&]v=|/shorts/|youtu\.be/)([A-Za-z0-9_-]{11})""")
 
@@ -162,6 +163,10 @@ class SongActionsViewModel @Inject constructor(
         }
     }
 
+    /** Online songs and songs of picked folders can be library entries too, and those open and edit like any other. */
+    suspend fun isInLibrary(song: Song): Boolean =
+        musicRepository.getSongs(listOf(song.id)).firstOrNull()?.isSameSongAs(song) == true
+
     fun goToArtist(name: String, onFound: (Long) -> Unit, onMissing: () -> Unit) {
         viewModelScope.launch {
             val artist = musicRepository.observeArtists().first().namedLike(name)
@@ -199,6 +204,7 @@ fun SongActionsSheet(
     onSelect: (() -> Unit)? = null,
     onPlay: (() -> Unit)? = null,
     onOpenArtistByName: ((String) -> Unit)? = LocalOpenArtistByName.current,
+    onOpenOnlineProperties: ((Song) -> Unit)? = LocalOpenOnlineProperties.current,
     fromPlayer: Boolean = false,
     onOpenSpeed: (() -> Unit)? = null,
     speedSummary: String? = null,
@@ -238,6 +244,9 @@ fun SongActionsSheet(
         )
         return
     }
+    val inLibrary by produceState(song.surelyInLibrary, song) {
+        if (!song.surelyInLibrary) value = viewModel.isInLibrary(song)
+    }
     SongActionsPresentation(
         song = song,
         playlists = playlists,
@@ -268,7 +277,12 @@ fun SongActionsSheet(
         onDelete = { onResult -> viewModel.recycle(song, onResult) },
         onForceDelete = { viewModel.forceDelete(song) },
         onShare = { if (online) shareSongLink(context, song) else shareSong(context, song) },
-        onOpenProperties = onOpenProperties?.takeUnless { online || song.isOutsideLibrary }?.let { open -> { open(song.id) } },
+        fullPage = when {
+            inLibrary && onOpenProperties != null ->
+                FullSongPage(editable = song.source != SongSource.REMOTE) { onOpenProperties(song.id) }
+            onOpenOnlineProperties != null && song.hasOnlinePage -> FullSongPage(editable = false) { onOpenOnlineProperties(song) }
+            else -> null
+        },
         online = online,
         onDownload = when {
             onDownload != null -> onDownload
@@ -294,6 +308,18 @@ fun SongActionsSheet(
         onAddToQueue = onAddToQueue,
     )
 }
+
+/** A negative id says nothing: files of picked folders have one, and so do files opened from another app. */
+internal val Song.surelyInLibrary: Boolean get() = source != SongSource.STREAM && id >= 0
+
+/** Some online songs get their id from a hash, which can equal the id of an unrelated library song. */
+internal fun Song.isSameSongAs(other: Song): Boolean = id == other.id &&
+    ((streamSourceUrl != null && streamSourceUrl == other.streamSourceUrl) ||
+        onlineTrackKey(title, artist) == onlineTrackKey(other.title, other.artist))
+
+/** A song on the user's own server has no page to look up, and a name-only pick has no link. */
+internal val Song.hasOnlinePage: Boolean
+    get() = source == SongSource.STREAM && !streamSourceUrl.isNullOrBlank() && !MusicServerUris.isServer(streamSourceUrl)
 
 internal const val ALBUM_NOT_FOUND = "This song's album isn't in your library."
 

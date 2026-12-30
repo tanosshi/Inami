@@ -2,10 +2,6 @@
 
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.designsystem.component.AppMessages
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Delete
-import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
@@ -13,6 +9,8 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
@@ -27,9 +25,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.tanos.inami.designsystem.component.AppMessages
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiActionSheet
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiConfirmDialog
 import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.pickerSubtitle
@@ -63,7 +63,8 @@ internal fun SongActionsPresentation(
     onDelete: ((Boolean) -> Unit) -> Unit,
     onForceDelete: () -> Unit,
     onShare: () -> Unit,
-    onOpenProperties: (() -> Unit)? = null,
+    /** Where the small properties sheet leads on to; null when there is no fuller page. */
+    fullPage: FullSongPage? = null,
     /** A song streamed online: it has no file, album or library entry to act on. */
     online: Boolean = false,
     /** Saves an online song to the library; null hides the action. */
@@ -77,7 +78,17 @@ internal fun SongActionsPresentation(
     val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
     var page by remember(song.id) { mutableStateOf(SongModalPage.Actions) }
     when (page) {
-        SongModalPage.Properties -> SongPropertiesSheet(song, onDismiss) { page = SongModalPage.Actions }
+        SongModalPage.Properties -> SongPropertiesSheet(
+            song = song,
+            onDismiss = onDismiss,
+            onBack = { page = SongModalPage.Actions },
+            fullPage = fullPage?.let { full ->
+                FullSongPage(full.editable) {
+                    onDismiss()
+                    full.open()
+                }
+            },
+        )
         SongModalPage.ConfirmDelete -> SongDeleteDialogs(
             song = song,
             onDelete = onDelete,
@@ -181,13 +192,7 @@ internal fun SongActionsPresentation(
                 }
             }
             val more = buildList {
-                add(
-                    if (onOpenProperties != null) {
-                        SheetAction("Show properties", Icons.Rounded.Info, onClick = onOpenProperties)
-                    } else {
-                        SheetAction("Show properties", Icons.Rounded.Info, closes = false) { page = SongModalPage.Properties }
-                    },
-                )
+                add(SheetAction("Show properties", Icons.Rounded.Info, closes = false) { page = SongModalPage.Properties })
                 // Done by the other device itself (G11).
                 if (remoteLibrary != null && policy.remoteSongInfo && !online) {
                     add(SheetAction("Edit info", Icons.Rounded.Edit, closes = false) { page = SongModalPage.EditInfo })

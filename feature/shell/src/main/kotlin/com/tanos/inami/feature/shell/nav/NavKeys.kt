@@ -1,10 +1,12 @@
 package com.tanos.inami.feature.shell.nav
 
-import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
-import com.tanos.inami.model.OnlineService
 import androidx.navigation3.runtime.NavKey
-import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.feature.shell.settings.SettingsCategory
+import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
+import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -158,6 +160,17 @@ data class OnlineSongProperties(
     val sourceUrl: String,
     val durationMs: Long = 0L,
 ) : NavKey
+
+internal fun RemoteTrack.onlineProperties() = OnlineSongProperties(title, artist, thumbnailUrl, sourceUrl, durationMs)
+
+/** The page of a song that is only online; the caller knows it has a link. */
+internal fun Song.onlineProperties() = OnlineSongProperties(
+    title = title,
+    artist = artist.takeIf(String::isNotBlank),
+    artworkUrl = artworkUri,
+    sourceUrl = streamSourceUrl.orEmpty(),
+    durationMs = durationMs,
+)
 
 @Serializable
 data object MostPlayed : NavKey
