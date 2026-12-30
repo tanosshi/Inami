@@ -726,6 +726,8 @@
     <string name="settings_open_presets_and_saved_looks">Open looks</string>
     <string name="settings_before_the_changes">Before the changes</string>
     <string name="settings_edited">Edited</string>
+    <string name="settings_tap_a_part_to_edit">Tap a part to edit it</string>
+    <string name="settings_hold_to_see_the_look_you_started_from">Hold to see the look you started from</string>
     <string name="settings_simple_editor">Simple editor</string>
     <string name="settings_undo_last_change_hold_for_the_undo">Undo last change. Hold for the undo history</string>
     <string name="settings_undo_history">Undo history</string>
@@ -734,15 +736,12 @@
     <string name="settings_go_back_to_the_applied_look">Go back to the applied look</string>
     <string name="settings_show_the_undo_history">Show the undo history</string>
     <string name="settings_save_look">Save look</string>
-    <string name="settings_more_save_options">More save options</string>
     <string name="settings_save_as_new">Save as new</string>
-    <string name="settings_open_your_looks">Open your looks</string>
     <string name="settings_preview">Preview</string>
     <string name="settings_playing">Playing</string>
     <string name="settings_long_title">Long title</string>
     <string name="settings_no_artwork">No artwork</string>
     <string name="settings_lyrics_open">Lyrics open</string>
-    <string name="settings_reset_section">Reset section</string>
     <string name="settings_cover">Cover</string>
     <string name="settings_card_keeps_the_artwork_inside_the_page">Card keeps the artwork inside the page; edge to edge lets it run past the top</string>
     <string name="settings_shape">Shape</string>

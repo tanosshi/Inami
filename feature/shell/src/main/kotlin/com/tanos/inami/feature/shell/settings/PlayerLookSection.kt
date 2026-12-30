@@ -29,17 +29,21 @@ internal enum class PlayerLookSection(
     val title: String,
     val icon: ImageVector,
     val area: PlayerLookArea,
+    val summary: String,
 ) {
-    LAYOUT("Layout", Icons.Filled.Dashboard, PlayerLookArea.LAYOUT),
-    COVER("Cover", Icons.Filled.Album, PlayerLookArea.COVER),
-    DETAILS("Details", Icons.Filled.TextFields, PlayerLookArea.DETAILS),
-    PROGRESS("Progress", Icons.Filled.LinearScale, PlayerLookArea.PROGRESS),
-    CONTROLS("Controls", Icons.Filled.PlayCircle, PlayerLookArea.CONTROLS),
-    TOP_BAR("Top bar", Icons.Filled.VerticalAlignTop, PlayerLookArea.TOP_BAR),
-    BOTTOM("Bottom row", Icons.Filled.VerticalAlignBottom, PlayerLookArea.BOTTOM),
-    ACTIONS("Actions", Icons.Filled.Apps, PlayerLookArea.ACTIONS),
-    OPTIONS("Options", Icons.Filled.Tune, PlayerLookArea.OPTIONS),
+    LAYOUT("Layout", Icons.Filled.Dashboard, PlayerLookArea.LAYOUT, "Shape, size, colour and order"),
+    COVER("Cover", Icons.Filled.Album, PlayerLookArea.COVER, "Artwork, background and lyrics"),
+    DETAILS("Details", Icons.Filled.TextFields, PlayerLookArea.DETAILS, "Title, artist, lyric line and header"),
+    PROGRESS("Progress", Icons.Filled.LinearScale, PlayerLookArea.PROGRESS, "Seek bar, time and quality tag"),
+    CONTROLS("Controls", Icons.Filled.PlayCircle, PlayerLookArea.CONTROLS, "Play, skip and volume"),
+    TOP_BAR("Top bar", Icons.Filled.VerticalAlignTop, PlayerLookArea.TOP_BAR, "What sits above the cover"),
+    BOTTOM("Bottom row", Icons.Filled.VerticalAlignBottom, PlayerLookArea.BOTTOM, "Output device and the buttons below"),
+    ACTIONS("Actions", Icons.Filled.Apps, PlayerLookArea.ACTIONS, "Drag each button to its place"),
+    OPTIONS("Options", Icons.Filled.Tune, PlayerLookArea.OPTIONS, "What this player can change"),
     ;
+
+    /** Its place in the row of tabs, which is not the order of the entries. */
+    val tabOrder: Int get() = expressiveSections.indexOf(this)
 
     companion object {
         private val playerSections = listOf(TOP_BAR, COVER, DETAILS, PROGRESS, CONTROLS, BOTTOM, ACTIONS)

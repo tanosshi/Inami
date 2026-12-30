@@ -1,8 +1,13 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,23 +23,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,16 +51,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.theme.buttonShapesFor
 import com.tanos.inami.designsystem.theme.cardShapes
-import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.feature.player.PreviewSong
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.CornerPart
 import com.tanos.inami.model.ExpressiveStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerLookSnapshot
@@ -139,7 +140,7 @@ internal fun PlayerLookScreen(
 
     fun select(next: PlayerLookSection) {
         if (next != section) {
-            haptic.quickClick()
+            haptic.pillTabSwitch()
             section = next
         }
         if (stop == LookSheetStop.PEEK) stop = LookSheetStop.HALF
@@ -160,6 +161,7 @@ internal fun PlayerLookScreen(
             LookHeader(
                 active = active,
                 edited = edited,
+                tapHint = !vendor && stop == LookSheetStop.PEEK,
                 canUndo = canUndo,
                 canRedo = canRedo,
                 undoLabels = undoLabels,
@@ -183,7 +185,7 @@ internal fun PlayerLookScreen(
                 onSaveAsNew = { haptic.quickClick(); saveAsNew = true; savePrompt = true },
                 onSwitchToSimple = onSwitchToSimple,
             )
-            LookSectionChips(sections = sections, selected = section, onSelect = ::select)
+            if (sections.size > 1) LookSectionTabs(sections = sections, selected = section, onSelect = ::select)
         }
     }
 
@@ -248,7 +250,7 @@ internal fun PlayerLookScreen(
                     shape = cardShapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
-                    Column {
+                    Column(Modifier.padding(top = 12.dp)) {
                         header()
                         body(Modifier.weight(1f))
                     }
@@ -378,39 +380,6 @@ internal val HalfInset = 3.dp
 internal val DetailBottomInset = 6.5.dp
 
 @Composable
-private fun LookSectionChips(
-    sections: List<PlayerLookSection>,
-    selected: PlayerLookSection,
-    onSelect: (PlayerLookSection) -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(sections, key = { it.name }) { item ->
-            FilterChip(
-                shape = partShape(CornerPart.BUTTON),
-                selected = item == selected,
-                onClick = {
-                    if (item != selected) {
-                        haptic.pillTabSwitch()
-                        onSelect(item)
-                    }
-                },
-                label = { Text(item.title) },
-                leadingIcon = if (item == selected) {
-                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                } else {
-                    null
-                },
-            )
-        }
-    }
-}
-
-@Composable
 private fun LookBody(
     section: PlayerLookSection,
     vendor: Boolean,
@@ -419,48 +388,74 @@ private fun LookBody(
     onOpenProgressStyles: () -> Unit,
     onJump: (PlayerLookSection) -> Unit,
 ) {
-    val haptic = LocalHapticController.current
-    val scroll = rememberScrollState()
-    LaunchedEffect(section) { scroll.scrollTo(0) }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(scroll)
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + LocalLookBottomInset.current),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                section.title,
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = {
-                    haptic.quickClick()
-                    editor.commit { it.resetArea(section.area) }
-                },
-                enabled = !editor.look.sectionIsDefault(section.area),
-                contentPadding = PaddingValues(horizontal = 0.dp),
-                modifier = Modifier.semantics {
-                    contentDescription = "Restore the ${section.title} section to its defaults"
-                },
+    val motion = InamiMotion.current
+    val pages = rememberSaveableStateHolder()
+    AnimatedContent(
+        targetState = section,
+        transitionSpec = {
+            val direction = if (targetState.tabOrder > initialState.tabOrder) 1 else -1
+            val enter = slideInHorizontally(motion.spatial<IntOffset>()) { width -> direction * width / 5 } + fadeIn(motion.effects())
+            val exit = slideOutHorizontally(motion.fastSpatial<IntOffset>()) { width -> -direction * width / 5 } + fadeOut(motion.fastEffects())
+            // The sheet animates its own height.
+            enter togetherWith exit using null
+        },
+        label = "lookSection",
+        modifier = modifier.fillMaxWidth(),
+    ) { open ->
+        // Every section keeps its own scroll position while the editor is open.
+        pages.SaveableStateProvider(open.name) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + LocalLookBottomInset.current),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.settings_reset_section), style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        val motion = InamiMotion.current
-        AnimatedContent(
-            targetState = section,
-            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-            label = "lookSection",
-        ) { open ->
-            Column {
+                SectionTitle(open, editor)
                 if (vendor) {
                     VendorOptionsSection(editor, onOpenProgressStyles)
                 } else {
                     PlayerLookSectionBody(open, editor, onOpenProgressStyles, onJump)
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SectionTitle(section: PlayerLookSection, editor: LookEditor) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(section.title, style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(
+                section.summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AnimatedVisibility(
+            visible = !editor.look.sectionIsDefault(section.area),
+            enter = scaleIn(motion.fastSpatial(), initialScale = 0.8f) + fadeIn(motion.effects()),
+            exit = scaleOut(motion.fastSpatial(), targetScale = 0.8f) + fadeOut(motion.fastEffects()),
+        ) {
+            FilledTonalButton(
+                onClick = {
+                    haptic.quickClick()
+                    editor.commit { it.resetArea(section.area) }
+                },
+                shapes = buttonShapesFor(40.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.padding(start = 12.dp).semantics {
+                    contentDescription = "Restore the ${section.title} section to its defaults"
+                },
+            ) {
+                Text(stringResource(R.string.settings_reset), maxLines = 1, softWrap = false)
             }
         }
     }

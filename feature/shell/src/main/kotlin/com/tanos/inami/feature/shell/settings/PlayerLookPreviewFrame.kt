@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
@@ -30,6 +34,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.theme.cardShape
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
@@ -70,6 +75,8 @@ internal fun PreviewFrame(
     val frameHpx = with(density) { frameHeight.toPx() }
 
     var regionFit by remember { mutableStateOf(0f) }
+    val ring = remember { RingPosition() }
+    val motion = InamiMotion.current
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val fit = min(maxWidth.value / frameWidth.value, maxHeight.value / frameHeight.value)
@@ -206,28 +213,60 @@ internal fun PreviewFrame(
                 bottom = minOf(padded.bottom, frameRect.bottom - stroke - edge),
             )
             val tint = MaterialTheme.colorScheme.primary
+            // Kept relative to the frame, so the ring never trails behind while the sheet resizes the preview.
+            val goal = box.within(frameRect)
+            val start = remember(outline) { ring.shown }
+            val travel = remember(outline) { Animatable(if (start == null) 1f else 0f) }
+            LaunchedEffect(travel) { travel.animateTo(1f, motion.spatial()) }
             Canvas(
                 modifier = Modifier
                     .matchParentSize()
                     .onGloballyPositioned { coordinates -> frameOrigin = coordinates.boundsInWindow().topLeft },
             ) {
+                val shown = if (start == null) goal else lerp(start, goal, travel.value)
+                ring.shown = shown
+                val drawn = shown.placedIn(frameRect).translate(-frameOrigin)
                 drawRoundRect(
                     color = tint.copy(alpha = 0.07f),
-                    topLeft = box.topLeft - frameOrigin,
-                    size = box.size,
+                    topLeft = drawn.topLeft,
+                    size = drawn.size,
                     cornerRadius = CornerRadius(corner),
                 )
                 drawRoundRect(
                     color = tint,
-                    topLeft = box.topLeft - frameOrigin,
-                    size = box.size,
+                    topLeft = drawn.topLeft,
+                    size = drawn.size,
                     cornerRadius = CornerRadius(corner),
                     style = Stroke(width = stroke),
                 )
             }
+        } else {
+            SideEffect { ring.shown = null }
         }
     }
 }
+
+/** Where the ring was last drawn, as shares of the frame: the next part takes over from there. */
+private class RingPosition {
+    var shown: Rect? = null
+}
+
+private fun Rect.within(frame: Rect): Rect {
+    if (frame.width <= 0f || frame.height <= 0f) return Rect.Zero
+    return Rect(
+        left = (left - frame.left) / frame.width,
+        top = (top - frame.top) / frame.height,
+        right = (right - frame.left) / frame.width,
+        bottom = (bottom - frame.top) / frame.height,
+    )
+}
+
+private fun Rect.placedIn(frame: Rect): Rect = Rect(
+    left = frame.left + left * frame.width,
+    top = frame.top + top * frame.height,
+    right = frame.left + right * frame.width,
+    bottom = frame.top + bottom * frame.height,
+)
 
 private val ButtonSections = setOf(PlayerLookSection.CONTROLS, PlayerLookSection.BOTTOM, PlayerLookSection.ACTIONS)
 
