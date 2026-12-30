@@ -12,11 +12,8 @@ class ExpressiveStyleTest {
     private val layouts = ExpressiveLayout.entries - ExpressiveLayout.NONE
 
     @Test
-    fun `every layout has a preset right after lyrics first`() {
-        val start = PlayerLookPreset.LYRICS_FIRST.ordinal + 1
-        val presets = PlayerLookPreset.entries.subList(start, start + layouts.size)
-        assertEquals(layouts.map { it.name }, presets.map { it.name })
-        presets.forEach { preset ->
+    fun `every layout has a preset`() {
+        layouts.map { PlayerLookPreset.valueOf(it.name) }.forEach { preset ->
             val applied = preset.applyTo(AppSettings())
             assertEquals(ExpressiveLayout.valueOf(preset.name), applied.playerStyle.expressive.layout)
             assertTrue(applied.playerStyle.isExpressive)

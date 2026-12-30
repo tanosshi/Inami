@@ -86,20 +86,20 @@ internal fun SetupLayoutPage(
         Row(horizontalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap), modifier = Modifier.height(IntrinsicSize.Min)) {
             PreviewTile(
                 corners = OuterCorners.grid(0, 0, 1, 2),
-                selected = settings.navMode == NavMode.BOTTOM,
-                title = stringResource(R.string.shell_bottom_bar),
-                description = stringResource(R.string.setup_standard_album_colours),
-                onClick = { viewModel.setNavMode(NavMode.BOTTOM) },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            ) { NavPreview(bottom = true) }
-            PreviewTile(
-                corners = OuterCorners.grid(0, 1, 1, 2),
                 selected = settings.navMode == NavMode.TOP_AUXIO,
                 title = stringResource(R.string.shell_top_tabs),
                 description = stringResource(R.string.setup_swipe_between_tabs),
                 onClick = { viewModel.setNavMode(NavMode.TOP_AUXIO) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) { NavPreview(bottom = false) }
+            PreviewTile(
+                corners = OuterCorners.grid(0, 1, 1, 2),
+                selected = settings.navMode == NavMode.BOTTOM,
+                title = stringResource(R.string.shell_bottom_bar),
+                description = stringResource(R.string.setup_standard_album_colours),
+                onClick = { viewModel.setNavMode(NavMode.BOTTOM) },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            ) { NavPreview(bottom = true) }
         }
         SetupGroupTitle(stringResource(R.string.setup_how_your_player_looks))
         PlayerLookPresets(settings = settings, song = previewSong, onSelect = viewModel::applyPlayerLook)
