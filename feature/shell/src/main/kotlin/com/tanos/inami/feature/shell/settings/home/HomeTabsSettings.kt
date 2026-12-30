@@ -37,7 +37,8 @@ internal enum class HomePart(val label: String, val icon: ImageVector, val searc
         "Home",
         Icons.Rounded.Home,
         setOf(
-            "New releases", "Your week", "A line for today", "Forgotten favourites", "Almost there", "Match my pace", "Still unheard",
+            "Grow Home with me", "New releases", "Your week", "A line for today", "Forgotten favourites", "Almost there",
+            "Match my pace", "Still unheard",
         ),
     ),
     TABS(
