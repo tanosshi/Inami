@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -43,7 +44,7 @@ import javax.inject.Singleton
 
 sealed interface ResolveStatus {
     data object Idle : ResolveStatus
-    data class Running(val currentTitle: String, val done: Int, val total: Int) : ResolveStatus
+    data class Running(val currentTitle: String, val done: Int, val total: Int, val stopping: Boolean = false) : ResolveStatus
     data class Completed(val resolved: Int, val failed: Int) : ResolveStatus
 }
 
@@ -54,6 +55,9 @@ sealed interface ResolveItemState {
     data object Downloading : ResolveItemState
     data object Downloaded : ResolveItemState
     data class Failed(val reason: String) : ResolveItemState
+
+    /** The run was stopped before this song had its turn. */
+    data object Stopped : ResolveItemState
 }
 
 data class ResolveItem(
@@ -62,6 +66,7 @@ data class ResolveItem(
     val displayTitle: String,
     val query: String,
     val state: ResolveItemState,
+    val artworkUrl: String? = null,
 )
 
 data class ResolveLogEntry(
@@ -75,6 +80,7 @@ data class ResolveRetryPickerState(
     val query: String,
     val candidates: List<RemoteTrack>,
     val isSearching: Boolean,
+    val searchFailed: Boolean = false,
 )
 
 /**
@@ -118,7 +124,10 @@ class PlaylistResolveController @Inject constructor(
     private val _activePlaylistId = MutableStateFlow<Long?>(null)
     val activePlaylistId: StateFlow<Long?> = _activePlaylistId.asStateFlow()
 
-    private var runJob: Job? = null
+    private var pickerSearch: Job? = null
+
+    @Volatile
+    private var stopRequested = false
 
     init {
         restoreLogs()
@@ -142,10 +151,37 @@ class PlaylistResolveController @Inject constructor(
         _activePlaylistId.value = playlistId
         _status.value = ResolveStatus.Running(currentTitle = "", done = 0, total = initial.size)
         log("Resolving ${initial.size} missing song(s)")
-        runJob = appScope.launch {
+        launchRun(playlistId, initial)
+        return true
+    }
+
+    /** Goes through every song that has no match yet once more. */
+    fun retryUnresolved() {
+        if (_status.value is ResolveStatus.Running) return
+        val playlistId = _activePlaylistId.value ?: return
+        val open = _items.value.filter { it.state is ResolveItemState.Failed || it.state == ResolveItemState.Stopped }
+        if (open.isEmpty()) return
+        val ids = open.mapTo(HashSet()) { it.id }
+        _items.update { items -> items.map { if (it.id in ids) it.copy(state = ResolveItemState.Pending) else it } }
+        _status.value = ResolveStatus.Running(currentTitle = "", done = 0, total = open.size)
+        log("Trying ${open.size} song(s) again")
+        launchRun(playlistId, open)
+    }
+
+    /** The song being worked on is finished first, so no half-saved file is left behind. */
+    fun stop() {
+        if (_status.value !is ResolveStatus.Running) return
+        stopRequested = true
+        _status.update { if (it is ResolveStatus.Running) it.copy(stopping = true) else it }
+    }
+
+    private fun launchRun(playlistId: Long, queue: List<ResolveItem>) {
+        stopRequested = false
+        appScope.launch {
             var anyDownloaded = false
-            initial.forEachIndexed { index, item ->
-                _status.value = ResolveStatus.Running(item.displayTitle, index, initial.size)
+            for ((index, item) in queue.withIndex()) {
+                if (stopRequested) break
+                _status.value = ResolveStatus.Running(item.displayTitle, index, queue.size)
                 updateItem(item.id) { ResolveItemState.Searching }
                 runCatching { resolveOne(playlistId, item) }
                     .onFailure { error ->
@@ -161,6 +197,12 @@ class PlaylistResolveController @Inject constructor(
                     anyDownloaded = true
                 }
             }
+            if (stopRequested) {
+                log("Stopped")
+                _items.update { items ->
+                    items.map { if (it.state == ResolveItemState.Pending) it.copy(state = ResolveItemState.Stopped) else it }
+                }
+            }
             if (anyDownloaded) {
                 // Mirror BatchMetadataWorker's silent no-op gates so the user learns why
                 // nothing was enriched instead of wondering.
@@ -174,24 +216,35 @@ class PlaylistResolveController @Inject constructor(
             }
             finishRun()
         }
-        return true
     }
 
     fun openRetryPicker(itemId: Int) {
         val item = _items.value.firstOrNull { it.id == itemId } ?: return
-        _retryPicker.value = ResolveRetryPickerState(item, item.query, emptyList(), isSearching = true)
-        appScope.launch {
-            val result = runCatching {
-                streaming.get().search(item.query).first { it !is InamiResult.Loading }
-            }.getOrNull()
-            val candidates = (result as? InamiResult.Success)?.data.orEmpty()
-            _retryPicker.value = _retryPicker.value
-                ?.takeIf { it.item.id == itemId }
-                ?.copy(candidates = candidates, isSearching = false)
+        searchCandidates(item, item.query)
+    }
+
+    /** Looks for the picker's song again under other words. */
+    fun searchRetryPicker(query: String) {
+        val item = _retryPicker.value?.item ?: return
+        query.trim().takeIf { it.isNotEmpty() }?.let { searchCandidates(item, it) }
+    }
+
+    private fun searchCandidates(item: ResolveItem, query: String) {
+        pickerSearch?.cancel()
+        _retryPicker.value = ResolveRetryPickerState(item, query, emptyList(), isSearching = true)
+        pickerSearch = appScope.launch {
+            val result = runCatchingCancellable { streaming.get().search(query).first { it !is InamiResult.Loading } }
+            val found = result as? InamiResult.Success
+            _retryPicker.update { current ->
+                current?.takeIf { it.item.id == item.id && it.query == query }
+                    ?.copy(candidates = found?.data.orEmpty(), isSearching = false, searchFailed = found == null)
+                    ?: current
+            }
         }
     }
 
     fun dismissRetryPicker() {
+        pickerSearch?.cancel()
         _retryPicker.value = null
     }
 
@@ -419,6 +472,7 @@ class PlaylistResolveController @Inject constructor(
                 savedFile = terminal.libraryUri,
                 resolvedSourceId = track.sourceId,
             )
+            showArtwork(item.id, track.thumbnailUrl)
             updateItem(item.id) { ResolveItemState.Downloaded }
             log("Downloaded: ${item.displayTitle}")
         } else {
@@ -504,6 +558,7 @@ class PlaylistResolveController @Inject constructor(
         if (enriched.sourceId !in existing) {
             playlists.addResolvedOnlineTracks(playlistId, listOf(enriched))
         }
+        showArtwork(item.id, enriched.thumbnailUrl)
         updateItem(item.id) { ResolveItemState.AddedOnline }
         log("Added online: ${item.displayTitle}")
     }
@@ -562,9 +617,14 @@ class PlaylistResolveController @Inject constructor(
     }
 
     private fun updateItem(itemId: Int, transform: (ResolveItemState) -> ResolveItemState) {
-        _items.value = _items.value.map { item ->
-            if (item.id == itemId) item.copy(state = transform(item.state)) else item
+        _items.update { items ->
+            items.map { item -> if (item.id == itemId) item.copy(state = transform(item.state)) else item }
         }
+    }
+
+    private fun showArtwork(itemId: Int, url: String?) {
+        if (url.isNullOrBlank()) return
+        _items.update { items -> items.map { if (it.id == itemId) it.copy(artworkUrl = url) else it } }
     }
 
     private fun log(message: String, isError: Boolean = false) {

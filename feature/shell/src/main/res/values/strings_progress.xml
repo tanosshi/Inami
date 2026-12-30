@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="progress_finding_songs">Finding songs</string>
+    <string name="progress_not_found">Not found</string>
+    <string name="progress_nothing_to_find">Nothing to find yet</string>
+    <string name="progress_import_a_playlist_first">When an imported playlist has songs you don\'t have, looking for them shows up here.</string>
+    <string name="progress_nothing_translated_yet">No translations saved yet</string>
+    <string name="progress_start_saving_translations">Start it in Settings › Lyrics › Translation and follow it here.</string>
+    <string name="progress_of">of %1$d</string>
+    <string name="progress_of_found">of %1$d found</string>
+    <string name="progress_translated">translated</string>
+    <string name="progress_now">Now: %1$s</string>
+    <string name="progress_stopping">Stopping</string>
+    <string name="progress_every_song_found">Every song has a match.</string>
+    <string name="progress_tap_to_pick_yourself">Tap a song to pick its match yourself.</string>
+    <string name="progress_plays_online">Plays online</string>
+    <string name="progress_downloaded">Downloaded</string>
+    <string name="progress_stopped_before">Stopped before this song</string>
+    <string name="progress_stopped_saved">Stopped. What is translated stays saved.</string>
+    <string name="progress_skipped_and_failed">%1$d skipped, %2$d failed</string>
+    <string name="progress_up_next">Up next</string>
+    <string name="progress_not_reached">Not reached</string>
+    <string name="progress_found">Found</string>
+    <string name="progress_section_count">%1$s · %2$d</string>
+    <string name="progress_try_all_again">Try all again</string>
+</resources>

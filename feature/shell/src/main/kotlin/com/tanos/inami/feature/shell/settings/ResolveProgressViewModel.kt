@@ -32,6 +32,12 @@ class ResolveProgressViewModel @Inject constructor(
 
     fun retry(itemId: Int) = controller.openRetryPicker(itemId)
 
+    fun retryUnresolved() = controller.retryUnresolved()
+
+    fun stop() = controller.stop()
+
+    fun searchPicker(query: String) = controller.searchRetryPicker(query)
+
     fun pick(itemId: Int, candidate: RemoteTrack) = controller.retryWith(itemId, candidate)
 
     fun dismissPicker() = controller.dismissRetryPicker()
