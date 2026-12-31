@@ -41,6 +41,9 @@ internal data class InnertubeClient(
     val device: ClientDevice? = null,
     val token: ClientToken = ClientToken.NONE,
 ) {
+    /** The same app may be listed twice with different versions; YouTube judges each version on its own. */
+    val identity: String get() = "$clientName@${fixedVersion.orEmpty()}"
+
     val version: String
         get() = fixedVersion ?: runCatching { YoutubeParsingHelper.getClientVersion() }.getOrElse { WEB_CLIENT_VERSION }
 
@@ -69,7 +72,7 @@ internal data class YouTubeRecipe(
 
 private fun YouTubeRecipe.isValid(): Boolean =
     schema == RECIPE_SCHEMA && revision > 0 && clients.size in 1..MAX_CLIENTS &&
-        clients.distinctBy { it.clientName }.size == clients.size && clients.all { it.isValid() }
+        clients.distinctBy { it.identity }.size == clients.size && clients.all { it.isValid() }
 
 private fun InnertubeClient.isValid(): Boolean {
     val texts = listOfNotNull(clientScreen, device?.make, device?.model, device?.osName, device?.osVersion)
@@ -101,7 +104,7 @@ private val recipeJson = Json { ignoreUnknownKeys = true; explicitNulls = false 
  */
 internal val BUNDLED_RECIPE = YouTubeRecipe(
     schema = RECIPE_SCHEMA,
-    revision = 2026_12_31_01L,
+    revision = 2026_12_31_02L,
     clients = listOf(
         InnertubeClient(
             clientName = VISIONOS,
@@ -119,11 +122,26 @@ internal val BUNDLED_RECIPE = YouTubeRecipe(
             device = ClientDevice(make = "Apple", model = "iPhone16,2", osName = "iPhone", osVersion = "18.3.2.22D82"),
         ),
         InnertubeClient(
-            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-            numericId = 85,
-            clientScreen = "EMBED",
-            fixedVersion = "2.0",
-            token = ClientToken.TOKEN,
+            clientName = VISIONOS,
+            numericId = 101,
+            clientScreen = "WATCH",
+            fixedVersion = "0.1",
+            device = ClientDevice(make = "Apple", model = "RealityDevice17,1", osName = "visionOS", osVersion = "26.6.0.23O770"),
+        ),
+        InnertubeClient(
+            clientName = "IOS_PRODUCER",
+            numericId = 92,
+            fixedVersion = "0.130.3",
+            fixedUserAgent = "com.google.ios.youtubeproducer/0.130.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            device = ClientDevice(make = "Apple", model = "iPhone16,2", osName = "iPhone", osVersion = "18.3.2.22D82"),
+        ),
+        // Only knows songs made for children, which the visionOS app never plays.
+        InnertubeClient(
+            clientName = "ANDROID_KIDS",
+            numericId = 18,
+            fixedVersion = "10.26.1",
+            fixedUserAgent = "com.google.android.apps.youtube.kids/10.26.1 (Linux; U; Android 14; Pixel 8) gzip",
+            device = ClientDevice(make = "Google", model = "Pixel 8", osName = "Android", osVersion = "14"),
         ),
         InnertubeClient(
             clientName = "WEB_REMIX",
@@ -138,6 +156,13 @@ internal val BUNDLED_RECIPE = YouTubeRecipe(
             clientScreen = "WATCH",
             fixedUserAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/131.0.0.0 Mobile Safari/537.36",
+            token = ClientToken.TOKEN,
+        ),
+        InnertubeClient(
+            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            numericId = 85,
+            clientScreen = "EMBED",
+            fixedVersion = "2.0",
             token = ClientToken.TOKEN,
         ),
     ),

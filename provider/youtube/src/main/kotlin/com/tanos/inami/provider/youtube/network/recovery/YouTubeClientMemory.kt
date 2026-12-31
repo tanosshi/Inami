@@ -29,7 +29,7 @@ class YouTubeClientMemory internal constructor(
 
     @Synchronized
     internal fun served(client: InnertubeClient, refused: List<InnertubeClient>) {
-        refused.filter { it.clientName != client.clientName }.forEach(::refuse)
+        refused.filter { it.identity != client.identity }.forEach(::refuse)
         if (prefs.contains(client.key)) prefs.edit().remove(client.key).apply()
     }
 
@@ -54,7 +54,7 @@ class YouTubeClientMemory internal constructor(
     }
 
     /** A new version of a client starts without its predecessor's record. */
-    private val InnertubeClient.key: String get() = "$clientName@${fixedVersion.orEmpty()}"
+    private val InnertubeClient.key: String get() = identity
 
     private companion object {
         const val PREFS = "inami_youtube_clients"

@@ -3,6 +3,7 @@ package com.tanos.inami.provider.youtube.network.recovery
 import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.AppSettings
@@ -216,6 +217,7 @@ class StreamingRepairImpl @Inject constructor(
     }
 
     private fun publish(step: StreamingRepairStep, afterFailures: Boolean = true, progress: Float? = null) {
+        if (mutableState.value.step != step) PerfDiagnostics.event("stream_repair") { "step=$step afterFailures=$afterFailures" }
         mutableState.value = StreamingRepairState(step, afterFailures, progress)
     }
 

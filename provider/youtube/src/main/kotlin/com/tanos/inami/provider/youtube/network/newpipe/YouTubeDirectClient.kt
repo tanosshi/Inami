@@ -1,7 +1,9 @@
 package com.tanos.inami.provider.youtube.network.newpipe
 
+import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.StreamPick
@@ -16,9 +18,9 @@ import com.tanos.inami.provider.youtube.network.recovery.YouTubeHealth
 import com.tanos.inami.provider.youtube.network.recovery.YouTubeRecipeStore
 import java.io.IOException
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runInterruptible
@@ -45,9 +47,9 @@ class SabrOnlyException(client: String) : IOException("YouTube $client: SABR-onl
 
 /**
  * Asks YouTube for a video's audio as its visionOS app first: that client is still served without a PO token and
- * without a bot check. YouTube Studio's iPhone app follows, which still serves songs whose visionOS address answers
- * 403. Then come the TV embedded player (its HLS is exempt from the streaming token), YouTube
- * Music's web client and the plain web client with the shared token. Clients that only answer with SABR are skipped
+ * without a bot check, and offers Opus. The iPhone app for producers follows, which still serves songs whose visionOS
+ * address answers 403, then an older version of each and the children's app. The web clients and the TV embedded player
+ * come last because they need the shared token. Clients that only answer with SABR are skipped
  * by name instead of being reported as "no audio". That order is only the start: [YouTubeRecipe] can change it and
  * [YouTubeClientMemory] moves clients that keep refusing to the end.
  */
@@ -61,9 +63,19 @@ class YouTubeDirectClient @Inject constructor(
     private val health: YouTubeHealth,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
+    /** An address names its client but not the version, so the version that last served under a name is kept here. */
+    private val lastServed = ConcurrentHashMap<String, InnertubeClient>()
+
     suspend fun warmUp() {
         runCatching { visitors.current() }
     }
+
+    private fun report(videoId: String, asked: InnertubeClient, token: SessionPoToken?, startedAtNanos: Long, error: Exception?) =
+        PerfDiagnostics.event("stream_client") {
+            val ms = (System.nanoTime() - startedAtNanos) / 1_000_000L
+            "song=${PerfDiagnostics.quote(videoId)} client=${PerfDiagnostics.quote(asked.identity)} ms=$ms withPot=${token != null}" +
+                error?.let { " error=${PerfDiagnostics.quote("${it.javaClass.simpleName}: ${it.message}")}" }.orEmpty()
+        }
 
     suspend fun currentVisitorData(): String = visitors.current()
 
@@ -76,14 +88,18 @@ class YouTubeDirectClient @Inject constructor(
             val visitor = token?.visitorData ?: visitors.current()
             val refused = mutableListOf<InnertubeClient>()
             for (clientKind in memory.order(recipes.current.clients)) {
+                val startedAtNanos = System.nanoTime()
                 try {
                     val stream = ask(videoId, clientKind, visitor, token, pick)
+                    report(videoId, clientKind, token, startedAtNanos, null)
                     memory.served(clientKind, refused)
+                    lastServed[clientKind.clientName] = clientKind
                     return@withContext stream
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
                     lastFailure = error
+                    report(videoId, clientKind, token, startedAtNanos, error)
                     refused += clientKind
                     // Reported one by one, because the lane often runs out of time before its last client answers.
                     health.sourceFailed(videoId, error)
@@ -95,6 +111,7 @@ class YouTubeDirectClient @Inject constructor(
             token?.let { poTokenMinter.invalidate(it.token) }
             // Refusals follow the visitor for as long as it lives, so the second pass asks as somebody new.
             visitors.forget(visitor)
+            PerfDiagnostics.event("stream_new_visitor") { "song=${PerfDiagnostics.quote(videoId)} refusedBy=${refused.size}" }
             Log.i(TAG, "Retrying $videoId as a new visitor")
             token = poTokenMinter.sessionToken()
         }
@@ -139,7 +156,9 @@ class YouTubeDirectClient @Inject constructor(
 
     /** Playback was refused after [clientName] had already handed out the address. */
     internal fun refusedDuringPlayback(clientName: String) {
-        recipes.current.clients.firstOrNull { it.clientName.equals(clientName, ignoreCase = true) }?.let(memory::refuse)
+        val sameName = recipes.current.clients.filter { it.clientName.equals(clientName, ignoreCase = true) }
+        val served = sameName.firstOrNull { it == lastServed[it.clientName] } ?: sameName.firstOrNull()
+        served?.let(memory::refuse)
     }
 
     /** NewPipe and yt-dlp never ask as these, so an address naming one came from here. */

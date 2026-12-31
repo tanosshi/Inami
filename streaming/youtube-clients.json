@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 2026123101,
+  "revision": 2026123102,
   "clients": [
     {
       "name": "VISIONOS",
@@ -19,11 +19,28 @@
       "token": "none"
     },
     {
-      "name": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-      "id": 85,
-      "screen": "EMBED",
-      "version": "2.0",
-      "token": "token"
+      "name": "VISIONOS",
+      "id": 101,
+      "screen": "WATCH",
+      "version": "0.1",
+      "device": { "make": "Apple", "model": "RealityDevice17,1", "osName": "visionOS", "osVersion": "26.6.0.23O770" },
+      "token": "none"
+    },
+    {
+      "name": "IOS_PRODUCER",
+      "id": 92,
+      "version": "0.130.3",
+      "userAgent": "com.google.ios.youtubeproducer/0.130.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      "device": { "make": "Apple", "model": "iPhone16,2", "osName": "iPhone", "osVersion": "18.3.2.22D82" },
+      "token": "none"
+    },
+    {
+      "name": "ANDROID_KIDS",
+      "id": 18,
+      "version": "10.26.1",
+      "userAgent": "com.google.android.apps.youtube.kids/10.26.1 (Linux; U; Android 14; Pixel 8) gzip",
+      "device": { "make": "Google", "model": "Pixel 8", "osName": "Android", "osVersion": "14" },
+      "token": "none"
     },
     {
       "name": "WEB_REMIX",
@@ -41,6 +58,13 @@
       "id": 2,
       "screen": "WATCH",
       "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+      "token": "token"
+    },
+    {
+      "name": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+      "id": 85,
+      "screen": "EMBED",
+      "version": "2.0",
       "token": "token"
     }
   ]

@@ -28,6 +28,7 @@ class YouTubeClientFallbackTest {
         coEvery { sessionToken() } returns null
     }
     private val askedAs = mutableListOf<String>()
+    private val askedVersions = mutableListOf<String>()
     private var visitorsHandedOut = 0
 
     @Test
@@ -47,6 +48,19 @@ class YouTubeClientFallbackTest {
         direct.resolve("second")
 
         assertEquals(listOf("92"), askedAs)
+    }
+
+    @Test
+    fun `an address refused while playing rests the version that gave it`() = runBlocking {
+        val direct = client { client, _ -> client == "101" && askedVersions.last() == "0.1" }
+        assertTrue("c=VISIONOS" in direct.resolve("first").url)
+
+        direct.refusedDuringPlayback("VISIONOS")
+        askedVersions.clear()
+        runCatching { direct.resolve("second") }
+
+        val firstPass = askedVersions.take(BUNDLED_RECIPE.clients.size)
+        assertTrue(firstPass.indexOf("0.1") > firstPass.indexOf("0.130.3"))
     }
 
     @Test
@@ -80,6 +94,7 @@ class YouTubeClientFallbackTest {
                 path.endsWith("/player") -> {
                     val id = request.header("X-Youtube-Client-Name").orEmpty()
                     askedAs += id
+                    askedVersions += request.header("X-Youtube-Client-Version").orEmpty()
                     val name = when (id) {
                         "101" -> "VISIONOS"
                         "92" -> "IOS_PRODUCER"

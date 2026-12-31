@@ -1,120 +1,121 @@
 package com.tanos.inami.provider.youtube.data.impl
 
-import com.tanos.inami.network.StreamPick
-import com.tanos.inami.provider.youtube.data.internal.SpotifySongs
-import com.tanos.inami.model.spotifyUri
-import com.tanos.inami.database.SpotifySongMatchDao
-import com.tanos.inami.common.LocalBackend
 import android.util.Log
+import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
-import com.tanos.inami.data.OnlineLookup
-import com.tanos.inami.data.OwnNetwork
-import com.tanos.inami.data.findRecording
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.UserFacingException
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.AiMusicBlockedException
 import com.tanos.inami.data.AiMusicBlocklist
-import com.tanos.inami.data.YouTubeMusicRepository
-import com.tanos.inami.model.AiMusicFilter
 import com.tanos.inami.data.LyricsRepository
+import com.tanos.inami.data.OnlineLookup
+import com.tanos.inami.data.OwnNetwork
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.SourceHealthGate
-import com.tanos.inami.data.SoulseekRepository
-import com.tanos.inami.data.SoulseekPeerStreamHandle
-import com.tanos.inami.data.SoulseekStreamEngine
-import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.SongSearchUnavailableException
-import com.tanos.inami.network.health.ProviderCircuitOpenException
-import com.tanos.inami.provider.youtube.data.internal.HedgedTask
-import com.tanos.inami.provider.youtube.data.internal.AlbumCatalogLookup
-import com.tanos.inami.provider.youtube.data.internal.ItunesLookup
-import com.tanos.inami.provider.youtube.data.internal.ResolveLane
-import com.tanos.inami.provider.youtube.data.internal.ResolveLaneHealth
-import com.tanos.inami.provider.youtube.data.internal.LaneRefusals
-import com.tanos.inami.provider.youtube.data.internal.SharedCalls
-import com.tanos.inami.provider.youtube.data.internal.SponsorSegmentCache
-import com.tanos.inami.provider.youtube.data.internal.StreamUrlCache
-import com.tanos.inami.provider.youtube.data.internal.StreamFallbackGate
-import com.tanos.inami.provider.youtube.data.internal.actNamedIn
+import com.tanos.inami.data.SoulseekPeerStreamHandle
+import com.tanos.inami.data.SoulseekRepository
+import com.tanos.inami.data.SoulseekStreamEngine
+import com.tanos.inami.data.SourceHealthGate
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.data.findRecording
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SoulseekNameOrientation
-import com.tanos.inami.provider.youtube.data.internal.SearchMetadataResolver
-import com.tanos.inami.provider.youtube.data.internal.SearchPipeline
-import com.tanos.inami.provider.youtube.data.internal.SearchTrace
-import com.tanos.inami.provider.youtube.data.internal.SearchNaming
 import com.tanos.inami.data.internal.SoulseekTrackInfo
-import com.tanos.inami.provider.youtube.data.internal.firstByPriority
-import com.tanos.inami.provider.youtube.data.internal.raceHedged
-import com.tanos.inami.provider.youtube.data.internal.racePrimaryWithFallbacks
-import com.tanos.inami.provider.youtube.data.internal.rankStandInsDetailed
-import com.tanos.inami.provider.youtube.data.internal.standInQuery
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.data.metadata.MetadataFetcher
-import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.database.SpotifySongMatchDao
+import com.tanos.inami.model.AiMusicFilter
 import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.ResolveError
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.SourceOutcome
-import com.tanos.inami.model.SoulseekSearchItem
-import com.tanos.inami.model.StreamResult
-import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.StreamFailure
 import com.tanos.inami.model.StreamFailuresException
 import com.tanos.inami.model.StreamFallbackSource
+import com.tanos.inami.model.StreamResult
+import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.StreamingFallbackSettings
+import com.tanos.inami.model.spotifyUri
 import com.tanos.inami.model.streamFailures
 import com.tanos.inami.model.uploaderArtistOrNull
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.model.withSpeedTagsFrom
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.network.StreamPick
+import com.tanos.inami.network.health.ProviderCircuitOpenException
+import com.tanos.inami.network.resolver.ResolveException
+import com.tanos.inami.network.streamItagOf
+import com.tanos.inami.network.streamUrlParam
+import com.tanos.inami.network.youtubeVideoIdOf
+import com.tanos.inami.provider.youtube.data.internal.AlbumCatalogLookup
+import com.tanos.inami.provider.youtube.data.internal.HedgedTask
+import com.tanos.inami.provider.youtube.data.internal.ItunesLookup
+import com.tanos.inami.provider.youtube.data.internal.LaneRefusals
+import com.tanos.inami.provider.youtube.data.internal.ResolveLane
+import com.tanos.inami.provider.youtube.data.internal.ResolveLaneHealth
+import com.tanos.inami.provider.youtube.data.internal.SearchMetadataResolver
+import com.tanos.inami.provider.youtube.data.internal.SearchNaming
+import com.tanos.inami.provider.youtube.data.internal.SearchPipeline
+import com.tanos.inami.provider.youtube.data.internal.SearchTrace
+import com.tanos.inami.provider.youtube.data.internal.SharedCalls
+import com.tanos.inami.provider.youtube.data.internal.SponsorSegmentCache
+import com.tanos.inami.provider.youtube.data.internal.SpotifySongs
+import com.tanos.inami.provider.youtube.data.internal.StreamFallbackGate
+import com.tanos.inami.provider.youtube.data.internal.StreamUrlCache
+import com.tanos.inami.provider.youtube.data.internal.actNamedIn
+import com.tanos.inami.provider.youtube.data.internal.firstByPriority
+import com.tanos.inami.provider.youtube.data.internal.raceHedged
+import com.tanos.inami.provider.youtube.data.internal.racePrimaryWithFallbacks
+import com.tanos.inami.provider.youtube.data.internal.rankStandInsDetailed
+import com.tanos.inami.provider.youtube.data.internal.standInQuery
 import com.tanos.inami.provider.youtube.network.invidious.InvidiousClient
 import com.tanos.inami.provider.youtube.network.newpipe.YouTubeDirectClient
 import com.tanos.inami.provider.youtube.network.potoken.PoTokenMinter
 import com.tanos.inami.provider.youtube.network.recovery.YouTubeHealth
-import com.tanos.inami.network.streamItagOf
-import com.tanos.inami.network.streamUrlParam
-import com.tanos.inami.network.youtubeVideoIdOf
-import com.tanos.inami.network.resolver.ResolveException
 import com.tanos.inami.provider.youtube.network.resolver.isRetryableResolverFailure
-import com.tanos.inami.common.ApplicationScope
 import dagger.Lazy
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 
 @Singleton
@@ -746,11 +747,34 @@ internal class StreamingRepositoryImpl @Inject constructor(
         mode: ResolveMode,
         forceRefresh: Boolean = false,
     ): InamiResult<StreamResult> = withContext(ioDispatcher) {
+        val startedAtNanos = System.nanoTime()
         // One pass across every source; a blocked or offline device fails in seconds instead of retrying for minutes.
         withTimeoutOrNull(RESOLVE_CEILING_MS) { resolveWithinBudget(track, mode, forceRefresh) }?.unlessAiMusic(track)
             ?: InamiResult.Error(IOException("Stream resolve stopped after ${RESOLVE_CEILING_MS / 1_000} s")).also {
                 if (mode == ResolveMode.PLAY && track.backend.isYouTube()) track.youTubeVideoId()?.let(youTubeHealth::songFailed)
+            }.also { report(track, mode, forceRefresh, it, startedAtNanos) }
+    }
+
+    private fun report(track: RemoteTrack, mode: ResolveMode, again: Boolean, result: InamiResult<StreamResult>, startedAtNanos: Long) {
+        val failed = result as? InamiResult.Error
+        PerfDiagnostics.event(if (failed != null && mode == ResolveMode.PLAY) "stream_failed" else "stream_result") {
+            val ms = (System.nanoTime() - startedAtNanos) / 1_000_000L
+            val outcome = when (result) {
+                is InamiResult.Success -> "from=${result.data.backend} host=${hostOf(result.data.url)} " +
+                    "client=${streamUrlParam(result.data.url, "c")} itag=${streamItagOf(result.data.url)} mime=${PerfDiagnostics.quote(result.data.mimeType)} " +
+                    "kbps=${result.data.bitrateKbps} expiresAt=${result.data.expiresAtMillis} standIn=${PerfDiagnostics.quote(result.data.sourceUrl)}"
+                is InamiResult.Error -> "error=${PerfDiagnostics.quote(reasonsOf(result.throwable))}"
+                else -> ""
             }
+            "song=${PerfDiagnostics.quote(track.sourceId)} source=${track.backend} mode=$mode again=$again ms=$ms $outcome"
+        }
+    }
+
+    private fun hostOf(url: String): String? = runCatching { java.net.URI(url).host }.getOrNull()
+
+    private fun reasonsOf(error: Throwable): String {
+        val sources = (error as? StreamFailuresException)?.failures.orEmpty().joinToString(" | ") { it.toString() }
+        return generateSequence(error) { it.cause }.take(4).joinToString(" < ") { "${it.javaClass.simpleName}: ${it.message}" } + " $sources"
     }
 
     private suspend fun resolveWithinBudget(
@@ -788,6 +812,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val pick = StreamPick(itag = refused?.stream?.url?.let(::streamItagOf), light = light)
             if (!forceRefresh) {
                 urlCache.get(track.urlKey(light), playForMs = track.durationMs)?.let {
+                    PerfDiagnostics.event("stream_cached") { "song=${PerfDiagnostics.quote(track.sourceId)} from=${it.backend} expiresAt=${it.expiresAtMillis}" }
                     Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
                     return@withContext InamiResult.Success(it)
                 }
@@ -849,6 +874,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     graceMs = FALLBACK_GRACE_MS,
                     onFallbackFailure = { index, error ->
                         Log.w(TAG, "${stages[index].first} fallback failed for ${track.sourceId}", error)
+                        PerfDiagnostics.event("stream_fallback") {
+                            "song=${PerfDiagnostics.quote(track.sourceId)} name=${PerfDiagnostics.quote(stages[index].first)} error=${PerfDiagnostics.quote(reasonsOf(error))}"
+                        }
                         fallbackFailures += StreamFailure(
                             stages[index].first,
                             error.message ?: error.javaClass.simpleName,
@@ -902,6 +930,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         if (lane == ResolveLane.DIRECT && client != null) directClient.refusedDuringPlayback(client)
         laneHealth.recordFailure(lane)
         poTokenMinter.invalidate(null)
+        PerfDiagnostics.event("stream_refused") {
+            "song=${PerfDiagnostics.quote(track.sourceId)} engine=${lane.name} client=$client ageMs=${now - storedAtMillis} expiresAt=${stream.expiresAtMillis} error=refused_while_playing"
+        }
         Log.i(TAG, "YouTube refused ${lane.name}'s URL for ${track.sourceId}; asking the other clients")
     }
 
@@ -1005,11 +1036,17 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 streamGate.report(StreamFallbackSource.ALTERNATE_CLIENT, SourceOutcome.FAILED)
             }
             if (lane.backend.isYouTube()) track.youTubeVideoId()?.let { youTubeHealth.sourceFailed(it, error) }
+            PerfDiagnostics.event("stream_engine") {
+                "song=${PerfDiagnostics.quote(track.sourceId)} engine=${lane.name} ms=${(System.nanoTime() - startedAtNanos) / 1_000_000L} error=${PerfDiagnostics.quote(reasonsOf(error))}"
+            }
             Log.w(TAG, "${lane.name} failed for ${track.sourceId}", error)
             throw error
         }
         val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000L
         laneHealth.recordSuccess(lane, elapsedMs)
+        PerfDiagnostics.event("stream_engine") {
+            "song=${PerfDiagnostics.quote(track.sourceId)} engine=${lane.name} ms=$elapsedMs client=${streamUrlParam(stream.url, "c")} host=${hostOf(stream.url)}"
+        }
         if (lane == ResolveLane.DIRECT) {
             streamGate.report(StreamFallbackSource.ALTERNATE_CLIENT, SourceOutcome.USEFUL)
         }

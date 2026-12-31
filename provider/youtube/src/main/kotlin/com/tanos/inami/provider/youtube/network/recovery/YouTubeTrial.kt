@@ -42,8 +42,11 @@ class YouTubeTrial @Inject constructor(
     }
 
     companion object {
-        /** The oldest video on YouTube: public, in every country, and never taken down. */
-        const val REFERENCE_VIDEO = "jNQXAC9IVRw"
+        /**
+         * An ordinary song several megabytes long. YouTube hands short and extremely popular videos even to clients it
+         * refuses everywhere else, so testing with one of those would approve a client that can't play music.
+         */
+        const val REFERENCE_VIDEO = "fJ9rUzIMcZQ"
         private const val TRIAL_TIMEOUT_MS = 45_000L
     }
 }

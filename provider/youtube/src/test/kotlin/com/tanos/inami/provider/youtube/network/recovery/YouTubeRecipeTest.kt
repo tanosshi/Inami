@@ -32,7 +32,7 @@ class YouTubeRecipeTest {
         assertNull(YouTubeRecipe.parse("not json"))
         assertNull(YouTubeRecipe.parse(published.replace("\"schema\": 1", "\"schema\": 2")))
         assertNull(YouTubeRecipe.parse("""{"schema":1,"revision":5,"clients":[]}"""))
-        assertNull(YouTubeRecipe.parse(published.replace("\"IOS_PRODUCER\"", "\"VISIONOS\"")))
+        assertNull("one app listed twice in the same version", YouTubeRecipe.parse(published.replace("0.130.3", "0.147.945")))
         assertNull(YouTubeRecipe.parse(published.replace("0.147.945\",", "0.147.945\\nHost: evil\",")))
         assertNull(YouTubeRecipe.parse(published.replace("\"version\": \"0.147.945\",", "")))
     }
