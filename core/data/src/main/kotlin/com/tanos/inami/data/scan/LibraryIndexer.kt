@@ -51,6 +51,7 @@ internal class LibraryIndexer @Inject constructor(
     private val embeddedTagReader: EmbeddedTagReader,
     private val mediaStoreScanner: MediaStoreScanner,
     private val songLinks: SongLinks,
+    private val phoneChange: PhoneChange,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
     /** Scans the user started or waits for. Quiet ones, which follow a download or a change on the phone, stay out. */
@@ -109,6 +110,7 @@ internal class LibraryIndexer @Inject constructor(
         removal: ScanCoverage? = null,
         quiet: Boolean = false,
     ): ScanState.Done = withContext(ioDispatcher) {
+        phoneChange.settle()
         val artworkRepairs = songDao.getAllActive().filter {
             it.needsArtworkRepair() || (it.id in forcedRepairIds && it.artworkUri == null)
         }
@@ -145,7 +147,10 @@ internal class LibraryIndexer @Inject constructor(
         removal: ScanCoverage? = null,
         quiet: Boolean = false,
         checkCovers: Boolean = true,
-    ): ScanState.Done = indexing.withLock { indexLocked(items, removal, quiet, checkCovers) }
+    ): ScanState.Done {
+        phoneChange.settle()
+        return indexing.withLock { indexLocked(items, removal, quiet, checkCovers) }
+    }
 
     private suspend fun indexLocked(
         scanned: List<RawScanItem>,
@@ -155,6 +160,7 @@ internal class LibraryIndexer @Inject constructor(
     ): ScanState.Done = withContext(ioDispatcher) {
         val startNs = System.nanoTime()
         val items = withOwnIds(scanned)
+        phoneChange.recognize(items)
         embeddedTagReader.clearArtworkProbes()
         val existing = songDao.getDuplicateCandidates()
         val knownById = songsByIds(items.map { it.id }).associateBy { it.id }

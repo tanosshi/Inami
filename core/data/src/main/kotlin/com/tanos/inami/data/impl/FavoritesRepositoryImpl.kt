@@ -50,6 +50,13 @@ class FavoritesRepositoryImpl @Inject constructor(
         }
     }
 
+    /** For songs that all get another number at once. */
+    suspend fun renumber(numberOf: (Long) -> Long) {
+        dataStore.edit { prefs ->
+            prefs[KEY]?.let { saved -> prefs[KEY] = saved.mapTo(HashSet()) { it.toLongOrNull()?.let(numberOf)?.toString() ?: it } }
+        }
+    }
+
     suspend fun addAll(
         songs: Collection<Long>,
         albums: Collection<Long>,

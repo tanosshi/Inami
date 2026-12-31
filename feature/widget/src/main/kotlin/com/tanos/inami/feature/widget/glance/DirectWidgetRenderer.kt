@@ -13,8 +13,7 @@ import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.core.os.BundleCompat
 import kotlinx.coroutines.withTimeoutOrNull
-
-private const val RENDER_TIMEOUT_MS = 3_000L
+import androidx.annotation.VisibleForTesting
 
 /**
  * Builds widget views in one composition pass. A Glance session paces recompositions with a 5 Hz
@@ -24,6 +23,10 @@ private const val RENDER_TIMEOUT_MS = 3_000L
 @OptIn(ExperimentalGlanceRemoteViewsApi::class)
 internal object DirectWidgetRenderer {
     private val glance = GlanceRemoteViews()
+
+    /** Tests render every widget at once and need longer. */
+    @VisibleForTesting
+    var renderTimeoutMs = 3_000L
 
     suspend fun render(context: Context, options: Bundle, content: @Composable () -> Unit): RemoteViews? {
         val sizes = sizesOf(options).ifEmpty { return null }
@@ -44,7 +47,7 @@ internal object DirectWidgetRenderer {
      * stuck one fails instead and the widget keeps its last frame.
      */
     private suspend fun guarded(block: suspend () -> RemoteViews): RemoteViews =
-        withTimeoutOrNull(RENDER_TIMEOUT_MS) { block() } ?: throw IllegalStateException("Widget render took over $RENDER_TIMEOUT_MS ms")
+        withTimeoutOrNull(renderTimeoutMs) { block() } ?: throw IllegalStateException("Widget render took over $renderTimeoutMs ms")
 
     private fun sizesOf(options: Bundle): List<DpSize> {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

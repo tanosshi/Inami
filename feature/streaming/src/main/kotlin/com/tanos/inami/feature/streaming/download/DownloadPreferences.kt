@@ -114,7 +114,7 @@ private fun DownloadPreferences(
             RowIcon(Icons.Rounded.Layers)
             RowText(
                 title = "Concurrent downloads",
-                subtitle = "New downloads split into this many lanes",
+                subtitle = "Songs that load at the same time",
                 subtitleColor = muted,
                 modifier = Modifier.weight(1f),
             )

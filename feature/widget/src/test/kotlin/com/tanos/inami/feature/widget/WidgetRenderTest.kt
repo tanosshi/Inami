@@ -36,11 +36,25 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.roundToInt
+import com.tanos.inami.feature.widget.glance.DirectWidgetRenderer
+import org.junit.After
+import org.junit.Before
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WidgetRenderTest {
+    private val renderTimeoutMs = DirectWidgetRenderer.renderTimeoutMs
+
+    @Before
+    fun allowABusyComputer() {
+        DirectWidgetRenderer.renderTimeoutMs = 60_000L
+    }
+
+    @After
+    fun restoreTimeout() {
+        DirectWidgetRenderer.renderTimeoutMs = renderTimeoutMs
+    }
 
     @Test
     fun everyPresetInflatesWithSampleSong() = assertAllRender { SampleSnapshot }

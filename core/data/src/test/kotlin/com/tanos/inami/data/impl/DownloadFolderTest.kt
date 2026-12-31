@@ -49,6 +49,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import com.tanos.inami.model.DownloadFailureKind
 import com.tanos.inami.data.work.DownloadFailure
+import io.mockk.coVerify
+import com.tanos.inami.network.YtDlpResult
+import androidx.documentfile.provider.DocumentFile
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -201,6 +206,76 @@ class DownloadFolderTest {
         repository.resume(paused)
         val again = repository.observeAllDownloads().first().associate { it.id to it.state }
         assertEquals(mapOf(paused to DownloadState.Queued, failed to DownloadState.Queued), again)
+    }
+
+    @Test
+    fun `a song that is in the folder already stops before it loads`() = runBlocking {
+        val repository = repository()
+        mockkStatic(DocumentFile::class)
+        try {
+            every { DocumentFile.fromTreeUri(any(), any()) } returns mockk { every { findFile("My Song.mp3") } returns mockk() }
+            every { engine.isInitialized } returns true
+            coEvery { engine.download(any(), any(), any(), any(), any(), any()) } answers {
+                arg<(Float, Long, String) -> Unit>(5)(0f, -1L, "[name] /cache/My Song.webm")
+                YtDlpResult.Err("Download cancelled")
+            }
+            val id = repository.enqueue(request("a"))
+            allowNetwork()
+            val state = withTimeout(10_000) { repository.observeDownload(id).first { it is DownloadState.Failed } }
+            assertEquals(DownloadFailureKind.DESTINATION_EXISTS, (state as DownloadState.Failed).kind)
+            verify(exactly = 1) { engine.cancel(any()) }
+        } finally {
+            unmockkStatic(DocumentFile::class)
+        }
+    }
+
+    private val bySong = compareBy<WorkInfo> { DownloadRepositoryImpl.generationOf(it.tags) }
+
+    /** The newest attempt of each download, in the order of [ids]. */
+    private fun newest(ids: List<String>): List<WorkInfo> =
+        ids.map { id -> WorkManager.getInstance(context).getWorkInfosByTag(DownloadRepositoryImpl.downloadTag(id)).get().maxWith(bySong) }
+
+    private suspend fun DownloadRepositoryImpl.changeLanes(from: Int, to: Int): List<String> {
+        coEvery { engine.isInitialized } returns true
+        coEvery { engine.download(any(), any(), any(), any(), any(), any()) } returns YtDlpResult.Err("broken")
+        settings.update { it.copy(maxConcurrentDownloads = from, downloadOnWifiOnly = true) }
+        delay(1_500)
+        val ids = List(6) { enqueue(request("song$it")) }
+        val before = newest(ids).map { it.id }
+        settings.update { it.copy(maxConcurrentDownloads = to) }
+        withTimeout(10_000) { while (newest(ids.takeLast(1)).single().id == before.last()) delay(50) }
+        delay(500)
+        return ids
+    }
+
+    private suspend fun assertEachLoadsOnce(repository: DownloadRepositoryImpl, ids: List<String>) {
+        assertEquals(ids.toSet(), repository.observeAllDownloads().first().mapTo(HashSet()) { it.id })
+        assertEquals(6, repository.observeActiveDownloadCount().first())
+        withTimeout(20_000) {
+            while (repository.observeActiveDownloadCount().first() > 0) {
+                allowNetwork()
+                delay(100)
+            }
+        }
+        repeat(6) { coVerify(exactly = 1) { engine.download(match { url -> url.endsWith("song$it") }, any(), any(), any(), any(), any()) } }
+        assertTrue(repository.observeAllDownloads().first().all { it.state is DownloadState.Failed })
+    }
+
+    @Test
+    fun `more downloads at once also counts for songs that wait already`() = runBlocking {
+        val repository = repository()
+        val ids = repository.changeLanes(from = 1, to = 3)
+        assertEquals(3, newest(ids).count { it.state == WorkInfo.State.ENQUEUED })
+        assertEachLoadsOnce(repository, ids)
+    }
+
+    @Test
+    fun `fewer downloads at once also counts for songs that wait already`() = runBlocking {
+        val repository = repository()
+        val ids = repository.changeLanes(from = 3, to = 1)
+        // The first song of each old lane was next already; the others wait behind one another now.
+        assertTrue(newest(ids.takeLast(3)).all { it.state == WorkInfo.State.BLOCKED })
+        assertEachLoadsOnce(repository, ids)
     }
 
     @Test

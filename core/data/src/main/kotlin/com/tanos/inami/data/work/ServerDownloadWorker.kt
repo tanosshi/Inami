@@ -69,6 +69,7 @@ internal class ServerDownloadWorker @AssistedInject constructor(
     override val stopped: Boolean get() = downloadId in cancellations
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (isReplaced()) return@withContext replaced()
         if (stopped) return@withContext stoppedResult()
         val uri = inputData.getString(DownloadWorker.KEY_SOURCE_URL).orEmpty()
         val library = MusicServerUris.parse(uri)?.takeIf { it.part == MusicServerUris.Part.LIBRARY }

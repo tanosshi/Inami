@@ -49,6 +49,7 @@ class LibraryIndexerTest {
         },
         mediaStoreScanner = mediaStore,
         songLinks = links,
+        phoneChange = mockk(relaxed = true),
         ioDispatcher = Dispatchers.IO,
     )
 

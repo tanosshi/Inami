@@ -305,6 +305,10 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE mediaUri >= :uriLow AND mediaUri < :uriHigh")
     suspend fun getByUriRange(uriLow: String, uriHigh: String): List<SongEntity>
 
+    /** The highest number in a range, null when no song has one. */
+    @Query("SELECT MAX(id) FROM songs WHERE id >= :from AND id < :until")
+    suspend fun highestId(from: Long, until: Long): Long?
+
     @Query("SELECT DISTINCT songId FROM playlist_songs WHERE songId IN (:songIds)")
     suspend fun playlistedIds(songIds: List<Long>): List<Long>
 

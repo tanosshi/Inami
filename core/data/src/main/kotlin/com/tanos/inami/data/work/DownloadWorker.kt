@@ -43,6 +43,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
 
 internal fun preferredDownloadAlbum(sourceAlbum: String?, enrichedAlbum: String?): String? =
     enrichedAlbum?.takeIf(String::isNotBlank) ?: sourceAlbum?.takeIf(String::isNotBlank)
@@ -114,6 +115,7 @@ internal class DownloadWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (isReplaced()) return@withContext replaced()
         val requestedUrl = inputData.getString(KEY_SOURCE_URL) ?: return@withContext fail("missing source url")
         val format = inputData.getString(KEY_FORMAT)?.let { runCatching { DownloadFormat.valueOf(it) }.getOrNull() }
             ?: DownloadFormat.MP3
@@ -124,14 +126,14 @@ internal class DownloadWorker @AssistedInject constructor(
         val processId = id.toString()
         if (downloadId in cancellations) return@withContext cancelled()
         // Checked before anything is loaded: a song that can't be saved must not cost data and battery.
-        if (downloadFolder.usableFolder(inputData.getString(KEY_DEST_TREE)) == null) return@withContext noFolder()
+        val folder = downloadFolder.usableFolder(inputData.getString(KEY_DEST_TREE)) ?: return@withContext noFolder()
         if (appContext.cacheDir.usableSpace < MIN_FREE_BYTES) {
             return@withContext fail("This device is out of storage space. Free some space and retry.", DownloadFailureKind.STORAGE_FULL)
         }
 
         Log.i(TAG, "Starting $format download $processId")
         telemetry.record("download", "start:${format.name}")
-        setForeground(foregroundInfo(0f, title))
+        tryForeground(foregroundInfo(0f, title))
 
         val engine = ytDlpEngine ?: return@withContext fail("Downloads aren't part of this version of Inami")
         if (!engine.isInitialized) {
@@ -165,15 +167,22 @@ internal class DownloadWorker @AssistedInject constructor(
             streamingRepository.get().playableTrack(song).getOrThrow()?.sourceUrl
                 ?: return@withContext fail("This song isn't on YouTube Music, so it can't be downloaded.")
         }
+        val takenName = AtomicReference<String?>()
         val onTransfer: (Float, Long, String) -> Unit = { progress, eta, line ->
-            val transfer = parseYtDlpTransfer(line, progress)
-            val phase = if (progress <= 0f && transfer.bytesReceived == 0L) {
-                DownloadPhase.CONNECTING
-            } else {
-                DownloadPhase.DOWNLOADING
+            val name = announcedFileName(line, format)
+            if (name == null) {
+                val transfer = parseYtDlpTransfer(line, progress)
+                val phase = if (progress <= 0f && transfer.bytesReceived == 0L) {
+                    DownloadPhase.CONNECTING
+                } else {
+                    DownloadPhase.DOWNLOADING
+                }
+                setProgressAsync(downloadProgressData(phase, progress, eta, line, transfer))
+                setForegroundAsync(foregroundInfo(progress, title))
+            } else if (takenName.get() == null && isInFolder(folder, name)) {
+                takenName.set(name)
+                engine.cancel(processId)
             }
-            setProgressAsync(downloadProgressData(phase, progress, eta, line, transfer))
-            setForegroundAsync(foregroundInfo(progress, title))
         }
         val firstTry = engine.download(
             sourceUrl = sourceUrl,
@@ -183,6 +192,7 @@ internal class DownloadWorker @AssistedInject constructor(
             embedThumbnail = embedThumb,
             onProgress = onTransfer,
         )
+        takenName.get()?.let { return@withContext failNameTaken(it) }
         val downloaded = if (firstTry is YtDlpResult.Err && downloadId !in cancellations && canUseOwnSource(sourceUrl, firstTry.message)) {
             Log.i(TAG, "YouTube turned yt-dlp away for $processId; asking the sources that play the song")
             reportProgress(DownloadPhase.SWITCHING_SOURCE, 0f, 0L, "Trying another source")
@@ -202,6 +212,7 @@ internal class DownloadWorker @AssistedInject constructor(
         } else {
             firstTry
         }
+        takenName.get()?.let { return@withContext failNameTaken(it) }
 
         when (downloaded) {
             is YtDlpResult.Err -> return@withContext fail(downloaded.message)
@@ -310,6 +321,14 @@ internal class DownloadWorker @AssistedInject constructor(
         }
     }
 
+    private fun isInFolder(treeUri: String, name: String): Boolean = runCatching {
+        DocumentFile.fromTreeUri(appContext, Uri.parse(treeUri))?.findFile(name) != null
+    }.getOrDefault(false)
+
+    private fun failNameTaken(name: String): Result = fail(nameTaken(name), DownloadFailureKind.DESTINATION_EXISTS, NAME_TAKEN_ACTION)
+
+    private fun nameTaken(name: String) = "A file named $name already exists. It was not overwritten."
+
     /** Publishes [cacheFile] into [treeUri] without exposing a partial or overwritten final file. */
     private fun copyIntoTree(treeUri: String, cacheFile: File): PublishResult {
         val tree = runCatching { DocumentFile.fromTreeUri(appContext, Uri.parse(treeUri)) }.getOrNull()
@@ -335,11 +354,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 )
             }
         if (existing != null) {
-            return PublishResult.Failure(
-                "A file named ${cacheFile.name} already exists. It was not overwritten.",
-                DownloadFailureKind.DESTINATION_EXISTS,
-                "Choose another folder or remove the existing file",
-            )
+            return PublishResult.Failure(nameTaken(cacheFile.name), DownloadFailureKind.DESTINATION_EXISTS, NAME_TAKEN_ACTION)
         }
 
         val temporaryName = ".inami-${id}.part"
@@ -508,11 +523,19 @@ internal class DownloadWorker @AssistedInject constructor(
 
         /** With an audio type the folder adds its own ending, and a part that is left behind shows up as a song. */
         private const val PART_FILE_TYPE = "application/octet-stream"
+        private const val NAME_TAKEN_ACTION = "Choose another folder or remove the existing file"
         private const val MIN_FREE_BYTES = 50L * 1024 * 1024
         private const val UNKNOWN_TOTAL_BYTES = -1L
         private const val MAX_PROGRESS_LINE_LENGTH = 240
         private const val MAX_FAILURE_LENGTH = 500
     }
+}
+
+/** The name the finished song gets, when [line] is yt-dlp telling its path. The ending changes with the conversion. */
+internal fun announcedFileName(line: String, format: DownloadFormat): String? {
+    if (!line.startsWith(YtDlpEngine.FILE_NAME_LINE)) return null
+    val file = File(line.removePrefix(YtDlpEngine.FILE_NAME_LINE).trim())
+    return "${file.nameWithoutExtension}.${format.ytArg}"
 }
 
 private val SIGN_IN_CHECK_HINTS = listOf("not a bot", "sign in to confirm", "po token")

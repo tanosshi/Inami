@@ -77,6 +77,8 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
+import com.tanos.inami.common.LibraryStreams
+import com.tanos.inami.model.Song
 
 @UnstableApi
 @AndroidEntryPoint
@@ -419,7 +421,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     override fun resumptionQueue(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
         serviceScope.future {
             if (isForPlayback) startPlaybackGraph()
-            val saved = if (isForPlayback) queuePersistence.loadForHeadlessPlayback() else queuePersistence.load()
+            val saved = if (isForPlayback) queuePersistence.loadForHeadlessPlayback(::songsToResumeWith) else queuePersistence.load()
             if (saved != null) {
                 player?.let { exo ->
                     exo.shuffleModeEnabled = saved.shuffleEnabled
@@ -433,17 +435,26 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 }
                 return@future MediaSession.MediaItemsWithStartPosition(saved.items, saved.startIndex, saved.startPositionMs)
             }
-            val recentIds = playStatsRepository.observeRecentPlays(startSec = null, endSec = null, limit = RESUMPTION_LOOKBACK)
-                .first()
-                .map { it.songId }
-                .distinct()
-                .take(RESUMPTION_QUEUE_SIZE)
-            val byId = musicRepository.getSongs(recentIds).associateBy { it.id }
-            val songs = recentIds.mapNotNull(byId::get)
-                .ifEmpty { musicRepository.observeRecentlyAddedSongs(RESUMPTION_QUEUE_SIZE).first() }
+            val songs = songsToResumeWith()
             check(songs.isNotEmpty()) { "Nothing to resume" }
-            MediaSession.MediaItemsWithStartPosition(songs.map(MediaItemMapper::fromSong), 0, C.TIME_UNSET)
+            MediaSession.MediaItemsWithStartPosition(songs, 0, C.TIME_UNSET)
         }
+
+    /** Songs on this phone, which play without a connection: the latest played, or else the latest added. */
+    private suspend fun songsToResumeWith(): List<MediaItem> {
+        val recentIds = playStatsRepository.observeRecentPlays(startSec = null, endSec = null, limit = RESUMPTION_LOOKBACK)
+            .first()
+            .map { it.songId }
+            .distinct()
+        return onThisPhone(musicRepository.getPlayableSongs(recentIds))
+            .ifEmpty { onThisPhone(musicRepository.observeRecentlyAddedSongs(RESUMPTION_LOOKBACK).first()) }
+    }
+
+    private fun onThisPhone(songs: List<Song>): List<MediaItem> = songs.asSequence()
+        .filterNot { LibraryStreams.isStream(it.sourceUri) }
+        .take(RESUMPTION_QUEUE_SIZE)
+        .map(MediaItemMapper::fromSong)
+        .toList()
 
     override fun requestedQueue(item: MediaItem): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
         serviceScope.future {

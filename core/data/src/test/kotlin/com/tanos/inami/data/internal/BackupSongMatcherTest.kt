@@ -38,6 +38,15 @@ class BackupSongMatcherTest {
     }
 
     @Test
+    fun `the same address on another phone can be another song`() {
+        val path = "content://media/external/audio/media/11"
+        val moved = BackupSongMatcher(library, listOf(BackupSongRef(path, "Unique Song.mp3", "Unique Song", "Band C", 200_000)))
+        assertEquals(3L, moved.resolve(path))
+        val samePhone = BackupSongMatcher(library, listOf(BackupSongRef(path, "01 - Intro.flac", "Old title", "Band A", 61_000)))
+        assertEquals(1L, samePhone.resolve(path))
+    }
+
+    @Test
     fun `song refs fall back to tags and reject a wrong duration`() {
         val renamed = "content://media/external/audio/media/901"
         val wrongLength = "content://media/external/audio/media/902"

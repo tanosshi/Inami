@@ -76,6 +76,7 @@ class ServerLibraryRepositoryTest {
         },
         mediaStoreScanner = mockk(relaxed = true),
         songLinks = links,
+        phoneChange = mockk(relaxed = true),
         ioDispatcher = Dispatchers.IO,
     )
     private val listed = HashMap<String, List<ServerSong>>()

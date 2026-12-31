@@ -19,11 +19,20 @@ internal class BackupSongMatcher(library: List<SongEntity>, refs: Collection<Bac
     fun resolve(path: String): Long? = resolved.getOrPut(path) { find(path)?.id }
 
     private fun find(path: String): SongEntity? {
-        byUri[path]?.let { return it }
-        val ref = refsByPath[path] ?: return legacyMatch(path)
+        val ref = refsByPath[path]
+        byUri[path]?.takeIf { ref == null || !path.startsWith(PHONE_FILES) || it.isLike(ref) }?.let { return it }
+        if (ref == null) return legacyMatch(path)
         ref.displayName?.let { name -> byName[name.lowercase()]?.closest(ref)?.let { return it } }
         if (!ref.title.isNullOrBlank()) byTags[tagKey(ref.title, ref.artist.orEmpty())]?.closest(ref)?.let { return it }
         return null
+    }
+
+    /** Another phone can have given the same `content://media` address to another song. */
+    private fun SongEntity.isLike(ref: BackupSongRef): Boolean {
+        val duration = ref.durationMs?.takeIf { it > 0 }
+        if (duration != null && durationMs > 0 && abs(durationMs - duration) > DURATION_TOLERANCE_MS) return false
+        return displayName.equals(ref.displayName, ignoreCase = true) ||
+            !ref.title.isNullOrBlank() && tagKey(title, artist) == tagKey(ref.title, ref.artist.orEmpty())
     }
 
     private fun legacyMatch(path: String): SongEntity? {
@@ -39,6 +48,7 @@ internal class BackupSongMatcher(library: List<SongEntity>, refs: Collection<Bac
     }
 
     companion object {
+        private const val PHONE_FILES = "content://media/"
         private const val DURATION_TOLERANCE_MS = 2_000L
 
         fun refOf(song: SongEntity) = BackupSongRef(

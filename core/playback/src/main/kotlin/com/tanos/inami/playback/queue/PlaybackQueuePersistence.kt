@@ -33,11 +33,11 @@ class RestoredQueue(
     val shuffleOrder: IntArray?,
     val shuffleEnabled: Boolean,
     val repeatMode: Int,
-    /** The saved queue this came from, when songs of it can't be shown now (a memory card that is out, for example). */
+    /** The saved queue this came from, when the two differ: a memory card is out, or other songs play first. */
     val fuller: FullerQueue? = null,
 )
 
-/** [indexOf] gives a song's place in the saved queue by its place in the player. */
+/** [indexOf] gives a song's place in the saved queue by its place in the player, -1 for one that isn't in it. */
 class FullerQueue(val revision: Long, val indexOf: IntArray, val mediaIds: List<String>)
 
 @UnstableApi
@@ -152,7 +152,10 @@ class PlaybackQueuePersistence @Inject constructor(
         return player?.holds(kept.items) == true
     }
 
-    suspend fun load(): RestoredQueue? {
+    suspend fun load(): RestoredQueue? = read()?.first
+
+    /** The queue as it can be shown now, and how its songs stand in the saved one. */
+    private suspend fun read(): Pair<RestoredQueue, FullerQueue>? {
         val (queue, position) = store.load() ?: return null
         val libraryIds = queue.entries.mapNotNull { (it as? QueueEntry.Library)?.songId }
         val songsById = musicRepository.getPlayableSongs(libraryIds).associateBy(Song::id)
@@ -196,6 +199,11 @@ class PlaybackQueuePersistence @Inject constructor(
             .filter { it >= 0 }
             .takeIf { it.size == items.size && it.toSet().size == items.size }
             ?.toIntArray()
+        val saved = FullerQueue(
+            revision = queue.revision,
+            indexOf = newIndexOf.indices.filter { newIndexOf[it] >= 0 }.toIntArray(),
+            mediaIds = queue.entries.map(QueueEntry::mediaId),
+        )
         return RestoredQueue(
             items = items,
             startIndex = startIndex,
@@ -203,25 +211,18 @@ class PlaybackQueuePersistence @Inject constructor(
             shuffleOrder = shuffleOrder,
             shuffleEnabled = position?.shuffleEnabled ?: false,
             repeatMode = position?.repeatMode ?: Player.REPEAT_MODE_OFF,
-            fuller = if (items.size == queue.entries.size) {
-                null
-            } else {
-                FullerQueue(
-                    revision = queue.revision,
-                    indexOf = newIndexOf.indices.filter { newIndexOf[it] >= 0 }.toIntArray(),
-                    mediaIds = queue.entries.map(QueueEntry::mediaId),
-                )
-            },
-        )
+            fuller = saved.takeIf { items.size < queue.entries.size },
+        ) to saved
     }
 
     /**
      * [load] for a cold start without the app's UI (headset button, system media controls). Android stops a service
      * that starts without playing soon, so the queue begins at a song that can play now. The others stay in it and
-     * are looked up when their turn comes. Null when no song can play now.
+     * are looked up when their turn comes. When none can play now, [standIns] play first and the queue follows them.
+     * Null when there are none either.
      */
-    suspend fun loadForHeadlessPlayback(): RestoredQueue? {
-        val restored = load() ?: return null
+    suspend fun loadForHeadlessPlayback(standIns: suspend () -> List<MediaItem>): RestoredQueue? {
+        val (restored, saved) = read() ?: return null
         val current = restored.items[restored.startIndex]
         val ready = when {
             MediaItemMapper.isPendingStream(current) -> withTimeoutOrNull(HEADLESS_RESOLVE_TIMEOUT_MS) { resolveStream(current) }
@@ -240,8 +241,32 @@ class PlaybackQueuePersistence @Inject constructor(
         val next = (order.drop(from) + order.take(from)).firstOrNull { index ->
             val item = restored.items[index]
             !MediaItemMapper.isPendingStream(item) && !MediaItemMapper.isPendingRemote(item)
-        } ?: return null
+        } ?: return standIns().takeIf { it.isNotEmpty() }?.let { restored.startingWith(it, saved) }
         return restored.startingAt(next, positionMs = 0L)
+    }
+
+    /** Puts [songs] in front of the current song. They aren't part of the saved queue, which stays as it is. */
+    private fun RestoredQueue.startingWith(songs: List<MediaItem>, saved: FullerQueue): RestoredQueue {
+        val at = startIndex
+        val inserted = List(songs.size) { at + it }
+        val order = shuffleOrder?.let { order ->
+            val moved = order.map { if (it < at) it else it + songs.size }
+            val turn = order.indexOf(at)
+            (moved.take(turn) + inserted + moved.drop(turn)).toIntArray()
+        }
+        return RestoredQueue(
+            items = items.take(at) + songs + items.drop(at),
+            startIndex = at,
+            startPositionMs = 0L,
+            shuffleOrder = order,
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            fuller = FullerQueue(
+                revision = saved.revision,
+                indexOf = (saved.indexOf.take(at) + songs.map { -1 } + saved.indexOf.drop(at)).toIntArray(),
+                mediaIds = saved.mediaIds,
+            ),
+        )
     }
 
     private fun RestoredQueue.startingAt(index: Int, positionMs: Long, items: List<MediaItem> = this.items) =
@@ -257,6 +282,7 @@ class PlaybackQueuePersistence @Inject constructor(
             sourceUrl = sourceUrl,
             title = item.mediaMetadata.title?.toString().orEmpty(),
             artist = item.mediaMetadata.artist?.toString(),
+            durationMs = MediaItemMapper.wantedDurationMsOf(item),
             thumbnailUrl = item.mediaMetadata.artworkUri?.toString(),
             backend = backend,
         )
@@ -389,6 +415,7 @@ internal fun entryOf(item: MediaItem): QueueEntry? {
         source = source,
         sourceUrl = MediaItemMapper.streamSourceUrlOf(item),
         sourceBackend = MediaItemMapper.streamBackendOf(item),
+        durationMs = MediaItemMapper.wantedDurationMsOf(item),
         trackGainDb = metadata.extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_TRACK_GAIN_DB) }
             ?.getFloat(MediaItemMapper.EXTRA_TRACK_GAIN_DB)?.toDouble(),
         albumGainDb = metadata.extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_ALBUM_GAIN_DB) }

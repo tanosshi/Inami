@@ -63,6 +63,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.MediaStore
 import androidx.work.WorkInfo
 import com.tanos.inami.data.scan.DuplicateHiding
+import com.tanos.inami.data.scan.PhoneChange
 
 @Singleton
 internal class LibraryRepositoryImpl @Inject constructor(
@@ -83,6 +84,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
     private val folderGrants: FolderGrants,
     private val metadataRepository: Lazy<MetadataRepository>,
     private val duplicates: DuplicateHiding,
+    private val phoneChange: PhoneChange,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LibraryRepository {
@@ -199,6 +201,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun onAudioPermissionState(granted: Boolean) = withContext(ioDispatcher) {
+        phoneChange.settle()
         val previous = audioPermissionStateTracker.lastGranted()
         audioPermissionStateTracker.record(granted)
         when {

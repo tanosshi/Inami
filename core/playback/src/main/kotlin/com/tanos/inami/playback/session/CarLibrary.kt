@@ -39,6 +39,8 @@ sealed interface CarNode {
     data class SongsFrom(val letter: Char) : CarNode
     data class AlbumsFrom(val letter: Char) : CarNode
     data class ArtistsFrom(val letter: Char) : CarNode
+    /** The entries of a long list from place [start] on. */
+    data class Part(val list: CarNode, val start: Int) : CarNode
     data class PlaylistSongs(val id: Long) : CarNode
     data class AlbumSongs(val id: Long) : CarNode
     data class ArtistSongs(val id: Long) : CarNode
@@ -58,6 +60,7 @@ sealed interface CarNode {
             is SongsFrom -> "$PREFIX/letter/${letter.code}"
             is AlbumsFrom -> "$PREFIX/albums-from/${letter.code}"
             is ArtistsFrom -> "$PREFIX/artists-from/${letter.code}"
+            is Part -> "$PREFIX/part/$start/${list.address}"
             is PlaylistSongs -> "$PREFIX/playlist/$id"
             is AlbumSongs -> "$PREFIX/album/$id"
             is ArtistSongs -> "$PREFIX/artist/$id"
@@ -82,6 +85,10 @@ sealed interface CarNode {
                 "letter" -> parts[2].toIntOrNull()?.let { SongsFrom(it.toChar()) }
                 "albums-from" -> parts[2].toIntOrNull()?.let { AlbumsFrom(it.toChar()) }
                 "artists-from" -> parts[2].toIntOrNull()?.let { ArtistsFrom(it.toChar()) }
+                "part" -> {
+                    val list = parse(parts[2].substringAfter('/', "")).takeIf { it !is Part } ?: return null
+                    parts[2].substringBefore('/').toIntOrNull()?.takeIf { it >= 0 }?.let { Part(list, it) }
+                }
                 "playlist" -> parts[2].toLongOrNull()?.let(::PlaylistSongs)
                 "album" -> parts[2].toLongOrNull()?.let(::AlbumSongs)
                 "artist" -> parts[2].toLongOrNull()?.let(::ArtistSongs)
@@ -112,6 +119,32 @@ class CarLibrary @Inject constructor(
     val rootExtras: Bundle = bundleOf(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE to LIST)
 
     suspend fun children(node: CarNode): List<MediaItem> = when (node) {
+        is CarNode.Part -> entries(node.list).drop(node.start).take(PART_SIZE)
+        else -> inParts(node, entries(node))
+    }
+
+    /** For lists whose order matters, and for letters that are long themselves. */
+    private fun inParts(list: CarNode, entries: List<MediaItem>): List<MediaItem> {
+        if (entries.size <= LONG_LIST) return entries
+        val (type, style) = when (list) {
+            CarNode.Playlists -> MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS to GRID
+            is CarNode.AlbumsFrom -> MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS to GRID
+            is CarNode.ArtistsFrom -> MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS to GRID
+            else -> MediaMetadata.MEDIA_TYPE_PLAYLIST to LIST
+        }
+        return entries.chunked(PART_SIZE).mapIndexed { index, part ->
+            val start = index * PART_SIZE
+            folder(
+                CarNode.Part(list, start),
+                "${start + 1} – ${start + part.size}",
+                type,
+                style,
+                subtitle = "${part.first().mediaMetadata.title} – ${part.last().mediaMetadata.title}",
+            )
+        }
+    }
+
+    private suspend fun entries(node: CarNode): List<MediaItem> = when (node) {
         // Cars show at most four tabs.
         CarNode.Root -> listOf(
             folder(CarNode.Home, "Home"),
@@ -180,7 +213,7 @@ class CarLibrary @Inject constructor(
         is CarNode.ArtistSongs -> musicRepository.observeArtistTracks(node.id).first()
         is CarNode.Search -> search(ExternalPlayRequest.Search(node.query))
         CarNode.Root, CarNode.Home, CarNode.Playlists, CarNode.Albums, CarNode.Artists,
-        is CarNode.AlbumsFrom, is CarNode.ArtistsFrom,
+        is CarNode.AlbumsFrom, is CarNode.ArtistsFrom, is CarNode.Part,
         -> emptyList()
     }
 
@@ -322,6 +355,7 @@ class CarLibrary @Inject constructor(
         const val GRID = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
         const val LIST_SIZE = 200
         const val LONG_LIST = 400
+        const val PART_SIZE = 200
         const val RECENT_PLAYS = 600
     }
 }

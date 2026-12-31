@@ -6,6 +6,7 @@ import com.tanos.inami.model.MetadataEnricherOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.tanos.inami.model.DownloadFormat
 
 class DownloadWorkerProgressTest {
     @Test
@@ -48,6 +49,12 @@ class DownloadWorkerProgressTest {
         val kept = MetadataEnricherOption.entries.forFileTags()
         assertTrue(kept.containsAll(listOf(MetadataEnricherOption.LYRICS_LRCLIB, MetadataEnricherOption.TAGS_ITUNES)))
         assertTrue(kept.none { it.name.startsWith("COMMENTS_") || it.name.startsWith("ARTIST_IMAGES_") })
+    }
+
+    @Test
+    fun `the name of the finished file is known before it loads`() {
+        assertEquals("My Song v1.5.mp3", announcedFileName("[name] /data/cache/1/My Song v1.5.webm", DownloadFormat.MP3))
+        assertNull(announcedFileName("[download]  12.0% of 4.00MiB", DownloadFormat.FLAC))
     }
 
     private companion object {

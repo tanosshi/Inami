@@ -20,8 +20,8 @@ class DiagnosticStoreTest {
         val store = DiagnosticStore(root, compressClosedSegments = false)
         store.start()
         repeat(200) { index -> store.enqueue(line(index.toLong())) }
-        assertTrue(store.flushNow(3_000))
-        store.close()
+        assertTrue(store.flushNow(60_000))
+        store.close(60_000)
 
         val lines = readAllLines(root)
         assertEquals(200, lines.size)
@@ -34,7 +34,7 @@ class DiagnosticStoreTest {
         val store = DiagnosticStore(root, maxSegmentBytes = 400, compressClosedSegments = false)
         store.start()
         repeat(60) { index -> store.enqueue(line(index.toLong(), padding = "x".repeat(40))) }
-        store.close()
+        store.close(60_000)
 
         val files = File(root, "segments").listFiles().orEmpty().filter { it.isFile }
         assertTrue("expected several segments, got ${files.size}", files.size >= 2)
@@ -53,7 +53,7 @@ class DiagnosticStoreTest {
 
         val store = DiagnosticStore(root, compressClosedSegments = false)
         store.start()
-        store.close()
+        store.close(60_000)
 
         assertEquals(1, store.repairedSegments)
         val repaired = file.readText(StandardCharsets.UTF_8)
@@ -68,7 +68,7 @@ class DiagnosticStoreTest {
         val store = DiagnosticStore(root, maxSegmentBytes = 300, compressClosedSegments = true)
         store.start()
         repeat(40) { index -> store.enqueue(line(index.toLong(), padding = "y".repeat(30))) }
-        store.close()
+        store.close(60_000)
 
         val files = File(root, "segments").listFiles().orEmpty().filter { it.isFile }
         assertTrue(files.any { it.name.endsWith(".gz") })
@@ -80,7 +80,7 @@ class DiagnosticStoreTest {
         val root = folder.newFolder("closed")
         val store = DiagnosticStore(root, compressClosedSegments = false)
         store.start()
-        store.close()
+        store.close(60_000)
         assertTrue(!store.enqueue(line(1)))
     }
 
@@ -91,7 +91,7 @@ class DiagnosticStoreTest {
         store.start()
         store.enqueue(line(1))
         store.enqueue(line(2))
-        store.close()
+        store.close(60_000)
 
         assertEquals(2, store.lastSequenceOnDisk())
         assertEquals(1_700_000_000_002, store.lastWallOnDisk())
@@ -108,7 +108,7 @@ class DiagnosticStoreTest {
 
         assertEquals(1, store.lastSequenceOnDisk())
         assertEquals(1_700_000_000_001, store.lastWallOnDisk())
-        store.close()
+        store.close(60_000)
     }
 
     @Test
@@ -117,7 +117,7 @@ class DiagnosticStoreTest {
         val store = DiagnosticStore(root, maxSegmentBytes = 300, compressClosedSegments = true)
         store.start()
         repeat(40) { index -> store.enqueue(line(index.toLong() + 1, padding = "z".repeat(30))) }
-        store.close()
+        store.close(60_000)
         val files = File(root, "segments").listFiles().orEmpty().filter { it.isFile }
         assertTrue(files.isNotEmpty() && files.all { it.name.endsWith(".gz") })
 

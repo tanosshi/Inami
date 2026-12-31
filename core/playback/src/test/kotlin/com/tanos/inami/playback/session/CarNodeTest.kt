@@ -14,6 +14,8 @@ class CarNodeTest {
         CarNode.Root, CarNode.Home, CarNode.Playlists, CarNode.Albums, CarNode.Artists, CarNode.AllSongs, CarNode.Recent,
         CarNode.Added, CarNode.Top, CarNode.SongsFrom('#'), CarNode.SongsFrom('Я'), CarNode.PlaylistSongs(-4), CarNode.AlbumSongs(12),
         CarNode.ArtistSongs(7), CarNode.Search("AC/DC #1 50%"),
+        CarNode.AlbumsFrom('A'), CarNode.ArtistsFrom('#'), CarNode.Part(CarNode.Playlists, 400), CarNode.Part(CarNode.PlaylistSongs(-4), 200),
+        CarNode.Part(CarNode.SongsFrom('S'), 0),
     )
 
     @Test
@@ -30,7 +32,7 @@ class CarNodeTest {
 
     @Test
     fun `other addresses are not places`() {
-        listOf("", "car", "car/none", "car/album/x", "12", "album/3", "car/album/").forEach { assertNull(it, CarNode.parse(it)) }
+        listOf("", "car", "car/none", "car/album/x", "12", "album/3", "car/album/", "car/part/5", "car/part/x/car/playlist/1", "car/part/-1/car/playlist/1", "car/part/0/car/part/0/car/albums").forEach { assertNull(it, CarNode.parse(it)) }
     }
 
     @Test

@@ -32,6 +32,9 @@ internal class MediaStoreChangeTracker @Inject constructor(
             currentGeneration?.let { it != previousGeneration } == true
     }
 
+    /** The next check finds a change, whatever this phone has. */
+    fun forget() = preferences.edit().putInt(KEY_AUDIO_COUNT, COUNT_OF_ANOTHER_PHONE).apply()
+
     /** [state] must be read before the scan: a song that arrives during it then still counts as a change. */
     fun markSynced(state: AudioState?) {
         state?.let { save(it.count, it.generation) }
@@ -70,6 +73,7 @@ internal class MediaStoreChangeTracker @Inject constructor(
         const val KEY_AUDIO_COUNT = "media_store_audio_count"
         const val KEY_AUDIO_GENERATION = "media_store_last_audio_generation"
         const val COUNT_NOT_SET = -1
+        const val COUNT_OF_ANOTHER_PHONE = -2
         const val GENERATION_NOT_SET = -1L
     }
 }

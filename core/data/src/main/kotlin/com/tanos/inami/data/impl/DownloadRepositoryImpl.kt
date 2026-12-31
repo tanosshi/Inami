@@ -17,7 +17,6 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.WorkQuery
 import androidx.work.workDataOf
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
@@ -69,6 +68,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import com.tanos.inami.data.work.DownloadFailure
 import kotlinx.coroutines.flow.flowOn
+import androidx.work.Constraints
+import com.tanos.inami.model.normalizeMaxConcurrentDownloads
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 internal fun DownloadRequest.toWorkerInputData() = StoredDownload.of(this).toInputData()
 
@@ -141,6 +145,13 @@ internal class DownloadRepositoryImpl @Inject constructor(
                 }
         }
         appScope.launch(ioDispatcher) {
+            settingsRepository.observeSettings().map { normalizeMaxConcurrentDownloads(it.maxConcurrentDownloads) }.distinctUntilChanged()
+                .collectLatest { lanes ->
+                    delay(LANES_SETTLE_MS)
+                    withContext(NonCancellable) { runCatching { applyLanes(lanes) }.onFailure(::logControlFailure) }
+                }
+        }
+        appScope.launch(ioDispatcher) {
             downloadFolder.restored.collect {
                 runCatching { restartWaitingForFolder() }.onFailure(::logControlFailure)
             }
@@ -201,7 +212,9 @@ internal class DownloadRepositoryImpl @Inject constructor(
             cancellations.cancelled,
             cancellations.paused,
         ) { infos, cancelled, paused ->
-            infos.latest()?.toDownloadState(downloadId, cancelled, paused) ?: forgottenState(downloadId) ?: DownloadState.Queued
+            infos.withoutReplaced().latest()?.toDownloadState(downloadId, cancelled, paused)
+                ?: forgottenState(downloadId)
+                ?: DownloadState.Queued
         }.distinctUntilChanged()
 
     override fun observeAllDownloads(): Flow<List<DownloadRecord>> =
@@ -219,7 +232,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
                     val state = forgottenState(id) ?: return@mapNotNull null
                     storedRequest(id)?.let { DownloadRecord(id = id, title = it.title.ifBlank { UNNAMED }, state = state) }
                 }
-            forgotten + infos.groupBy { it.inamiDownloadId() }
+            forgotten + infos.withoutReplaced().groupBy { it.inamiDownloadId() }
                 .mapNotNull { (id, attempts) ->
                     if (id in hiddenIds) return@mapNotNull null
                     val info = attempts.latest() ?: return@mapNotNull null
@@ -241,16 +254,13 @@ internal class DownloadRepositoryImpl @Inject constructor(
 
     override fun observeActiveDownloadCount(): Flow<Int> =
         combine(
-            workManager.getWorkInfosFlow(
-                WorkQuery.Builder.fromTags(listOf(ALL_DOWNLOADS_TAG))
-                    .addStates(listOf(WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED))
-                    .build(),
-            ),
+            workManager.getWorkInfosByTagFlow(ALL_DOWNLOADS_TAG),
             cancellations.cancelled,
             cancellations.paused,
         ) { infos, cancelled, paused ->
-            infos.map { it.inamiDownloadId() }.distinct().count { it !in cancelled && it !in paused }
-        }.distinctUntilChanged()
+            infos.withoutReplaced().filterNot { it.state.isFinished }.map { it.inamiDownloadId() }.distinct()
+                .count { it !in cancelled && it !in paused }
+        }.distinctUntilChanged().flowOn(ioDispatcher)
 
     override fun observeMeteredNetwork(): Flow<Boolean> = callbackFlow {
         val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -438,27 +448,75 @@ internal class DownloadRepositoryImpl @Inject constructor(
             if (info.state == WorkInfo.State.RUNNING) {
                 if (waitsForWifi && metered && pauseLocked(id, listOf(info))) restart += id
             } else {
-                runCatching { workManager.updateWork(buildWork(id, stored, wifiOnly, info.id, info.generation())).get() }
+                runCatching { workManager.updateWork(buildWork(id, stored, networkRule(stored, wifiOnly), info.id, info.generation())).get() }
                     .onFailure(::logControlFailure)
             }
         }
         if (restart.isNotEmpty()) resumeLocked(restart)
     }
 
-    private suspend fun submit(downloadId: String, stored: StoredDownload, settings: AppSettings? = null) {
+    /**
+     * Songs that wait already move to the new number of lanes. Each gets a new attempt there; the old one keeps its
+     * place in the chain and ends as soon as its turn comes. Songs that load now go on.
+     */
+    private suspend fun applyLanes(lanes: Int) = controlMutex.withLock {
+        val before = historyPreferences.getInt(KEY_LANES, lanes)
+        if (before != lanes) moveWaiting(before, lanes)
+        // Only now: when the app closes halfway, its next start moves the rest.
+        historyPreferences.edit().putInt(KEY_LANES, lanes).apply()
+    }
+
+    private suspend fun moveWaiting(before: Int, lanes: Int) {
+        // With more lanes the first songs go to the empty ones.
+        historyPreferences.edit().putInt(KEY_NEXT_QUEUE_LANE, if (lanes > before) before else 0).apply()
+        val settings = settingsRepository.observeSettings().first()
+        val cancelled = cancellations.cancelled.value
+        var generation = System.currentTimeMillis()
+        allInfos().filter { it.state == WorkInfo.State.BLOCKED || it.waitsForNetwork() }
+            .sortedBy { it.generation() }
+            .forEach { info ->
+                val id = info.inamiDownloadId()
+                val stored = storedRequest(id)?.takeIf { id !in cancelled && it.savedLibrary == null } ?: return@forEach
+                submit(id, stored, settings, generation++)
+                // It has nothing to load any more, so it must not hold up its lane until there is Wi-Fi.
+                val placeholder = buildWork(id, stored, Constraints.NONE, info.id, info.generation())
+                runCatching { workManager.updateWork(placeholder).get() }.onFailure(::logControlFailure)
+            }
+    }
+
+    private fun WorkInfo.waitsForNetwork(): Boolean {
+        if (state != WorkInfo.State.ENQUEUED || constraints.requiredNetworkType == NetworkType.NOT_REQUIRED) return false
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        return manager.activeNetwork == null ||
+            constraints.requiredNetworkType == NetworkType.UNMETERED && manager.isActiveNetworkMetered
+    }
+
+    private suspend fun submit(
+        downloadId: String,
+        stored: StoredDownload,
+        settings: AppSettings? = null,
+        generation: Long = System.currentTimeMillis(),
+    ) {
         val current = settings ?: settingsRepository.observeSettings().first()
         cancellations.clearFailures(listOf(downloadId))
-        val work = buildWork(downloadId, stored, current.downloadOnWifiOnly)
+        val work = buildWork(downloadId, stored, networkRule(stored, current.downloadOnWifiOnly), generation = generation)
         // Saving a whole server takes hours; in a lane, every download behind it would wait that long.
-        val saves = MusicServerUris.parse(stored.sourceUrl)?.takeIf { it.part == MusicServerUris.Part.LIBRARY }
-        val queue = saves?.let { "$LIBRARY_QUEUE_PREFIX${it.serverId}" } ?: downloadQueueName(nextDownloadLane(current.maxConcurrentDownloads))
-        workManager.beginUniqueWork(queue, ExistingWorkPolicy.APPEND_OR_REPLACE, work).enqueue()
+        val queue = stored.savedLibrary?.let { "$LIBRARY_QUEUE_PREFIX$it" }
+            ?: downloadQueueName(nextDownloadLane(current.maxConcurrentDownloads))
+        workManager.beginUniqueWork(queue, ExistingWorkPolicy.APPEND_OR_REPLACE, work).enqueue().result.get()
     }
+
+    /** The server whose whole library this saves. */
+    private val StoredDownload.savedLibrary: String?
+        get() = MusicServerUris.parse(sourceUrl)?.takeIf { it.part == MusicServerUris.Part.LIBRARY }?.serverId
+
+    private fun networkRule(stored: StoredDownload, wifiOnly: Boolean): Constraints =
+        NetworkWorkPolicies.downloadConstraints(wifiOnly && !stored.onMobileData)
 
     private fun buildWork(
         downloadId: String,
         stored: StoredDownload,
-        wifiOnly: Boolean,
+        constraints: Constraints,
         workId: UUID? = null,
         generation: Long = System.currentTimeMillis(),
     ): OneTimeWorkRequest = when {
@@ -466,7 +524,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
         else -> OneTimeWorkRequestBuilder<DownloadWorker>()
     }
         .apply { if (workId != null) setId(workId) }
-        .setConstraints(NetworkWorkPolicies.downloadConstraints(wifiOnly && !stored.onMobileData))
+        .setConstraints(constraints)
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
         .setInputData(stored.toInputData())
         .apply { downloadListTags(downloadId, stored.title, generation).forEach { addTag(it) } }
@@ -479,9 +537,18 @@ internal class DownloadRepositoryImpl @Inject constructor(
     } ?: false
 
     private fun workInfos(downloadId: String): List<WorkInfo> =
-        workManager.getWorkInfosByTag(downloadTag(downloadId)).get()
+        workManager.getWorkInfosByTag(downloadTag(downloadId)).get().withoutReplaced()
 
-    private fun allInfos(): List<WorkInfo> = workManager.getWorkInfosByTag(ALL_DOWNLOADS_TAG).get()
+    private fun allInfos(): List<WorkInfo> = workManager.getWorkInfosByTag(ALL_DOWNLOADS_TAG).get().withoutReplaced()
+
+    /** Leaves out attempts that only hold a place in the lane they were moved out of. */
+    private fun List<WorkInfo>.withoutReplaced(): List<WorkInfo> {
+        val newest = HashMap<String, Long>()
+        forEach { newest.merge(it.inamiDownloadId(), it.generation()) { a, b -> maxOf(a, b) } }
+        return filter {
+            it.state != WorkInfo.State.BLOCKED && it.state != WorkInfo.State.ENQUEUED || it.generation() == newest[it.inamiDownloadId()]
+        }
+    }
 
     private fun store(downloadId: String, stored: StoredDownload) {
         requestPreferences.edit().putString(downloadId, json.encodeToString(StoredDownload.serializer(), stored)).apply()
@@ -530,8 +597,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
     private fun List<WorkInfo>.latest(): WorkInfo? =
         maxWithOrNull(compareBy<WorkInfo>({ !it.state.isFinished }, { it.generation() }))
 
-    private fun WorkInfo.generation(): Long =
-        tags.firstOrNull { it.startsWith(GENERATION_TAG_PREFIX) }?.removePrefix(GENERATION_TAG_PREFIX)?.toLongOrNull() ?: 0L
+    private fun WorkInfo.generation(): Long = generationOf(tags)
 
     private fun WorkInfo.toDownloadState(id: String, cancelled: Set<String>, paused: Set<String>): DownloadState = when (state) {
         WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> when (id) {
@@ -618,6 +684,9 @@ internal class DownloadRepositoryImpl @Inject constructor(
             ALL_DOWNLOADS_TAG,
         )
 
+        fun generationOf(tags: Set<String>): Long =
+            tags.firstOrNull { it.startsWith(GENERATION_TAG_PREFIX) }?.removePrefix(GENERATION_TAG_PREFIX)?.toLongOrNull() ?: 0L
+
         internal fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
 
         private const val TAG = "DownloadRepository"
@@ -632,6 +701,8 @@ internal class DownloadRepositoryImpl @Inject constructor(
         const val REQUEST_PREFERENCES = "download_requests"
         const val KEY_CLEARED_IDS = "cleared_ids"
         const val KEY_NEXT_QUEUE_LANE = "next_queue_lane"
+        const val KEY_LANES = "lanes"
+        const val LANES_SETTLE_MS = 700L
         const val DOWNLOAD_QUEUE_PREFIX = "inami_download_queue:"
         const val PAUSE_SETTLE_TIMEOUT_MS = 15_000L
         const val PRUNE_THRESHOLD = 64

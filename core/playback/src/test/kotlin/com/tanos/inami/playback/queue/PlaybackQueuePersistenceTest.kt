@@ -50,7 +50,7 @@ class PlaybackQueuePersistenceTest {
     fun `a headset start keeps the online songs in the queue`() = runTest {
         saved(QueueEntry.Library(1), online("a"), online("b"), QueueEntry.Library(2), at = 1)
 
-        val restored = persistence.loadForHeadlessPlayback()!!
+        val restored = persistence.loadForHeadlessPlayback { emptyList() }!!
 
         assertEquals(listOf("1", "a", "b", "2"), restored.items.map { it.mediaId })
         assertEquals("the next song that can play now", 3, restored.startIndex)
@@ -61,7 +61,7 @@ class PlaybackQueuePersistenceTest {
     fun `a headset start follows the shuffle order`() = runTest {
         saved(QueueEntry.Library(1), online("a"), QueueEntry.Library(2), at = 1, order = listOf(2, 1, 0))
 
-        val restored = persistence.loadForHeadlessPlayback()!!
+        val restored = persistence.loadForHeadlessPlayback { emptyList() }!!
 
         assertEquals(0, restored.startIndex)
         assertArrayEquals(intArrayOf(2, 1, 0), restored.shuffleOrder)
@@ -70,7 +70,41 @@ class PlaybackQueuePersistenceTest {
     @Test
     fun `nothing starts when no song can play now`() = runTest {
         saved(online("a"), online("b"), at = 0)
-        assertNull(persistence.loadForHeadlessPlayback())
+        assertNull(persistence.loadForHeadlessPlayback { emptyList() })
+    }
+
+    private val phoneSongs = listOf(1L, 2L).map {
+        MediaItemMapper.fromSong(Song(it, "Song $it", "Artist", "Album", 1_000, sourceUri = "content://$it"))
+    }
+
+    @Test
+    fun `songs on the phone play in front of a queue that is all online`() = runTest {
+        saved(online("a"), online("b"), online("c"), at = 1, order = listOf(2, 1, 0))
+
+        val restored = persistence.loadForHeadlessPlayback { phoneSongs }!!
+
+        assertEquals(listOf("a", "1", "2", "b", "c"), restored.items.map { it.mediaId })
+        assertEquals(1, restored.startIndex)
+        assertArrayEquals(intArrayOf(4, 1, 2, 3, 0), restored.shuffleOrder)
+    }
+
+    @Test(timeout = 20_000L)
+    fun `songs that play first never enter the saved queue`() = runTest {
+        saved(online("a"), online("b"), at = 1)
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).setClock(Clock.DEFAULT).build())
+        try {
+            persistence.attach(player, backgroundScope)
+            val restored = persistence.loadForHeadlessPlayback { phoneSongs }!!
+            persistence.expect(player, restored)
+            player.setMediaItems(restored.items, restored.startIndex, restored.startPositionMs)
+            persistence.saveNow()
+
+            verify(exactly = 0) { store.saveQueue(any()) }
+            verify { store.savePosition(match { it.revision == 7L && it.index == 1 && it.mediaId == "b" }) }
+        } finally {
+            persistence.detach()
+            player.release()
+        }
     }
 
     @Test(timeout = 20_000L)

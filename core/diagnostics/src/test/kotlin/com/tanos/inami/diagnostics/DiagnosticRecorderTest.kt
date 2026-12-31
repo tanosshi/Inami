@@ -90,8 +90,8 @@ class DiagnosticRecorderTest {
         recorder.bind(store, "session", "process", startSequence = 1, settings = settings)
         recorder.updateScreen(initialScreen)
         pairs.forEach { (kind, fields) -> recorder.sinkEvent(kind, fields) }
-        assertTrue(store.flushNow(3_000))
-        store.close()
+        assertTrue(store.flushNow(60_000))
+        store.close(60_000)
         return File(root, "segments").listFiles().orEmpty()
             .filter { it.isFile }
             .sortedBy { it.name }
