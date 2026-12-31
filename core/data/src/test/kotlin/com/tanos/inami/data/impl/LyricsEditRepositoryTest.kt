@@ -31,6 +31,7 @@ class LyricsEditRepositoryTest {
         MetadataCacheEntity(songId = 1, lyrics = "found", lyricsOrigin = "ONLINE", lyricsProvider = "LRCLIB", translatedLyrics = "gefunden")
     private var kept: OriginalLyrics? = null
     private var file: String? = "file before"
+    private var canWrite = true
 
     private val dao = mockk<MetadataCacheDao>(relaxed = true) {
         coEvery { get(1) } answers { row }
@@ -42,8 +43,9 @@ class LyricsEditRepositoryTest {
         every { delete(1) } answers { kept = null }
     }
     private val sidecar = mockk<LyricsSidecarFile> {
-        every { read(any()) } answers { file }
-        every { write(any(), any()) } answers { file = secondArg(); true }
+        every { read(any()) } answers { file?.toByteArray() }
+        every { write(any(), any<ByteArray>()) } answers { canWrite.also { if (it) file = String(secondArg<ByteArray>()) } }
+        every { write(any(), any<String>()) } answers { canWrite.also { if (it) file = secondArg() } }
         every { delete(any()) } answers { file = null; true }
     }
 
@@ -68,7 +70,7 @@ class LyricsEditRepositoryTest {
         assertEquals("EDITED", row?.lyricsOrigin)
         assertNull(row?.lyricsProvider)
         assertNull(row?.translatedLyrics)
-        verify(exactly = 0) { sidecar.write(any(), any()) }
+        verify(exactly = 0) { sidecar.write(any(), any<String>()) }
     }
 
     @Test
@@ -97,6 +99,21 @@ class LyricsEditRepositoryTest {
         repository.restoreOriginal(song)
 
         assertNull(file)
+    }
+
+    @Test
+    fun `a file that can't be put back keeps its old content for another try`() = runTest {
+        val repository = repository()
+        repository.save(song, "mine", besideSong = true)
+
+        canWrite = false
+        assertEquals(false, repository.restoreOriginal(song).fileRestored)
+        assertEquals("found", row?.lyrics)
+
+        canWrite = true
+        assertEquals(true, repository.restoreOriginal(song).fileRestored)
+        assertEquals("file before", file)
+        assertNull(kept)
     }
 
     @Test

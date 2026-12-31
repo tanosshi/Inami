@@ -13,6 +13,7 @@ import com.tanos.inami.data.LyricsSidecar
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,10 +35,13 @@ internal class LyricsSidecarFile @Inject constructor(
         )
     }
 
-    fun read(sourceUri: String): String? = place(sourceUri)?.read()
+    /** The file exactly as it is, so putting it back later doesn't change how it was written. */
+    fun read(sourceUri: String): ByteArray? = place(sourceUri)?.read()
 
-    fun write(sourceUri: String, lyrics: String): Boolean =
-        runCatching { place(sourceUri)?.takeIf { it.access == null }?.write(lyrics) == true }.getOrDefault(false)
+    fun write(sourceUri: String, lyrics: String): Boolean = write(sourceUri, lyrics.toByteArray())
+
+    fun write(sourceUri: String, content: ByteArray): Boolean =
+        runCatching { place(sourceUri)?.takeIf { it.access == null }?.write(content) == true }.getOrDefault(false)
 
     fun delete(sourceUri: String): Boolean =
         runCatching { place(sourceUri)?.takeIf { it.access == null }?.delete() == true }.getOrDefault(false)
@@ -46,8 +50,8 @@ internal class LyricsSidecarFile @Inject constructor(
         val name: String
         val folderName: String
         val access: FileWriteAccess?
-        fun read(): String?
-        fun write(lyrics: String): Boolean
+        fun read(): ByteArray?
+        fun write(content: ByteArray): Boolean
         fun delete(): Boolean
     }
 
@@ -105,10 +109,15 @@ internal class LyricsSidecarFile @Inject constructor(
     private class FilePlace(private val file: File, override val access: FileWriteAccess?) : Place {
         override val name: String get() = file.name
         override val folderName: String get() = file.parentFile?.name.orEmpty()
-        override fun read(): String? = runCatching { file.takeIf(File::exists)?.readText() }.getOrNull()
-        override fun write(lyrics: String): Boolean {
-            file.writeText(lyrics)
-            return true
+        override fun read(): ByteArray? = runCatching { file.takeIf(File::exists)?.readBytes() }.getOrNull()
+        override fun write(content: ByteArray): Boolean {
+            val part = File(file.path + ".part")
+            return try {
+                part.writeBytes(content)
+                part.renameTo(file)
+            } finally {
+                part.delete()
+            }
         }
         override fun delete(): Boolean = !file.exists() || file.delete()
     }
@@ -123,8 +132,8 @@ internal class LyricsSidecarFile @Inject constructor(
         private val file = DocumentsContract.buildDocumentUriUsingTree(tree, "$folderId/$name")
         override val folderName = folderId.substringAfterLast('/').substringAfterLast(':')
 
-        override fun read(): String? = try {
-            context.contentResolver.openInputStream(file)?.bufferedReader()?.use { it.readText() }
+        override fun read(): ByteArray? = try {
+            context.contentResolver.openInputStream(file)?.use { it.readBytes() }
         } catch (_: FileNotFoundException) {
             null
         } catch (_: IllegalArgumentException) {
@@ -133,13 +142,22 @@ internal class LyricsSidecarFile @Inject constructor(
             null
         }
 
-        override fun write(lyrics: String): Boolean {
+        override fun write(content: ByteArray): Boolean {
+            val before = read()
             // A plain text type makes some file apps add a second ending to the name.
-            val target = if (read() != null) file else {
+            val target = if (before != null) file else {
                 DocumentsContract.createDocument(context.contentResolver, folder, "application/octet-stream", name) ?: return false
             }
-            return context.contentResolver.openOutputStream(target, "wt")?.bufferedWriter()?.use { it.write(lyrics); true } ?: false
+            return try {
+                replace(target, content)
+            } catch (error: IOException) {
+                if (before != null) runCatching { replace(target, before) } else DocumentsContract.deleteDocument(context.contentResolver, target)
+                throw error
+            }
         }
+
+        private fun replace(target: Uri, content: ByteArray): Boolean =
+            context.contentResolver.openOutputStream(target, "wt")?.use { it.write(content); true } ?: false
 
         override fun delete(): Boolean = read() == null || DocumentsContract.deleteDocument(context.contentResolver, file)
     }

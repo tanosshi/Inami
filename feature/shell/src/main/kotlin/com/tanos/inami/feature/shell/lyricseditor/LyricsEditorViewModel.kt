@@ -339,7 +339,7 @@ internal class LyricsEditorViewModel @Inject constructor(
                 _events.send(
                     LyricsEditorEvent.Message(
                         if (result.fileRestored == false) {
-                            "The original is back in Inami. The file next to the song couldn't be changed."
+                            "The original is back in Inami. The file next to the song couldn't be changed, so you can try again here."
                         } else {
                             "The original lyrics are back"
                         },

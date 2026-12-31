@@ -14,6 +14,7 @@ import org.jaudiotagger.tag.FieldKey
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.tanos.inami.data.internal.LegacyText
 
 @Singleton
 class LocalLyricsReader @Inject constructor(
@@ -205,7 +206,7 @@ class LocalLyricsReader @Inject constructor(
     }.getOrNull()
 
     private fun readText(uri: Uri): String? = runCatching {
-        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        context.contentResolver.openInputStream(uri)?.use { LegacyText.decode(it.readBytes()) }
     }.getOrNull()
 
     private fun readSidecar(file: File): String? = runCatching {
@@ -214,7 +215,7 @@ class LocalLyricsReader @Inject constructor(
         for (ext in SIDECAR_EXTENSIONS) {
             val candidate = File(parent, "$base.$ext")
             if (candidate.exists() && candidate.canRead()) {
-                val text = candidate.readText()
+                val text = LegacyText.decode(candidate.readBytes())
                 if (text.isNotBlank()) return@runCatching text
             }
         }

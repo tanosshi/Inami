@@ -21,13 +21,18 @@ import com.tanos.inami.database.SongInfoStateEntity
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -41,8 +46,13 @@ internal class LyricsEditRepositoryImpl @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LyricsEditRepository {
 
+    private val restores = MutableStateFlow(0)
+
+    /** Also true while the file next to the song still waits to be put back, so going back can be tried again. */
     override fun observeEdited(songId: Long): Flow<Boolean> =
-        dao.observe(songId).map { it?.hasEditedLyrics == true }.distinctUntilChanged()
+        combine(dao.observe(songId), restores) { entity, _ -> entity?.hasEditedLyrics == true || originals.read(songId)?.fileWaits == true }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
 
     override suspend fun load(song: Song): String? = withContext(ioDispatcher) {
         dao.get(song.id)?.takeIf { it.hasEditedLyrics }?.lyrics ?: loadStored(song)
@@ -62,7 +72,7 @@ internal class LyricsEditRepositoryImpl @Inject constructor(
         withContext(NonCancellable + ioDispatcher) {
             require(lyrics.isNotBlank()) { "Lyrics to save can't be empty" }
             val stored = dao.get(song.id)
-            var original = originals.read(song.id).takeIf { stored?.hasEditedLyrics == true }
+            var original = originals.read(song.id)?.takeIf { stored?.hasEditedLyrics == true || it.fileWaits }?.copy(fileWaits = false)
                 ?: OriginalLyrics(
                     lyrics = stored?.lyrics.takeUnless { stored?.hasEditedLyrics == true },
                     origin = stored?.lyricsOrigin.takeUnless { stored?.hasEditedLyrics == true },
@@ -72,7 +82,7 @@ internal class LyricsEditRepositoryImpl @Inject constructor(
             store(song, lyrics, LyricsOrigin.EDITED.name, provider = null)
             val fileWritten = if (!besideSong) null else {
                 val before = sidecarFile.read(song.sourceUri)
-                if (!original.fileReplaced) original = original.copy(fileReplaced = true, fileBefore = before)
+                if (!original.fileReplaced) original = original.copy(fileReplaced = true, fileBytes = before?.let(Base64.getEncoder()::encodeToString))
                 // Written down first: if this stops in between, going back still knows what the file held.
                 originals.write(song.id, original)
                 sidecarFile.write(song.sourceUri, lyrics)
@@ -83,11 +93,12 @@ internal class LyricsEditRepositoryImpl @Inject constructor(
     override suspend fun restoreOriginal(song: Song): LyricsRestoreResult = withContext(NonCancellable + ioDispatcher) {
         val original = originals.read(song.id)
         val fileRestored = if (original?.fileReplaced != true) null else {
-            val before = original.fileBefore
+            val before = original.fileContent()
             if (before == null) sidecarFile.delete(song.sourceUri) else sidecarFile.write(song.sourceUri, before)
         }
         store(song, original?.lyrics, original?.origin, original?.provider)
-        originals.delete(song.id)
+        if (fileRestored == false) originals.write(song.id, original!!.copy(fileWaits = true)) else originals.delete(song.id)
+        restores.update { it + 1 }
         LyricsRestoreResult(loadStored(song), fileRestored)
     }
 
