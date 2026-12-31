@@ -43,6 +43,8 @@ import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.RemoteAccessLevel
 import com.tanos.inami.model.RemotePermission
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.tanos.inami.designsystem.util.setSaver
 
 @Composable
 internal fun <T> ChoiceSheet(
@@ -76,8 +78,10 @@ internal fun AccessSheet(
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    var level by remember { mutableStateOf(device.accessLevel) }
-    var custom by remember { mutableStateOf(device.permissions intersect RemoteSettingsText.CUSTOM_PERMISSIONS.toSet()) }
+    var level by rememberSaveable { mutableStateOf(device.accessLevel) }
+    var custom by rememberSaveable(stateSaver = setSaver()) {
+        mutableStateOf(device.permissions intersect RemoteSettingsText.CUSTOM_PERMISSIONS.toSet())
+    }
     val customEmpty = level == RemoteAccessLevel.CUSTOM && custom.isEmpty()
     InamiSheet(title = stringResource(R.string.settings_what_can_do, device.name), onDismiss = onDismiss) {
         RevealColumn(spacing = 12.dp) {
@@ -139,7 +143,7 @@ internal fun TextEntryDialog(
     supporting: String? = null,
     numeric: Boolean = false,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    var text by rememberSaveable { mutableStateOf(initial) }
     val problem = validate(text)
     AlertDialog(
         onDismissRequest = onDismiss,

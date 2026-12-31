@@ -82,6 +82,16 @@ internal fun Set<String>.toExportSelection() = BackupExportSelection(
     includeTelemetry = USAGE_KEY in this,
 )
 
+/** The other way round, for saved state, which holds only plain texts. */
+internal fun BackupExportSelection.toKeys(): Set<String> = buildSet {
+    settingsGroups.mapTo(this) { SETTINGS_KEY + it.name }
+    playlistIds.mapTo(this) { PLAYLIST_KEY + it }
+    smartPlaylistIds.mapTo(this) { SMART_KEY + it }
+    metadataFields.mapTo(this) { INFO_KEY + it.name }
+    if (includeStats) add(STATS_KEY)
+    if (includeTelemetry) add(USAGE_KEY)
+}
+
 internal fun Set<String>.toImportSelection() = BackupImportSelection(
     names(SETTINGS_KEY).mapTo(LinkedHashSet(), BackupSettingsGroup::valueOf),
     names(PLAYLIST_KEY).mapTo(LinkedHashSet(), String::toInt),

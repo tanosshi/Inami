@@ -55,6 +55,14 @@ import com.tanos.inami.model.isLibrarySongs
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.library.model.UiState
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.tanos.inami.designsystem.component.AppMessages
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,7 +109,7 @@ private fun PlaylistsTab(
     val favoriteIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
-    var showCreate by remember { mutableStateOf(false) }
+    var showCreate by rememberSaveable { mutableStateOf(false) }
     val importFile = rememberPlaylistFileImporter(
         onImport = viewModel::importPlaylist,
         onError = viewModel::reportImportError,
@@ -123,12 +131,15 @@ private fun PlaylistsTab(
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var selectedOnlinePlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
     var likedOptions by remember { mutableStateOf<List<LikedSongsSide>>(emptyList()) }
-    var shareTarget by remember { mutableStateOf<Playlist?>(null) }
-    var onlineShareTarget by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
-    var renameTarget by remember { mutableStateOf<Playlist?>(null) }
-    var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
-    var onlineDeleteTarget by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
-    var coverTargetId by remember { mutableStateOf<Long?>(null) }
+    // Ids, saved: a rotation or a long stay in the file picker must not lose what was being done to which playlist.
+    var shareId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var onlineShareId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var deleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var onlineDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var coverTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val deletingOnline by viewModel.deletingOnline.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.notices.collect(AppMessages::show) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val playlistId = coverTargetId
         if (uri != null && playlistId != null) {
@@ -433,14 +444,14 @@ private fun PlaylistsTab(
                 LocalProviders.current.supports(ProviderCapability.STREAM),
             onPlay = { viewModel.playPlaylist(playlist.id) },
             onShuffle = { viewModel.playPlaylist(playlist.id, shuffled = true) },
-            onRename = { renameTarget = playlist },
+            onRename = { renameId = playlist.id },
             onChangeCover = {
                 coverTargetId = playlist.id
                 coverPicker.launch(arrayOf("image/*"))
             },
             onCrossSync = { onOpenCrossSync(playlist.id) },
-            onShare = { shareTarget = playlist },
-            onDelete = { deleteTarget = playlist },
+            onShare = { shareId = playlist.id },
+            onDelete = { deleteId = playlist.id },
             onDismiss = { selectedPlaylist = null },
         )
     }
@@ -468,8 +479,8 @@ private fun PlaylistsTab(
                 else link?.let { viewModel.setKeepOffline(it.localPlaylistId, enabled = false) }
             },
             onCrossSync = { link?.let { onOpenCrossSync(it.localPlaylistId) } },
-            onShare = { onlineShareTarget = playlist },
-            onDelete = { onlineDeleteTarget = playlist },
+            onShare = { onlineShareId = playlist.id },
+            onDelete = { onlineDeleteId = playlist.id },
             onDismiss = { selectedOnlinePlaylist = null },
             onChooseKind = {
                 viewModel.resetOnlineChoice()
@@ -493,23 +504,27 @@ private fun PlaylistsTab(
         )
     }
 
-    shareTarget?.let { playlist ->
-        LibraryPlaylistShareSheet(playlist, viewModel, onDismiss = { shareTarget = null })
+    fun local(id: Long?): Playlist? = id?.let { entries.local.firstOrNull { playlist -> playlist.id == it } }
+    fun online(id: String?): YouTubeMusicPlaylist? =
+        id?.let { (entries.online.asSequence() + accountPlaylists).firstOrNull { playlist -> playlist.id == it } }
+
+    local(shareId)?.let { playlist ->
+        LibraryPlaylistShareSheet(playlist, viewModel, onDismiss = { shareId = null })
     }
 
-    onlineShareTarget?.let { playlist ->
-        OnlineLibraryPlaylistShareSheet(playlist, viewModel, onDismiss = { onlineShareTarget = null })
+    online(onlineShareId)?.let { playlist ->
+        OnlineLibraryPlaylistShareSheet(playlist, viewModel, onDismiss = { onlineShareId = null })
     }
 
-    renameTarget?.let { playlist ->
+    local(renameId)?.let { playlist ->
         RenamePlaylistDialog(
             name = playlist.name,
             onRename = { name -> viewModel.renamePlaylist(playlist.id, name) },
-            onDismiss = { renameTarget = null },
+            onDismiss = { renameId = null },
         )
     }
 
-    deleteTarget?.let { playlist ->
+    local(deleteId)?.let { playlist ->
         val link = crossSyncLinks.firstOrNull { it.localPlaylistId == playlist.id }
         InamiConfirmDialog(
             title = "Delete “${playlist.name}”?",
@@ -522,32 +537,50 @@ private fun PlaylistsTab(
             },
             confirmLabel = "Delete",
             onConfirm = {
-                viewModel.deletePlaylist(playlist.id)
-                deleteTarget = null
+                viewModel.deletePlaylist(playlist.id, onFailed = viewModel::showDeleteProblem)
+                deleteId = null
             },
-            onDismiss = { deleteTarget = null },
+            onDismiss = { deleteId = null },
             icon = Icons.Rounded.Delete,
             destructive = true,
         )
     }
 
-    onlineDeleteTarget?.let { playlist ->
+    online(onlineDeleteId)?.let { playlist ->
         val linked = crossSyncLinks.any {
             !it.fromYouTubeMusic && it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL")
         }
+        val deleting = deletingOnline == playlist.id
         InamiConfirmDialog(
             title = "Delete “${playlist.title}” online?",
-            text = playlist.service.deleteOnlineText(localStays = linked),
             confirmLabel = "Delete",
             onConfirm = {
-                viewModel.deleteYouTubeMusicPlaylist(playlist) {
-                    onlineDeleteTarget = null
-                }
+                viewModel.deleteYouTubeMusicPlaylist(
+                    playlist,
+                    onDeleted = { onlineDeleteId = null },
+                    onFailed = { problem ->
+                        onlineDeleteId = null
+                        viewModel.showDeleteProblem(problem)
+                    },
+                )
             },
-            onDismiss = { onlineDeleteTarget = null },
+            onDismiss = { if (!deleting) onlineDeleteId = null },
             icon = Icons.Rounded.Delete,
             destructive = true,
-        )
+            confirmEnabled = deletingOnline == null,
+            dismissEnabled = !deleting,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(playlist.service.deleteOnlineText(localStays = linked))
+                AnimatedVisibility(
+                    visible = deleting,
+                    enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                    exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
+                ) {
+                    LoadingIndicator(Modifier.padding(top = 16.dp).size(48.dp).semantics { contentDescription = "Deleting" })
+                }
+            }
+        }
     }
 
     val importSettings by viewModel.settings.collectAsStateWithLifecycle()

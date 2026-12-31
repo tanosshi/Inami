@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.rememberLastShown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.saveable.rememberSaveable
 
 /** "Share this device": the LAN host, who may connect, and what they may see and do. */
 @Composable
@@ -75,7 +76,12 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
     val nowEpochMs = rememberMinuteClock()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
-    var dialog by remember { mutableStateOf<HostDialog?>(null) }
+    var dialog by rememberSaveable { mutableStateOf<HostDialog?>(null) }
+    var dialogDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun ask(about: RemotePairedDeviceUi, kind: HostDialog) {
+        dialogDeviceId = about.id
+        dialog = kind
+    }
     fun perform(failureText: String, action: suspend () -> Unit) {
         error = null
         scope.launch {
@@ -127,14 +133,14 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
         title = stringResource(R.string.settings_device_name),
         value = settings.deviceName,
         icon = Icons.Filled.Badge,
-        onClick = { dialog = HostDialog.DeviceName },
+        onClick = { dialog = HostDialog.DEVICE_NAME },
     )
     SwitchRow(
         title = stringResource(R.string.settings_require_approval_for_new_devices),
         subtitle = stringResource(R.string.settings_confirm_a_matching_code_on_both_devices),
         checked = settings.requirePairingApproval,
         onCheckedChange = { on ->
-            if (on) update { it.copy(requirePairingApproval = true) } else dialog = HostDialog.StopApproval
+            if (on) update { it.copy(requirePairingApproval = true) } else dialog = HostDialog.STOP_APPROVAL
         },
         optimistic = false,
         icon = Icons.Filled.VerifiedUser,
@@ -149,10 +155,10 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
             PairedDeviceRow(
                 device = device,
                 nowEpochMs = nowEpochMs,
-                onRename = { dialog = HostDialog.Rename(device) },
-                onChangeAccess = { dialog = HostDialog.Access(device) },
-                onRevoke = { dialog = HostDialog.Revoke(device) },
-                onForget = { dialog = HostDialog.Forget(device) },
+                onRename = { ask(device, HostDialog.RENAME) },
+                onChangeAccess = { ask(device, HostDialog.ACCESS) },
+                onRevoke = { ask(device, HostDialog.REVOKE) },
+                onForget = { ask(device, HostDialog.FORGET) },
             )
         }
     }
@@ -247,12 +253,13 @@ internal fun RemoteHostPane(host: RemoteHostSettingsController) {
         title = stringResource(R.string.settings_port),
         value = settings.port.toString(),
         icon = Icons.Filled.Router,
-        onClick = { dialog = HostDialog.Port },
+        onClick = { dialog = HostDialog.PORT },
     )
     if (!state.supportsBackgroundAvailability) SettingsExplainer(RemoteSettingsText.AVAILABLE_WHILE_OPEN)
 
     HostDialogs(
         dialog = dialog,
+        device = state.pairedDevices.firstOrNull { it.id == dialogDeviceId },
         settings = settings,
         onDismiss = { dialog = null },
         update = { transform -> dialog = null; update(transform) },
@@ -348,6 +355,8 @@ private fun PairedDeviceRow(
 @Composable
 private fun HostDialogs(
     dialog: HostDialog?,
+    /** The paired device a dialog is about; null when it is gone by now. */
+    device: RemotePairedDeviceUi?,
     settings: RemoteSettings,
     onDismiss: () -> Unit,
     update: ((RemoteSettings) -> RemoteSettings) -> Unit,
@@ -356,7 +365,7 @@ private fun HostDialogs(
 ) {
     when (dialog) {
         null -> Unit
-        HostDialog.DeviceName -> TextEntryDialog(
+        HostDialog.DEVICE_NAME -> TextEntryDialog(
             title = stringResource(R.string.settings_device_name),
             initial = settings.deviceName,
             supporting = stringResource(R.string.settings_other_devices_see_this_name),
@@ -364,7 +373,7 @@ private fun HostDialogs(
             onConfirm = { name -> update { it.copy(deviceName = name.trim()) } },
             onDismiss = onDismiss,
         )
-        HostDialog.Port -> TextEntryDialog(
+        HostDialog.PORT -> TextEntryDialog(
             title = stringResource(R.string.settings_port),
             initial = settings.port.toString(),
             supporting = stringResource(R.string.settings_only_change_this_if_another_app_already, settings.port),
@@ -376,35 +385,35 @@ private fun HostDialogs(
             },
             onDismiss = onDismiss,
         )
-        is HostDialog.Rename -> TextEntryDialog(
+        HostDialog.RENAME -> if (device != null) TextEntryDialog(
             title = stringResource(R.string.settings_rename_device),
-            initial = dialog.device.name,
+            initial = device.name,
             validate = { RemoteSettingsText.deviceNameError(it) },
-            onConfirm = { name -> perform("Couldn't rename this device. Try again") { host.rename(dialog.device.id, name.trim()) } },
+            onConfirm = { name -> perform("Couldn't rename this device. Try again") { host.rename(device.id, name.trim()) } },
             onDismiss = onDismiss,
         )
-        is HostDialog.Access -> AccessSheet(
-            device = dialog.device,
+        HostDialog.ACCESS -> if (device != null) AccessSheet(
+            device = device,
             onConfirm = { level, permissions ->
-                perform("Couldn't change access. Try again") { host.changeAccess(dialog.device.id, level, permissions) }
+                perform("Couldn't change access. Try again") { host.changeAccess(device.id, level, permissions) }
             },
             onDismiss = onDismiss,
         )
-        is HostDialog.Revoke -> ConfirmDialog(
-            title = stringResource(R.string.settings_revoke_2, dialog.device.name),
-            text = stringResource(R.string.settings_can_no_longer_control_this_device_it, dialog.device.name),
+        HostDialog.REVOKE -> if (device != null) ConfirmDialog(
+            title = stringResource(R.string.settings_revoke_2, device.name),
+            text = stringResource(R.string.settings_can_no_longer_control_this_device_it, device.name),
             confirmLabel = stringResource(R.string.settings_revoke),
-            onConfirm = { perform("Couldn't revoke this device. Try again") { host.revoke(dialog.device.id) } },
+            onConfirm = { perform("Couldn't revoke this device. Try again") { host.revoke(device.id) } },
             onDismiss = onDismiss,
         )
-        is HostDialog.Forget -> ConfirmDialog(
-            title = stringResource(R.string.settings_forget_2, dialog.device.name),
-            text = stringResource(R.string.settings_is_removed_from_this_list_and_can, dialog.device.name),
+        HostDialog.FORGET -> if (device != null) ConfirmDialog(
+            title = stringResource(R.string.settings_forget_2, device.name),
+            text = stringResource(R.string.settings_is_removed_from_this_list_and_can, device.name),
             confirmLabel = stringResource(R.string.settings_forget),
-            onConfirm = { perform("Couldn't forget this device. Try again") { host.forget(dialog.device.id) } },
+            onConfirm = { perform("Couldn't forget this device. Try again") { host.forget(device.id) } },
             onDismiss = onDismiss,
         )
-        HostDialog.StopApproval -> ConfirmDialog(
+        HostDialog.STOP_APPROVAL -> ConfirmDialog(
             title = stringResource(R.string.settings_stop_asking_before_pairing),
             text = stringResource(R.string.settings_any_inami_device_on_this_network_can),
             confirmLabel = stringResource(R.string.settings_stop_asking),
@@ -414,18 +423,4 @@ private fun HostDialogs(
     }
 }
 
-private sealed interface HostDialog {
-    data object DeviceName : HostDialog
-
-    data object Port : HostDialog
-
-    data class Rename(val device: RemotePairedDeviceUi) : HostDialog
-
-    data class Access(val device: RemotePairedDeviceUi) : HostDialog
-
-    data class Revoke(val device: RemotePairedDeviceUi) : HostDialog
-
-    data class Forget(val device: RemotePairedDeviceUi) : HostDialog
-
-    data object StopApproval : HostDialog
-}
+private enum class HostDialog { DEVICE_NAME, PORT, RENAME, ACCESS, REVOKE, FORGET, STOP_APPROVAL }

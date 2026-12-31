@@ -49,6 +49,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +89,7 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
     val scope = rememberCoroutineScope()
     var used by remember { mutableStateOf<Long?>(null) }
     var clearing by remember { mutableStateOf(false) }
-    var dialog by remember { mutableStateOf<PlayHereDialog?>(null) }
+    var dialog by rememberSaveable { mutableStateOf<PlayHereDialog?>(null) }
     LaunchedEffect(controller) { used = savedBytes(controller) }
     // Always edit the newest settings, not the ones this composition started with.
     fun update(transform: (PlayHereSettings) -> PlayHereSettings) = controller.update(transform(controller.settings.value))

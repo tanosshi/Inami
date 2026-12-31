@@ -26,6 +26,8 @@ data class YtmCommentsUi(
     val error: String? = null,
     val loadingMore: Boolean = false,
     val hasMore: Boolean = false,
+    /** The next part didn't arrive, for example without a connection; asking again may work. */
+    val moreFailed: Boolean = false,
 )
 
 @HiltViewModel
@@ -73,7 +75,7 @@ class YtmCommentsViewModel @Inject constructor(
         if (current.loading || current.loadingMore || !current.hasMore || current.comments.isEmpty()) return
         loadMoreJob?.cancel()
         loadMoreJob = viewModelScope.launch {
-            _state.update { it.copy(loadingMore = true) }
+            _state.update { it.copy(loadingMore = true, moreFailed = false) }
             try {
                 val more = metadataRepository.fetchMoreComments(
                     request.songId,
@@ -97,7 +99,7 @@ class YtmCommentsViewModel @Inject constructor(
             } catch (_: CommentsFetchException) {
                 _state.update { it.copy(loadingMore = false, hasMore = false) }
             } catch (_: Exception) {
-                _state.update { it.copy(loadingMore = false) }
+                _state.update { it.copy(loadingMore = false, moreFailed = true) }
             }
         }
     }

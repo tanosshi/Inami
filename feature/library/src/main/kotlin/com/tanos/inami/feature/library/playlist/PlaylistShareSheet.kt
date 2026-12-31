@@ -83,6 +83,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.net.Uri
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import com.tanos.inami.common.removeIfEmpty
 
 /** Where a playlist lives online, so the share sheet can offer its link. */
 internal data class PlaylistLink(val service: String, val url: String)
@@ -212,6 +217,8 @@ internal fun PlaylistShareSheet(
     var linkCopied by remember { mutableStateOf(false) }
     var namesCopied by remember { mutableStateOf(false) }
     var exportState by remember { mutableStateOf(ExportState.Idle) }
+    // Saved: Android can make this sheet again behind the file picker, and then the songs still have to load.
+    var exportTo by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(linkCopied) {
         if (linkCopied) {
@@ -245,28 +252,29 @@ internal fun PlaylistShareSheet(
     val m3uExporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("audio/x-mpegurl"),
     ) { uri ->
-        val ready = currentSongs as? PlaylistShareSongs.Ready
-        if (uri == null || ready == null) {
-            exportState = ExportState.Idle
-            return@rememberLauncherForActivityResult
+        exportTo = uri?.toString()
+        if (uri == null) exportState = ExportState.Idle
+    }
+    LaunchedEffect(exportTo) {
+        val target = exportTo?.let(Uri::parse) ?: return@LaunchedEffect
+        exportState = ExportState.Saving
+        val ready = snapshotFlow { currentSongs }.first { it !is PlaylistShareSongs.Loading } as? PlaylistShareSongs.Ready
+        val saved = withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            runCatching {
+                checkNotNull(ready)
+                checkNotNull(resolver.openOutputStream(target, "wt")).use { stream ->
+                    stream.write(buildM3u(ready.songs, ready.onlineTracks).toByteArray())
+                }
+            }.onFailure { resolver.removeIfEmpty(target) }.isSuccess
         }
-        scope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { stream ->
-                        stream.write(buildM3u(ready.songs, ready.onlineTracks).toByteArray())
-                    } ?: error("No output stream")
-                }.isSuccess
-            }
-            if (saved) {
-                haptic.successPulse()
-                AppMessages.show("Saved $name.m3u")
-                exportState = ExportState.Idle
-                close()
-            } else {
-                exportState = ExportState.Failed
-            }
+        exportState = if (saved) ExportState.Idle else ExportState.Failed
+        if (saved) {
+            haptic.successPulse()
+            AppMessages.show("Saved $name.m3u")
+            close()
         }
+        exportTo = null
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {

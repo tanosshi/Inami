@@ -74,6 +74,7 @@ import com.tanos.inami.feature.shell.sourceLabel
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.designsystem.util.RemoteTrackSaver
 
 /** An artist's online music: albums, EPs and singles with all their songs, then what belongs to no release. */
 @Composable
@@ -92,7 +93,8 @@ fun ArtistOnlineSongsScreen(
     val snackbar = remember { SnackbarHostState() }
     var filter by rememberSaveable { mutableStateOf(ArtistReleaseFilter.ALL) }
     var sort by rememberSaveable { mutableStateOf(ArtistMusicSort.NEWEST) }
-    var optionsFor by remember { mutableStateOf<Pair<String, RemoteTrack>?>(null) }
+    var optionsKey by rememberSaveable { mutableStateOf("") }
+    var optionsTrack by rememberSaveable(stateSaver = RemoteTrackSaver) { mutableStateOf<RemoteTrack?>(null) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(key.artistName) { viewModel.open(key.artistName) }
@@ -181,7 +183,10 @@ fun ArtistOnlineSongsScreen(
                 onPlayRelease = { viewModel.playRelease(it.key) },
                 onRetryRelease = { viewModel.retryRelease(it.key) },
                 onSong = { viewModel.playSong(it.key) },
-                onSongOptions = { song -> optionsFor = viewModel.trackFor(song.key)?.let { song.key to it } },
+                onSongOptions = { song ->
+                    optionsKey = song.key
+                    optionsTrack = viewModel.trackFor(song.key)
+                },
             )
         }
         when {
@@ -201,11 +206,11 @@ fun ArtistOnlineSongsScreen(
             }
         }
     }
-    optionsFor?.let { (songKey, track) ->
+    optionsTrack?.let { track ->
         OnlineTrackActionsSheet(
             track = track,
-            onDismiss = { optionsFor = null },
-            onPlay = { viewModel.playSong(songKey) },
+            onDismiss = { optionsTrack = null },
+            onPlay = { viewModel.playSong(optionsKey) },
             onEnqueue = { viewModel.enqueue(track) },
             onOpenProperties = { onOpenSongProperties(track) },
         )
@@ -261,8 +266,8 @@ internal fun OnlineTrackActionsSheet(
     val context = LocalContext.current
     val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val downloads by downloadsViewModel.uiState.collectAsStateWithLifecycle()
-    var choosingPlaylist by remember(track.sourceId) { mutableStateOf(false) }
-    var choosingFolder by remember { mutableStateOf(false) }
+    var choosingPlaylist by rememberSaveable(track.sourceId) { mutableStateOf(false) }
+    var choosingFolder by rememberSaveable { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         choosingFolder = false
         if (uri != null) {

@@ -60,6 +60,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.SavedStateHandle
+import com.tanos.inami.common.removeIfEmpty
 
 // Sections (top-level declarations, file order — search the name):
 //   ListeningComparison
@@ -168,6 +170,7 @@ class EqualizerViewModel @Inject constructor(
     private val analyzer: EqualizerAnalyzer,
     outputRouteMonitor: EqualizerOutputRouteMonitor,
     @ApplicationContext private val context: Context,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val actionError = MutableStateFlow<String?>(null)
     private val editorState = MutableStateFlow(EqualizerEditorState())
@@ -834,21 +837,39 @@ class EqualizerViewModel @Inject constructor(
 
     fun prepareExport(format: EqualizerExportFormat) = launchAction {
         val editor = editorState.value
+        val document = importExportManager.exportPreset(editor.workingPreset, format)
+        // Android can end the app while the file picker is open, and the unsaved preset with it.
+        savedState[KEY_EXPORT_NAME] = document.displayName
+        savedState[KEY_EXPORT_CONTENT] = document.content.takeIf { it.size <= MAX_SAVED_EXPORT_BYTES }
         ioState.value = ioState.value.copy(
-            pendingExport = importExportManager.exportPreset(editor.workingPreset, format),
+            pendingExport = document,
             message = if (editor.isDirty) "Exporting current unsaved configuration" else null,
         )
     }
 
     fun cancelExport() {
+        forgetSavedExport()
         ioState.value = ioState.value.copy(pendingExport = null)
     }
 
     fun writeExport(uri: Uri) = launchAction {
-        val document = ioState.value.pendingExport ?: return@launchAction
-        context.contentResolver.openOutputStream(uri, "w")?.use { it.write(document.content) }
-            ?: error("Unable to create export document")
-        ioState.value = EqualizerIoState(message = "Exported ${document.displayName}.")
+        val document = ioState.value.pendingExport
+        val name = document?.displayName ?: savedState[KEY_EXPORT_NAME]
+        val content = document?.content ?: savedState[KEY_EXPORT_CONTENT]
+        val written = withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            runCatching { checkNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(checkNotNull(content)) } }
+                .onFailure { resolver.removeIfEmpty(uri) }
+                .isSuccess
+        }
+        if (!written) error("The preset couldn't be exported. Try again.")
+        forgetSavedExport()
+        ioState.value = EqualizerIoState(message = "Exported $name.")
+    }
+
+    private fun forgetSavedExport() {
+        savedState.remove<String>(KEY_EXPORT_NAME)
+        savedState.remove<ByteArray>(KEY_EXPORT_CONTENT)
     }
 
     fun copyCurrentConfigurationToAssignment(
@@ -1070,5 +1091,10 @@ class EqualizerViewModel @Inject constructor(
 
     private companion object {
         const val MAX_IMPORT_BYTES = 4 * 1024 * 1024
+
+        /** Saved state shares a small space with the rest of the app. */
+        const val MAX_SAVED_EXPORT_BYTES = 64 * 1024
+        const val KEY_EXPORT_NAME = "exportName"
+        const val KEY_EXPORT_CONTENT = "exportContent"
     }
 }

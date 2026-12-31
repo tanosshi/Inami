@@ -92,6 +92,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import androidx.lifecycle.SavedStateHandle
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import com.tanos.inami.common.removeIfEmpty
+import com.tanos.inami.feature.shell.settings.backup.toKeys
+import com.tanos.inami.feature.shell.settings.backup.toExportSelection
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -109,6 +115,7 @@ class SettingsViewModel @Inject constructor(
     private val autoPlaylistRepository: AutoPlaylistRepository,
     private val youtubeMusicAutoDownloader: YouTubeMusicAutoDownloader,
     private val downloadFolder: com.tanos.inami.data.DownloadFolderAccess,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
     private var backupJob: Job? = null
@@ -804,11 +811,9 @@ class SettingsViewModel @Inject constructor(
         _userMessage.value = null
     }
 
-    /** Kept here: the file picker can outlive the screen that opened it. */
-    private var backupSelection = BackupExportSelection()
-
+    /** Kept in saved state: the file picker can outlive the screen that opened it, and even the app's process. */
     fun chooseBackupParts(selection: BackupExportSelection) {
-        backupSelection = selection
+        savedState[KEY_BACKUP_PARTS] = ArrayList(selection.toKeys())
     }
 
     /** Runs what a search result offers. Its page opens as well and shows how it goes. */
@@ -838,9 +843,15 @@ class SettingsViewModel @Inject constructor(
 
     fun exportBackup(destDocumentUri: String) {
         if (backupJob?.isActive == true) return
-        val selection = backupSelection
+        val selection = savedState.get<ArrayList<String>>(KEY_BACKUP_PARTS)?.toSet()?.toExportSelection()
         backupJob = viewModelScope.launch {
             _showBackupSheet.value = false
+            if (selection == null) {
+                // Never a guess: a backup without the playlists would look like a good one.
+                withContext(Dispatchers.IO) { context.contentResolver.removeIfEmpty(Uri.parse(destDocumentUri)) }
+                _userMessage.value = "Backup failed: choose again what to back up"
+                return@launch
+            }
             // Leaving Settings mid-way must not cut a backup file short.
             val result = withContext(NonCancellable) {
                 syncRepository.exportBackup(destDocumentUri = destDocumentUri, selection = selection)
@@ -911,6 +922,8 @@ internal fun LyricsExportSummary.toUiState(): LyricsExportUiState = when {
         ).joinToString(". "),
     )
 }
+
+private const val KEY_BACKUP_PARTS = "backupParts"
 
 private fun LyricsIndexSnapshot.toIndexState(): IndexState = when (status) {
     LyricsIndexStatus.IDLE -> IndexState.Idle

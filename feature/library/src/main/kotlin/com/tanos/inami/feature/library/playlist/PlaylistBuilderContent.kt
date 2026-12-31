@@ -61,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,7 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.SheetAction
 import com.tanos.inami.designsystem.component.SnackbarHost
+import com.tanos.inami.designsystem.util.setSaver
 import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.LoadingState
 import com.tanos.inami.feature.library.browse.SongDeleteDialogs
@@ -155,7 +157,7 @@ internal fun PlaylistBuilderContent(
         val songs = order?.rows?.songs() ?: detail.tracks
         if (detail.unavailableSongIds.isEmpty()) songs else songs.filterNot { it.id in detail.unavailableSongIds }
     }
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
     var showImportLog by remember { mutableStateOf(false) }
     var showResolveLogs by remember { mutableStateOf(false) }
     var songOptions by remember { mutableStateOf<Song?>(null) }
@@ -163,16 +165,16 @@ internal fun PlaylistBuilderContent(
     var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
     var playlistPickerSong by remember { mutableStateOf<Song?>(null) }
     var playlistPickerOnlineTrack by remember { mutableStateOf<RemoteTrack?>(null) }
-    var showSelectionPlaylistPicker by remember { mutableStateOf(false) }
-    var showRemoveSelectionConfirmation by remember { mutableStateOf(false) }
-    var selectedSongIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    var selectedOnlineTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedPendingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showSelectionPlaylistPicker by rememberSaveable { mutableStateOf(false) }
+    var showRemoveSelectionConfirmation by rememberSaveable { mutableStateOf(false) }
+    var selectedSongIds by rememberSaveable(stateSaver = setSaver()) { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedOnlineTrackIds by rememberSaveable(stateSaver = setSaver()) { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedPendingIds by rememberSaveable(stateSaver = setSaver()) { mutableStateOf<Set<String>>(emptySet()) }
     var pendingOptions by remember { mutableStateOf<PendingPlaylistTrackItem?>(null) }
     var retryItems by remember { mutableStateOf<List<PendingPlaylistTrackItem>>(emptyList()) }
-    var showRename by remember { mutableStateOf(false) }
-    var showCoverPicker by remember { mutableStateOf(false) }
-    var showShareOptions by remember { mutableStateOf(false) }
+    var showRename by rememberSaveable { mutableStateOf(false) }
+    var showCoverPicker by rememberSaveable { mutableStateOf(false) }
+    var showShareOptions by rememberSaveable { mutableStateOf(false) }
     var editingTagsOf by remember { mutableStateOf<Set<Long>?>(null) }
     val backendPolicy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val context = LocalContext.current
@@ -203,12 +205,16 @@ internal fun PlaylistBuilderContent(
         selectedPendingIds = emptySet()
     }
 
-    LaunchedEffect(detail.pendingTracks) {
+    // Until the songs are back after a rotation, an empty list says nothing about the selection.
+    val songsKnown = detail.loaded && !detail.onlineLoading
+    LaunchedEffect(detail.pendingTracks, songsKnown) {
+        if (!songsKnown) return@LaunchedEffect
         selectedPendingIds = selectedPendingIds.intersect(
             detail.pendingTracks.mapTo(hashSetOf()) { it.pending.downloadId },
         )
     }
-    LaunchedEffect(detail.tracks, detail.onlineTracks) {
+    LaunchedEffect(detail.tracks, detail.onlineTracks, songsKnown) {
+        if (!songsKnown) return@LaunchedEffect
         selectedSongIds = selectedSongIds.intersect(detail.tracks.mapTo(hashSetOf(), Song::id))
         selectedOnlineTrackIds = selectedOnlineTrackIds.intersect(
             detail.onlineTracks.mapTo(hashSetOf(), RemoteTrack::sourceId),
@@ -217,7 +223,7 @@ internal fun PlaylistBuilderContent(
     BackHandler(enabled = selectionActive) { clearSelection() }
     // Selecting pauses the playlist's order, so rows never move under the user's finger mid-selection.
     var frozenRows by remember { mutableStateOf<List<PlaylistDisplayRow>?>(null) }
-    LaunchedEffect(selectionActive) { frozenRows = if (selectionActive) orderedRows else null }
+    LaunchedEffect(selectionActive, songsKnown) { frozenRows = if (selectionActive && songsKnown) orderedRows else null }
     val shownRows = frozenRows ?: orderedRows
     val coverModel = remember(detail.playlist, detail.rows) { detail.playlist?.let { playlistCoverModel(it, detail.rows) } }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -822,7 +828,7 @@ internal fun PlaylistBuilderContent(
             name = detail.playlist.name,
             artworkModel = playlistCoverModel(detail.playlist, detail.rows),
             link = shareLink,
-            songs = if (detail.onlineLoading && detail.tracks.isEmpty() && detail.onlineTracks.isEmpty()) {
+            songs = if (!songsKnown && detail.tracks.isEmpty() && detail.onlineTracks.isEmpty()) {
                 PlaylistShareSongs.Loading
             } else {
                 PlaylistShareSongs.Ready(detail.tracks, detail.onlineTracks)

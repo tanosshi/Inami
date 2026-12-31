@@ -67,6 +67,7 @@ import com.tanos.inami.feature.widget.model.ButtonShape
 import com.tanos.inami.feature.widget.model.WidgetFont
 import com.tanos.inami.feature.widget.render.materialPolygon
 import kotlin.math.roundToInt
+import androidx.compose.runtime.saveable.rememberSaveable
 
 @Composable
 internal fun StudioHeader(text: String, modifier: Modifier = Modifier) {
@@ -339,7 +340,7 @@ private fun HslSlider(label: String, value: Float, range: ClosedFloatingPointRan
 
 @Composable
 internal fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var name by remember { mutableStateOf(initial) }
+    var name by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = MaterialTheme.typography.headlineSmallEmphasized) },

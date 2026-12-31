@@ -72,7 +72,7 @@ class ShellViewModelContractsTest {
         val settings = mockk<SettingsRepository> {
             every { observeSettings() } returns flowOf(AppSettings())
         }
-        val viewModel = PlayerBarViewModel(player, settings, mockk(relaxed = true))
+        val viewModel = PlayerBarViewModel(player, settings, mockk(relaxed = true), java.util.Optional.empty())
 
         viewModel.playPause()
         state.value = PlaybackState(isPlaying = true)
@@ -100,7 +100,7 @@ class ShellViewModelContractsTest {
             every { observeSettings() } returns settings
         }
         val metadata = mockk<MetadataRepository>(relaxed = true)
-        PlayerBarViewModel(player, settingsRepository, metadata)
+        PlayerBarViewModel(player, settingsRepository, metadata, java.util.Optional.empty())
         runCurrent()
 
         settings.value = AppSettings(playerCommentButtonEnabled = true)
@@ -167,7 +167,7 @@ class ShellViewModelContractsTest {
             metadata.fetchComments(2, "Artist", "Song 2", null)
         } returns emptyList()
 
-        PlayerBarViewModel(player, settingsRepository, metadata)
+        PlayerBarViewModel(player, settingsRepository, metadata, java.util.Optional.empty())
         runCurrent()
         advanceTimeBy(5_000)
         runCurrent()
@@ -287,6 +287,32 @@ class ShellViewModelContractsTest {
         assertFalse(viewModel.state.value.hasMore)
         assertEquals(2, viewModel.state.value.comments.size)
         coVerify(exactly = 2) { repository.fetchMoreComments(1, "Artist", "Title", null) }
+    }
+
+    @Test
+    fun `a failed page of comments says so and can be asked for again`() = runTest {
+        val first = EnrichedComment("YouTube", "user", "text", "profile", "today")
+        val more = EnrichedComment("YouTube", "user2", "more text", "profile", "today")
+        val repository = mockk<MetadataRepository>()
+        every { repository.observe(any()) } returns kotlinx.coroutines.flow.emptyFlow()
+        coEvery { repository.fetchComments(1, "Artist", "Title", null, any(), any()) } returns listOf(first)
+        coEvery { repository.fetchMoreComments(1, "Artist", "Title", null) } throws IllegalStateException("offline") andThen listOf(more)
+        val viewModel = YtmCommentsViewModel(repository, mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings())
+        })
+        viewModel.load(1, "Artist", "Title")
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.moreFailed)
+        assertTrue(viewModel.state.value.hasMore)
+        assertFalse(viewModel.state.value.loadingMore)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.moreFailed)
+        assertEquals(listOf(first, more), viewModel.state.value.comments)
     }
 
     private fun song(id: Long) = Song(

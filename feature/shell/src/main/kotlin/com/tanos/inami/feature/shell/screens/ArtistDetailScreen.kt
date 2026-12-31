@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.theme.cardShapes
+import com.tanos.inami.designsystem.util.RemoteTrackSaver
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.SongActionsSheet
@@ -106,7 +108,7 @@ fun ArtistDetailScreen(
     artistDetailViewModel: ArtistDetailViewModel = entryViewModel(),
     flowCache: EntryFlowCache = entryViewModel(),
 ) {
-    var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
+    var onlineOptions by rememberSaveable(stateSaver = RemoteTrackSaver) { mutableStateOf<RemoteTrack?>(null) }
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
     val localArtists = (artistsState as? UiState.Content)?.data.orEmpty()
     val artistId = remember(key, localArtists) {

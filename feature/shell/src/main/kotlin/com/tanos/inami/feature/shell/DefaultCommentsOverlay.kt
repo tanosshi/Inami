@@ -38,8 +38,10 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -56,10 +58,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -181,8 +185,16 @@ internal fun DefaultCommentsOverlay(
             lastVisible >= info.totalItemsCount - 6
         }
     }
-    LaunchedEffect(nearEnd, commentsState.hasMore) {
-        if (nearEnd && commentsState.hasMore && !commentsState.loading && !commentsState.loadingMore) {
+    // Behind a filter a new part can add no row, and the end stays in view: a few more parts follow, then only on request.
+    var partsWithoutScroll by remember(song?.id, provider, momentsOnly) { mutableIntStateOf(0) }
+    LaunchedEffect(nearEnd) { if (!nearEnd) partsWithoutScroll = 0 }
+    val canLoadMore = commentsState.hasMore && !commentsState.loading && !commentsState.loadingMore
+    LaunchedEffect(nearEnd, canLoadMore, provider, momentsOnly) {
+        if (!nearEnd || !canLoadMore || commentsState.moreFailed || partsWithoutScroll >= MAX_PARTS_WITHOUT_SCROLL) return@LaunchedEffect
+        // The rows that just arrived count only once they are laid out.
+        withFrameNanos { }
+        if (nearEnd) {
+            partsWithoutScroll++
             if (!momentsOnly && order != CommentOrder.RANDOM) {
                 pinnedKeys = visible.map { it.key }
                 order = CommentOrder.RANDOM
@@ -291,6 +303,18 @@ internal fun DefaultCommentsOverlay(
                             modifier = Modifier.animateItem(),
                         )
                     }
+                    if (canLoadMore && (commentsState.moreFailed || partsWithoutScroll >= MAX_PARTS_WITHOUT_SCROLL)) {
+                        item(key = "load-more", contentType = "load-more") {
+                            LoadMoreComments(
+                                failed = commentsState.moreFailed,
+                                onLoad = {
+                                    haptic.quickClick()
+                                    partsWithoutScroll = 0
+                                    commentsViewModel.loadMore()
+                                },
+                            )
+                        }
+                    }
                     if (commentsState.loadingMore) {
                         item(key = "loading-more", contentType = "loading-more") {
                             Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
@@ -301,6 +325,27 @@ internal fun DefaultCommentsOverlay(
                 }
             }
         }
+    }
+}
+
+private const val MAX_PARTS_WITHOUT_SCROLL = 3
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LoadMoreComments(failed: Boolean, onLoad: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (failed) {
+            Text(
+                "Couldn't load more comments",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FilledTonalButton(onClick = onLoad, shapes = ButtonDefaults.shapes()) { Text(if (failed) "Try again" else "Load more") }
     }
 }
 

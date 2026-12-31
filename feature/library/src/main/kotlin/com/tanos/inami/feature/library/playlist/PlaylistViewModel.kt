@@ -197,6 +197,11 @@ class PlaylistViewModel @Inject constructor(
     private val _importState = MutableStateFlow<PlaylistImportState>(PlaylistImportState.Idle)
     val importState: StateFlow<PlaylistImportState> = _importState.asStateFlow()
 
+    private val _deletingOnline = MutableStateFlow<String?>(null)
+
+    /** Id of the online playlist its service is deleting right now. */
+    val deletingOnline: StateFlow<String?> = _deletingOnline.asStateFlow()
+
     private val spotifySync = SpotifyPlaylistSync(applicationScope, playlistRepository, spotifyPlaylistSource, streamingRepository)
     private val bulkImporter = BulkPlaylistImporter(viewModelScope, settings, playlistRepository, youtubeMusicRepository, spotifySync)
     val bulkImportItems: StateFlow<List<BulkPlaylistImportItem>> = bulkImporter.items
@@ -580,7 +585,11 @@ class PlaylistViewModel @Inject constructor(
             accounts.ofPlaylist(playlist.id).playlistTracks(playlist.id)
                 .map { displayRows(it) }
                 .onSuccess { tracks ->
-                    val first = (if (shuffled) tracks.randomOrNull() else tracks.firstOrNull()) ?: return@onSuccess
+                    val first = if (shuffled) tracks.randomOrNull() else tracks.firstOrNull()
+                    if (first == null) {
+                        _notices.tryEmit(EMPTY_PLAYLIST)
+                        return@onSuccess
+                    }
                     _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(
                         playlist = playlist,
                         tracks = tracks,
@@ -592,6 +601,7 @@ class PlaylistViewModel @Inject constructor(
                 .onFailure { error ->
                     _importState.value = PlaylistImportState.Error(
                         error.userMessage ?: "Couldn't play this playlist.",
+                        title = "Couldn't play",
                     )
                 }
         }
@@ -619,7 +629,11 @@ class PlaylistViewModel @Inject constructor(
     fun deleteYouTubeMusicPlaylist(
         playlist: YouTubeMusicPlaylist,
         onDeleted: () -> Unit = {},
+        onFailed: (String) -> Unit = { _notices.tryEmit(it) },
     ) {
+        // The service can take seconds; another tap must not ask it twice.
+        if (_deletingOnline.value != null) return
+        _deletingOnline.value = playlist.id
         viewModelScope.launch {
             runCatching {
                 val normalizedRemoteId = playlist.id.removePrefix("VL")
@@ -633,15 +647,19 @@ class PlaylistViewModel @Inject constructor(
                         playlistRepository.unlinkYouTubeMusicPlaylist(link.localPlaylistId)
                     else -> discardLocalPlaylist(link.localPlaylistId)
                 }
+            }.also {
+                _deletingOnline.value = null
             }.onSuccess {
                 onDeleted()
             }.onFailure { error ->
-                _importState.value = PlaylistImportState.Error(
-                    error.userMessage ?: "Couldn't delete this playlist.",
-                    title = "Couldn't delete",
-                )
+                if (error is CancellationException) throw error
+                onFailed(error.userMessage ?: "Couldn't delete this playlist.")
             }
         }
+    }
+
+    fun showDeleteProblem(message: String) {
+        _importState.value = PlaylistImportState.Error(message, title = "Couldn't delete")
     }
 
     fun closeYouTubeMusicPlaylist() {
@@ -944,6 +962,7 @@ class PlaylistViewModel @Inject constructor(
             source = SongSource.STREAM,
             sourceUrl = sourceUrl,
             sourceBackend = backend.name,
+            durationMs = durationMs,
             metadataPolished = namedByCatalog,
         )
 
@@ -1022,7 +1041,7 @@ class PlaylistViewModel @Inject constructor(
                 pending = emptyMap(),
                 showOnline = settings.first().streamingEnabled,
             )
-            if (plan.rows.isEmpty()) _notices.tryEmit("This playlist is empty.")
+            if (plan.rows.isEmpty()) _notices.tryEmit(EMPTY_PLAYLIST)
             playRows(playlistId, plan.rows, unavailable, songId = null, shuffled = shuffled)
         }
     }
@@ -1117,15 +1136,15 @@ class PlaylistViewModel @Inject constructor(
     }
 
     /** A synced playlist that came from YouTube Music is one playlist, so it goes there too. */
-    fun deletePlaylist(playlistId: Long, onDeleted: () -> Unit = {}) {
+    fun deletePlaylist(playlistId: Long, onDeleted: () -> Unit = {}, onFailed: (String) -> Unit = { _notices.tryEmit(it) }) {
         viewModelScope.launch {
             val link = playlistRepository.crossSyncLinks().firstOrNull { it.localPlaylistId == playlistId }
             if (link != null && link.fromYouTubeMusic && link.editsOnline) {
                 accounts.ofPlaylist(link.remotePlaylistId).deletePlaylist(link.remotePlaylistId).onFailure { error ->
-                    val message = (error.userMessage ?: "Couldn't delete this playlist on ${link.service.label}.") +
-                        " Nothing was removed. To delete it only here, stop its sync first."
-                    _notices.tryEmit(message)
-                    _importState.value = PlaylistImportState.Error(message, title = "Couldn't delete")
+                    onFailed(
+                        (error.userMessage ?: "Couldn't delete this playlist on ${link.service.label}.") +
+                            " Nothing was removed. To delete it only here, stop its sync first.",
+                    )
                     return@launch
                 }
             }
@@ -1566,6 +1585,7 @@ class PlaylistViewModel @Inject constructor(
 
     private companion object {
         const val NOTHING_PLAYABLE = "None of these songs can play right now."
+        const val EMPTY_PLAYLIST = "This playlist is empty."
         const val MAX_STREAM_PREFETCH_COUNT = 24
     }
 }

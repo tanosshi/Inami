@@ -42,6 +42,8 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.tanos.inami.designsystem.util.RemoteTrackSaver
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,8 +72,9 @@ fun SearchScreen(
             .toSet()
     }
     val downloadSummary = remember(downloadState.items) { downloadSummary(downloadState.items) }
-    var pendingDownload by remember { mutableStateOf<RemoteTrack?>(null) }
-    var optionsTrack by remember { mutableStateOf<RemoteTrack?>(null) }
+    // Saved: the folder picker can outlive this screen, and the song has to wait for its answer.
+    var pendingDownload by rememberSaveable(stateSaver = RemoteTrackSaver) { mutableStateOf<RemoteTrack?>(null) }
+    var optionsTrack by rememberSaveable(stateSaver = RemoteTrackSaver) { mutableStateOf<RemoteTrack?>(null) }
     val download: (RemoteTrack) -> Unit = { track ->
         if (!downloadState.folderReady) {
             pendingDownload = track
