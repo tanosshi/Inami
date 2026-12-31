@@ -45,11 +45,14 @@ class FeatureRulesTest {
 
     @Test
     fun `loves and radio picks need Last fm Pro on the key, the profile button doesn't`() {
-        val facts = FeatureFacts(AppSettings(), accounts = setOf(AccountService.LAST_FM), lastFmScrobblesOnly = true)
+        val facts = FeatureFacts(AppSettings(), accounts = setOf(AccountService.LAST_FM), lastFmScrobblesOnly = true, lastFmLovesRefused = true)
         assertEquals(listOf(Need.LastFmPro), FeatureRules.missing(FeatureId.LAST_FM_LOVE, facts))
         assertEquals(listOf(Need.LastFmPro), FeatureRules.missing(FeatureId.LAST_FM_RADIO, facts))
         assertEquals(emptyList<Need>(), FeatureRules.missing(FeatureId.PROFILE_BUTTON, facts))
-        assertEquals(emptyList<Need>(), FeatureRules.missing(FeatureId.LAST_FM_LOVE, facts.copy(lastFmScrobblesOnly = false)))
+        assertEquals(emptyList<Need>(), FeatureRules.missing(FeatureId.LAST_FM_LOVE, facts.copy(lastFmLovesRefused = false)))
+        val reading = facts.copy(lastFmScrobblesOnly = false)
+        assertEquals("another key reads", emptyList<Need>(), FeatureRules.missing(FeatureId.LAST_FM_RADIO, reading))
+        assertEquals("loves need the key that signs in", listOf(Need.LastFmPro), FeatureRules.missing(FeatureId.LAST_FM_LOVE, reading))
     }
 
     @Test

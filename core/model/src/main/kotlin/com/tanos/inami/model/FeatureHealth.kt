@@ -94,6 +94,8 @@ data class FeatureFacts(
     val bitPerfectActive: Boolean = false,
     val soulseekSharing: Boolean = true,
     val lastFmScrobblesOnly: Boolean = false,
+    /** About the key that signs in, which can be another one than the key that reads. */
+    val lastFmLovesRefused: Boolean = false,
 ) {
     fun hasSource(kind: SourceKind): Boolean = when (kind) {
         SourceKind.TRANSLATION -> settings.translationProvidersEnabled.isNotEmpty()
@@ -136,7 +138,9 @@ object FeatureRules {
             facts.signIn(AccountService.YOUTUBE_MUSIC) + facts.saving()
         FeatureId.AUTOPLAY, FeatureId.FRESH_MIX -> facts.youTube()
         FeatureId.DEEZER_ARTISTS -> if (facts.settings.hasPlayableOnlineSource) emptyList() else facts.youTube()
-        FeatureId.LAST_FM_LOVE, FeatureId.LAST_FM_RADIO ->
+        FeatureId.LAST_FM_LOVE ->
+            facts.signIn(AccountService.LAST_FM) + listOfNotNull(Need.LastFmPro.takeIf { facts.lastFmLovesRefused })
+        FeatureId.LAST_FM_RADIO ->
             facts.signIn(AccountService.LAST_FM) + listOfNotNull(Need.LastFmPro.takeIf { facts.lastFmScrobblesOnly })
         FeatureId.PROFILE_BUTTON -> facts.signIn(AccountService.LAST_FM)
         FeatureId.FLOATING_LYRICS -> facts.permission(AppPermission.OVERLAY)

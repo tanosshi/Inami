@@ -8,6 +8,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
+import com.tanos.inami.data.metadata.fetchers.RequestOutcome
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
@@ -25,6 +26,7 @@ import com.tanos.inami.network.lastfm.LastFmDebugLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -84,6 +86,9 @@ internal class LastFmArtworkResolver @Inject constructor(
     private val permits = Semaphore(MAX_PARALLEL_LOOKUPS)
     private val inFlight = ConcurrentHashMap<String, Deferred<String?>>()
 
+    /** Lookups no source answered: tried again soon and never stored as "has no cover". */
+    private val unanswered = ConcurrentHashMap<String, Long>()
+
     @Volatile
     private var entries: ConcurrentHashMap<String, String>? = null
 
@@ -107,7 +112,17 @@ internal class LastFmArtworkResolver @Inject constructor(
         val unique = targets.distinctBy(CoverTarget::key)
         if (unique.isEmpty()) return@coroutineScope
         val found = Channel<Pair<String, String>>(Channel.UNLIMITED)
-        val lookups = unique.map { target -> launch { resolve(target)?.let { found.send(target.key to it) } } }
+        // Workers take the list from the top, which is what the screen shows first. Leaving the screen stops them,
+        // so rows nobody looks at don't hold up the next list.
+        val next = AtomicInteger()
+        val lookups = List(minOf(MAX_PARALLEL_LOOKUPS, unique.size)) {
+            launch {
+                while (true) {
+                    val target = unique.getOrNull(next.getAndIncrement()) ?: break
+                    resolve(target)?.let { found.send(target.key to it) }
+                }
+            }
+        }
         launch {
             lookups.joinAll()
             found.close()
@@ -137,20 +152,35 @@ internal class LastFmArtworkResolver @Inject constructor(
         val useEnricher = settings.looksUp(EnrichmentContext.LAST_FM)
         val signature = signatureOf(options, providers) + if (useEnricher) "" else "-lastfm-only"
         if (store[target.key]?.let { isFreshMiss(it, signature) } == true) return null
+        val now = System.currentTimeMillis()
+        if (unanswered[target.key]?.let { now - it < UNANSWERED_RETRY_MS } == true) return null
 
         val request = inFlight.computeIfAbsent(target.key) {
             appScope.async(ioDispatcher) {
-                permits.withPermit {
-                    withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { find(target, options, providers, useEnricher) }
-                }
+                // Kept by the lookup itself: whoever asked may have left the screen before the answer came.
+                keepAnswer(
+                    target.key,
+                    signature,
+                    permits.withPermit {
+                        withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
+                            metadataFetcher.withOutcome { find(target, options, providers, useEnricher) }
+                        }
+                    },
+                )
             }
         }
-        val url = try {
-            request.await()
-        } finally {
-            inFlight.remove(target.key, request)
+        request.invokeOnCompletion { inFlight.remove(target.key, request) }
+        return request.await()
+    }
+
+    private suspend fun keepAnswer(key: String, signature: String, outcome: RequestOutcome<Lookup>?): String? {
+        val url = outcome?.value?.url
+        if (url == null && !(outcome?.conclusive == true && outcome.value.answered)) {
+            unanswered[key] = System.currentTimeMillis()
+            return null
         }
-        remember(target.key, url ?: "$MISS|$signature|${System.currentTimeMillis()}")
+        unanswered.remove(key)
+        remember(key, url ?: "$MISS|$signature|${System.currentTimeMillis()}")
         return url
     }
 
@@ -159,20 +189,23 @@ internal class LastFmArtworkResolver @Inject constructor(
         options: Set<MetadataEnricherOption>,
         providers: List<CustomMetadataProvider>,
         useEnricher: Boolean,
-    ): String? = try {
+    ): Lookup = try {
         val title = target.title
         val album = target.album?.takeIf(String::isNotBlank)
-        if (target.artistPhoto) {
+        val url = if (target.artistPhoto) {
             if (useEnricher) metadataFetcher.fetchArtistImage(target.artist, options)?.takeIf(String::isNotBlank) else null
         } else {
             raceCover(target, title, album, options, providers, useEnricher)
         }
+        Lookup(url, answered = true)
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
         LastFmDebugLog.w("artwork", "Cover lookup failed for ${target.key.take(120)}", error)
-        null
+        Lookup(url = null, answered = false)
     }
+
+    private class Lookup(val url: String?, val answered: Boolean)
 
     private suspend fun raceCover(
         target: CoverTarget,
@@ -186,12 +219,13 @@ internal class LastFmArtworkResolver @Inject constructor(
             if (!useEnricher) {
                 null
             } else if (title != null) {
-                metadataFetcher.fetchCover(
+                val durationMs = target.durationMs.takeIf { it > 0L }
+                metadataFetcher.quickTrackCover(target.artist, title, durationMs, options) ?: metadataFetcher.fetchCover(
                     input = MetadataInput(
                         title = title,
                         artist = target.artist,
                         album = album.orEmpty(),
-                        durationMs = target.durationMs.takeIf { it > 0L },
+                        durationMs = durationMs,
                     ),
                     options = options,
                     customProviders = providers,
@@ -297,6 +331,7 @@ internal class LastFmArtworkResolver @Inject constructor(
         const val WAVE_BATCH_MS = 120L
         const val ENRICHER_GRACE_MS = 700L
         const val LOOKUP_TIMEOUT_MS = 12_000L
+        const val UNANSWERED_RETRY_MS = 60_000L
         const val MISS_RETRY_MS = 6 * 60 * 60 * 1_000L
         const val ARTIST_MATCH_RATIO = 0.5
         const val LIBRARY_IMAGES_TTL_MS = 10 * 60 * 1_000L

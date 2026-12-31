@@ -414,7 +414,8 @@ internal fun FeatureSheetState.texts(): FeatureSheetTexts = when (val need = nee
     Need.LastFmPro -> FeatureSheetTexts(
         "Needs an API key with Last.fm Pro",
         "The key Inami uses may only sign in and scrobble. Last.fm keeps ${id.displayName} for keys from an account with " +
-            "Last.fm Pro, its paid plan. If you have one, add your own key.",
+            "Last.fm Pro, its paid plan. If you have one, add your own key." +
+            if (id == FeatureId.LAST_FM_LOVE) " If you added it already with its shared secret, sign out of Last.fm and in again." else "",
         "Open key settings",
     )
     is Need.Permission -> when (need.permission) {

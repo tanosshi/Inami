@@ -42,9 +42,9 @@ import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.HostRateLimitInterceptor
 import com.tanos.inami.network.http.HostRateLimiter
 import com.tanos.inami.network.http.OfflineModeInterceptor
-import com.tanos.inami.network.lastfm.LastFmConfigProvider
 import com.tanos.inami.network.lastfm.LastFmGuard
 import com.tanos.inami.network.lastfm.LastFmGuardInterceptor
+import com.tanos.inami.network.lastfm.LastFmKeyRouter
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -113,7 +113,7 @@ object MetadataModule {
         chosenHosts: ChosenHosts,
         hostGuard: Optional<HostGuardPolicy>,
         lastFmGuard: LastFmGuard,
-        lastFmConfig: LastFmConfigProvider,
+        lastFmKeys: LastFmKeyRouter,
         dns: Optional<ProviderDns>,
     ): OkHttpClient {
         val userAgentInterceptor = Interceptor { chain ->
@@ -133,7 +133,7 @@ object MetadataModule {
                 .cookieJar(LastFmCookieJar())
                 .apply { dns.getOrNull()?.let(::dns) }
                 .addInterceptor(offlineModeInterceptor)
-                .addInterceptor(LastFmGuardInterceptor(lastFmGuard) { lastFmConfig.current().apiKey })
+                .addInterceptor(LastFmGuardInterceptor(lastFmGuard, lastFmKeys))
                 .addInterceptor(userAgentInterceptor)
                 .addInterceptor(lastFmHtmlPacingInterceptor)
                 .addInterceptor(HostRateLimitInterceptor(rateLimiter))
@@ -170,8 +170,7 @@ object MetadataModule {
         rateLimiter: MusicBrainzRateLimiter,
         artistSearchService: ArtistSearchService,
         behaviorHolder: com.tanos.inami.data.metadata.EnricherBehaviorHolder,
-        lastFmConfig: LastFmConfigProvider,
-        lastFmGuard: LastFmGuard,
+        lastFmKeys: LastFmKeyRouter,
         extensions: MetadataExtensions,
         telemetry: javax.inject.Provider<com.tanos.inami.data.TelemetryRepository>,
         sourceHealth: com.tanos.inami.data.SourceHealthGate,
@@ -179,8 +178,8 @@ object MetadataModule {
         client = client,
         musicBrainzRateLimit = { rateLimiter.awaitSlot() },
         // The Last.fm chips (tags, listeners, song lookup) answer only with the app's API key.
-        lastFmApiKey = { lastFmConfig.current().apiKey },
-        lastFmScrobblesOnly = { lastFmGuard.state.value.scrobblesOnly },
+        lastFmApiKey = lastFmKeys::readKey,
+        lastFmScrobblesOnly = lastFmKeys::readsRefused,
         artistSearchService = artistSearchService,
         behavior = { behaviorHolder.current },
         extensions = extensions,

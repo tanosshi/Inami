@@ -76,7 +76,12 @@ internal class FeatureHealthImpl @Inject constructor(
     private val offerChanges = MutableStateFlow(0)
     private val permissions = MutableStateFlow<Set<AppPermission>?>(null)
 
-    private class Services(val signedIn: Set<AccountService>, val soulseekSharing: Boolean, val lastFmScrobblesOnly: Boolean)
+    private class Services(
+        val signedIn: Set<AccountService>,
+        val soulseekSharing: Boolean,
+        val lastFmScrobblesOnly: Boolean,
+        val lastFmLovesRefused: Boolean,
+    )
 
     private val soulseekAccess: Flow<SoulseekAccess> = flow {
         val source = soulseek.orElse(null)
@@ -89,8 +94,8 @@ internal class FeatureHealthImpl @Inject constructor(
                 lastFm.get().observeProfile().map { it.isLoggedIn }.distinctUntilChanged(),
                 accounts.get().connections.map { it.hasYouTubeMusic() }.distinctUntilChanged(),
                 soulseekAccess,
-                lastFmAccess.get().changes.map { it.scrobblesOnly }.distinctUntilChanged(),
-            ) { lastFmSignedIn, youTubeSignedIn, soulseekAccess, lastFmScrobblesOnly ->
+                lastFmAccess.get().changes.map { it.scrobblesOnly to it.lovesRefused }.distinctUntilChanged(),
+            ) { lastFmSignedIn, youTubeSignedIn, soulseekAccess, (scrobblesOnly, lovesRefused) ->
                 Services(
                     signedIn = buildSet {
                         if (lastFmSignedIn) add(AccountService.LAST_FM)
@@ -98,7 +103,8 @@ internal class FeatureHealthImpl @Inject constructor(
                         if (soulseekAccess != SoulseekAccess.SIGNED_OUT) add(AccountService.SOULSEEK)
                     },
                     soulseekSharing = soulseekAccess != SoulseekAccess.SHARING_OFF,
-                    lastFmScrobblesOnly = lastFmScrobblesOnly,
+                    lastFmScrobblesOnly = scrobblesOnly,
+                    lastFmLovesRefused = lovesRefused,
                 )
             },
         )
@@ -119,6 +125,7 @@ internal class FeatureHealthImpl @Inject constructor(
             bitPerfectActive = bitPerfect,
             soulseekSharing = services.soulseekSharing,
             lastFmScrobblesOnly = services.lastFmScrobblesOnly,
+            lastFmLovesRefused = services.lastFmLovesRefused,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(KEEP_WARM_MS, replayExpirationMillis = 0), null)
 

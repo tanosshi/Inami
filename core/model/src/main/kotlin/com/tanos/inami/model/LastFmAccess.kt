@@ -7,17 +7,41 @@ enum class LastFmKeyProblem {
     BAD_SECRET,
 }
 
+/** The key Inami works with, and one more that was put next to it. */
+enum class LastFmKeySlot { MAIN, ADDED }
+
+/** What a newly entered key does to the ones that are already there. */
+enum class LastFmKeyPlacement { ADD, REPLACE }
+
 data class LastFmAccessState(
+    /** The main key is the person's own instead of the one that comes with Inami. */
     val usingOwnKey: Boolean = false,
     val ownKeyHint: String? = null,
+    /** The last characters of the added key, or null without one. */
+    val addedKeyHint: String? = null,
+    val addedKeyProblem: LastFmKeyProblem? = null,
+    /** The added key came without its shared secret, so it can read but never sign in. */
+    val addedKeyReadsOnly: Boolean = false,
+    /** The key that signs in, sends plays and loves songs. A Last.fm sign-in belongs to the key it was made with. */
+    val signInKey: LastFmKeySlot = LastFmKeySlot.MAIN,
+    /** The key that loads stats, tags and similar songs. */
+    val readKey: LastFmKeySlot = LastFmKeySlot.MAIN,
+    /** "Adapt Inami to me" is on. Without it an added key stays unused. */
+    val adapting: Boolean = true,
+    /** About the key that signs in. */
     val keyProblem: LastFmKeyProblem? = null,
-    /** The key signs in and scrobbles, but reads nothing and loves nothing: its owner has no Last.fm Pro. */
+    /** No key in use may read anything, because their owners have no Last.fm Pro. */
     val scrobblesOnly: Boolean = false,
+    /** The key that signs in may not love songs, even when another one reads. */
+    val lovesRefused: Boolean = false,
     val pausedUntilMs: Long = 0L,
     val longPause: Boolean = false,
     val recentFailures: Int = 0,
     val failureLimit: Int = 5,
 ) {
+    val hasAddedKey: Boolean get() = addedKeyHint != null
+    val hasOwnKey: Boolean get() = usingOwnKey || hasAddedKey
+
     fun isPaused(nowMs: Long): Boolean = pausedUntilMs > nowMs
 }
 
@@ -26,6 +50,8 @@ sealed interface LastFmKeyCheck {
     data class Saved(val scrobblesOnly: Boolean? = null) : LastFmKeyCheck
     data object InvalidKey : LastFmKeyCheck
     data object BadSecret : LastFmKeyCheck
+    /** Entered without its secret, and Last.fm lets it read nothing either. */
+    data object NeedsSecret : LastFmKeyCheck
     data object Suspended : LastFmKeyCheck
     data object Unreachable : LastFmKeyCheck
     data class Failed(val message: String, val apiCode: Int? = null, val httpCode: Int? = null) : LastFmKeyCheck
@@ -39,7 +65,7 @@ val LastFmKeyCheck.refusesKey: Boolean
     get() = when (this) {
         LastFmKeyCheck.InvalidKey, LastFmKeyCheck.BadSecret, LastFmKeyCheck.Suspended -> true
         is LastFmKeyCheck.Failed -> httpCode == HTTP_FORBIDDEN || apiCode in KEY_REFUSED_CODES
-        is LastFmKeyCheck.Saved, LastFmKeyCheck.Unreachable -> false
+        is LastFmKeyCheck.Saved, LastFmKeyCheck.NeedsSecret, LastFmKeyCheck.Unreachable -> false
     }
 
 private const val HTTP_FORBIDDEN = 403

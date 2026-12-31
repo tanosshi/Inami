@@ -1,5 +1,6 @@
 package com.tanos.inami.network.lastfm
 
+import com.tanos.inami.model.LastFmKeySlot
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -14,12 +15,14 @@ class LastFmSigningInterceptor(
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        val config = configProvider.current()
         val original = chain.request()
+        val slot = original.tag(LastFmKeySlot::class.java)
+        val config = if (slot == null) configProvider.current() else configProvider.current(slot)
         val unsignedParams = collectParams(original)
         val apiMethod = unsignedParams["method"].orEmpty().ifBlank { "unknown" }
 
-        if (!config.isConfigured) {
+        val signs = config.sharedSecret.isNotBlank()
+        if (config.apiKey.isBlank() || (!signs && belongsToSignIn(apiMethod))) {
             LastFmDebugLog.e(
                 stage = "http/$apiMethod",
                 message = "Request blocked because API credentials were not loaded. " +
@@ -35,8 +38,7 @@ class LastFmSigningInterceptor(
                 put("sk", config.sessionKey)
             }
         }
-        val signature = LastFmSigner.signature(params, config.sharedSecret)
-        params["api_sig"] = signature
+        if (signs) params["api_sig"] = LastFmSigner.signature(params, config.sharedSecret)
         val signed = rebuildRequest(original, params)
 
         LastFmDebugLog.d(

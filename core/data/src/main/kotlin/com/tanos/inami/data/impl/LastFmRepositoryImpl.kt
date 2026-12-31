@@ -42,6 +42,7 @@ import com.tanos.inami.data.internal.PendingScrobble
 import com.tanos.inami.network.LastFmScrobbleResponse
 import com.tanos.inami.model.LastFmAlbumPlayCount
 import com.tanos.inami.model.LastFmArtistPlayCount
+import com.tanos.inami.model.LastFmKeySlot
 import com.tanos.inami.model.LastFmProfile
 import com.tanos.inami.model.LastFmRecommendationMode
 import com.tanos.inami.model.LastFmSignalBundle
@@ -653,7 +654,8 @@ internal class LastFmRepositoryImpl @Inject constructor(
             }
             val authorizeUrl = LastFmApi.AUTHORIZE_URL.toHttpUrl()
                 .newBuilder()
-                .addQueryParameter("api_key", config.apiKey)
+                // Asked again: starting to sign in may have picked the other key.
+                .addQueryParameter("api_key", configProvider.current().apiKey)
                 .addQueryParameter("token", token)
                 .build()
                 .toString()
@@ -824,6 +826,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             periodTasteCache.clear()
             catalog.clear()
             configProvider.updateSessionKey(null)
+            withContext(ioDispatcher) { configProvider.signInWith(LastFmKeySlot.MAIN) }
             storedProfile?.let {
                 profileCacheStore.clear(it.username)
                 snapshots.clear(it.username)

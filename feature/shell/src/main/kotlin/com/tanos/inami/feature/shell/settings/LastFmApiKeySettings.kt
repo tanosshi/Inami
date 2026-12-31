@@ -100,7 +100,9 @@ import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.LastFmAccessState
 import com.tanos.inami.model.LastFmKeyCheck
+import com.tanos.inami.model.LastFmKeyPlacement
 import com.tanos.inami.model.LastFmKeyProblem
+import com.tanos.inami.model.LastFmKeySlot
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Date
 import javax.inject.Inject
@@ -110,6 +112,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal enum class LastFmKeyField { KEY, SECRET }
@@ -117,7 +120,7 @@ internal enum class LastFmKeyField { KEY, SECRET }
 internal sealed interface LastFmKeySaveState {
     data object Idle : LastFmKeySaveState
     data object Checking : LastFmKeySaveState
-    data class Saved(val scrobblesOnly: Boolean) : LastFmKeySaveState
+    data class Saved(val scrobblesOnly: Boolean, val placement: LastFmKeyPlacement) : LastFmKeySaveState
     data class Rejected(val field: LastFmKeyField?, val message: String) : LastFmKeySaveState
 }
 
@@ -141,18 +144,19 @@ class LastFmAccessViewModel @Inject constructor(
     private var recheckJob: Job? = null
     private var actionJob: Job? = null
 
-    fun saveOwnKey(apiKey: String, sharedSecret: String) {
+    fun saveOwnKey(apiKey: String, sharedSecret: String, placement: LastFmKeyPlacement) {
         if (saveJob?.isActive == true) return
         cancelRecheck()
         _save.value = LastFmKeySaveState.Checking
-        saveJob = viewModelScope.launch { _save.value = repository.useOwnKey(apiKey, sharedSecret).toSaveState() }
+        saveJob = viewModelScope.launch { _save.value = repository.useOwnKey(apiKey, sharedSecret, placement).toSaveState(placement) }
     }
 
-    private fun LastFmKeyCheck.toSaveState(): LastFmKeySaveState = when (this) {
-        is LastFmKeyCheck.Saved -> LastFmKeySaveState.Saved(scrobblesOnly = scrobblesOnly == true)
+    private fun LastFmKeyCheck.toSaveState(placement: LastFmKeyPlacement): LastFmKeySaveState = when (this) {
+        is LastFmKeyCheck.Saved -> LastFmKeySaveState.Saved(scrobblesOnly = scrobblesOnly == true, placement)
         LastFmKeyCheck.InvalidKey -> LastFmKeySaveState.Rejected(LastFmKeyField.KEY, "Last.fm doesn't know this key")
         LastFmKeyCheck.Suspended -> LastFmKeySaveState.Rejected(LastFmKeyField.KEY, "Last.fm suspended this key")
         LastFmKeyCheck.BadSecret -> LastFmKeySaveState.Rejected(LastFmKeyField.SECRET, "This secret doesn't belong to the key")
+        LastFmKeyCheck.NeedsSecret -> LastFmKeySaveState.Rejected(LastFmKeyField.SECRET, "This key has no Last.fm Pro, so all it can do is sign in and send plays. That needs the secret.")
         LastFmKeyCheck.Unreachable -> LastFmKeySaveState.Rejected(null, "Couldn't reach Last.fm. Check the connection and try again.")
         is LastFmKeyCheck.Failed -> LastFmKeySaveState.Rejected(null, message)
     }
@@ -163,12 +167,14 @@ class LastFmAccessViewModel @Inject constructor(
         _recheck.value = LastFmKeyRecheck.Checking
         recheckJob = viewModelScope.launch {
             val check = repository.checkCurrentKey()
-            _recheck.value = when (val answer = check.toSaveState()) {
-                is LastFmKeySaveState.Rejected -> LastFmKeyRecheck.Unchanged(answer.message)
+            val answer = check.toSaveState(LastFmKeyPlacement.REPLACE)
+            _recheck.value = when {
+                answer is LastFmKeySaveState.Rejected -> LastFmKeyRecheck.Unchanged(answer.message)
+                repository.changes.first().addedKeyProblem != null -> LastFmKeyRecheck.Unchanged("Last.fm still doesn't accept the added key")
                 else -> when ((check as? LastFmKeyCheck.Saved)?.scrobblesOnly) {
-                    false -> LastFmKeyRecheck.Idle
-                    true -> LastFmKeyRecheck.Unchanged("This key still has no Last.fm Pro")
+                    true -> LastFmKeyRecheck.Unchanged("Still no Last.fm Pro")
                     null -> LastFmKeyRecheck.Unchanged("Last.fm gave no clear answer. Try again later.")
+                    false -> LastFmKeyRecheck.Idle
                 }
             }
         }
@@ -192,6 +198,13 @@ class LastFmAccessViewModel @Inject constructor(
         cancelRecheck()
         single { repository.useBuiltInKey() }
     }
+
+    fun removeAddedKey() {
+        cancelRecheck()
+        single { repository.removeAddedKey() }
+    }
+
+    fun startAdapting() = single { repository.startAdapting() }
 
     fun resume() = single { repository.resume() }
 
@@ -220,7 +233,7 @@ internal fun LastFmAccessNotices(
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
     ) {
-        shownProblem?.let { problem -> KeyProblemNotice(problem, access.usingOwnKey, onAddKey) }
+        shownProblem?.let { problem -> KeyProblemNotice(problem, access.usingOwnKey || access.signInKey == LastFmKeySlot.ADDED, onAddKey) }
     }
     AnimatedVisibility(
         visible = paused,
@@ -321,9 +334,12 @@ private fun PauseNotice(access: LastFmAccessState, onResume: () -> Unit) {
 @Composable
 internal fun LastFmApiKeyCard(
     access: LastFmAccessState,
+    signedIn: Boolean,
     recheck: LastFmKeyRecheck,
     onAddKey: () -> Unit,
     onUseBuiltIn: () -> Unit,
+    onRemoveAdded: () -> Unit,
+    onStartAdapting: () -> Unit,
     onRecheck: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
@@ -359,14 +375,21 @@ internal fun LastFmApiKeyCard(
                             color = colors.onSurfaceVariant,
                             fontFamily = if (own) FontFamily.Monospace else null,
                         )
+                        MainKeyJob(access)
                     }
                 }
             }
+            AddedKeySection(access, signedIn, onRemoveAdded, onStartAdapting)
             AnimatedVisibility(
                 visible = access.scrobblesOnly,
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
                 exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
-            ) { ScrobblesOnlyNote(access.usingOwnKey, recheck, onRecheck) }
+            ) { ScrobblesOnlyNote(access) }
+            AnimatedVisibility(
+                visible = access.addedKeyProblem != null || (access.scrobblesOnly && access.hasOwnKey),
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+            ) { KeyRecheck(recheck, onRecheck) }
             if (access.recentFailures > 0 && !access.isPaused(System.currentTimeMillis())) {
                 Text(
                     stringResource(R.string.settings_last_fm_failed_of_times_this_hour, access.recentFailures, access.failureLimit),
@@ -382,7 +405,7 @@ internal fun LastFmApiKeyCard(
                     },
                     modifier = Modifier.weight(1f),
                     shapes = ButtonDefaults.shapes(),
-                ) { Text(if (access.usingOwnKey) stringResource(R.string.settings_change_key) else stringResource(R.string.settings_use_my_own_key)) }
+                ) { Text(stringResource(if (access.hasOwnKey) R.string.settings_add_or_change_a_key else R.string.settings_use_my_own_key)) }
                 if (access.usingOwnKey) {
                     TextButton(
                         onClick = {
@@ -397,10 +420,27 @@ internal fun LastFmApiKeyCard(
     }
 }
 
-/** What the key in use can't do. Only the owner of a key can change that, so only an own key can be asked again. */
+/** What the keys in use can't do. */
+@Composable
+private fun ScrobblesOnlyNote(access: LastFmAccessState) {
+    Text(
+        stringResource(
+            when {
+                access.addedKeyReadsOnly && access.adapting -> R.string.settings_reading_needs_pro_on_one_key
+                access.hasAddedKey && access.adapting -> R.string.settings_both_keys_only_send_plays
+                access.usingOwnKey -> R.string.settings_your_key_only_sends_plays
+                else -> R.string.settings_the_shared_key_only_sends_plays
+            },
+        ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Only the owner of a key can change what it may do, so only own keys are asked again. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScrobblesOnlyNote(usingOwnKey: Boolean, recheck: LastFmKeyRecheck, onRecheck: () -> Unit) {
+private fun KeyRecheck(recheck: LastFmKeyRecheck, onRecheck: () -> Unit) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
@@ -408,12 +448,6 @@ private fun ScrobblesOnlyNote(usingOwnKey: Boolean, recheck: LastFmKeyRecheck, o
     val unchanged = recheck as? LastFmKeyRecheck.Unchanged
     LaunchedEffect(unchanged) { if (unchanged != null) haptic.elasticBounce() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(if (usingOwnKey) R.string.settings_your_key_only_sends_plays else R.string.settings_the_shared_key_only_sends_plays),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-        )
-        if (!usingOwnKey) return@Column
         if (unchanged != null) {
             Text(
                 unchanged.message,
@@ -450,11 +484,13 @@ private fun ScrobblesOnlyNote(usingOwnKey: Boolean, recheck: LastFmKeyRecheck, o
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LastFmApiKeySheet(
+    access: LastFmAccessState,
     signedIn: Boolean,
     saveState: LastFmKeySaveState,
-    onSave: (String, String) -> Unit,
+    onSave: (String, String, LastFmKeyPlacement) -> Unit,
     onEdited: () -> Unit,
     onCancelCheck: () -> Unit,
+    onStartAdapting: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
@@ -464,7 +500,11 @@ internal fun LastFmApiKeySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val checking = saveState == LastFmKeySaveState.Checking
     // The person has to learn that the key they just entered does less than they may expect, so the sheet stays.
-    val savedLimited = (saveState as? LastFmKeySaveState.Saved)?.scrobblesOnly == true
+    val saved = saveState as? LastFmKeySaveState.Saved
+    val savedLimited = saved?.scrobblesOnly == true
+    // Saving changes the keys before the sheet is gone; the choice keeps the words it was made with.
+    var shownAccess by remember { mutableStateOf(access) }
+    LaunchedEffect(access, saveState) { if (!checking && saved == null) shownAccess = access }
 
     LaunchedEffect(saveState) {
         when (saveState) {
@@ -510,6 +550,7 @@ internal fun LastFmApiKeySheet(
             ) { limited ->
                 if (limited) {
                     SavedLimitedKey(
+                        added = saved?.placement == LastFmKeyPlacement.ADD,
                         onDone = {
                             haptic.quickClick()
                             scope.launch {
@@ -519,7 +560,7 @@ internal fun LastFmApiKeySheet(
                         },
                     )
                 } else {
-                    ApiKeyForm(signedIn, saveState, onSave, onEdited, onCancelCheck)
+                    ApiKeyForm(shownAccess, signedIn, saveState, onSave, onEdited, onCancelCheck, onStartAdapting)
                 }
             }
         }
@@ -528,7 +569,7 @@ internal fun LastFmApiKeySheet(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SavedLimitedKey(onDone: () -> Unit) {
+private fun SavedLimitedKey(added: Boolean, onDone: () -> Unit) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
     Column(
@@ -538,7 +579,7 @@ private fun SavedLimitedKey(onDone: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.settings_your_key_is_saved), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                stringResource(R.string.settings_your_key_only_sends_plays),
+                stringResource(if (added) R.string.settings_the_added_key_only_sends_plays else R.string.settings_your_key_only_sends_plays),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -562,11 +603,13 @@ private fun SavedLimitedKey(onDone: () -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ApiKeyForm(
+    access: LastFmAccessState,
     signedIn: Boolean,
     saveState: LastFmKeySaveState,
-    onSave: (String, String) -> Unit,
+    onSave: (String, String, LastFmKeyPlacement) -> Unit,
     onEdited: () -> Unit,
     onCancelCheck: () -> Unit,
+    onStartAdapting: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
@@ -575,16 +618,24 @@ private fun ApiKeyForm(
     var apiKey by rememberSaveable { mutableStateOf("") }
     val secret = rememberTextFieldState()
     var showSecret by rememberSaveable { mutableStateOf(false) }
+    // Adding keeps everything as it is, so it is the first answer unless the main key is the one that broke.
+    var placement by rememberSaveable {
+        mutableStateOf(if (access.keyProblem != null && access.signInKey == LastFmKeySlot.MAIN) LastFmKeyPlacement.REPLACE else LastFmKeyPlacement.ADD)
+    }
+    val asksPlacement = access.keyProblem != LastFmKeyProblem.MISSING
+    val hasSecret = secret.text.isNotBlank()
+    // The main key signs in, which takes the secret. The answer comes back as soon as one is typed.
+    val shownPlacement = if (hasSecret) placement else LastFmKeyPlacement.ADD
     val checking = saveState == LastFmKeySaveState.Checking
     val rejected = saveState as? LastFmKeySaveState.Rejected
     val keyShapeError = apiKey.isNotEmpty() && !apiKey.trim().matches(KEY_PATTERN)
     val secretShapeError = secret.text.isNotEmpty() && !secret.text.trim().matches(KEY_PATTERN)
-    val canSave = !checking && apiKey.isNotBlank() && secret.text.isNotBlank() && !keyShapeError && !secretShapeError
+    val canSave = !checking && apiKey.isNotBlank() && !keyShapeError && !secretShapeError
 
     val submit = {
         if (canSave) {
             haptic.quickClick()
-            onSave(apiKey, secret.text.toString())
+            onSave(apiKey, secret.text.toString(), if (asksPlacement) shownPlacement else LastFmKeyPlacement.REPLACE)
         }
     }
 
@@ -650,12 +701,12 @@ private fun ApiKeyForm(
         OutlinedSecureTextField(
             state = secret,
             inputTransformation = WithoutWhitespace,
-            label = { Text(stringResource(R.string.settings_shared_secret)) },
+            label = { Text(stringResource(R.string.settings_shared_secret_optional)) },
             enabled = !checking,
             isError = secretError != null,
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
             textObfuscationMode = if (showSecret) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
-            supportingText = { Text(secretError ?: stringResource(R.string.settings_stays_encrypted_on_this_device)) },
+            supportingText = { Text(secretError ?: stringResource(R.string.settings_only_needed_to_sign_in)) },
             trailingIcon = {
                 if (secretError != null) {
                     Icon(Icons.Rounded.ErrorOutline, contentDescription = stringResource(R.string.settings_error))
@@ -687,7 +738,25 @@ private fun ApiKeyForm(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        if (signedIn) {
+        if (asksPlacement) {
+            KeyPlacementChoice(
+                access = access,
+                placement = shownPlacement,
+                hasSecret = hasSecret,
+                enabled = !checking,
+                onPick = {
+                    placement = it
+                    onEdited()
+                },
+                onStartAdapting = onStartAdapting,
+            )
+        }
+        val signsOut = signedIn && access.replacedKey(shownPlacement) == access.signInKey
+        AnimatedVisibility(
+            visible = signsOut,
+            enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+            exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+        ) {
             Text(
                 stringResource(R.string.settings_saving_signs_you_out_since_a_last),
                 style = MaterialTheme.typography.bodySmall,

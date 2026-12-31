@@ -2,6 +2,7 @@ package com.tanos.inami.network.lastfm
 
 import android.content.Context
 import com.tanos.inami.model.LastFmKeyCheck
+import com.tanos.inami.model.LastFmKeySlot
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
@@ -30,7 +31,7 @@ class LastFmGuardTest {
     private fun guard() = LastFmGuard(context) { error("adapting is off") }
 
     private fun client(guard: LastFmGuard?) = OkHttpClient.Builder()
-        .apply { if (guard != null) addInterceptor(LastFmGuardInterceptor(guard) { OWN_KEY }) }
+        .apply { if (guard != null) addInterceptor(LastFmGuardInterceptor(guard, LastFmKeyRouter(MutableLastFmConfigProvider(OWN_KEY, "secret"), guard))) }
         .addInterceptor { chain ->
             val method = chain.request().url.queryParameter("method").orEmpty()
             sent += method
@@ -55,7 +56,7 @@ class LastFmGuardTest {
         val guard = guard()
         val client = client(guard)
         client.ask("user.getInfo")
-        assertTrue(guard.state.value.scrobblesOnly)
+        assertTrue(guard.state.value.main.scrobblesOnly)
 
         val refused = runCatching { client.ask("track.love") }.exceptionOrNull()
         assertEquals(LASTFM_PRO_REQUIRED, (refused as LastFmApiException).code)
@@ -63,9 +64,9 @@ class LastFmGuardTest {
         client.ask("track.updateNowPlaying")
         client.ask("auth.getSession")
         assertEquals(listOf("user.getInfo", "track.scrobble", "track.updateNowPlaying", "auth.getSession"), sent)
-        assertTrue("a sent play says nothing about reads", guard.state.value.scrobblesOnly)
+        assertTrue("a sent play says nothing about reads", guard.state.value.main.scrobblesOnly)
 
-        assertTrue("kept across a restart", guard().state.value.scrobblesOnly)
+        assertTrue("kept across a restart", guard().state.value.main.scrobblesOnly)
         assertTrue(runCatching { client(guard()).ask("user.getInfo") }.exceptionOrNull() is LastFmApiException)
     }
 
@@ -75,10 +76,10 @@ class LastFmGuardTest {
         val client = client(guard)
         client.ask("user.getInfo")
         pro = true
-        guard.reset()
+        guard.reset(LastFmKeySlot.MAIN)
         client.ask("user.getInfo")
-        assertFalse(guard.state.value.scrobblesOnly)
-        assertFalse(guard().state.value.scrobblesOnly)
+        assertFalse(guard.state.value.main.scrobblesOnly)
+        assertFalse(guard().state.value.main.scrobblesOnly)
     }
 
     @Test
@@ -86,9 +87,9 @@ class LastFmGuardTest {
         val guard = guard()
         val client = client(guard)
         client.ask("artist.getInfo", key = "a plugin's own")
-        assertFalse(guard.state.value.scrobblesOnly)
+        assertFalse(guard.state.value.main.scrobblesOnly)
         client.ask("artist.getInfo", key = OWN_KEY)
-        assertTrue(guard.state.value.scrobblesOnly)
+        assertTrue(guard.state.value.main.scrobblesOnly)
         client.ask("artist.getInfo", key = "a plugin's own")
         assertEquals(3, sent.size)
     }
@@ -106,6 +107,37 @@ class LastFmGuardTest {
         }
         val dropping = client(null).newBuilder().apply { interceptors().add(0, losing) }.build()
         assertEquals(LastFmKeyCheck.Saved(scrobblesOnly = null), LastFmKeyValidator(dropping).check(credentials))
+    }
+
+    @Test
+    fun `a key without its secret is asked to read, never to sign in`() = runTest {
+        val credentials = LastFmCredentials(OWN_KEY, "")
+        assertEquals(LastFmKeyCheck.NeedsSecret, LastFmKeyValidator(client(null)).check(credentials))
+        pro = true
+        assertEquals(LastFmKeyCheck.Saved(scrobblesOnly = false), LastFmKeyValidator(client(null)).check(credentials))
+        assertFalse("auth.getToken" in sent)
+    }
+
+    @Test
+    fun `reads go out unsigned without a secret, and plays don't go out`() {
+        val keys = object : LastFmConfigProvider {
+            override fun current() = LastFmConfig(OWN_KEY, "")
+            override fun current(slot: LastFmKeySlot) = current()
+        }
+        val urls = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(LastFmSigningInterceptor(keys))
+            .addInterceptor { chain ->
+                urls += chain.request().url.toString()
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("")
+                    .body("{}".toResponseBody("application/json".toMediaType())).build()
+            }
+            .build()
+        client.ask("user.getInfo")
+        assertTrue("api_key=$OWN_KEY" in urls.single())
+        assertFalse("api_sig" in urls.single())
+        assertTrue(runCatching { client.ask("track.scrobble") }.exceptionOrNull() is IOException)
+        assertEquals(1, urls.size)
     }
 
     private companion object {

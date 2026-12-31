@@ -3,6 +3,7 @@ package com.tanos.inami.data.metadata
 import com.tanos.inami.model.InstalledSources
 import com.tanos.inami.model.ArtistImageSource
 import com.tanos.inami.model.CoverSource
+import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.EnricherBehavior
 
 import org.json.JSONObject
@@ -946,6 +947,39 @@ class MetadataFetcher(
             source = source,
         )
     }
+
+    /**
+     * Deezer's cover for names that are already right, such as a scrobble's: one request instead of identifying the
+     * song first. Null when Deezer is off, resting or not the user's choice to ask early; [fetchCover] then decides.
+     */
+    suspend fun quickTrackCover(
+        artist: String,
+        title: String,
+        durationMs: Long?,
+        options: Set<MetadataEnricherOption>,
+    ): String? {
+        if (MetadataEnricherOption.COVERS_DEEZER !in allowed(options)) return null
+        val policy = behavior()
+        val mayGoFirst = policy.raceCovers || policy.coverOrder == CoverSource.entries ||
+            policy.orderedCoverSources.first() == CoverSource.DEEZER
+        if (!mayGoFirst || sourceHealth.status(CoverSearch.HEALTH_AREA, CoverSource.DEEZER.label) == SourceHealthStatus.OFF) return null
+        return withContext(Dispatchers.IO) {
+            CoverSearch.first(
+                order = listOf(CoverSource.DEEZER),
+                race = false,
+                http = http,
+                health = sourceHealth,
+                lookups = mapOf(
+                    CoverSource.DEEZER to suspend {
+                        deezerCovers.fetchTrack(artist.unescapeHtml().trim(), title.unescapeHtml().cleanTitle(), durationMs)
+                    },
+                ),
+            )?.imageUrl
+        }
+    }
+
+    /** Runs [lookup] and tells whether its sources really answered, so a dropped connection isn't taken for a miss. */
+    suspend fun <T> withOutcome(lookup: suspend () -> T): RequestOutcome<T> = http.withOutcome(lookup)
 
     suspend fun fetchCover(
         input: MetadataInput,

@@ -63,6 +63,26 @@ class MetadataFetcherCoverTest {
         assertTrue(requests.isEmpty())
     }
 
+    @Test
+    fun `scrobble cover costs one Deezer request`() = runTest {
+        val requests = mutableListOf<String>()
+        val fetcher = fetcher(requests) { DEEZER_SONG }
+
+        val cover = fetcher.quickTrackCover("PinkPantheress", "Illegal", 149_000, setOf(MetadataEnricherOption.COVERS_DEEZER))
+
+        assertEquals("https://img.test/deezer.jpg", cover)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `scrobble cover leaves Deezer alone when it is off`() = runTest {
+        val requests = mutableListOf<String>()
+        val fetcher = fetcher(requests) { DEEZER_SONG }
+
+        assertNull(fetcher.quickTrackCover("PinkPantheress", "Illegal", null, setOf(MetadataEnricherOption.COVERS_ITUNES)))
+        assertTrue(requests.isEmpty())
+    }
+
     private fun coverProvider(enabled: Boolean) = CustomMetadataProvider(
         id = "covers",
         name = "Covers",
@@ -91,6 +111,8 @@ class MetadataFetcherCoverTest {
 
     private companion object {
         const val EMPTY_ITUNES = """{"resultCount":0,"results":[]}"""
+        const val DEEZER_SONG = """{"data":[{"title":"Illegal","duration":149,"artist":{"name":"PinkPantheress"},
+            "album":{"title":"Fancy That","md5_image":"abc","cover_xl":"https://img.test/deezer.jpg"}}]}"""
         const val ITUNES_SONG = """{"resultCount":1,"results":[{"wrapperType":"track","kind":"song",
             "artistName":"PinkPantheress","trackName":"Illegal","collectionName":"Fancy That",
             "trackTimeMillis":149000,"artworkUrl100":"https://img.test/100x100bb.jpg"}]}"""

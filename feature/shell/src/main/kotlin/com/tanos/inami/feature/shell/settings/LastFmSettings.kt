@@ -132,11 +132,13 @@ internal fun LastFmSettings(
 
     if (keySheetOpen) {
         LastFmApiKeySheet(
+            access = access,
             signedIn = profile.isLoggedIn,
             saveState = keySave,
             onSave = accessViewModel::saveOwnKey,
             onEdited = accessViewModel::clearRejection,
             onCancelCheck = accessViewModel::cancelSave,
+            onStartAdapting = accessViewModel::startAdapting,
             onDismiss = {
                 accessViewModel.cancelSave()
                 keySheetOpen = false
@@ -158,7 +160,7 @@ internal fun LastFmSettings(
             username = profile.username.takeIf { profile.isLoggedIn },
             connected = profile.isLoggedIn,
             needsPro = access.scrobblesOnly,
-            usingOwnKey = access.usingOwnKey,
+            usingOwnKey = access.hasOwnKey,
             onAddKey = openKeySheet,
         )
     }
@@ -200,9 +202,12 @@ internal fun LastFmSettings(
         Box(searchTargetModifier(LASTFM_KEY_TARGET, cardShapes.extraLarge, onCard = true)) {
             LastFmApiKeyCard(
                 access = access,
+                signedIn = profile.isLoggedIn,
                 recheck = keyRecheck,
                 onAddKey = openKeySheet,
                 onUseBuiltIn = accessViewModel::useBuiltInKey,
+                onRemoveAdded = accessViewModel::removeAddedKey,
+                onStartAdapting = accessViewModel::startAdapting,
                 onRecheck = accessViewModel::checkAgain,
             )
         }

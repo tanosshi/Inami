@@ -17,7 +17,25 @@ import okhttp3.Response
 @Singleton
 class LastFmKeyValidator @Inject constructor(private val client: OkHttpClient) {
 
-    suspend fun check(credentials: LastFmCredentials): LastFmKeyCheck = try {
+    suspend fun check(credentials: LastFmCredentials): LastFmKeyCheck =
+        if (credentials.canSign) checkSigning(credentials) else checkReading(credentials)
+
+    private suspend fun checkReading(credentials: LastFmCredentials): LastFmKeyCheck = try {
+        val read = ask(credentials, READ_PROBE)
+        when {
+            read.error == null && read.successful -> LastFmKeyCheck.Saved(scrobblesOnly = false)
+            read.error == null ->
+                LastFmKeyCheck.Failed("Last.fm couldn't check the key. Try again later.", httpCode = read.httpCode)
+            read.error.code == LASTFM_PRO_REQUIRED -> LastFmKeyCheck.NeedsSecret
+            read.error.code == 10 -> LastFmKeyCheck.InvalidKey
+            read.error.code == 26 -> LastFmKeyCheck.Suspended
+            else -> LastFmKeyCheck.Failed(read.error.message, apiCode = read.error.code, httpCode = read.httpCode)
+        }
+    } catch (_: IOException) {
+        LastFmKeyCheck.Unreachable
+    }
+
+    private suspend fun checkSigning(credentials: LastFmCredentials): LastFmKeyCheck = try {
         val accepted = ask(credentials, mapOf("method" to "auth.getToken"))
         when {
             accepted.error == null && accepted.successful && "\"token\"" in accepted.body ->
@@ -53,7 +71,7 @@ class LastFmKeyValidator @Inject constructor(private val client: OkHttpClient) {
         val params = call + ("api_key" to credentials.apiKey)
         val url = "${LastFmApi.BASE_URL}2.0/".toHttpUrl().newBuilder()
             .apply { params.forEach { (key, value) -> addQueryParameter(key, value) } }
-            .addQueryParameter("api_sig", LastFmSigner.signature(params, credentials.sharedSecret))
+            .apply { if (credentials.canSign) addQueryParameter("api_sig", LastFmSigner.signature(params, credentials.sharedSecret)) }
             .addQueryParameter("format", "json")
             .build()
         val request = Request.Builder().url(url).header(LastFmGuardInterceptor.PROBE_HEADER, "1").build()
