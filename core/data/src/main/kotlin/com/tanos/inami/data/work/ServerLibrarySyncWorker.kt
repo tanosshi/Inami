@@ -61,7 +61,9 @@ internal class ServerLibrarySyncWorker @AssistedInject constructor(
 
     private val notifications = appContext.getSystemService(NotificationManager::class.java)
 
+    /** WorkManager asks for this before [doWork] starts on Android 11 and older, so the channel must exist here. */
     override suspend fun getForegroundInfo(): ForegroundInfo {
+        createChannel()
         val notification = notification(null)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -72,11 +74,6 @@ internal class ServerLibrarySyncWorker @AssistedInject constructor(
 
     @OptIn(FlowPreview::class)
     override suspend fun doWork(): Result = coroutineScope {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notifications.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Music from your servers", NotificationManager.IMPORTANCE_LOW),
-            )
-        }
         try {
             setForeground(getForegroundInfo())
         } catch (cancelled: CancellationException) {
@@ -99,6 +96,12 @@ internal class ServerLibrarySyncWorker @AssistedInject constructor(
             // Success on purpose: a failed work would take an update that was queued behind it down too.
             else -> Result.success()
         }
+    }
+
+    private fun createChannel() {
+        notifications.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Music from your servers", NotificationManager.IMPORTANCE_LOW),
+        )
     }
 
     private fun notification(status: ServerLibraryStatus?): Notification {

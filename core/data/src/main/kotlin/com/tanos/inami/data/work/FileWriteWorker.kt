@@ -18,6 +18,7 @@ import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
+import androidx.work.ForegroundInfo
 
 /** Keeps the app alive while files are written; what is written, and how far it got, is up to the controller. */
 @HiltWorker
@@ -28,7 +29,11 @@ class FileWriteWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
     private val notifications = EnrichmentNotifications(appContext, EnrichmentNotifications.Subject.FILES)
 
-    override suspend fun getForegroundInfo() = notifications.foregroundInfo(0, 0)
+    /** WorkManager asks for this before [doWork] starts on Android 11 and older, so the channels must exist here. */
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        notifications.createChannels()
+        return notifications.foregroundInfo(0, 0)
+    }
 
     override suspend fun doWork(): Result {
         notifications.createChannels()

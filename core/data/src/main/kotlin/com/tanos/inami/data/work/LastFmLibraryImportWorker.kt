@@ -43,10 +43,13 @@ internal class LastFmLibraryImportWorker @AssistedInject constructor(
 
     private val notifications = appContext.getSystemService(NotificationManager::class.java)
 
-    override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(LastFmImportStatus(running = true))
+    /** WorkManager asks for this before [doWork] starts on Android 11 and older, so the channel must exist here. */
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        ensureChannel()
+        return foregroundInfo(LastFmImportStatus(running = true))
+    }
 
     override suspend fun doWork(): Result = coroutineScope {
-        ensureChannel()
         try {
             setForeground(getForegroundInfo())
         } catch (cancelled: CancellationException) {

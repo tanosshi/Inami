@@ -23,7 +23,10 @@ internal fun Project.configureKotlinAndroid(
         defaultConfig.minSdk = catalogVersion("minSdk").toInt()
         compileOptions.sourceCompatibility = JavaVersion.VERSION_21
         compileOptions.targetCompatibility = JavaVersion.VERSION_21
+        // NewPipe Extractor calls Java functions that Android has only since version 13.
+        compileOptions.isCoreLibraryDesugaringEnabled = true
     }
+    dependencies.add("coreLibraryDesugaring", libs.named("libs").findLibrary("desugar-jdk-libs-nio").get())
 
     configureKotlin()
 }

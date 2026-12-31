@@ -59,6 +59,7 @@ serialization = "1.7.3"
 jaudiotagger = "2.3.15"
 youtubedl = "0.18.1"
 newpipe = "v0.27.1"
+desugarJdkLibs = "2.1.5"
 
 # --- Optional (gated, off by default) ---
 aboutLibraries = "15.3.0"
@@ -186,6 +187,7 @@ serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-jso
 jaudiotagger = { module = "com.github.Adonai:jaudiotagger", version.ref = "jaudiotagger" }
 youtubedl-android = { module = "io.github.junkfood02.youtubedl-android:library", version.ref = "youtubedl" }
 youtubedl-ffmpeg = { module = "io.github.junkfood02.youtubedl-android:ffmpeg", version.ref = "youtubedl" }
+desugar-jdk-libs-nio = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugarJdkLibs" }
 newpipe-extractor = { module = "com.github.teamnewpipe:NewPipeExtractor", version.ref = "newpipe" }
 
 # yt-dlp / NewPipe (JitPack alternates per task brief).

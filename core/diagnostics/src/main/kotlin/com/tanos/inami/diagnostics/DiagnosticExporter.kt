@@ -585,7 +585,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             val stat = if (skippedHttpStat) null else byName.getOrPut(event.name) { OpStat(event.name) }
             val duration = stat?.record(event)
             if (stat != null) {
-                while (stat.examples.size > 3) stat.examples.removeLast()
+                while (stat.examples.size > 3) stat.examples.removeAt(stat.examples.lastIndex)
             }
             when (event.name) {
                 "jank" -> {
