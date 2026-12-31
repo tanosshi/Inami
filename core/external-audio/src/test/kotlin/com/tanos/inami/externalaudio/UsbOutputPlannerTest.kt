@@ -86,6 +86,25 @@ class UsbOutputPlannerTest {
     }
 
     @Test
+    fun dualCrystalDacWithoutReportedRates_usesTheClocksTheProbeFound() {
+        val a = UsbClockPath(10, 12, 1)
+        val b = UsbClockPath(11, 12, 2)
+        val dac = format(1, 24, 4, paths = listOf(a, b))
+        val probes = listOf(
+            UsbAlternateProbe(dac.interfaceNumber, dac.alternateSetting, 48_000, 0, b),
+            UsbAlternateProbe(dac.interfaceNumber, dac.alternateSetting, 44_100, 0, a),
+        )
+        val capabilities = capabilities(listOf(dac), emptyMap()).copy(alternateProbes = probes)
+        fun clockFor(rate: Int) = UsbOutputPlanner.plan(
+            capabilities,
+            UsbPcmRequest(rate, 2, UsbPcmEncoding.PCM_16),
+            allowResampling = true,
+        )?.clockPath
+        assertEquals(b, clockFor(96_000))
+        assertEquals(a, clockFor(88_200))
+    }
+
+    @Test
     fun integerSource_prefersMatchingDepthAndFloatPrefersDeepest() {
         val formats = listOf(format(1, 16, 2), format(2, 24, 3), format(3, 32, 4))
         val caps = capabilities(formats, mapOf(9 to setOf(48_000)))

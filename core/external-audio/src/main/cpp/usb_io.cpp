@@ -25,6 +25,8 @@ constexpr uint16_t kClockValidControl = 0x0200;
 constexpr uint16_t kClockSelectorControl = 0x0100;
 constexpr unsigned kControlTimeoutMs = 1000;
 constexpr auto kClockSettleTimeout = std::chrono::milliseconds(600);
+// Older MOTU interfaces need more than two seconds after a rate change (clock.c uac_clock_source_is_valid_quirk).
+constexpr auto kSlowClockSettleTimeout = std::chrono::milliseconds(5000);
 constexpr auto kClockPollInterval = std::chrono::milliseconds(20);
 constexpr auto kInterfaceDelay = std::chrono::milliseconds(50);
 
@@ -284,7 +286,8 @@ int select_clock_pin(int fd, const ClockRoute& route, ClockOutcome& outcome) {
 bool clock_source_valid(int fd, const ClockRoute& route) {
     const bool described = route.flags & clock_flag::kDescribed;
     if (described && !(route.flags & clock_flag::kSourceValidityReadable)) return true;
-    const auto deadline = std::chrono::steady_clock::now() + kClockSettleTimeout;
+    const auto deadline = std::chrono::steady_clock::now() +
+        ((route.quirks & quirk::kSlowClock) ? kSlowClockSettleTimeout : kClockSettleTimeout);
     while (true) {
         const int valid = uac2_clock_valid(fd, route.control_interface, route.clock_source_id);
         if (valid == 1) return true;
@@ -294,6 +297,19 @@ bool clock_source_valid(int fd, const ClockRoute& route) {
         std::this_thread::sleep_for(kClockPollInterval);
     }
     return (route.flags & clock_flag::kSourceInternalFixed) && (route.flags & clock_flag::kSingleRate);
+}
+
+// clock.c swap_base_rate: this firmware runs the partner rate of the other family.
+int swapped_rate(int rate) {
+    switch (rate) {
+        case 44100: return 48000;
+        case 48000: return 44100;
+        case 88200: return 96000;
+        case 96000: return 88200;
+        case 176400: return 192000;
+        case 192000: return 176400;
+        default: return rate;
+    }
 }
 
 int configure_uac2(int fd, const ClockRoute& route, int sample_rate, ClockOutcome& outcome) {
@@ -308,7 +324,8 @@ int configure_uac2(int fd, const ClockRoute& route, int sample_rate, ClockOutcom
         previous = std::max(0, uac2_get_sample_rate(fd, route.control_interface, route.clock_source_id));
     }
     if (previous != sample_rate && (!described || (route.flags & clock_flag::kSourceFrequencyWritable))) {
-        result = uac2_set_sample_rate(fd, route.control_interface, route.clock_source_id, sample_rate);
+        result = uac2_set_sample_rate(fd, route.control_interface, route.clock_source_id,
+                                      (route.quirks & quirk::kSwapRates) ? swapped_rate(sample_rate) : sample_rate);
         if (result != 0) return ignore_source ? 0 : result;
         const int readback = uac2_get_sample_rate(fd, route.control_interface, route.clock_source_id);
         if (readback > 0) {

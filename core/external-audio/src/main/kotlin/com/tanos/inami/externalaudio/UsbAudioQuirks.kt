@@ -24,6 +24,11 @@ internal object UsbAudioQuirks {
     const val TX_LENGTH_PREFIX = 1 shl 15
     const val RESET_INTERFACE_ON_RESTART = 1 shl 16
     const val KEEP_INTERFACE_ON_RATE_CHANGE = 1 shl 17
+    const val SWAP_RATES = 1 shl 18
+    const val TENOR_FEEDBACK = 1 shl 19
+    const val SNAP_FEEDBACK = 1 shl 20
+    const val SKIP_FIRST_FEEDBACK = 1 shl 21
+    const val SLOW_CLOCK = 1 shl 22
 
     private class Row(val vendorId: Int, val productId: Int?, val flags: Int)
 
@@ -35,6 +40,8 @@ internal object UsbAudioQuirks {
         device(0x001f, 0x0b23, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
         device(0x0020, 0x0b21, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
         device(0x0124, 0x0c21, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
+        device(0x0124, 0x0c36, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
+        device(0x03f0, 0x0c56, FIXED_RATE),
         device(0x03f0, 0x654a, SKIP_RATE_READBACK),
         device(0x041e, 0x4080, SKIP_RATE_READBACK),
         device(0x045e, 0x083c, SKIP_RATE_READBACK or CONTROL_DELAY_20MS),
@@ -49,13 +56,19 @@ internal object UsbAudioQuirks {
         device(0x046d, 0x0826, CONTROL_DELAY_1MS),
         device(0x046d, 0x084c, SKIP_RATE_READBACK or CONTROL_DELAY_1MS),
         device(0x046d, 0x08ca, CONTROL_DELAY_1MS),
+        device(0x046d, 0x08e5, SKIP_RATE_READBACK),
         device(0x046d, 0x0991, CONTROL_DELAY_1MS),
         device(0x046d, 0x09a2, CONTROL_DELAY_1MS),
         device(0x046d, 0x09a4, CONTROL_DELAY_1MS),
         device(0x046d, 0x0a8f, CONTROL_DELAY_1MS),
         device(0x046d, 0x0aba, 0),
+        device(0x046d, 0x0af7, CONTROL_DELAY_1MS or INTERFACE_DELAY),
+        device(0x0493, 0x4170, SNAP_FEEDBACK),
         device(0x0499, 0x1506, GENERIC_IMPLICIT_FEEDBACK),
         device(0x0499, 0x1509, GENERIC_IMPLICIT_FEEDBACK),
+        device(0x0499, 0x1516, GENERIC_IMPLICIT_FEEDBACK),
+        device(0x0499, 0x1764, ALWAYS_SET_RATE),
+        device(0x0499, 0x1773, ALWAYS_SET_RATE),
         device(0x0499, 0x3108, SKIP_RATE_READBACK),
         device(0x04d8, 0xfeea, SKIP_RATE_READBACK),
         device(0x04e8, 0xa051, SKIP_CLOCK_SELECTOR or CONTROL_DELAY_5MS),
@@ -66,8 +79,10 @@ internal object UsbAudioQuirks {
         device(0x05a7, 0x1020, SKIP_RATE_READBACK),
         device(0x05fc, 0x0231, SKIP_RATE_READBACK),
         device(0x0624, 0x3d3f, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
+        device(0x0644, 0x8038, TENOR_FEEDBACK or CONTROL_DELAY_20MS or INTERFACE_DELAY),
         device(0x0644, 0x8043, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS or INTERFACE_DELAY),
         device(0x0644, 0x8044, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS or INTERFACE_DELAY or RESET_INTERFACE_ON_RESTART),
+        device(0x0644, 0x8047, CONTROL_DELAY_20MS or INTERFACE_DELAY or RESET_INTERFACE_ON_RESTART),
         device(0x0644, 0x804a, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS or INTERFACE_DELAY),
         device(0x0644, 0x805f, RESET_INTERFACE_ON_RESTART),
         device(0x0644, 0x806b, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS or INTERFACE_DELAY or RESET_INTERFACE_ON_RESTART),
@@ -82,10 +97,13 @@ internal object UsbAudioQuirks {
         device(0x0763, 0x2080, GENERIC_IMPLICIT_FEEDBACK),
         device(0x0763, 0x2081, GENERIC_IMPLICIT_FEEDBACK),
         device(0x0763, 0x2084, SKIP_RATE_READBACK),
+        device(0x07fd, 0x0004, SLOW_CLOCK or VALIDATE_RATES),
+        device(0x07fd, 0x0005, SLOW_CLOCK or VALIDATE_RATES),
         device(0x07fd, 0x000b, CONTROL_DELAY_1MS),
         device(0x0951, 0x16ad, CONTROL_DELAY_1MS),
         device(0x0a73, 0x003a, ALWAYS_SET_RATE),
         device(0x0b0e, 0x0349, CONTROL_DELAY_1MS),
+        device(0x0bda, 0x8808, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
         device(0x0c45, 0x6340, SKIP_RATE_READBACK),
         device(0x0c45, 0x636b, SKIP_RATE_READBACK),
         device(0x0d8c, 0x0014, CONTROL_DELAY_1MS),
@@ -94,7 +112,10 @@ internal object UsbAudioQuirks {
         device(0x0ecb, 0x205c, FIXED_RATE),
         device(0x0ecb, 0x2125, FIXED_RATE),
         device(0x0ecb, 0x2069, FIXED_RATE),
+        device(0x0fd9, 0x0070, GENERIC_IMPLICIT_FEEDBACK),
+        device(0x0fd9, 0x00a6, GENERIC_IMPLICIT_FEEDBACK),
         device(0x1101, 0x0003, SKIP_RATE_READBACK),
+        device(0x1237, 0x17b8, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
         device(0x12d1, 0x3a07, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
         device(0x1224, 0x2a25, SKIP_RATE_READBACK),
         device(0x1395, 0x740a, SKIP_RATE_READBACK),
@@ -102,8 +123,10 @@ internal object UsbAudioQuirks {
         device(0x1397, 0x0508, GENERIC_IMPLICIT_FEEDBACK),
         device(0x1397, 0x0509, GENERIC_IMPLICIT_FEEDBACK),
         device(0x1397, 0x0510, GENERIC_IMPLICIT_FEEDBACK),
+        device(0x1415, 0x2000, SKIP_RATE_READBACK),
         device(0x152a, 0x85dd, RAW_DSD),
         device(0x152a, 0x880a, 0),
+        device(0x1532, 0x0e06, SKIP_RATE_READBACK),
         device(0x154e, 0x1002, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS),
         device(0x154e, 0x1003, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS),
         device(0x154e, 0x3005, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS),
@@ -114,9 +137,11 @@ internal object UsbAudioQuirks {
         device(0x16d0, 0x0ab1, RAW_DSD),
         device(0x16d0, 0xeca1, RAW_DSD),
         device(0x17ef, 0x3083, SKIP_RATE_READBACK),
+        device(0x1852, 0x5034, TENOR_FEEDBACK),
         device(0x1852, 0x5062, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS),
         device(0x1852, 0x5065, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS),
         device(0x1901, 0x0191, SKIP_RATE_READBACK),
+        device(0x194f, 0x0301, SKIP_RATE_READBACK),
         device(0x19f7, 0x0035, SKIP_RATE_READBACK),
         device(0x1bcf, 0x2281, SKIP_RATE_READBACK),
         device(0x1bcf, 0x2283, SKIP_RATE_READBACK),
@@ -128,6 +153,8 @@ internal object UsbAudioQuirks {
         device(0x22e8, 0xca10, RAW_DSD),
         device(0x2522, 0x0007, INTERFACE_FIRST),
         device(0x25aa, 0x600b, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
+        device(0x262a, 0x0001, RAW_DSD),
+        device(0x262a, 0x1a0b, RAW_DSD),
         device(0x262a, 0x9302, RAW_DSD),
         device(0x2772, 0x0502, 0),
         device(0x2912, 0x30c8, SKIP_RATE_READBACK),
@@ -135,6 +162,7 @@ internal object UsbAudioQuirks {
         device(0x2b53, 0x0024, GENERIC_IMPLICIT_FEEDBACK),
         device(0x2b53, 0x0031, GENERIC_IMPLICIT_FEEDBACK),
         device(0x2b73, 0x0047, GENERIC_IMPLICIT_FEEDBACK),
+        device(0x2bdf, 0x0280, CONTROL_DELAY_1MS),
         device(0x2d95, 0x8011, CONTROL_DELAY_1MS),
         device(0x2d95, 0x8021, CONTROL_DELAY_1MS),
         device(0x2fc6, 0xf06b, CONTROL_DELAY_20MS),
@@ -143,8 +171,13 @@ internal object UsbAudioQuirks {
         device(0x3255, 0x0000, ITF_DSD_LAST_ALT or CONTROL_DELAY_20MS),
         device(0x32bb, 0x0004, RAW_DSD),
         device(0x3302, 0x17c2, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
+        device(0x3302, 0x39c3, RAW_DSD),
         device(0x3443, 0x930d, SKIP_RATE_READBACK),
+        device(0x3443, 0xe972, SKIP_RATE_READBACK),
+        device(0x35d8, 0x011d, RAW_DSD),
+        device(0x3654, 0x4a55, SKIP_RATE_READBACK or INTERFACE_DELAY),
         device(0x36f9, 0xc009, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
+        device(0x3703, 0x2000, SWAP_RATES),
         device(0x3c20, 0x3d21, RESET_INTERFACE_ON_RESTART or INTERFACE_DELAY),
         device(0x413c, 0xa506, SKIP_RATE_READBACK),
         device(0x84ef, 0x002a, GENERIC_IMPLICIT_FEEDBACK),
@@ -166,7 +199,7 @@ internal object UsbAudioQuirks {
         vendor(0x20b1, RAW_DSD),
         vendor(0x21ed, RAW_DSD),
         vendor(0x22d9, RAW_DSD),
-        vendor(0x23ba, CONTROL_DELAY_20MS or INTERFACE_DELAY or RAW_DSD),
+        vendor(0x23ba, CONTROL_DELAY_20MS or INTERFACE_DELAY or RAW_DSD or SKIP_FIRST_FEEDBACK),
         vendor(0x25ce, RAW_DSD),
         vendor(0x2622, RAW_DSD),
         vendor(0x2708, 0),
@@ -203,6 +236,33 @@ internal object UsbAudioQuirks {
             else -> false
         }
     }
+
+    /**
+     * The rates one alternate setting really runs, for interfaces whose clock lists rates that belong to another
+     * alternate setting (format.c focusrite_valid_sample_rate and s1810c_valid_sample_rate). Null when all are real.
+     */
+    fun alternateRates(
+        vendorId: Int,
+        productId: Int,
+        alternateSetting: Int,
+        alternateCount: Int,
+        /** From Focusrite's longer format descriptor. */
+        declaredMaximumRate: Int?,
+        validAlternatesReadable: Boolean,
+    ): Set<Int>? {
+        if (vendorId == 0x194f && productId in PRESONUS_STUDIO_18) return ratePairs.getOrNull(alternateSetting - 1)
+        if (vendorId != 0x1235) return null
+        if (declaredMaximumRate != null) {
+            val index = ratePairs.indexOfFirst { declaredMaximumRate in it }
+            if (index < 0) return null
+            return if (validAlternatesReadable) ratePairs[index] else ratePairs.take(index + 1).flatten().toSet()
+        }
+        if (!validAlternatesReadable || alternateCount <= 2) return null
+        return ratePairs.getOrNull(alternateSetting - 1)
+    }
+
+    private val ratePairs = listOf(setOf(44_100, 48_000), setOf(88_200, 96_000), setOf(176_400, 192_000))
+    private val PRESONUS_STUDIO_18 = setOf(0x010c, 0x010d, 0x0107)
 
     /** Playback endpoints whose clock follows a fixed capture endpoint (implicit.c's playback_implicit_fb_quirks). */
     fun fixedImplicitFeedback(vendorId: Int, productId: Int): Pair<Int, Int>? =

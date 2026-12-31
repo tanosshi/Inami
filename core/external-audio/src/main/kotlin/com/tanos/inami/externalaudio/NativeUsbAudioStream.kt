@@ -30,10 +30,14 @@ internal class NativeUsbAudioStream(
     private val released = AtomicBoolean(false)
     private val idleScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val handleLock = Any()
+    /** Held while talking to the DAC's clock, which can take a second, so the engine is not freed meanwhile. */
+    private val clockLock = Any()
     private var idleJob: Job? = null
     private var writesSinceDiagnostics = 0
     private var lastStats = UsbDirectStreamStats()
     private var lastClockRepairs = 0L
+    /** The wrong rate this DAC reports even right after its clock was set; 0 when it reports correctly. */
+    @Volatile private var misreportedRateHz = settledReadback(initialHandle)
 
     @Volatile private var handle: Long = initialHandle
     @Volatile private var idleReleased = false
@@ -119,12 +123,14 @@ internal class NativeUsbAudioStream(
             handle = 0L
             current
         }
-        if (live != 0L && onPark(this, live)) {
+        val isParked = synchronized(clockLock) {
+            live != 0L && onPark(this, live).also { kept -> if (!kept) Native.nativeRelease(live) }
+        }
+        if (isParked) {
             onState(ExternalAudioConnectionState.PAUSED, finalStats)
             idleScope.cancel()
             return
         }
-        if (live != 0L) Native.nativeRelease(live)
         onState(ExternalAudioConnectionState.READY, finalStats)
         onRelease(this)
         idleScope.cancel()
@@ -132,9 +138,11 @@ internal class NativeUsbAudioStream(
 
     override fun positionUs(): Long {
         if (released.get()) return 0L
-        val live = synchronized(handleLock) { handle }
-        if (live == 0L) return positionBaseUs
-        val frames = Native.nativePositionFrames(live).coerceAtLeast(0L)
+        val frames = synchronized(handleLock) {
+            val live = handle
+            if (live == 0L) return positionBaseUs
+            Native.nativePositionFrames(live).coerceAtLeast(0L)
+        }
         return positionBaseUs + frames * 1_000_000L / outputSampleRateHz
     }
 
@@ -150,9 +158,11 @@ internal class NativeUsbAudioStream(
 
     override fun stats(): UsbDirectStreamStats {
         if (released.get()) return UsbDirectStreamStats()
-        val live = synchronized(handleLock) { handle }
-        if (live == 0L) return lastStats
-        val values = Native.nativeStats(live)
+        val values = synchronized(handleLock) {
+            val live = handle
+            if (live == 0L) return lastStats
+            Native.nativeStats(live)
+        }
         fun value(index: Int): Long = values.getOrElse(index) { 0 }
         val stats = UsbDirectStreamStats(
             writtenFrames = value(Native.STAT_WRITTEN),
@@ -191,16 +201,21 @@ internal class NativeUsbAudioStream(
      * Reads the DAC's clock after a suspend and puts it back on the stream's rate. A stale clock plays the file at
      * the wrong speed, so the caller must not report bit-perfect delivery while the readback disagrees.
      */
-    fun verifyClock(): DacClockReport {
+    fun verifyClock(): DacClockReport = synchronized(clockLock) { verifyClockLocked() }
+
+    private fun verifyClockLocked(): DacClockReport {
         val expected = outputSampleRateHz
         val live = synchronized(handleLock) { if (released.get() || idleReleased) 0L else handle }
         if (live == 0L) return DacClockReport(expected, 0, repaired = false)
         val readback = Native.nativeClockReadback(live)
-        if (readback <= 0 || readback == expected) {
+        if (readback == expected) misreportedRateHz = 0
+        // Programming the clock interrupts the sound. A DAC that never reports its rate correctly keeps playing.
+        if (readback <= 0 || readback == expected || readback == misreportedRateHz) {
             return DacClockReport(expected, readback.coerceAtLeast(0), repaired = false)
         }
         val repairedRate = Native.nativeRepairClock(live)
         if (repairedRate == 0) return DacClockReport(expected, 0, repaired = true, error = -1)
+        if (repairedRate > 0 && repairedRate != expected) misreportedRateHz = repairedRate
         val after = if (repairedRate > 0) repairedRate else Native.nativeClockReadback(live)
         return DacClockReport(
             expectedHz = expected,
@@ -221,6 +236,12 @@ internal class NativeUsbAudioStream(
         Native.nativeSetVolume(fresh, volume)
         lastStats = UsbDirectStreamStats()
         lastClockRepairs = 0L
+        misreportedRateHz = settledReadback(fresh)
+    }
+
+    private fun settledReadback(handle: Long): Int {
+        val readback = Native.nativeStats(handle).getOrElse(Native.STAT_CLOCK_READBACK) { 0L }.toInt()
+        return if (readback == request.plan.outputRateHz) 0 else readback
     }
 
     private fun scheduleIdleRelease() {
@@ -248,7 +269,7 @@ internal class NativeUsbAudioStream(
             current
         }
         positionBaseUs = position
-        Native.nativeRelease(live)
+        synchronized(clockLock) { Native.nativeRelease(live) }
         onIdleReleased(this)
         onState(ExternalAudioConnectionState.PAUSED, finalStats)
     }

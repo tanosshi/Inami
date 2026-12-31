@@ -117,7 +117,7 @@ private:
  * destination has at least the source resolution: integers are widened by left shift and floats
  * are scaled by an exact power of two then rounded half-to-even (lrint), which recovers the original
  * integers produced by FFmpeg, MediaCodec and Media3's ToFloatPcmAudioProcessor bit for bit.
- * Narrowing uses TPDF dither. `inexact` counts samples that could not be carried losslessly so the
+ * Samples that do not fit, integer or float, get TPDF dither. `inexact` counts samples that could not be carried losslessly so the
  * UI can report whether the stream is really bit-perfect.
  */
 class PcmPacker {
@@ -151,7 +151,7 @@ public:
                     value = rescale(read_s32(p), 32, bits, channel, inexact);
                     break;
                 case SourceEncoding::kFloat:
-                    value = from_float(read_f32(p), inexact);
+                    value = from_float(read_f32(p), channel, inexact);
                     break;
             }
             write_slot(out + i * static_cast<size_t>(slot_.bytes), value, slot_);
@@ -217,11 +217,14 @@ private:
         return clamp_to_bits(std::llrint(scaled), target_bits);
     }
 
-    int64_t from_float(float sample, int64_t& inexact) const {
+    int64_t from_float(float sample, int channel, int64_t& inexact) {
         const float clean = std::isfinite(sample) ? sample : 0.0f;
         const double scaled = static_cast<double>(clean) * float_scale_;
-        const double rounded = std::nearbyint(scaled);
-        if (rounded != scaled) ++inexact;
+        double rounded = std::nearbyint(scaled);
+        if (rounded != scaled) {
+            ++inexact;
+            if (slot_.valid_bits < 32) rounded = std::nearbyint(scaled + dither_.next(channel));
+        }
         const int64_t value = clamp_to_bits(static_cast<int64_t>(rounded), slot_.valid_bits);
         // +1.0f lands one step above full scale; that clip is expected, not a precision loss.
         if (value != static_cast<int64_t>(rounded) && clean < 1.0f && clean > -1.0f) ++inexact;

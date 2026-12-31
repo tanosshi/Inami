@@ -1096,6 +1096,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                     .sortedByDescending { rate in discovered.clockSourceRates[it.clockSourceId].orEmpty() }
                     .ifEmpty { listOf(null) }
                 var outcome: UsbAudioNativeBridge.NativeProbeResult? = null
+                var triedPath: UsbClockPath? = null
                 // A dual-crystal DAC may refuse the rate on one oscillator; try each clock path in turn.
                 for (path in paths) {
                     val attempt = UsbAudioNativeBridge.probe(
@@ -1113,13 +1114,14 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                     highSpeed = highSpeed ?: attempt.highSpeed
                     if (attempt.highSpeed != null) discovered = discovered.copy(highSpeed = attempt.highSpeed)
                     outcome = attempt
+                    triedPath = path
                     if (attempt.isochronousSubmissionVerified || !attempt.interfaceClaimed) break
                 }
                 val result = outcome ?: continue
                 claimedAny = claimedAny || result.interfaceClaimed
                 alternateAny = alternateAny || result.alternateSettingSelected
                 detached = detached || result.kernelDriverDetached
-                results += UsbAlternateProbe(format.interfaceNumber, format.alternateSetting, rate, result.code)
+                results += UsbAlternateProbe(format.interfaceNumber, format.alternateSetting, rate, result.code, triedPath)
                 if (result.code != 0 && firstFailure == null) firstFailure = result
                 if (result.code == -16 || result.code == -19) break
             }
@@ -1157,7 +1159,8 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         val rates = UsbOutputPlanner.supportedRates(capabilities, format)
             ?.filter { UsbOutputPlanner.fitsPacket(capabilities, format, it) }
             ?.sorted()
-            ?: return listOf(PROBE_RATES_HZ.first())
+            // Several clocks usually means one per rate family, and only trying both shows which is which.
+            ?: return if (format.clockPaths.size > 1) PROBE_RATES_HZ.take(2) else listOf(PROBE_RATES_HZ.first())
         if (rates.isEmpty()) return emptyList()
         if ((capabilities.quirkFlags and UsbAudioQuirks.VALIDATE_RATES) != 0) return rates
         return listOf(44_100, 48_000).mapNotNull { anchor ->

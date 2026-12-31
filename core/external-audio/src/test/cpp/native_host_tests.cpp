@@ -168,6 +168,53 @@ void test_feedback_decoding() {
     }
 }
 
+void test_faulty_feedback() {
+    using inami::usb::FeedbackDecoder;
+    auto feed = [](FeedbackDecoder& decoder, double frames) {
+        const auto raw = static_cast<uint32_t>(std::llround(frames * 65536));
+        const uint8_t data[4] = {static_cast<uint8_t>(raw), static_cast<uint8_t>(raw >> 8),
+                                 static_cast<uint8_t>(raw >> 16), static_cast<uint8_t>(raw >> 24)};
+        return static_cast<double>(decoder.decode(data, 4)) / 65536;
+    };
+    auto near = [](double a, double b, double by) { return std::abs(a - b) < by; };
+    {
+        // A bad first value must not decide the layout for the rest of the stream.
+        FeedbackDecoder decoder;
+        decoder.configure(48000, 8000, 1);
+        feed(decoder, 12.0);
+        feed(decoder, 6.001);
+        EXPECT(near(feed(decoder, 6.001), 6.001, 0.001));
+    }
+    {
+        FeedbackDecoder decoder;
+        decoder.configure(44100, 8000, 1, {.tenor = true});
+        EXPECT(near(feed(decoder, 5.5125), 5.5125, 0.001));
+        EXPECT(near(feed(decoder, 6.5125), 5.5125, 0.07));
+        EXPECT(near(feed(decoder, 4.5125), 5.5125, 0.07));
+    }
+    {
+        FeedbackDecoder decoder;
+        decoder.configure(48000, 1000, 1, {.snap = true});
+        EXPECT(near(feed(decoder, 49.0), 48.0, 0.0001));
+        EXPECT(near(feed(decoder, 48.02), 48.02, 0.001));
+    }
+    {
+        FeedbackDecoder decoder;
+        decoder.configure(48000, 8000, 1, {.skip = 2});
+        EXPECT(feed(decoder, 5.0) == 0);
+        EXPECT(feed(decoder, 5.0) == 0);
+        EXPECT(near(feed(decoder, 6.0), 6.0, 0.0001));
+    }
+}
+
+void test_transfers_cover_time() {
+    using inami::usb::packets_per_transfer;
+    EXPECT(packets_per_transfer(8, 1000) == 8);
+    EXPECT(packets_per_transfer(8, 4000) == 8);
+    EXPECT(packets_per_transfer(8, 8000) == 16);
+    EXPECT(packets_per_transfer(64, 8000) == 64);
+}
+
 void test_implicit_feedback_sizing() {
     // Capture at 44.1 kHz on high speed delivers 5 or 6 frames per microframe; 8 packets carry 44 or 45 frames.
     const int64_t q16 = inami::usb::implicit_feedback_q16(44, 8, 8000, 8000);
@@ -248,6 +295,21 @@ void test_channel_mixing() {
     EXPECT(out[0] == 0.25f && out[1] == 0.25f);
     mixer.configure(2, 2);
     EXPECT(!mixer.active());
+    for (int channels = 3; channels <= 8; ++channels) {
+        mixer.configure(channels, 2);
+        for (int only = 0; only < channels; ++only) {
+            float in[8]{};
+            in[only] = 1.0f;
+            mixer.mix(in, out, 1);
+            const bool lfe = channels >= 6 && only == 3;
+            EXPECT((out[0] + out[1] > 0.0f) == !lfe);
+        }
+    }
+    float wide[20];
+    mixer.configure(2, 20);
+    const float stereo[2] = {0.25f, -0.5f};
+    mixer.mix(stereo, wide, 1);
+    EXPECT(wide[0] == 0.25f && wide[1] == -0.5f && wide[2] == 0.0f && wide[19] == 0.0f);
 }
 
 void test_ring_buffer() {
@@ -276,6 +338,8 @@ int main() {
     test_rate_fits_matches_packet_limit();
     test_feedback_decoding();
     test_implicit_feedback_sizing();
+    test_faulty_feedback();
+    test_transfers_cover_time();
     test_dop_markers_alternate_across_gaps();
     test_channel_mixing();
     test_ring_buffer();

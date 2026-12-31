@@ -20,38 +20,54 @@ object UsbOutputPlanner {
     ): UsbOutputPlan? {
         if (request.channelCount !in 1..8 || request.sampleRateHz <= 0 || targetRateHz <= 0) return null
         val eligible = capabilities.formats.filter { !request.dop || it.bitDepth >= 24 }
-        val exact = eligible.filter { it.channelCount == request.channelCount }
-        // Without a matching layout, surround and mono are mixed to the DAC's stereo output. DoP must never be mixed.
-        val channels = if (exact.isEmpty() && allowChannelMixing && !request.dop) {
-            eligible.filter { it.channelCount == 2 }
-        } else {
-            exact
-        }
-        val candidates = rankFormats(channels, request)
-        if (candidates.isEmpty()) return null
-        val withinCap = { rate: Int -> maxRateHz == null || rate <= maxRateHz }
+        val target = Target(capabilities, request, targetRateHz, allowResampling, maxRateHz)
+        planOn(target, eligible.filter { it.channelCount == request.channelCount })?.let { return it }
+        // Without a matching layout that works, surround and mono are mixed to the DAC's stereo output, or to the first
+        // pair of an audio interface that only has wider ones. DoP must never be mixed.
+        if (!allowChannelMixing || request.dop) return null
+        val byWidth = eligible.filter { it.channelCount >= 2 && it.channelCount != request.channelCount }
+            .groupBy { it.channelCount }
+            .toSortedMap()
+            .values
+        // Interfaces give up channels at high rates, so the narrowest layout may not run the song's own rate.
+        return byWidth.firstNotNullOfOrNull { nativePlan(target, rankFormats(it, request)) }
+            ?: byWidth.firstNotNullOfOrNull { planOn(target, it) }
+    }
 
-        if (withinCap(targetRateHz)) {
-            candidates.firstOrNull { runsNatively(capabilities, it, targetRateHz) }?.let { format ->
-                return UsbOutputPlan(
-                    format,
-                    request.sampleRateHz,
-                    targetRateHz,
-                    clockPathFor(capabilities, format, targetRateHz),
-                    request.channelCount,
-                )
-            }
-        }
+    private class Target(
+        val capabilities: UsbAudioCapabilities,
+        val request: UsbPcmRequest,
+        val rateHz: Int,
+        val allowResampling: Boolean,
+        val maxRateHz: Int?,
+    ) {
+        fun allows(rateHz: Int): Boolean = maxRateHz == null || rateHz <= maxRateHz
 
-        if (!allowResampling || request.dop) return null
-        for (format in candidates) {
-            val rates = supportedRates(capabilities, format)
-                ?.filter { withinCap(it) && runsNatively(capabilities, format, it) }
+        fun planFor(format: UsbAudioFormat, outputRateHz: Int) = UsbOutputPlan(
+            format,
+            request.sampleRateHz,
+            outputRateHz,
+            clockPathFor(capabilities, format, outputRateHz),
+            request.channelCount,
+        )
+    }
+
+    private fun nativePlan(target: Target, candidates: List<UsbAudioFormat>): UsbOutputPlan? {
+        if (!target.allows(target.rateHz)) return null
+        return candidates.firstOrNull { runsNatively(target.capabilities, it, target.rateHz) }
+            ?.let { target.planFor(it, target.rateHz) }
+    }
+
+    private fun planOn(target: Target, formats: List<UsbAudioFormat>): UsbOutputPlan? {
+        val candidates = rankFormats(formats, target.request)
+        nativePlan(target, candidates)?.let { return it }
+        if (!target.allowResampling || target.request.dop) return null
+        return candidates.firstNotNullOfOrNull { format ->
+            val rates = supportedRates(target.capabilities, format)
+                ?.filter { target.allows(it) && runsNatively(target.capabilities, format, it) }
                 .orEmpty()
-            val rate = bestResampleRate(targetRateHz, rates) ?: continue
-            return UsbOutputPlan(format, request.sampleRateHz, rate, clockPathFor(capabilities, format, rate), request.channelCount)
+            bestResampleRate(target.rateHz, rates)?.let { target.planFor(format, it) }
         }
-        return null
     }
 
     fun runsNatively(capabilities: UsbAudioCapabilities, format: UsbAudioFormat, rateHz: Int): Boolean {
@@ -73,7 +89,8 @@ object UsbOutputPlanner {
             return STANDARD_RATES_HZ.filter { it in range }.toSet() + setOf(range.first, range.last)
         }
         val clocked = format.clockPaths.flatMap { capabilities.clockSourceRates[it.clockSourceId].orEmpty() }.toSet()
-        return clocked.ifEmpty { null }
+        val limits = format.alternateRatesHz ?: return clocked.ifEmpty { null }
+        return if (clocked.isEmpty()) limits else clocked.intersect(limits).ifEmpty { clocked }
     }
 
     fun bestResampleRate(sourceRateHz: Int, rates: Collection<Int>): Int? {
@@ -102,7 +119,16 @@ object UsbOutputPlanner {
 
     private fun clockPathFor(capabilities: UsbAudioCapabilities, format: UsbAudioFormat, rateHz: Int): UsbClockPath? =
         format.clockPaths.firstOrNull { rateHz in capabilities.clockSourceRates[it.clockSourceId].orEmpty() }
+            ?: capabilities.probedClockPath(format, rateHz)
             ?: format.clockPaths.firstOrNull()
+
+    /** For DACs that do not report their rates: the clock that ran this rate family during the silent probe. */
+    private fun UsbAudioCapabilities.probedClockPath(format: UsbAudioFormat, rateHz: Int): UsbClockPath? =
+        alternateProbes.firstOrNull {
+            it.passed && it.clockPath in format.clockPaths &&
+                it.interfaceNumber == format.interfaceNumber && it.alternateSetting == format.alternateSetting &&
+                (it.sampleRateHz % 11_025 == 0) == (rateHz % 11_025 == 0)
+        }?.clockPath
 
     /** Same packet arithmetic as the native engine (usb_packet_math.h), on the bus speed the probe saw. */
     fun fitsPacket(capabilities: UsbAudioCapabilities, format: UsbAudioFormat, rateHz: Int): Boolean =

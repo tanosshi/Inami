@@ -199,6 +199,22 @@ class OutputHandoverTest {
         assertEquals(1, prepared)
     }
 
+    @Test
+    fun onlyPacketErrorsCloseTogetherGiveUpTheDac() {
+        var failures = 0
+        val output = UsbDirectAudioOutput(dac, false, false, null, CoroutineScope(Dispatchers.Unconfined)) { failures++; true }
+        fun lose(packets: Long, every: Duration) {
+            ShadowSystemClock.advanceBy(every)
+            dac.packetErrors += packets
+            dac.playedFrames = dac.writtenFrames
+            output.write(ByteBuffer.allocateDirect(BYTES_PER_FRAME), 1, 0)
+        }
+        repeat(200) { lose(packets = 1, every = Duration.ofSeconds(1)) }
+        assertEquals("a packet lost now and then", 0, failures)
+        repeat(4) { lose(packets = 20, every = Duration.ofMillis(100)) }
+        assertEquals(1, failures)
+    }
+
     /** Takes sound until its buffer is full and plays it as the test's clock moves. */
     private class FakeStream : ExternalAudioStream {
         var capacityFrames = CAPACITY_FRAMES
@@ -206,6 +222,7 @@ class OutputHandoverTest {
         var playedFrames = 0L
         var stalled = false
         var stalledSeen = false
+        var packetErrors = 0L
         /** The DAC was handed back while paused and is not there any more. */
         var gone = false
         var hardwareRateHz = RATE
@@ -246,7 +263,7 @@ class OutputHandoverTest {
         override fun positionUs() = if (released) 0L else playedFrames * 1_000_000L / RATE
         override fun isStalled() = stalled.also { if (it) stalledSeen = true }
         override fun isDrained() = playedFrames == writtenFrames
-        override fun stats() = UsbDirectStreamStats()
+        override fun stats() = UsbDirectStreamStats(packetErrorCount = packetErrors)
     }
 
     private companion object {

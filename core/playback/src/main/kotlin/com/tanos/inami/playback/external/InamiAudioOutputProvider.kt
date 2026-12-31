@@ -51,6 +51,11 @@ internal class InamiAudioOutputProvider(
     override fun getFormatSupport(
         formatConfig: AudioOutputProvider.FormatConfig,
     ): AudioOutputProvider.FormatSupport {
+        // With an HDMI receiver attached, Android would take undecoded Dolby or DTS there instead of to the DAC.
+        // Refused here, the song is decoded and reaches the DAC as PCM.
+        if (formatConfig.format.sampleMimeType != MimeTypes.AUDIO_RAW && allowDirectOutput() && coordinator.directOutputExpected()) {
+            return AudioOutputProvider.FormatSupport.UNSUPPORTED
+        }
         val decision = directDecision(formatConfig) ?: return androidProvider.getFormatSupport(formatConfig)
         return when (decision) {
             is ExternalAudioRouteDecision.Android -> androidProvider.getFormatSupport(formatConfig)

@@ -150,10 +150,13 @@ int submit_silence_probe(int fd, const std::vector<jint>& config, int sample_rat
         void* completed = nullptr;
         if (ioctl(fd, USBDEVFS_REAPURBNDELAY, &completed) == 0 && completed == urb) {
             if (urb->status != 0) return urb->status;
+            // The first packets after selecting an alternate setting may miss their slot on the bus.
+            int failure = 0;
             for (int packet = 0; packet < kProbePacketCount; ++packet) {
-                if (urb->iso_frame_desc[packet].status != 0) return urb->iso_frame_desc[packet].status;
+                if (urb->iso_frame_desc[packet].status == 0) return 0;
+                failure = urb->iso_frame_desc[packet].status;
             }
-            return 0;
+            return failure;
         }
         if (errno != EAGAIN && errno != EINTR) return inami::usb::negative_errno();
     }

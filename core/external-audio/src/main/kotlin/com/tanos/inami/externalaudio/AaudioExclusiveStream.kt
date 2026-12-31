@@ -4,6 +4,9 @@ import android.os.Build
 import com.tanos.inami.externalaudio.AaudioNativeBridge as Native
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /**
  * An exclusive AAudio stream on the phone's own output, so the internal jack or a USB-C dongle bypasses Android's
@@ -15,6 +18,8 @@ class AaudioExclusiveStream internal constructor(
     private val encoding: UsbPcmEncoding,
 ) : ExternalAudioStream {
     private val released = AtomicBoolean(false)
+    /** Calls share it and only release waits for them, because a write can block for a while. */
+    private val handleLock = ReentrantReadWriteLock()
 
     override val sampleRateHz: Int get() = grant.sampleRateHz
     override val outputSampleRateHz: Int get() = grant.sampleRateHz
@@ -25,17 +30,17 @@ class AaudioExclusiveStream internal constructor(
     override val isReleased: Boolean get() = released.get()
 
     override fun play() {
-        if (!released.get()) Native.play(handle)
+        whileOpen { Native.play(handle) }
     }
 
     override fun pause() {
-        if (!released.get()) Native.pause(handle)
+        whileOpen { Native.pause(handle) }
     }
 
     override fun write(buffer: ByteBuffer): Int {
-        if (released.get()) throw ExternalAudioStreamException(ExternalAudioError.DeviceDetached)
-        if (!buffer.hasRemaining()) return 0
-        val frames = Native.write(handle, buffer)
+        if (!buffer.hasRemaining() && !released.get()) return 0
+        val frames = whileOpen { Native.write(handle, buffer) }
+            ?: throw ExternalAudioStreamException(ExternalAudioError.DeviceDetached)
         if (frames < 0) {
             val error = if (frames == ENODEV) {
                 ExternalAudioError.DeviceDetached
@@ -50,34 +55,34 @@ class AaudioExclusiveStream internal constructor(
     }
 
     override fun flush() {
-        if (!released.get()) Native.flush(handle)
+        whileOpen { Native.flush(handle) }
     }
 
     override fun drain() {
-        if (!released.get()) Native.drain(handle)
+        whileOpen { Native.drain(handle) }
     }
 
     override fun setVolume(volume: Float) {
-        if (!released.get()) Native.setVolume(handle, volume)
+        whileOpen { Native.setVolume(handle, volume) }
     }
 
     override fun release() {
-        if (!released.compareAndSet(false, true)) return
-        Native.release(handle)
+        handleLock.write {
+            if (released.compareAndSet(false, true)) Native.release(handle)
+        }
     }
 
     override fun positionUs(): Long {
-        if (released.get()) return 0
-        return Native.positionFrames(handle) * 1_000_000L / outputSampleRateHz
+        val frames = whileOpen { Native.positionFrames(handle) } ?: return 0
+        return frames * 1_000_000L / outputSampleRateHz
     }
 
-    override fun isStalled(): Boolean = !released.get() && Native.isStalled(handle)
+    override fun isStalled(): Boolean = whileOpen { Native.isStalled(handle) } ?: false
 
     override fun isDrained(): Boolean = released.get()
 
     override fun stats(): UsbDirectStreamStats {
-        if (released.get()) return UsbDirectStreamStats()
-        val values = Native.stats(handle)
+        val values = whileOpen { Native.stats(handle) } ?: return UsbDirectStreamStats()
         fun value(index: Int): Long = values.getOrElse(index) { 0 }
         return UsbDirectStreamStats(
             writtenFrames = value(STAT_WRITTEN),
@@ -89,6 +94,9 @@ class AaudioExclusiveStream internal constructor(
             clockReadbackRateHz = value(STAT_RATE).toInt(),
         )
     }
+
+    private inline fun <T> whileOpen(action: () -> T): T? =
+        handleLock.read { if (released.get()) null else action() }
 
     private companion object {
         const val ENODEV = -19

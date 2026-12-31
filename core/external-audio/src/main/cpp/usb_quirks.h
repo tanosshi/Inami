@@ -14,7 +14,13 @@ constexpr int kIgnoreClockSource = 1 << 7;
 constexpr int kFixedRate = 1 << 8;
 constexpr int kInterfaceFirst = 1 << 10;
 constexpr int kTxLengthPrefix = 1 << 15;
+constexpr int kResetInterfaceOnRestart = 1 << 16;
 constexpr int kKeepInterfaceOnRateChange = 1 << 17;
+constexpr int kSwapRates = 1 << 18;
+constexpr int kTenorFeedback = 1 << 19;
+constexpr int kSnapFeedback = 1 << 20;
+constexpr int kSkipFirstFeedback = 1 << 21;
+constexpr int kSlowClock = 1 << 22;
 
 }
 

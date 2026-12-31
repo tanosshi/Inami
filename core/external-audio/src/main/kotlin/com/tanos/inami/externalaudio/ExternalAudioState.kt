@@ -57,6 +57,8 @@ data class UsbAudioFormat(
     val feedbackInterval: Int = 0,
     val implicitFeedback: UsbImplicitFeedback? = null,
     val sampleRateControl: Boolean = true,
+    /** The rates this alternate setting really runs, when its clock also lists rates of other ones. */
+    val alternateRatesHz: Set<Int>? = null,
 ) {
     val clockSourceId: Int? get() = clockPaths.firstOrNull()?.clockSourceId
 
@@ -104,6 +106,8 @@ data class UsbAlternateProbe(
     val alternateSetting: Int,
     val sampleRateHz: Int,
     val code: Int,
+    /** The clock this rate was tried on last: the one that ran it when the probe passed. */
+    val clockPath: UsbClockPath? = null,
 ) {
     val passed: Boolean get() = code == 0
 }

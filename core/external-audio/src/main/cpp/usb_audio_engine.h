@@ -116,8 +116,14 @@ private:
     size_t write_direct(const uint8_t* source, size_t frames);
     size_t write_processed(const uint8_t* source, size_t frames);
     void push_float(const float* samples, size_t frames);
+    void hold_resampler_tail();
+    bool continue_after_drain();
+    size_t read_tail(uint8_t* destination, size_t bytes);
+    bool tail_pending() const;
     void apply_output_gain(uint8_t* data, size_t frames);
     void transfer_loop();
+    bool prepare_streaming();
+    int restart_interface();
     bool should_stream() const;
     void fill_slot(UrbSlot& slot, bool deliver_audio);
     void fill_silence(uint8_t* destination, size_t bytes);
@@ -144,6 +150,7 @@ private:
     int feedback_packet_bytes_ = 0;
     int intervals_per_second_ = 1000;
     int microframes_per_interval_ = 1;
+    int packets_per_urb_ = 8;
     bool high_speed_ = false;
     int output_frame_bytes_ = 0;
     int input_frame_bytes_ = 0;
@@ -164,6 +171,12 @@ private:
     SampleRateConverter resampler_;
     PcmRingBuffer ring_;
     std::mutex writer_mutex_;
+    // The resampler's last output, played after the ring: the ring is usually full when a song ends.
+    mutable std::mutex tail_mutex_;
+    std::vector<uint8_t> tail_;
+    size_t tail_offset_ = 0;
+    // Guarded by writer_mutex_: soxr was told that the song ended and takes no input until it is cleared.
+    bool resampler_ended_ = false;
     std::vector<uint8_t> pack_scratch_;
     std::vector<float> float_input_;
     std::vector<float> float_output_;
@@ -180,7 +193,8 @@ private:
     bool capture_claimed_ = false;
     bool capture_detached_ = false;
 
-    float applied_volume_ = 1.0f;
+    // Double, because in single precision the glide stops just short of full volume and never is bit-perfect again.
+    double applied_volume_ = 1.0;
 
     std::vector<uint8_t> last_output_frame_;
     bool last_frame_valid_ = false;
@@ -188,6 +202,8 @@ private:
     int fade_out_frames_remaining_ = 0;
     int fade_in_frames_remaining_ = 0;
     bool hole_active_ = false;
+    // Transfer thread only: streaming stopped on a DAC that must be set up again before it plays.
+    bool interface_reset_due_ = false;
     int64_t underrun_episodes_ = 0;
 
     // Clock control traffic is rare and must never block the transfer thread, which never takes this lock.
@@ -217,8 +233,11 @@ private:
     std::atomic<int64_t> drift_ppm_{0};
     std::atomic<int64_t> inexact_samples_{0};
     std::atomic<int64_t> last_completion_ns_{0};
+    // When transfers were last due to start; 0 while none are.
+    std::atomic<int64_t> streaming_since_ns_{0};
     std::atomic<int64_t> last_error_{0};
     std::atomic<int64_t> clock_repairs_{0};
+    std::atomic<int> settled_readback_{0};
 };
 
 }

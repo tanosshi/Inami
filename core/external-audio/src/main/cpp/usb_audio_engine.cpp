@@ -101,6 +101,7 @@ int UsbAudioEngine::initialize() {
     high_speed_ = usb::is_high_speed(fd_);
     intervals_per_second_ = usb::intervals_per_second(high_speed_, config_.interval);
     microframes_per_interval_ = high_speed_ ? std::max(1, 8000 / intervals_per_second_) : 1;
+    packets_per_urb_ = usb::packets_per_transfer(config_.packets_per_urb, intervals_per_second_);
     length_prefix_ = quirks & usb::quirk::kTxLengthPrefix;
     max_packet_bytes_ = usb::payload_bytes(config_.maximum_packet_size);
     feedback_packet_bytes_ = usb::payload_bytes(config_.feedback_maximum_packet_size);
@@ -118,7 +119,11 @@ int UsbAudioEngine::initialize() {
     }
     pacer_.configure(config_.output_rate, intervals_per_second_, max_frames_per_packet_);
     output_dither_.configure(config_.channels);
-    feedback_decoder_.configure(config_.output_rate, intervals_per_second_, microframes_per_interval_);
+    usb::FeedbackDecoder::Faults faults;
+    faults.tenor = quirks & usb::quirk::kTenorFeedback;
+    faults.snap = quirks & usb::quirk::kSnapFeedback;
+    faults.skip = (quirks & usb::quirk::kSkipFirstFeedback) ? 4 : 0;
+    feedback_decoder_.configure(config_.output_rate, intervals_per_second_, microframes_per_interval_, faults);
 
     resampling_ = config_.source_rate != config_.output_rate;
     if (resampling_ && !resampler_.configure(config_.source_rate, config_.output_rate, config_.channels,
@@ -174,7 +179,7 @@ int UsbAudioEngine::initialize() {
         }
     }
 
-    const int packets = std::clamp(config_.packets_per_urb, 2, 64);
+    const int packets = packets_per_urb_;
     const int urbs = std::clamp(config_.urb_count, 4, 32);
     for (int index = 0; index < urbs; ++index) {
         auto slot = std::make_unique<UrbSlot>();
@@ -207,6 +212,7 @@ int UsbAudioEngine::initialize() {
                                   float_output_.size() / static_cast<size_t>(config_.channels) *
                                       static_cast<size_t>(output_frame_bytes_)));
 
+    settled_readback_.store(clock_outcome_.readback_rate);
     running_.store(true);
     last_completion_ns_.store(now_ns());
     transfer_thread_ = std::thread(&UsbAudioEngine::transfer_loop, this);
@@ -232,7 +238,7 @@ int UsbAudioEngine::setup_implicit_feedback() {
     }
     capture_intervals_per_second_ = usb::intervals_per_second(high_speed_, config_.implicit_interval);
     const int packet_bytes = usb::payload_bytes(config_.implicit_maximum_packet_size);
-    const int packets = std::clamp(config_.packets_per_urb, 2, 64);
+    const int packets = usb::packets_per_transfer(config_.packets_per_urb, capture_intervals_per_second_);
     for (int index = 0; index < kCaptureUrbCount; ++index) {
         auto slot = std::make_unique<CaptureSlot>();
         slot->data.resize(static_cast<size_t>(packets) * static_cast<size_t>(packet_bytes));
@@ -249,7 +255,7 @@ int UsbAudioEngine::setup_implicit_feedback() {
 
 int UsbAudioEngine::prefill_frames() const {
     const int ring_frames = static_cast<int>(ring_.capacity() / static_cast<size_t>(output_frame_bytes_));
-    const int urb_frames = static_cast<int>(slots_.size()) * std::clamp(config_.packets_per_urb, 2, 64) *
+    const int urb_frames = static_cast<int>(slots_.size()) * packets_per_urb_ *
         std::max(1, config_.output_rate / intervals_per_second_);
     return std::min(ring_frames / 2, std::max(config_.output_rate / 25, urb_frames / 2));
 }
@@ -258,6 +264,7 @@ int64_t UsbAudioEngine::write(const uint8_t* source, size_t length) {
     if (!running_.load()) return last_error_.load() != 0 ? last_error_.load() : -ENODEV;
     if (source == nullptr || length == 0) return 0;
     std::lock_guard<std::mutex> lock(writer_mutex_);
+    if (!continue_after_drain()) return 0;
     drained_.store(false);
     const size_t frames = length / static_cast<size_t>(input_frame_bytes_);
     const size_t consumed = resampling_ || mixer_.active() ? write_processed(source, frames) : write_direct(source, frames);
@@ -331,17 +338,17 @@ void UsbAudioEngine::push_float(const float* samples, size_t frames) {
 // milliseconds instead of after the whole buffer. A short one-pole ramp keeps changes click-free.
 void UsbAudioEngine::apply_output_gain(uint8_t* data, size_t frames) {
     const float target = target_volume_.load();
-    if (target == 1.0f && applied_volume_ == 1.0f) return;
-    const float coefficient = std::min(1.0f, 1.0f / (0.005f * static_cast<float>(config_.output_rate)));
+    if (target == 1.0f && applied_volume_ == 1.0) return;
+    const double coefficient = std::min(1.0, 1.0 / (0.005 * config_.output_rate));
     const int channels = config_.channels;
     const size_t slot_bytes = static_cast<size_t>(config_.slot.bytes);
     for (size_t frame = 0; frame < frames; ++frame) {
         applied_volume_ += (target - applied_volume_) * coefficient;
-        if (std::abs(target - applied_volume_) < 1e-6f) applied_volume_ = target;
+        if (std::abs(target - applied_volume_) < 1e-6) applied_volume_ = target;
         for (int c = 0; c < channels; ++c) {
             uint8_t* sample = data + (frame * static_cast<size_t>(channels) + static_cast<size_t>(c)) * slot_bytes;
             int64_t value = 0;
-            if (applied_volume_ > 0.0f) {
+            if (applied_volume_ > 0.0) {
                 const double scaled = static_cast<double>(read_slot(sample, config_.slot)) * applied_volume_ +
                     output_dither_.next(c);
                 value = clamp_to_bits(std::llround(scaled), config_.slot.valid_bits);
@@ -349,7 +356,7 @@ void UsbAudioEngine::apply_output_gain(uint8_t* data, size_t frames) {
             write_slot(sample, value, config_.slot);
         }
     }
-    if (applied_volume_ != 1.0f) {
+    if (applied_volume_ != 1.0) {
         inexact_samples_.fetch_add(static_cast<int64_t>(frames * static_cast<size_t>(channels)));
     }
 }
@@ -369,12 +376,19 @@ void UsbAudioEngine::flush() {
     ring_.clear();
     epoch_.fetch_add(1);
     if (resampling_) resampler_.clear();
+    resampler_ended_ = false;
     draining_.store(false);
+    {
+        std::lock_guard<std::mutex> tail_lock(tail_mutex_);
+        tail_.clear();
+        tail_offset_ = 0;
+    }
     drained_.store(false);
     primed_.store(false);
     written_frames_.store(0);
     played_frames_.store(0);
     underruns_.store(0);
+    inexact_samples_.store(0);
     last_completion_ns_.store(now_ns());
     hole_active_ = false;
     fade_out_frames_remaining_ = 0;
@@ -384,18 +398,58 @@ void UsbAudioEngine::flush() {
 
 void UsbAudioEngine::drain() {
     std::lock_guard<std::mutex> lock(writer_mutex_);
-    if (resampling_) {
-        const size_t channels = static_cast<size_t>(config_.channels);
-        while (true) {
-            const size_t free_frames = ring_.free_space() / static_cast<size_t>(output_frame_bytes_);
-            const size_t produced = resampler_.drain(
-                float_output_.data(), std::min(free_frames, float_output_.size() / channels));
-            if (produced == 0) break;
-            push_float(float_output_.data(), produced);
-        }
+    if (resampling_ && !resampler_ended_) {
+        hold_resampler_tail();
+        resampler_ended_ = true;
     }
     draining_.store(true);
     primed_.store(true);
+}
+
+// Audio written after drain() without a flush belongs behind everything that is still waiting to be played.
+bool UsbAudioEngine::continue_after_drain() {
+    draining_.store(false);
+    if (!resampler_ended_) return true;
+    std::lock_guard<std::mutex> lock(tail_mutex_);
+    const size_t frame_bytes = static_cast<size_t>(output_frame_bytes_);
+    const size_t count = std::min(tail_.size() - tail_offset_, ring_.free_space() / frame_bytes * frame_bytes);
+    if (count > 0) ring_.write(tail_.data() + tail_offset_, count);
+    tail_offset_ += count;
+    if (tail_offset_ < tail_.size()) return false;
+    resampler_.clear();
+    resampler_ended_ = false;
+    return true;
+}
+
+void UsbAudioEngine::hold_resampler_tail() {
+    const size_t capacity = float_output_.size() / static_cast<size_t>(config_.channels);
+    std::vector<uint8_t> packed;
+    size_t frames = 0;
+    while (true) {
+        const size_t produced = resampler_.drain(float_output_.data(), capacity);
+        if (produced == 0) break;
+        packed.resize((frames + produced) * static_cast<size_t>(output_frame_bytes_));
+        packer_.quantize(float_output_.data(), packed.data() + frames * static_cast<size_t>(output_frame_bytes_), produced);
+        frames += produced;
+    }
+    if (frames == 0) return;
+    std::lock_guard<std::mutex> lock(tail_mutex_);
+    tail_ = std::move(packed);
+    tail_offset_ = 0;
+    written_frames_.fetch_add(static_cast<int64_t>(frames));
+}
+
+size_t UsbAudioEngine::read_tail(uint8_t* destination, size_t bytes) {
+    std::lock_guard<std::mutex> lock(tail_mutex_);
+    const size_t count = std::min(bytes, tail_.size() - tail_offset_);
+    if (count > 0) std::memcpy(destination, tail_.data() + tail_offset_, count);
+    tail_offset_ += count;
+    return count;
+}
+
+bool UsbAudioEngine::tail_pending() const {
+    std::lock_guard<std::mutex> lock(tail_mutex_);
+    return tail_offset_ < tail_.size();
 }
 
 void UsbAudioEngine::set_volume(float volume) {
@@ -407,8 +461,10 @@ int64_t UsbAudioEngine::buffered_frames() const {
 }
 
 bool UsbAudioEngine::stalled() const {
-    if (!should_stream() || in_flight_.load() == 0) return false;
-    return now_ns() - last_completion_ns_.load() > kStallTimeoutNs;
+    // Counted from when transfers were due, also when the phone refuses every one of them.
+    const int64_t since = streaming_since_ns_.load();
+    if (since == 0 || !should_stream()) return false;
+    return now_ns() - std::max(since, last_completion_ns_.load()) > kStallTimeoutNs;
 }
 
 std::vector<int64_t> UsbAudioEngine::stats() const {
@@ -430,12 +486,8 @@ std::vector<int64_t> UsbAudioEngine::stats() const {
         : feedback_slot_ != nullptr                     ? kFeedbackExplicit
                                                         : kFeedbackNone;
     values[kStatHighSpeed] = high_speed_ ? 1 : 0;
-    int readback = 0;
-    {
-        std::lock_guard<std::mutex> lock(clock_mutex_);
-        readback = clock_outcome_.readback_rate;
-    }
-    values[kStatClockReadbackRate] = readback;
+    // Not under clock_mutex_: a slow DAC holds that for a second, and the writer asks for stats.
+    values[kStatClockReadbackRate] = settled_readback_.load();
     values[kStatClockRepairs] = clock_repairs_.load();
     return values;
 }
@@ -454,7 +506,10 @@ int UsbAudioEngine::read_clock_rate_locked() {
 }
 
 int UsbAudioEngine::clock_readback_rate() {
+    // Some DACs hang when asked for their rate.
+    if (config_.clock.quirks & usb::quirk::kSkipRateReadback) return 0;
     std::lock_guard<std::mutex> lock(clock_mutex_);
+    usb::ControlDelayScope delays(config_.clock.quirks);
     return read_clock_rate_locked();
 }
 
@@ -469,6 +524,7 @@ int UsbAudioEngine::repair_clock() {
         return result;
     }
     clock_outcome_ = outcome;
+    settled_readback_.store(outcome.readback_rate);
     clock_repairs_.fetch_add(1);
     const int readback = outcome.readback_rate > 0 ? outcome.readback_rate : read_clock_rate_locked();
     return readback > 0 ? readback : config_.output_rate;
@@ -502,6 +558,7 @@ void UsbAudioEngine::fill_slot(UrbSlot& slot, bool deliver_audio) {
         size_t copied = 0;
         if (deliver_audio && bytes > 0) {
             copied = ring_.read(destination, bytes);
+            if (copied < bytes && draining_.load()) copied += read_tail(destination + copied, bytes - copied);
             const size_t copied_frames = copied / frame_bytes;
             if (copied < bytes && !draining_.load()) {
                 if (!hole_active_) {
@@ -663,6 +720,8 @@ void UsbAudioEngine::inspect_audio(UrbSlot& slot) {
         if (descriptor.status != 0) {
             packet_errors_.fetch_add(1);
             last_error_.store(descriptor.status);
+            // The bus moved on, so the lost frames still count as played time.
+            completed += descriptor.length > prefix ? descriptor.length - prefix : 0;
             continue;
         }
         if (descriptor.actual_length != 0 && descriptor.actual_length != descriptor.length) {
@@ -772,10 +831,43 @@ void UsbAudioEngine::forget_completed(void* completed) {
     }
 }
 
+int UsbAudioEngine::restart_interface() {
+    usb::ControlDelayScope delays(config_.clock.quirks);
+    int result = usb::set_alternate_setting(fd_, config_.interface_number, 0);
+    if (result == 0) {
+        result = usb::set_alternate_setting(fd_, config_.interface_number, config_.alternate_setting,
+                                            config_.clock.quirks);
+    }
+    // Selecting the alternate setting can put a class 1 endpoint back on its default rate.
+    if (result == 0) result = usb::configure_clock(fd_, clock_route_, config_.output_rate);
+    return result;
+}
+
+bool UsbAudioEngine::prepare_streaming() {
+    if (!should_stream()) {
+        if (streaming_since_ns_.exchange(0) != 0) {
+            interface_reset_due_ = config_.clock.quirks & usb::quirk::kResetInterfaceOnRestart;
+        }
+        return false;
+    }
+    if (interface_reset_due_) {
+        if (in_flight_.load() > 0 || feedback_in_flight_.load() || captures_in_flight_.load() > 0) return false;
+        const int result = restart_interface();
+        if (result != 0) {
+            last_error_.store(result);
+            running_.store(false);
+            return false;
+        }
+        interface_reset_due_ = false;
+    }
+    if (streaming_since_ns_.load() == 0) streaming_since_ns_.store(now_ns());
+    return true;
+}
+
 void UsbAudioEngine::transfer_loop() {
     setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), kUrgentAudioPriority);
     while (running_.load()) {
-        if (should_stream()) {
+        if (prepare_streaming()) {
             const bool deliver = playing_.load() && (primed_.load() || draining_.load());
             if (deliver) stream_started_.store(true);
             submit_capture();
@@ -787,7 +879,7 @@ void UsbAudioEngine::transfer_loop() {
                 }
             }
         }
-        if (draining_.load() && ring_.size() == 0) {
+        if (draining_.load() && ring_.size() == 0 && !tail_pending()) {
             bool audio_in_flight = false;
             for (const auto& slot : slots_) {
                 if (slot->submitted && slot->audio_bytes > 0) audio_in_flight = true;

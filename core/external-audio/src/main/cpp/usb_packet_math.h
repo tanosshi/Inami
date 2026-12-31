@@ -93,7 +93,22 @@ private:
  */
 class FeedbackDecoder {
 public:
+    /** Known firmware faults, from quirks.c snd_usb_endpoint_start_quirk. */
+    struct Faults {
+        // Tenor 8802: the value jumps by a whole frame now and then.
+        bool tenor = false;
+        // Gets stuck a whole frame off, far beyond any real clock difference.
+        bool snap = false;
+        // Values to ignore at the start of a stream.
+        int skip = 0;
+    };
+
     void configure(int rate, int intervals_per_second, int microframes_per_interval) {
+        configure(rate, intervals_per_second, microframes_per_interval, Faults{});
+    }
+
+    void configure(int rate, int intervals_per_second, int microframes_per_interval, Faults faults) {
+        faults_ = faults;
         intervals_ = std::max(1, intervals_per_second);
         microframes_ = std::max(1, microframes_per_interval);
         nominal_q16_ = (static_cast<int64_t>(rate) << 16) / intervals_;
@@ -113,6 +128,18 @@ public:
             q16 = raw;
         }
         if (q16 <= 0) return 0;
+        if (faults_.skip > 0) {
+            --faults_.skip;
+            return 0;
+        }
+        if (faults_.tenor && length >= 4) {
+            const int64_t nominal = nominal_q16_ / microframes_;
+            if (q16 < nominal - 0x8000) {
+                q16 += 0xf000;
+            } else if (q16 > nominal + 0x8000) {
+                q16 -= 0xf000;
+            }
+        }
         q16 *= microframes_;
         if (!shift_locked_) {
             for (int shift = -4; shift <= 4; ++shift) {
@@ -124,7 +151,14 @@ public:
             }
         }
         const int64_t value = apply(q16, shift_);
-        return plausible(value) ? value : 0;
+        if (!plausible(value)) {
+            // The layout may have been learned from a bad first value, so the next one decides again.
+            shift_locked_ = false;
+            return 0;
+        }
+        const int64_t limit = nominal_q16_ / 128;
+        if (faults_.snap && (value < nominal_q16_ - limit || value > nominal_q16_ + limit)) return nominal_q16_;
+        return value;
     }
 
     bool plausible(int64_t value) const {
@@ -138,6 +172,7 @@ private:
     int microframes_ = 1;
     int64_t nominal_q16_ = 0;
     bool shift_locked_ = false;
+    Faults faults_{};
     int shift_ = 0;
 };
 
@@ -151,6 +186,15 @@ inline int64_t implicit_feedback_q16(int64_t captured_frames, int captured_packe
     if (captured_frames <= 0 || captured_packets <= 0 || playback_intervals_per_second <= 0) return 0;
     return (captured_frames << 16) * capture_intervals_per_second /
         (static_cast<int64_t>(captured_packets) * playback_intervals_per_second);
+}
+
+/**
+ * Transfers are sized by time. Packets come every 125 us on a high-speed bus, so a count that covers 8 ms at full
+ * speed would cover only 1 ms there, and any scheduling delay on the phone would leave the DAC without audio.
+ */
+inline int packets_per_transfer(int requested, int intervals_per_second) {
+    const int packets = std::clamp(requested, 2, 64);
+    return std::clamp(packets * intervals_per_second / 4000, packets, 64);
 }
 
 inline int64_t smooth_feedback(int64_t previous, int64_t value) {

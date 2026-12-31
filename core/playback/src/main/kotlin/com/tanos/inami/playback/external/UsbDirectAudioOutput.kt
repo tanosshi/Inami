@@ -29,6 +29,9 @@ internal class UsbDirectAudioOutput(
     @Volatile private var released = false
     private var positionAdvancingReported = false
     private var lastUnderrunCount = 0L
+    private var lastPacketErrors = 0L
+    private var errorWindowBase = 0L
+    private var errorWindowStartMs = 0L
     @Volatile private var abandoned = false
     @Volatile private var lostAtMs = NOT_LOST
     @Volatile private var writtenFrames = 0L
@@ -206,12 +209,22 @@ internal class UsbDirectAudioOutput(
         }
         val stats = stream.stats()
         val underruns = stats.underrunCount
-        if (underruns > lastUnderrunCount) {
-            lastUnderrunCount = underruns
+        val grew = underruns > lastUnderrunCount
+        // A flush starts the count again.
+        lastUnderrunCount = underruns
+        if (grew) {
             listeners.forEach(AudioOutput.Listener::onUnderrun)
         }
-        if (!abandoned && stats.packetErrorCount >= MAX_PACKET_ERRORS) {
-            abandoned = onEngineFailure("${stats.packetErrorCount} USB transfers failed (error ${stats.lastNativeError})")
+        // Counted over a short window: a lost packet now and then over a long session is not a broken DAC.
+        val now = SystemClock.elapsedRealtime()
+        if (now - errorWindowStartMs >= ERROR_WINDOW_MS || stats.packetErrorCount < errorWindowBase) {
+            errorWindowStartMs = now
+            errorWindowBase = lastPacketErrors.coerceAtMost(stats.packetErrorCount)
+        }
+        lastPacketErrors = stats.packetErrorCount
+        val recentErrors = stats.packetErrorCount - errorWindowBase
+        if (!abandoned && recentErrors >= MAX_PACKET_ERRORS) {
+            abandoned = onEngineFailure("$recentErrors USB transfers failed (error ${stats.lastNativeError})")
         }
     }
 
@@ -219,6 +232,7 @@ internal class UsbDirectAudioOutput(
         const val ERROR_RELEASED = -20_001
         const val ERROR_NATIVE_WRITE = -20_002
         const val MAX_PACKET_ERRORS = 64L
+        const val ERROR_WINDOW_MS = 5_000L
         const val LOSS_GRACE_MS = 1_500L
         const val NOT_LOST = Long.MIN_VALUE
     }

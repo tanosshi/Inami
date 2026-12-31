@@ -99,6 +99,14 @@ internal object UsbAudioDescriptorParser {
                 feedbackMaximumPacketSize = explicit?.maximumPacketSize ?: 0,
                 feedbackInterval = explicit?.interval ?: 0,
                 implicitFeedback = implicit,
+                alternateRatesHz = UsbAudioQuirks.alternateRates(
+                    layout.vendorId,
+                    layout.productId,
+                    alternate.alternateSetting,
+                    alternateCounts[alternate.interfaceNumber] ?: 0,
+                    alternate.formatDescriptor?.takeIf { uac2 && it.size == 10 }?.u32le(6)?.toInt(),
+                    alternate.validAlternatesReadable,
+                ),
                 sampleRateControl = uac2 || endpoint.classAttributes?.let { (it and 0x1) != 0 } ?: true,
             )
         }
@@ -264,6 +272,7 @@ internal object UsbAudioDescriptorParser {
         var terminalLink: Int? = null
         var uac2Formats: Long? = null
         var uac2Channels: Int? = null
+        var validAlternatesReadable = false
         var uac1FormatTag: Int? = null
         var formatDescriptor: ByteArray? = null
 
@@ -456,6 +465,7 @@ internal object UsbAudioDescriptorParser {
                     AS_GENERAL -> if (length >= 4) {
                         alternate.terminalLink = descriptor.u8(3)
                         if (alternate.protocol == PROTOCOL_UAC2) {
+                            if (length >= 6) alternate.validAlternatesReadable = (descriptor.u8(5) and 0x4) != 0
                             if (length >= 10) alternate.uac2Formats = descriptor.u32le(6)
                             if (length >= 11) alternate.uac2Channels = descriptor.u8(10)
                         } else if (length >= 7) {
