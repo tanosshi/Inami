@@ -33,7 +33,12 @@ class RestoredQueue(
     val shuffleOrder: IntArray?,
     val shuffleEnabled: Boolean,
     val repeatMode: Int,
+    /** The saved queue this came from, when songs of it can't be shown now (a memory card that is out, for example). */
+    val fuller: FullerQueue? = null,
 )
+
+/** [indexOf] gives a song's place in the saved queue by its place in the player. */
+class FullerQueue(val revision: Long, val indexOf: IntArray, val mediaIds: List<String>)
 
 @UnstableApi
 class PlaybackQueuePersistence @Inject constructor(
@@ -49,13 +54,16 @@ class PlaybackQueuePersistence @Inject constructor(
     private var revision = 0L
     private var savedIndexOf = IntArray(0)
     private var savedMediaIds = emptyList<String>()
+    private var keptAsSaved: RestoredQueue? = null
 
     private val listener = object : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) markQueueChanged()
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && !showsKeptQueue()) markQueueChanged()
         }
 
-        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = markQueueChanged()
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (keptAsSaved?.shuffleEnabled != shuffleModeEnabled) markQueueChanged()
+        }
 
         override fun onRepeatModeChanged(repeatMode: Int) = scheduleSave()
 
@@ -97,6 +105,7 @@ class PlaybackQueuePersistence @Inject constructor(
 
     fun restoreInto(player: SwitchablePlayer, restored: RestoredQueue): Boolean {
         if (player.mediaItemCount > 0) return false
+        keepAsSaved(restored)
         player.setMediaItems(restored.items, restored.startIndex, restored.startPositionMs.takeIf { it > 0L } ?: C.TIME_UNSET)
         restored.shuffleOrder?.let { order ->
             player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime())
@@ -113,6 +122,34 @@ class PlaybackQueuePersistence @Inject constructor(
             player.prepare()
         }
         return true
+    }
+
+    /** For a queue the media session puts into [player] itself: gives it its saved shuffle order once it is there. */
+    fun expect(player: SwitchablePlayer, restored: RestoredQueue) {
+        keepAsSaved(restored)
+        val order = restored.shuffleOrder?.takeIf { restored.shuffleEnabled } ?: return
+        player.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+                player.removeListener(this)
+                if (player.holds(restored.items)) player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime())
+            }
+        })
+    }
+
+    /** As long as nobody changes the queue, the file keeps the songs that can't be shown now. */
+    private fun keepAsSaved(restored: RestoredQueue) {
+        val fuller = restored.fuller ?: return
+        keptAsSaved = restored
+        revision = fuller.revision
+        savedIndexOf = fuller.indexOf
+        savedMediaIds = fuller.mediaIds
+        queueDirty = false
+    }
+
+    private fun showsKeptQueue(): Boolean {
+        val kept = keptAsSaved ?: return false
+        return player?.holds(kept.items) == true
     }
 
     suspend fun load(): RestoredQueue? {
@@ -166,41 +203,49 @@ class PlaybackQueuePersistence @Inject constructor(
             shuffleOrder = shuffleOrder,
             shuffleEnabled = position?.shuffleEnabled ?: false,
             repeatMode = position?.repeatMode ?: Player.REPEAT_MODE_OFF,
+            fuller = if (items.size == queue.entries.size) {
+                null
+            } else {
+                FullerQueue(
+                    revision = queue.revision,
+                    indexOf = newIndexOf.indices.filter { newIndexOf[it] >= 0 }.toIntArray(),
+                    mediaIds = queue.entries.map(QueueEntry::mediaId),
+                )
+            },
         )
     }
 
     /**
-     * [load] for a cold start without the app's UI (headset button, system media controls): there is no
-     * controller to resolve online songs later, so the current one is resolved now and the rest are skipped.
+     * [load] for a cold start without the app's UI (headset button, system media controls). Android stops a service
+     * that starts without playing soon, so the queue begins at a song that can play now. The others stay in it and
+     * are looked up when their turn comes. Null when no song can play now.
      */
     suspend fun loadForHeadlessPlayback(): RestoredQueue? {
         val restored = load() ?: return null
         val current = restored.items[restored.startIndex]
-        val resolvedCurrent = when {
-            MediaItemMapper.isPendingStream(current) -> withTimeoutOrNull(HEADLESS_RESOLVE_TIMEOUT_MS) {
-                resolveStream(current)
-            }
+        val ready = when {
+            MediaItemMapper.isPendingStream(current) -> withTimeoutOrNull(HEADLESS_RESOLVE_TIMEOUT_MS) { resolveStream(current) }
             MediaItemMapper.isPendingRemote(current) -> null
             else -> current
         }
-        val playable = restored.items.mapIndexedNotNull { index, item ->
-            when {
-                index == restored.startIndex -> resolvedCurrent?.let { index to it }
-                MediaItemMapper.isPendingStream(item) || MediaItemMapper.isPendingRemote(item) -> null
-                else -> index to item
-            }
+        if (ready != null) {
+            return restored.startingAt(
+                index = restored.startIndex,
+                positionMs = restored.startPositionMs,
+                items = restored.items.toMutableList().also { it[restored.startIndex] = ready },
+            )
         }
-        if (playable.isEmpty()) return null
-        val startAt = playable.indexOfFirst { it.first >= restored.startIndex }.takeIf { it >= 0 } ?: 0
-        return RestoredQueue(
-            items = playable.map { it.second },
-            startIndex = startAt,
-            startPositionMs = if (resolvedCurrent != null) restored.startPositionMs else 0L,
-            shuffleOrder = null,
-            shuffleEnabled = restored.shuffleEnabled,
-            repeatMode = restored.repeatMode,
-        )
+        val order = restored.shuffleOrder?.takeIf { restored.shuffleEnabled }?.toList() ?: restored.items.indices.toList()
+        val from = order.indexOf(restored.startIndex)
+        val next = (order.drop(from) + order.take(from)).firstOrNull { index ->
+            val item = restored.items[index]
+            !MediaItemMapper.isPendingStream(item) && !MediaItemMapper.isPendingRemote(item)
+        } ?: return null
+        return restored.startingAt(next, positionMs = 0L)
     }
+
+    private fun RestoredQueue.startingAt(index: Int, positionMs: Long, items: List<MediaItem> = this.items) =
+        RestoredQueue(items, index, positionMs, shuffleOrder, shuffleEnabled, repeatMode, fuller)
 
     private suspend fun resolveStream(item: MediaItem): MediaItem? {
         val sourceUrl = MediaItemMapper.streamSourceUrlOf(item) ?: return null
@@ -228,6 +273,7 @@ class PlaybackQueuePersistence @Inject constructor(
     }
 
     private fun markQueueChanged() {
+        keptAsSaved = null
         queueDirty = true
         scheduleSave()
     }
@@ -308,6 +354,9 @@ class PlaybackQueuePersistence @Inject constructor(
 }
 
 private const val MAX_SAVED_TEXT_CHARS = 8_192
+
+private fun Player.holds(items: List<MediaItem>): Boolean =
+    mediaItemCount == items.size && items.indices.all { getMediaItemAt(it).mediaId == items[it].mediaId }
 
 private fun nextKept(indexMap: IntArray, from: Int, size: Int): Int {
     for (index in from until indexMap.size) if (indexMap[index] >= 0) return indexMap[index]

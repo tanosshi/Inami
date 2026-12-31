@@ -25,6 +25,7 @@ dependencies {
 
     testImplementation(libs.junit4)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockk)
     testImplementation(libs.media3.test.utils)
     testImplementation(libs.robolectric)
 }

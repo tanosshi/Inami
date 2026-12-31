@@ -32,6 +32,8 @@
                 <data android:host="m.youtube.com" />
                 <data android:pathPrefix="/watch" />
                 <data android:pathPrefix="/shorts/" />
+                <data android:pathPrefix="/live/" />
+                <data android:pathPrefix="/embed/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

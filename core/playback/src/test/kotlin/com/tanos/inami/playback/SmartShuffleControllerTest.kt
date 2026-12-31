@@ -254,6 +254,36 @@ class SmartShuffleControllerTest {
         }
     }
 
+    @Test(timeout = 20_000L)
+    fun `play next follows the current song in ordinary shuffle too`() = runTest {
+        val player = SwitchablePlayer(TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build())
+        val controller = SmartShuffleController(
+            player = player,
+            repository = RecordingSmartShuffleRepository(),
+            scope = this,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            nextSeed = { 7L },
+        )
+        try {
+            player.setMediaItems(mediaItems(20), 4, 0L)
+            controller.start()
+            player.shuffleModeEnabled = true
+            advanceUntilIdle()
+
+            // The player's own order is random, so once isn't enough.
+            repeat(30) { round ->
+                player.addMediaItem(player.currentMediaItemIndex + 1, mediaItem("chosen$round"))
+                advanceUntilIdle()
+                assertEquals("chosen$round", player.getMediaItemAt(player.nextMediaItemIndex).mediaId)
+                player.seekToNextMediaItem()
+                advanceUntilIdle()
+            }
+        } finally {
+            controller.release()
+            player.release()
+        }
+    }
+
     private fun traversal(player: Player): List<Int> {
         val timeline = player.currentTimeline
         if (timeline.isEmpty) return emptyList()

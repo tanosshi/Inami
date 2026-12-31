@@ -37,6 +37,8 @@ sealed interface CarNode {
     data object Top : CarNode
     /** Part of all songs: those whose title starts with [letter], or with no letter at all for `#`. */
     data class SongsFrom(val letter: Char) : CarNode
+    data class AlbumsFrom(val letter: Char) : CarNode
+    data class ArtistsFrom(val letter: Char) : CarNode
     data class PlaylistSongs(val id: Long) : CarNode
     data class AlbumSongs(val id: Long) : CarNode
     data class ArtistSongs(val id: Long) : CarNode
@@ -54,6 +56,8 @@ sealed interface CarNode {
             Added -> "$PREFIX/added"
             Top -> "$PREFIX/top"
             is SongsFrom -> "$PREFIX/letter/${letter.code}"
+            is AlbumsFrom -> "$PREFIX/albums-from/${letter.code}"
+            is ArtistsFrom -> "$PREFIX/artists-from/${letter.code}"
             is PlaylistSongs -> "$PREFIX/playlist/$id"
             is AlbumSongs -> "$PREFIX/album/$id"
             is ArtistSongs -> "$PREFIX/artist/$id"
@@ -76,6 +80,8 @@ sealed interface CarNode {
             if (parts.size != 3 || parts[0] != PREFIX) return null
             return when (parts[1]) {
                 "letter" -> parts[2].toIntOrNull()?.let { SongsFrom(it.toChar()) }
+                "albums-from" -> parts[2].toIntOrNull()?.let { AlbumsFrom(it.toChar()) }
+                "artists-from" -> parts[2].toIntOrNull()?.let { ArtistsFrom(it.toChar()) }
                 "playlist" -> parts[2].toLongOrNull()?.let(::PlaylistSongs)
                 "album" -> parts[2].toLongOrNull()?.let(::AlbumSongs)
                 "artist" -> parts[2].toLongOrNull()?.let(::ArtistSongs)
@@ -125,32 +131,57 @@ class CarLibrary @Inject constructor(
                 .sortedBy { places[it.id.toString()] ?: Int.MAX_VALUE }
                 .map(::playlistItem)
         }
-        CarNode.Albums -> musicRepository.observeAlbums(SortOrder.TITLE_ASC).first().map(::albumItem)
-        CarNode.Artists -> musicRepository.observeArtists(SortOrder.TITLE_ASC).first().map(::artistItem)
-        CarNode.AllSongs -> {
-            val songs = songs(node)
-            // A car takes one list in one message and drops what does not fit, so long libraries open by letter.
-            if (songs.size <= LONG_LIST) songs.map { songItem(node, it) }
-            else songs.groupingBy { it.firstLetter() }.eachCount().toSortedMap().map { (letter, count) ->
-                folder(CarNode.SongsFrom(letter), letter.toString(), MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = songCount(count))
-            }
+        CarNode.Albums -> albums().let { albums ->
+            byLetter(albums, Album::name, MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, GRID, CarNode::AlbumsFrom) { countOf(it, "album") }
+                ?: albums.map(::albumItem)
+        }
+        CarNode.Artists -> artists().let { artists ->
+            byLetter(artists, Artist::name, MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, GRID, CarNode::ArtistsFrom) { countOf(it, "artist") }
+                ?: artists.map(::artistItem)
+        }
+        is CarNode.AlbumsFrom -> albums().filter { it.name.firstLetter() == node.letter }.map(::albumItem)
+        is CarNode.ArtistsFrom -> artists().filter { it.name.firstLetter() == node.letter }.map(::artistItem)
+        CarNode.AllSongs -> songs(node).let { songs ->
+            byLetter(songs, Song::title, MediaMetadata.MEDIA_TYPE_PLAYLIST, LIST, CarNode::SongsFrom, ::songCount)
+                ?: songs.map { songItem(node, it) }
         }
         else -> songs(node).map { songItem(node, it) }
     }
 
+    private suspend fun albums() = musicRepository.observeAlbums(SortOrder.TITLE_ASC).first()
+
+    private suspend fun artists() = musicRepository.observeArtists(SortOrder.TITLE_ASC).first()
+
+    /** A car takes one list in one message and drops what does not fit, so long lists open by letter. Null for short ones. */
+    private fun <T> byLetter(
+        entries: List<T>,
+        name: (T) -> String,
+        type: Int,
+        childStyle: Int,
+        node: (Char) -> CarNode,
+        count: (Int) -> String,
+    ): List<MediaItem>? {
+        if (entries.size <= LONG_LIST) return null
+        return entries.groupingBy { name(it).firstLetter() }.eachCount().toSortedMap().map { (letter, size) ->
+            folder(node(letter), letter.toString(), type, childStyle, subtitle = count(size))
+        }
+    }
+
     suspend fun songs(node: CarNode): List<Song> = when (node) {
         CarNode.AllSongs -> musicRepository.observeSongs(SortOrder.TITLE_ASC).first()
-        is CarNode.SongsFrom -> songs(CarNode.AllSongs).filter { it.firstLetter() == node.letter }
+        is CarNode.SongsFrom -> songs(CarNode.AllSongs).filter { it.title.firstLetter() == node.letter }
         CarNode.Recent -> songsInOrder(
             playStatsRepository.observeRecentPlays(startSec = null, endSec = null, limit = RECENT_PLAYS).first().map { it.songId },
         )
         CarNode.Top -> songsInOrder(playStatsRepository.observeTopSongs(LIST_SIZE).first().map { it.songId })
         CarNode.Added -> musicRepository.observeRecentlyAddedSongs(LIST_SIZE).first()
-        is CarNode.PlaylistSongs -> playlistRepository.observePlaylistTracks(node.id).first()
+        is CarNode.PlaylistSongs -> playableTracks(node.id)
         is CarNode.AlbumSongs -> musicRepository.observeAlbumTracks(node.id).first()
         is CarNode.ArtistSongs -> musicRepository.observeArtistTracks(node.id).first()
         is CarNode.Search -> search(ExternalPlayRequest.Search(node.query))
-        CarNode.Root, CarNode.Home, CarNode.Playlists, CarNode.Albums, CarNode.Artists -> emptyList()
+        CarNode.Root, CarNode.Home, CarNode.Playlists, CarNode.Albums, CarNode.Artists,
+        is CarNode.AlbumsFrom, is CarNode.ArtistsFrom,
+        -> emptyList()
     }
 
     /** What to play for a tapped [address]: the whole list it was in, starting at the song. */
@@ -190,10 +221,17 @@ class CarLibrary @Inject constructor(
                 .firstOrNull { it.playableCount > 0 && it.name.equals(query.trim(), ignoreCase = true) }
                 ?.let { playlist ->
                     if (toPlay) playlistRepository.recordPlaylistPlayed(playlist.id.toString())
-                    return playlistRepository.observePlaylistTracks(playlist.id).first()
+                    return playableTracks(playlist.id)
                 }
         }
         return rankExternalSearch(musicRepository.search(query).first(), request).take(LIST_SIZE)
+    }
+
+    /** A playlist also keeps songs whose file is gone; with no screen to explain that, they are left out. */
+    private suspend fun playableTracks(playlistId: Long): List<Song> {
+        val tracks = playlistRepository.observePlaylistTracks(playlistId).first()
+        val playable = musicRepository.getPlayableSongs(tracks.map(Song::id)).mapTo(HashSet(), Song::id)
+        return tracks.filter { it.id in playable }
     }
 
     private suspend fun songsInOrder(ids: List<Long>): List<Song> {
@@ -273,9 +311,11 @@ class CarLibrary @Inject constructor(
     /** Online entries need the app to look up their streams first, so a list only counts what is on the phone. */
     private val Playlist.playableCount: Int get() = trackCount - onlineTrackCount
 
-    private fun Song.firstLetter(): Char = title.firstOrNull()?.uppercaseChar()?.takeIf(Char::isLetter) ?: '#'
+    private fun String.firstLetter(): Char = firstOrNull()?.uppercaseChar()?.takeIf(Char::isLetter) ?: '#'
 
-    private fun songCount(count: Int) = if (count == 1) "1 song" else "$count songs"
+    private fun songCount(count: Int) = countOf(count, "song")
+
+    private fun countOf(count: Int, what: String) = if (count == 1) "1 $what" else "$count ${what}s"
 
     private companion object {
         const val LIST = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM

@@ -545,7 +545,7 @@ class PlayerControllerImpl @Inject constructor(
             val queueLocalSongIds = (0 until player.mediaItemCount)
                 .map { index -> localSongId(player.getMediaItemAt(index)) }
             val currentIndex = publisher.displayedIndex(player)
-            val forwardTraversal = buildList {
+            val forwardTraversal = buildSet {
                 val timeline = player.currentTimeline
                 if (!timeline.isEmpty && currentIndex in 0 until timeline.windowCount) {
                     var index = timeline.getNextWindowIndex(
@@ -566,7 +566,7 @@ class PlayerControllerImpl @Inject constructor(
             val transition = planRecycledQueueTransition(
                 queueLocalSongIds = queueLocalSongIds,
                 currentIndex = currentIndex,
-                forwardTraversal = forwardTraversal,
+                forwardTraversal = forwardTraversal.toList(),
                 recycledSongIds = songIds,
             )
             if (transition.removalIndicesDescending.isEmpty()) return@whenConnected

@@ -14,10 +14,11 @@ internal fun planRecycledQueueTransition(
 ): RecycledQueueTransition {
     val removalIndices = queueLocalSongIds.indices
         .filter { index -> queueLocalSongIds[index]?.let(recycledSongIds::contains) == true }
-    val currentWasRecycled = currentIndex in removalIndices
+    val removed = removalIndices.toHashSet()
+    val currentWasRecycled = currentIndex in removed
     val nextIndex = if (currentWasRecycled) {
         forwardTraversal.firstOrNull { index ->
-            index in queueLocalSongIds.indices && index !in removalIndices
+            index in queueLocalSongIds.indices && index !in removed
         }
     } else {
         null

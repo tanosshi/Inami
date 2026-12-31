@@ -12,17 +12,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import android.os.SystemClock
 
 @Singleton
 class SleepTimerControllerImpl @Inject constructor(
     @param:Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     @param:Dispatcher(InamiDispatcher.Main) private val mainDispatcher: CoroutineDispatcher,
 ) : SleepTimerController {
+
+    /** Not the clock on the screen: that one jumps when the time is changed. */
+    internal var now: () -> Long = SystemClock::elapsedRealtime
 
     private val scope = CoroutineScope(SupervisorJob() + defaultDispatcher)
     private var job: Job? = null
@@ -44,27 +47,37 @@ class SleepTimerControllerImpl @Inject constructor(
     override fun start(durationMs: Long, fadeOut: Boolean) {
         cancel()
         this.fadeOut = fadeOut
-        endAtUptimeMs = System.currentTimeMillis() + durationMs
+        endAtUptimeMs = now() + durationMs
         job = scope.launch {
-            while (isActive) {
-                val remaining = endAtUptimeMs - System.currentTimeMillis()
-                if (remaining <= 0) break
-                _state.value = SleepTimerState.Running(endAtUptimeMs, remaining)
-                delay(TICK_MS)
-            }
-            val finishingSong = withContext(mainDispatcher) {
-                if (shouldFinishSong()) {
-                    pauseAtEndOfTrack = true
-                    _state.value = SleepTimerState.EndOfTrack
-                    true
-                } else {
-                    if (fadeOut) fadeAndPause() else player?.pause()
-                    false
+            while (true) {
+                countDown()
+                val finishingSong = withContext(mainDispatcher) {
+                    if (shouldFinishSong()) {
+                        pauseAtEndOfTrack = true
+                        _state.value = SleepTimerState.EndOfTrack
+                        true
+                    } else {
+                        if (fadeOut) fadeAndPause(isExtended = { endAtUptimeMs > now() }) else player?.pause()
+                        false
+                    }
                 }
+                if (finishingSong) return@launch
+                // Time added during the fade keeps the music going.
+                if (endAtUptimeMs <= now()) break
             }
-            if (!finishingSong) _state.value = SleepTimerState.Inactive
+            _state.value = SleepTimerState.Inactive
         }
     }
+
+    private suspend fun countDown() {
+        while (true) {
+            val remaining = endAtUptimeMs - now()
+            if (remaining <= 0) return
+            _state.value = SleepTimerState.Running(endAtUptimeMs, remaining)
+            delay(TICK_MS)
+        }
+    }
+
 
     override fun pauseNow(fadeOut: Boolean) {
         if (pausing) return
@@ -94,7 +107,7 @@ class SleepTimerControllerImpl @Inject constructor(
         if (_state.value !is SleepTimerState.Running) return
         job?.cancel()
         job = null
-        _state.value = SleepTimerState.Paused((endAtUptimeMs - System.currentTimeMillis()).coerceAtLeast(0L))
+        _state.value = SleepTimerState.Paused((endAtUptimeMs - now()).coerceAtLeast(0L))
     }
 
     override fun resume() {
@@ -110,7 +123,7 @@ class SleepTimerControllerImpl @Inject constructor(
             endAtUptimeMs += extraMs
             _state.value = SleepTimerState.Running(
                 endAtUptimeMs,
-                endAtUptimeMs - System.currentTimeMillis(),
+                endAtUptimeMs - now(),
             )
         }
     }
@@ -148,7 +161,7 @@ class SleepTimerControllerImpl @Inject constructor(
         }
     }
 
-    private suspend fun fadeAndPause() {
+    private suspend fun fadeAndPause(isExtended: () -> Boolean = { false }) {
         val p = player ?: return
         pausing = true
         try {
@@ -157,6 +170,7 @@ class SleepTimerControllerImpl @Inject constructor(
                 v -= FADE_STEP
                 p.volume = v.coerceAtLeast(0f)
                 delay(FADE_INTERVAL_MS)
+                if (isExtended()) return
             }
             p.pause()
         } finally {

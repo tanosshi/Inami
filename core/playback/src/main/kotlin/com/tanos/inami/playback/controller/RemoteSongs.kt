@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.controller
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.data.PlaybackSourceResolver
@@ -72,10 +73,11 @@ internal class RemoteSongs(private val session: PlayerSession) {
                 MediaItemMapper.fromSpec(resolved.copy(id = item.mediaId, source = SongSource.REMOTE)), origin,
             )
             session.controller?.let { ctrl ->
-                if (index in 0 until ctrl.mediaItemCount && ctrl.getMediaItemAt(index).mediaId == item.mediaId) {
+                val at = ctrl.indexOfMediaId(item.mediaId, lastIndex = index)
+                if (at != C.INDEX_UNSET) {
                     if (session.pendingStreamMediaId == item.mediaId) session.pendingStreamMediaId = null
-                    ctrl.replaceMediaItem(index, newItem)
-                    ctrl.seekTo(index, positionMs)
+                    ctrl.replaceMediaItem(at, newItem)
+                    ctrl.seekTo(at, positionMs)
                     ctrl.prepare()
                     if (playAfter) ctrl.play()
                 }

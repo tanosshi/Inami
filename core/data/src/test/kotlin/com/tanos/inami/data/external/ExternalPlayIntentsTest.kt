@@ -14,6 +14,8 @@ class ExternalPlayIntentsTest {
         assertEquals("dQw4w9WgXcQ", ExternalPlayIntents.youtubeVideoId("https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ"))
         assertEquals("dQw4w9WgXcQ", ExternalPlayIntents.youtubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc"))
         assertEquals("dQw4w9WgXcQ", ExternalPlayIntents.youtubeVideoId("https://m.youtube.com/shorts/dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", ExternalPlayIntents.youtubeVideoId("https://www.youtube.com/live/dQw4w9WgXcQ?feature=share"))
+        assertEquals("dQw4w9WgXcQ", ExternalPlayIntents.youtubeVideoId("https://www.youtube.com/embed/dQw4w9WgXcQ"))
     }
 
     @Test

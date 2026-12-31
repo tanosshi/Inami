@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.controller
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -136,7 +137,8 @@ internal class StreamLoader(
         val copy = withContext(ioDispatcher) { runCatching { streamMediaCache.cachedCopy(sourceUrl) }.getOrNull() }
             ?: return false
         val ctrl = session.controller ?: return false
-        if (index !in 0 until ctrl.mediaItemCount || ctrl.getMediaItemAt(index).mediaId != item.mediaId) return false
+        val at = ctrl.indexOfMediaId(item.mediaId, lastIndex = index)
+        if (at == C.INDEX_UNSET) return false
         val title = item.mediaMetadata.title?.toString().orEmpty()
         val spec = MediaItemSpec(
             id = item.mediaId,
@@ -152,8 +154,8 @@ internal class StreamLoader(
         )
         val cachedItem = MediaItemMapper.fromSpec(spec).let { if (MediaItemMapper.isPolished(item)) it.keepingPolishOf(item) else it }
         if (session.pendingStreamMediaId == item.mediaId) session.pendingStreamMediaId = null
-        ctrl.replaceMediaItem(index, cachedItem)
-        ctrl.seekTo(index, positionMs)
+        ctrl.replaceMediaItem(at, cachedItem)
+        ctrl.seekTo(at, positionMs)
         ctrl.prepare()
         if (playAfter) ctrl.play()
         session.state.value = session.state.value.copy(
@@ -256,17 +258,15 @@ internal class StreamLoader(
                             return@launch
                         }
                         session.controller?.let { ctrl ->
-                            if (
-                                index in 0 until ctrl.mediaItemCount &&
-                                ctrl.getMediaItemAt(index).mediaId == item.mediaId
-                            ) {
+                            val at = ctrl.indexOfMediaId(item.mediaId, lastIndex = index)
+                            if (at != C.INDEX_UNSET) {
                                 if (session.pendingStreamMediaId == item.mediaId) session.pendingStreamMediaId = null
                                 standIn.markAvailable(item.mediaId)
                                 if (session.state.value.streamErrors.isNotEmpty()) {
                                     session.state.value = session.state.value.copy(streamErrors = emptyList())
                                 }
-                                ctrl.replaceMediaItem(index, newItem)
-                                ctrl.seekTo(index, positionMs)
+                                ctrl.replaceMediaItem(at, newItem)
+                                ctrl.seekTo(at, positionMs)
                                 ctrl.prepare()
                                 // Paused while the new address was on its way: stay paused.
                                 if (playAfter && (!forceRefresh || ctrl.playWhenReady)) ctrl.play()
@@ -289,7 +289,7 @@ internal class StreamLoader(
                             if (unplayable.skip(liveController, item)) return@let
                             standIn.replaceFailed(
                                 player = liveController,
-                                failedIndex = index,
+                                failedIndex = liveController.indexOfMediaId(item.mediaId, lastIndex = index),
                                 failedItem = item,
                                 failureKind = SmartShuffleFallbackPolicy.classifyResolverFailure(
                                     httpStatus = resolved.throwable.httpStatusCode(),
@@ -313,7 +313,7 @@ internal class StreamLoader(
                         if (unplayable.skip(liveController, item)) return@let
                         standIn.replaceFailed(
                             player = liveController,
-                            failedIndex = index,
+                            failedIndex = liveController.indexOfMediaId(item.mediaId, lastIndex = index),
                             failedItem = item,
                             failureKind = SmartShuffleFallbackPolicy.classifyResolverFailure(
                                 httpStatus = error.httpStatusCode(),

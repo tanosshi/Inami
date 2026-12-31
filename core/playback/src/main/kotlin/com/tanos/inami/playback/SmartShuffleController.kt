@@ -236,7 +236,8 @@ internal class SmartShuffleController(
         cancelPlan()
         if (!player.shuffleModeEnabled) return
         if (!enabled) {
-            keepNewSongsAhead(old)
+            val chosen = mutation.playNextStableIds + listOfNotNull(mutation.movedStableId)
+            if (chosen.isNotEmpty()) keepPinnedNext(chosen) else keepNewSongsAhead(old)
             return
         }
         when {
@@ -322,7 +323,7 @@ internal class SmartShuffleController(
     private fun updateTraversal(previousId: String, nextId: String) {
         val priorPosition = playedStableIds.indexOf(nextId)
         if (priorPosition >= 0) {
-            while (playedStableIds.size > priorPosition) playedStableIds.removeLast()
+            while (playedStableIds.size > priorPosition) playedStableIds.removeAt(playedStableIds.lastIndex)
         } else {
             playedStableIds.remove(previousId)
             playedStableIds.add(previousId)
@@ -527,6 +528,30 @@ internal class SmartShuffleController(
             player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(order, seed)
             currentOrder = null
             smartPrefixEndExclusive = 0
+        } finally {
+            applyingOrder = false
+        }
+    }
+
+    /** "Play next" in ordinary shuffle: the chosen songs follow the current one, the rest of the order stays. */
+    private fun keepPinnedNext(chosen: List<String>) {
+        val order = playerTraversalOrder()
+        if (!SmartShuffleQueuePolicy.isPermutation(order, player.mediaItemCount)) return
+        val at = order.indexOf(player.currentMediaItemIndex)
+        if (at < 0) return
+        val indexByStableId = snapshot.associate { it.stableId to it.queueIndex }
+        val next = SmartShuffleQueuePolicy.pinnedOrder(
+            size = order.size,
+            // The player may have put the chosen songs behind the current one, among those that played.
+            playedIndices = order.take(at) - chosen.mapNotNull(indexByStableId::get).toSet(),
+            currentIndex = player.currentMediaItemIndex,
+            pinnedIndices = pinnedStableIds.mapNotNull(indexByStableId::get),
+            plannedOrder = order,
+        )
+        if (next.contentEquals(order)) return
+        applyingOrder = true
+        try {
+            player.shuffleOrder = ShuffleOrder.DefaultShuffleOrder(next, sessionSeed)
         } finally {
             applyingOrder = false
         }

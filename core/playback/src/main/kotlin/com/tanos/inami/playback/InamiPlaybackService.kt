@@ -424,6 +424,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 player?.let { exo ->
                     exo.shuffleModeEnabled = saved.shuffleEnabled
                     exo.repeatMode = saved.repeatMode
+                    if (isForPlayback) queuePersistence.expect(exo, saved)
+                }
+                if (isForPlayback) {
+                    // Songs without their audio address are looked up by the app's controller, so it has to be there.
+                    if (queueRestoreJob == null) queueRestoreJob = Job().apply { complete() }
+                    localController.get().connect()
                 }
                 return@future MediaSession.MediaItemsWithStartPosition(saved.items, saved.startIndex, saved.startPositionMs)
             }

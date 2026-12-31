@@ -20,6 +20,10 @@ private val ARTIST_SEPARATORS = Regex("[,;&/]")
 internal fun Player.indexOfMediaId(mediaId: String): Int =
     (0 until mediaItemCount).firstOrNull { getMediaItemAt(it).mediaId == mediaId } ?: C.INDEX_UNSET
 
+/** Where [mediaId] is now. The queue may have moved since it was at [lastIndex]; that place wins when it still fits. */
+internal fun Player.indexOfMediaId(mediaId: String, lastIndex: Int): Int =
+    lastIndex.takeIf { it in 0 until mediaItemCount && getMediaItemAt(it).mediaId == mediaId } ?: indexOfMediaId(mediaId)
+
 internal fun localSongId(item: MediaItem): Long? =
     item.mediaId.toLongOrNull().takeIf { MediaItemMapper.sourceOf(item) == SongSource.LOCAL }
 

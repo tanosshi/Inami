@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.tanos.inami.network.youtubeVideoIdOf
 
 sealed interface ExternalPlayRequest {
     data class Files(val uris: List<Uri>) : ExternalPlayRequest
@@ -114,25 +115,8 @@ object ExternalPlayIntents {
         type.startsWith("audio/") || type == "application/ogg" || type == "application/x-flac" || type == "*/*"
 
     private val LINK = Regex("https?://\\S+")
-    private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
-    private val YOUTUBE_HOSTS = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")
 
-    fun youtubeVideoId(link: String): String? {
-        val withoutScheme = link.trim().substringAfter("://", "")
-        if (withoutScheme.isEmpty()) return null
-        val host = withoutScheme.substringBefore('/').substringBefore('?').substringBefore(':').lowercase()
-        val path = withoutScheme.substringAfter('/', "").substringBefore('#')
-        val candidate = when {
-            host == "youtu.be" -> path.substringBefore('?').substringBefore('/')
-            host in YOUTUBE_HOSTS && path.startsWith("watch") -> path.substringAfter('?', "")
-                .split('&')
-                .firstOrNull { it.startsWith("v=") }
-                ?.removePrefix("v=")
-            host in YOUTUBE_HOSTS && path.startsWith("shorts/") -> path.removePrefix("shorts/").substringBefore('?').substringBefore('/')
-            else -> null
-        }
-        return candidate?.takeIf(VIDEO_ID::matches)
-    }
+    fun youtubeVideoId(link: String): String? = youtubeVideoIdOf(link)
 }
 
 /**

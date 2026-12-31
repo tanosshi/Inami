@@ -16,6 +16,7 @@ class SleepTimerControllerImplTest {
 
     private fun controller(dispatcher: TestDispatcher) =
         SleepTimerControllerImpl(defaultDispatcher = dispatcher, mainDispatcher = dispatcher)
+            .apply { now = { dispatcher.scheduler.currentTime } }
 
     @Test
     fun manualTimer_walksRunningThenInactive() = runTest {
@@ -132,6 +133,24 @@ class SleepTimerControllerImplTest {
     }
 
     @Test
+    fun extend_duringTheFadeKeepsPlaying() = runTest {
+        val timer = controller(StandardTestDispatcher(testScheduler))
+        val player = StubPlayer(durationMs = 600_000, positionMs = 100_000, volume = 1f)
+        timer.attach(player.proxy)
+
+        timer.start(durationMs = 5_000, fadeOut = true)
+        advanceTimeBy(5_500)
+        timer.extend(60_000)
+        advanceTimeBy(30_000)
+        assertEquals(0, player.pauses)
+        assertTrue(timer.state.value is SleepTimerState.Running)
+
+        advanceUntilIdle()
+        assertEquals(1, player.pauses)
+        assertEquals(SleepTimerState.Inactive, timer.state.value)
+    }
+
+    @Test
     fun endOfTrack_stopsARepeatedSongToo() = runTest {
         val timer = controller(StandardTestDispatcher(testScheduler))
         val player = StubPlayer(durationMs = 200_000, positionMs = 100_000)
@@ -146,7 +165,7 @@ class SleepTimerControllerImplTest {
         assertEquals(1, player.pauses)
     }
 
-    private class StubPlayer(private val durationMs: Long, private val positionMs: Long) {
+    private class StubPlayer(private val durationMs: Long, private val positionMs: Long, private val volume: Float = 0f) {
         var pauses = 0
         val proxy: androidx.media3.common.Player = java.lang.reflect.Proxy.newProxyInstance(
             androidx.media3.common.Player::class.java.classLoader,
@@ -156,6 +175,7 @@ class SleepTimerControllerImplTest {
                 "isPlaying" -> true
                 "getDuration" -> durationMs
                 "getCurrentPosition" -> positionMs
+                "getVolume" -> volume
                 "getRepeatMode" -> androidx.media3.common.Player.REPEAT_MODE_OFF
                 "getPlaybackParameters" -> androidx.media3.common.PlaybackParameters.DEFAULT
                 "pause" -> { pauses++; null }
