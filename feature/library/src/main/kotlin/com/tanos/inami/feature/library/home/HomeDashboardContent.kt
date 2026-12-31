@@ -1,7 +1,6 @@
 package com.tanos.inami.feature.library.home
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -238,8 +236,7 @@ private fun HomePage(
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = refresh,
-        // Reaches under the bar of the shell, which has the same colour.
-        modifier = modifier.fillMaxSize().then(if (layout.style.coloursPage) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier),
+        modifier = modifier.fillMaxSize(),
         state = pullState,
         indicator = {
             PullToRefreshDefaults.LoadingIndicator(

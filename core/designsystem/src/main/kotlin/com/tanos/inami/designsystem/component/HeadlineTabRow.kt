@@ -1,7 +1,6 @@
 package com.tanos.inami.designsystem.component
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -74,8 +73,7 @@ internal fun HeadlineTabRow(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(fontScaledHeight(HeadlineRowHeight, HeadlineText))
-            .background(MaterialTheme.colorScheme.surface),
+            .height(fontScaledHeight(HeadlineRowHeight, HeadlineText)),
     ) {
         val viewport = constraints.maxWidth
         val metrics = remember(labelWidths, viewport, density) {

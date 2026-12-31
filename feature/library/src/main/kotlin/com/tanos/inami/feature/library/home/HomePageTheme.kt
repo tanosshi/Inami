@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.luminance
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.model.HomeStyle
 
-/** Whether the whole page, up to the status bar, stands in one colour. The shell colours its bar along. */
+/** Whether the whole page, up to the status bar, stands in one colour. The shell draws that colour under its bar and pages. */
 val HomeStyle.coloursPage: Boolean
     get() = this == HomeStyle.SENTENCE
 
@@ -30,11 +30,13 @@ fun HomePageTheme(coloured: Boolean, content: @Composable () -> Unit) {
     }
 }
 
+/** What the shell draws under Home. Someone who asked for a black page gets a black page. */
+fun homePageColour(base: ColorScheme): Color = if (base.surface == Color.Black) base.surface else base.primaryContainer
+
 /** The page takes the primary container; what stood out on the plain page still has to stand out on this one. */
 internal fun homePageScheme(base: ColorScheme, strength: Float = 1f): ColorScheme {
-    // Someone who asked for a black page gets a black page.
     if (base.surface == Color.Black) return base
-    val page = base.primaryContainer
+    val page = homePageColour(base)
     val ink = base.onPrimaryContainer
     val far = base.surfaceContainerLowest.takeIf { contrast(ink, it) >= ReadableContrast }
         ?: if (ink.luminance() > 0.5f) Color.Black else Color.White

@@ -49,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -103,6 +104,7 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
@@ -164,6 +166,7 @@ fun TopNavShell(
     val selectedIndex = visibleTabs.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedIndex) { visibleTabs.size }
     PagerSwipeHaptics(pagerState)
+    val ground = rememberPageGround(pagerState, visibleTabs.indexOf(com.tanos.inami.feature.shell.nav.Home), homeColoursPage)
     val scope = rememberCoroutineScope()
     val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in visibleTabs
     val trackSelection = rememberTrackSelectionController()
@@ -248,6 +251,7 @@ fun TopNavShell(
     }
     LaunchedEffect(selectedIndex) {
         if (!pagerState.isScrollInProgress && pagerState.currentPage != selectedIndex) {
+            ground.easeJump(motion.effects())
             pagerState.scrollToPage(selectedIndex)
         }
     }
@@ -260,6 +264,7 @@ fun TopNavShell(
         haptic.pillTabSwitch()
         tabJob?.cancel()
         pendingTab = index
+        ground.easeJump(motion.effects())
         tabJob = scope.launch {
             val job = coroutineContext[Job]
             val fades = fadesBetweenTabs && animationSpeed != AnimationSpeed.NONE
@@ -327,7 +332,9 @@ fun TopNavShell(
     Row(modifier.fillMaxSize()) {
         if (!railAtEnd) rail()
         Scaffold(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).fillMaxHeight().pageGround(ground),
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             topBar = {
                 AnimatedVisibility(
                     visible = atTabRoot,
@@ -347,10 +354,14 @@ fun TopNavShell(
                             TrackSelectionTopBar(trackSelection)
                         } else {
                             HomePageTheme(barColoured) {
-                                Column {
+                                Column(Modifier.pageGround(ground)) {
                                     val devicesAvailable = com.tanos.inami.app.rememberOtherDevicesAvailable()
                                     SideEffect { devicesBelowTitle = menuNav && devicesAvailable }
                                     InamiTopBar(
+                                        colors = TopAppBarDefaults.topAppBarColors(
+                                            containerColor = Color.Transparent,
+                                            scrolledContainerColor = Color.Transparent,
+                                        ),
                                         title = {
                                             if (menuNav) {
                                                 NavMenuTitle(

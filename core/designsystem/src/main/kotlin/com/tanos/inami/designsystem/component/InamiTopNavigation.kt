@@ -49,7 +49,7 @@ typealias TopTabIcon = @Composable (
     modifier: Modifier,
 ) -> Unit
 
-/** The tabs above the pages. Only [TabIndicatorStyle.CONNECTED] shows an [icon], when every tab has room for one. */
+/** The tabs above the pages, straight on whatever is drawn behind them. Only [TabIndicatorStyle.CONNECTED] shows an [icon], when every tab has room for one. */
 @Composable
 fun InamiSwipeLinkedTabRow(
     labels: List<String>,
@@ -85,8 +85,7 @@ private fun SlidingIndicatorTabRow(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(fontScaledHeight(if (filled) 52.dp else 48.dp, TabLabelText))
-            .background(MaterialTheme.colorScheme.surface),
+            .height(fontScaledHeight(if (filled) 52.dp else 48.dp, TabLabelText)),
         contentAlignment = Alignment.CenterStart,
     ) {
         val unconstrainedTabWidth = maxWidth / labels.size.coerceAtMost(PreferredVisibleTopNavigationTabs)

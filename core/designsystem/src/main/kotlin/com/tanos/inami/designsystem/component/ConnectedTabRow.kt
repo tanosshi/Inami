@@ -2,7 +2,6 @@ package com.tanos.inami.designsystem.component
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -84,8 +83,7 @@ internal fun ConnectedTabRow(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(fontScaledHeight(ConnectedRowHeight, TabLabelText))
-            .background(MaterialTheme.colorScheme.surface),
+            .height(fontScaledHeight(ConnectedRowHeight, TabLabelText)),
     ) {
         val viewport = constraints.maxWidth
         val metrics = remember(labelWidths, viewport, icon != null, density) {
