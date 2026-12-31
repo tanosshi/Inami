@@ -279,6 +279,7 @@ internal object JsonSpecs {
                 (it.severity.rank >= Severity.WARN.rank && it.name !in setOf("jank", "frames", "slow_query", "slow_tx"))
         },
         JsonlSpec("playback/playback-events.jsonl", playback),
+        JsonlSpec("playback/online-lookups.jsonl") { it.name.startsWith("stream_") },
         JsonlSpec("network/failures.jsonl") {
             (it.name == "http" && (it.fields.containsKey("error") || (it.fields["code"]?.toIntOrNull() ?: 0) >= 400)) ||
                 (it.name == "http_ws" && (it.fields["state"] == "failed" || it.fields.containsKey("error")))

@@ -141,6 +141,8 @@ data class ProfiledSnapshot(
     val sampling: String = "",
     val previousSessions: Int = 0,
     val collectorIssue: String? = null,
+    val testing: Boolean = false,
+    val bugs: List<BugMark> = emptyList(),
 ) {
     val durationMs: Long
         get() = when {

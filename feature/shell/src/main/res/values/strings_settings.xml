@@ -1394,6 +1394,8 @@
     <string name="settings_everything_inami_counted_so_far">Everything Inami counted so far</string>
     <string name="settings_counts_what_you_use_so_inami_can">Counts what you use, so Inami can adapt to you. Inami never sends it anywhere.</string>
     <string name="settings_recommendation_analysis">Recommendation analysis</string>
+    <string name="settings_testing_log">Testing log</string>
+    <string name="settings_marked_bugs_and_everything_recorded">Marked bugs and everything recorded, ready to share</string>
     <string name="settings_profiled_diagnostics">Profiled diagnostics</string>
     <string name="settings_performance_lab">Performance lab</string>
     <string name="settings_for_developers">For developers</string>

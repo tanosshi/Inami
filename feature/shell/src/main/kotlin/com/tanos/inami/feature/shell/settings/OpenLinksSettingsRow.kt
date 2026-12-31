@@ -5,12 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.tanos.inami.common.showToast
 import com.tanos.inami.feature.shell.R
 
 /**
@@ -32,7 +32,7 @@ internal fun OpenYouTubeLinksRow() {
             } catch (_: ActivityNotFoundException) {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
             } catch (_: SecurityException) {
-                Toast.makeText(context, "Open Inami's app info, then Open by default", Toast.LENGTH_LONG).show()
+                context.showToast("Open Inami's app info, then Open by default", long = true)
             }
         },
     )

@@ -164,7 +164,15 @@ class DiagnosticRecorder(
     private class Mapping(val category: DiagnosticCategory, val severity: (Map<String, String>) -> Severity)
 
     private fun categorize(kind: String): Mapping = when {
-        kind.startsWith("audio_") || kind.startsWith("media_") || kind.startsWith("player") ->
+        kind == "touch" || kind == "key" || kind == "window" || kind == "message" || kind == "screenshot" || kind == "bug" ->
+            Mapping(DiagnosticCategory.UI) { Severity.INFO }
+
+        kind.startsWith("stream_") ->
+            Mapping(DiagnosticCategory.PLAYBACK) { fields ->
+                if (kind == "stream_failed") Severity.ERROR else if ("error" in fields) Severity.WARN else Severity.INFO
+            }
+
+        kind.startsWith("audio_") || kind.startsWith("media_") || kind.startsWith("player") || kind.startsWith("playback") ->
             Mapping(DiagnosticCategory.PLAYBACK) { fields -> if (kind.endsWith("_error") || "error" in fields) Severity.ERROR else Severity.INFO }
 
         kind.startsWith("http") ->

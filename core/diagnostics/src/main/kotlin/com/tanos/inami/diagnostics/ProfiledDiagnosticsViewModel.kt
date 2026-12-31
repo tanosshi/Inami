@@ -41,6 +41,8 @@ class ProfiledDiagnosticsViewModel : ViewModel() {
 
     fun clear() = ProfiledDiagnostics.clear()
 
+    fun deleteBug(id: Long) = ProfiledDiagnostics.deleteBug(id)
+
     fun export() = ProfiledDiagnostics.export()
 
     fun setVerbosity(verbosity: DiagnosticVerbosity) = ProfiledDiagnostics.setVerbosity(verbosity)

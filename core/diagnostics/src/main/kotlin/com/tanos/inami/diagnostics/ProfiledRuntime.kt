@@ -9,21 +9,33 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
+import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.designsystem.component.AppMessages
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
-class ProfiledRuntime(private val app: Application) {
+class ProfiledRuntime(private val app: Application, private val options: DiagnosticOptions = DiagnosticOptions()) {
 
     private val root = File(app.filesDir, ROOT)
     private val files = DiagnosticSessionFiles(root)
-    private val settingsStore = DiagnosticSettingsStore(app)
+    private val settingsStore = DiagnosticSettingsStore(
+        app,
+        if (options.testing) {
+            DiagnosticSettings(verbosity = DiagnosticVerbosity.DETAILED, budgetBytes = TESTING_BUDGET_BYTES)
+        } else {
+            DiagnosticSettings()
+        },
+    )
     private val recorder = DiagnosticRecorder()
     private val actions = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "InamiDiagnosticsActions").apply {
@@ -47,6 +59,16 @@ class ProfiledRuntime(private val app: Application) {
     private var previousSessionCount = 0
     private var collectorIssue: String? = null
     private var installed = false
+    val testing: Boolean get() = options.testing
+    private var droppedBug = 0L
+    private var logCapture: LogCapture? = null
+    private val shots by lazy { ScreenShots { meta?.takeIf { store != null }?.let { File(files.sessionDir(it.id), SCREENS) } } }
+    private val ui by lazy { UiTrace(app, shots) { store != null } }
+    private val states = ConcurrentHashMap<String, () -> String>()
+    @Volatile private var bugs: List<BugMark> = emptyList()
+
+    private val _draft = MutableStateFlow<BugDraft?>(null)
+    val draft: StateFlow<BugDraft?> = _draft.asStateFlow()
 
     fun install() {
         if (installed) return
@@ -54,9 +76,14 @@ class ProfiledRuntime(private val app: Application) {
         DiagnosticSink.recorder = recorder
         PerfDiagnostics.addSink(DiagnosticSink)
         recorder.updateSettings(settingsStore.current)
+        if (options.testing) {
+            ui.install()
+            PerfDiagnostics.addSink { kind, _ -> if (kind in Timeline.PROBLEMS || kind == "message") ui.problem(kind) }
+        }
         actions.execute {
             runCatching { resolvePreviousExits() }.onFailure { Log.w(TAG, "Could not read exit history", it) }
             runCatching { resumeIfActive() }.onFailure { Log.e(TAG, "Could not resume diagnostics", it) }
+            if (options.testing) runCatching { keepTesting() }.onFailure { Log.e(TAG, "Could not start the testing log", it) }
             refreshStorage()
             publish()
         }
@@ -66,6 +93,7 @@ class ProfiledRuntime(private val app: Application) {
         actions.execute {
             val current = meta ?: return@execute
             if (current.startupFailures == 0 && !current.crashLoopGuard) return@execute
+            if (options.testing && store == null && current.phase == SessionPhase.ACTIVE) resumeActiveSession(manual = true)
             current.startupFailures = 0
             current.crashLoopGuard = false
             current.collectorIssue = null
@@ -121,6 +149,8 @@ class ProfiledRuntime(private val app: Application) {
             collectorIssue = null
             recorder.updateSettings(settingsStore.current)
             lastStorageBytes = 0
+            bugs = emptyList()
+            if (options.testing) beginSession(reason = "clear")
             refreshStorage()
             publish()
         }
@@ -215,7 +245,7 @@ class ProfiledRuntime(private val app: Application) {
         if (now - lastStorageRefreshMs < STORAGE_REFRESH_MS) return
         lastStorageRefreshMs = now
         val sessionDir = meta?.let { files.sessionDir(it.id) }
-        lastStorageBytes = sizeOf(sessionDir ?: root)
+        lastStorageBytes = if (options.testing) store?.storageBytes() ?: 0L else sizeOf(sessionDir ?: root)
         lastFreeDisk = runCatching { sessionDir?.usableSpace ?: root.usableSpace }.getOrDefault(0)
         previousSessionCount = files.sessionIds().count { it != meta?.id }
         _snapshot.value = buildSnapshot()
@@ -227,6 +257,94 @@ class ProfiledRuntime(private val app: Application) {
             refreshStorage()
             publish()
         }
+    }
+
+    /** The testers build records from the first start on, without anyone turning it on. */
+    private fun keepTesting() {
+        val current = meta
+        if (store == null && current?.crashLoopGuard != true) beginSession(reason = "auto_start")
+        files.sessionIds().filter { it != meta?.id }.dropLast(EARLIER_SESSIONS).forEach { files.sessionDir(it).deleteRecursively() }
+    }
+
+    /** Lets another part of the app say how things stand when a bug is marked or the log is saved. */
+    fun provideState(name: String, read: () -> String) {
+        states[name] = read
+    }
+
+    private fun readStates(): Map<String, String> = states.toSortedMap().mapValues { (_, read) ->
+        runCatching { ProviderDiagnostics.withoutPersonalData(read()) }.getOrElse { "Couldn't read this: $it" }
+    }
+
+    /** Main thread. Keeps the moment first and asks about it afterwards, so nothing on screen has changed yet. */
+    fun startBug() {
+        if (_draft.value != null) return
+        val id = System.currentTimeMillis()
+        val draft = BugDraft(id, PerfDiagnostics.currentScreen)
+        _draft.value = draft
+        PerfDiagnostics.event("bug") { "id=$id step=marked" }
+        ui.evidence { picture, outline ->
+            actions.execute {
+                if (droppedBug == id) return@execute
+                val saved = runCatching {
+                    if (store == null) keepTesting()
+                    val folder = marks()?.folder(id)?.apply { mkdirs() } ?: throw IOException("Nothing is being recorded")
+                    picture?.copyTo(File(folder, BugMarks.PICTURE), overwrite = true)
+                    File(folder, BugMarks.OUTLINE).writeText(ProviderDiagnostics.withoutPersonalData(outline))
+                    File(folder, BugMarks.STATE).writeText(readStates().entries.joinToString("\n\n") { "== ${it.key}\n${it.value}" })
+                    // Kept right away, so a crash before the sheet is answered doesn't lose the bug.
+                    if (!File(folder, BugMarks.NOTE).exists()) marks()?.save(draft.mark(BugKind.OTHER, BugTime.NOW, ""))
+                }.onFailure { Log.w(TAG, "Couldn't keep the marked bug", it) }.isSuccess
+                _draft.update { current ->
+                    if (current?.id == id && current.step == BugStep.COLLECTING) current.copy(step = if (saved) BugStep.READY else BugStep.FAILED) else current
+                }
+            }
+        }
+    }
+
+    private fun BugDraft.mark(kind: BugKind, time: BugTime, note: String): BugMark {
+        val version = currentBuildStamp()?.let { "${it.version} (${it.code}) ${options.gitCommit}".trim() }.orEmpty()
+        return BugMark(id, kind, time, note, screen, version)
+    }
+
+    fun saveBug(kind: BugKind, time: BugTime, note: String, closing: Boolean) {
+        val draft = _draft.value ?: return
+        if (draft.step == BugStep.SAVING) return
+        _draft.value = draft.copy(step = BugStep.SAVING)
+        actions.execute {
+            val saved = runCatching {
+                (marks() ?: throw IOException("Nothing is being recorded")).save(draft.mark(kind, time, note.trim()))
+                PerfDiagnostics.event("bug") { "id=${draft.id} step=saved kind=$kind when=$time note=${PerfDiagnostics.quote(note.trim().take(400))}" }
+                flushAndPersist()
+            }.onFailure { Log.w(TAG, "Couldn't save the marked bug", it) }.isSuccess
+            _draft.value = if (saved || closing) null else draft.copy(step = BugStep.FAILED)
+            if (saved) AppMessages.show("Bug saved. It's in Settings › Help & diagnostics, under Testing log.") else if (closing) AppMessages.show("Couldn't save the bug.")
+            refreshBugs()
+            publish()
+        }
+    }
+
+    fun dropBug() {
+        val draft = _draft.value ?: return
+        _draft.value = null
+        actions.execute {
+            droppedBug = draft.id
+            marks()?.delete(draft.id)
+            refreshBugs()
+        }
+    }
+
+    fun deleteBug(id: Long) {
+        actions.execute {
+            marks()?.delete(id)
+            refreshBugs()
+            publish()
+        }
+    }
+
+    private fun marks(): BugMarks? = meta?.let { BugMarks(File(files.sessionDir(it.id), BugMarks.DIRECTORY)) }
+
+    private fun refreshBugs() {
+        bugs = marks()?.all().orEmpty()
     }
 
     private fun beginSession(reason: String) {
@@ -261,7 +379,7 @@ class ProfiledRuntime(private val app: Application) {
             publish()
             return
         }
-        loaded.startupFailures++
+        loaded.startupFailures = loaded.failedStarts()
         val open = loaded.processes.lastOrNull { it.end == ProcessEnd.RUNNING }
         if (open != null) {
             open.end = ProcessEnd.UNKNOWN
@@ -341,6 +459,11 @@ class ProfiledRuntime(private val app: Application) {
         )
         created.start()
         store = created
+        if (options.testing) {
+            val previousPid = session.processes.dropLast(1).lastOrNull()?.pid
+            logCapture = LogCapture(File(sessionDir, LOGS)).also { it.start(previousPid) }
+            refreshBugs()
+        }
         // stopCollection overwrites the meta timestamp with "now"; the last real record on disk is the honest gap start.
         val previousWall = maxOf(checkpointWall, created.lastWallOnDisk())
         val gapMs = (nowWall - previousWall).coerceAtLeast(0)
@@ -449,6 +572,8 @@ class ProfiledRuntime(private val app: Application) {
             )
             flushAndPersist()
         }
+        logCapture?.stop()
+        logCapture = null
         samplers?.stop()
         samplers = null
         crashCapture?.uninstall()
@@ -494,6 +619,7 @@ class ProfiledRuntime(private val app: Application) {
         open?.lastSeenWallMs = target.lastRecordWallMs
         runCatching { files.writeMeta(target.id, target) }
         store?.flushNow()
+        logCapture?.flush()
     }
 
     private fun persistSoon(session: SessionMeta) {
@@ -654,8 +780,8 @@ class ProfiledRuntime(private val app: Application) {
                 appVersion = packageInfo?.versionName ?: "unknown",
                 versionCode = packageInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0,
                 applicationId = app.packageName,
-                buildType = Build.TYPE,
-                gitCommit = null,
+                buildType = options.buildType.ifEmpty { Build.TYPE },
+                gitCommit = options.gitCommit.ifEmpty { null },
                 device = Build.DEVICE,
                 manufacturer = Build.MANUFACTURER,
                 model = Build.MODEL,
@@ -670,6 +796,10 @@ class ProfiledRuntime(private val app: Application) {
                 segmentBytes = DiagnosticStoreDefaults.SEGMENT_BYTES,
                 filesDir = app.filesDir,
                 databasesDir = databasesDir,
+                testers = if (!options.testing) null else TestersEvidence(
+                    state = readStates(),
+                    earlierSessions = files.sessionIds().filter { it != meta?.id }.map(files::sessionDir),
+                ),
             ),
         )
     }
@@ -728,6 +858,8 @@ class ProfiledRuntime(private val app: Application) {
             sampling = SamplingIntervals.forVerbosity(settings.verbosity).describe(),
             previousSessions = previousSessionCount,
             collectorIssue = current?.collectorIssue ?: collectorIssue,
+            testing = options.testing,
+            bugs = bugs,
         )
     }
 
@@ -743,6 +875,10 @@ class ProfiledRuntime(private val app: Application) {
         const val CRASH_FLUSH_MS = 1_200L
         const val MAX_EXIT_RECORDS = 8
         const val MAX_ANR_TRACE_CHARS = 96 * 1024
+        const val TESTING_BUDGET_BYTES = 512L * 1024 * 1024
+        const val EARLIER_SESSIONS = 2
+        const val SCREENS = "screens"
+        const val LOGS = "logs"
 
     }
 }

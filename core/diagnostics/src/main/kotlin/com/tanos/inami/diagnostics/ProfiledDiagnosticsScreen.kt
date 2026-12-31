@@ -2,6 +2,7 @@ package com.tanos.inami.diagnostics
 
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -75,6 +76,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
@@ -118,7 +120,7 @@ fun ProfiledDiagnosticsRoute(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Profiled diagnostics") },
+                title = { Text(if (state.testing) "Testing log" else "Profiled diagnostics") },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -139,6 +141,7 @@ fun ProfiledDiagnosticsRoute(
             onNewSession = { confirmNewSession = true },
             onClear = { confirmClear = true },
             onShare = { report -> shareArchive(context, report) },
+            onDeleteBug = viewModel::deleteBug,
         )
     }
 
@@ -190,6 +193,7 @@ private fun DiagnosticsContent(
     onNewSession: () -> Unit,
     onClear: () -> Unit,
     onShare: (ExportReport) -> Unit,
+    onDeleteBug: (Long) -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -228,6 +232,7 @@ private fun DiagnosticsContent(
             state.collectorIssue?.let { issue ->
                 item { WarningCard("Collector note", issue, null, false, {}) }
             }
+            if (state.testing) item { MarkedBugs(state.bugs, onDeleteBug) }
             item { MetricsGrid(state) }
             item { ExportCard(state, onExport, onShare) }
             item { SamplingSection(state, onVerbosity, onCategory, onBudget) }
@@ -318,6 +323,7 @@ private fun SessionHero(
             Text(
                 text = when (state.phase) {
                     ProfiledPhase.RECORDING -> "${state.eventCount} records, ${state.segments} segments, ${state.processRestarts} restarts"
+                    ProfiledPhase.STOPPED if state.testing -> "Everything is kept. Recording starts again with the app."
                     ProfiledPhase.STOPPED -> "Session data is kept. Export it or start a new session."
                     ProfiledPhase.NOT_STARTED -> "Collects frames, CPU, memory, battery, playback, network, database and errors."
                 },
@@ -331,7 +337,8 @@ private fun SessionHero(
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
             Text(
-                text = "${formatBytes(state.storageBytes)} of ${formatBytes(state.budgetBytes)} used",
+                text = "${formatBytes(state.storageBytes)} of ${formatBytes(state.budgetBytes)} used" +
+                    if (state.testing) ", and up to 256 MB for pictures and the app log" else "",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -362,6 +369,38 @@ private fun SessionHero(
                     Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                     Text("Export")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkedBugs(bugs: List<BugMark>, onDelete: (Long) -> Unit) {
+    val haptic = LocalHapticController.current
+    SectionCard("Marked bugs") {
+        if (bugs.isEmpty()) {
+            Text(
+                "None yet. When something goes wrong, tap the bug at the edge of the screen. Over a sheet or dialog, tap with three fingers.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        bugs.asReversed().forEach { bug ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(bug.note.ifBlank { bug.kind.label }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${bug.kind.label}, ${DateUtils.formatDateTime(LocalContext.current, bug.id, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onDelete(bug.id)
+                    },
+                ) { Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete this bug") }
             }
         }
     }
@@ -414,6 +453,8 @@ private fun ExportCard(state: ProfiledSnapshot, onExport: () -> Unit, onShare: (
             ExportState.Idle -> Text(
                 if (state.phase == ProfiledPhase.NOT_STARTED) {
                     "Start a session to build an archive."
+                } else if (state.testing) {
+                    "A ZIP that opens with START-HERE.md: your marked bugs, the app log, taps, songs and pictures of Inami. Song names and account names are in it. Passwords, sign-ins and full links are not."
                 } else {
                     "A ZIP with manifest, environment, performance, battery, playback, network, system, error and analysis files."
                 },

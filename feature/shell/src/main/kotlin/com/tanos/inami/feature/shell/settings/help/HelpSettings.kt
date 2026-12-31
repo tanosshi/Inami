@@ -156,8 +156,8 @@ private fun ForDevelopers(tools: DeveloperTools) {
     if (ProfiledDiagnostics.available) {
         SettingsNavigationRow(
             icon = Icons.Filled.MonitorHeart,
-            title = stringResource(R.string.settings_profiled_diagnostics),
-            subtitle = stringResource(R.string.settings_recording_session_sampling_and_zip_export),
+            title = stringResource(if (testing) R.string.settings_testing_log else R.string.settings_profiled_diagnostics),
+            subtitle = stringResource(if (testing) R.string.settings_marked_bugs_and_everything_recorded else R.string.settings_recording_session_sampling_and_zip_export),
             onClick = { ProfiledDiagnostics.openScreen() },
         )
     }

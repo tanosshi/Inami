@@ -1,7 +1,5 @@
 package com.tanos.inami.data.external
 
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.coroutineScope
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -12,13 +10,11 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
-import java.io.File
-import kotlin.math.absoluteValue
-import android.widget.Toast
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.LocalBackend
+import com.tanos.inami.common.showToast
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
@@ -29,18 +25,22 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.network.youtubeVideoIdOf
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.absoluteValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import javax.inject.Inject
-import javax.inject.Singleton
-import com.tanos.inami.network.youtubeVideoIdOf
 
 sealed interface ExternalPlayRequest {
     data class Files(val uris: List<Uri>) : ExternalPlayRequest
@@ -326,8 +326,8 @@ class ExternalPlayback @Inject constructor(
         }
     }
 
-    private suspend fun notify(message: String) = withContext(kotlinx.coroutines.Dispatchers.Main) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    private suspend fun notify(message: String): Unit = withContext(kotlinx.coroutines.Dispatchers.Main) {
+        context.showToast(message)
     }
 
     private companion object {

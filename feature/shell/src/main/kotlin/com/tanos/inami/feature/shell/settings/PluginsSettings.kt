@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.LocalIndication
@@ -77,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.showToast
 import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.RepositoryState
 import com.tanos.inami.designsystem.InamiMotion
@@ -111,7 +111,7 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
 
     LaunchedEffect(state.message) {
         state.message?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            context.showToast(it)
             haptic.successPulse()
             viewModel.consumeMessage()
         }

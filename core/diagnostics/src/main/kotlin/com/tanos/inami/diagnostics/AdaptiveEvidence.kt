@@ -8,7 +8,7 @@ internal object AdaptiveEvidence {
     private const val STATE_FILE = "adaptive_state.json"
     private const val SETTINGS_FILE = "inami_settings.preferences_pb"
 
-    fun collect(staging: File, filesDir: File?, databasesDir: File?) {
+    fun collect(staging: File, filesDir: File?, databasesDir: File?, withSettings: Boolean = true) {
         if (filesDir == null) return
         val adaptiveDir = File(staging, "adaptive").apply { mkdirs() }
         val stateFile = File(filesDir, STATE_FILE).takeIf { it.isFile }
@@ -31,6 +31,7 @@ internal object AdaptiveEvidence {
             )
         }
         copyDatabase(staging, databasesDir)
+        if (!withSettings) return
         val settings = File(filesDir, "datastore/$SETTINGS_FILE")
         if (settings.isFile) runCatching { copyFile(settings, File(adaptiveDir, SETTINGS_FILE)) }
     }

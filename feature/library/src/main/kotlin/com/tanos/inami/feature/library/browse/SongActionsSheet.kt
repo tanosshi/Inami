@@ -1,7 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.MusicServerUris
 import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.showToast
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
@@ -298,7 +298,7 @@ fun SongActionsSheet(
             viewModel.saveAsRingtone(appContext, song) { saved ->
                 if (saved) {
                     // Android's own settings cover Inami now, so only a toast is seen there.
-                    Toast.makeText(appContext, "Saved. Pick it under Phone ringtone.", Toast.LENGTH_LONG).show()
+                    appContext.showToast("Saved. Pick it under Phone ringtone.", long = true)
                     openSoundSettings(context)
                 } else {
                     AppMessages.show("Couldn't save this song as a ringtone.")

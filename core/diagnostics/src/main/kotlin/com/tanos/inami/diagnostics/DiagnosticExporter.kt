@@ -40,7 +40,12 @@ data class ExportEnvironment(
     val collectorVersion: String = "1.0",
     val filesDir: File? = null,
     val databasesDir: File? = null,
+    /** Set in the testers build, whose archive also holds the app log, pictures and marked bugs. */
+    val testers: TestersEvidence? = null,
 )
+
+/** [state] is what the app reports about itself right now; [earlierSessions] may still hold bugs marked before an update. */
+class TestersEvidence(val state: Map<String, String>, val earlierSessions: List<File>)
 
 data class CollectionStats(
     val droppedQueue: Long,
@@ -87,8 +92,17 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         var minSeq = Long.MAX_VALUE
         var maxSeq = Long.MIN_VALUE
         var duplicates = 0
+        val problems = ArrayDeque<String>()
+        val story = environment.testers?.let { File(staging, "timeline.txt").bufferedWriter() }
 
         readEvents(snapshot).forEach { event ->
+            if (story != null) {
+                if (Timeline.tells(event)) story.appendLine(Timeline.line(event))
+                if (Timeline.isProblem(event)) {
+                    problems.addLast(Timeline.line(event))
+                    if (problems.size > MAX_PROBLEMS) problems.removeFirst()
+                }
+            }
             eventCount++
             if (event.wallTimeMs < firstWall) firstWall = event.wallTimeMs
             if (event.wallTimeMs > lastWall) lastWall = event.wallTimeMs
@@ -103,6 +117,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
                 if (spec.accepts(event)) jsonWriters.getValue(spec).line(DiagnosticJson.line(event))
             }
         }
+        story?.close()
         csvWriters.values.forEach(CsvWriter::close)
         jsonWriters.values.forEach(JsonlWriter::close)
         val readCorruptLines = corruptLines
@@ -127,7 +142,12 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         crashText.writeText(buildCrashText(crashFiles), StandardCharsets.UTF_8)
 
         onStage("Collecting adaptive data")
-        AdaptiveEvidence.collect(staging, environment.filesDir, environment.databasesDir)
+        // The settings file can hold keys someone typed for their own sources; testers get the readable copy without them.
+        AdaptiveEvidence.collect(staging, environment.filesDir, environment.databasesDir, withSettings = environment.testers == null)
+        environment.testers?.let { testers ->
+            onStage("Collecting marked bugs")
+            writeTestersEvidence(sessionDir, snapshot, staging, testers, problems)
+        }
 
         onStage("Building analysis")
         val sessionSummary = DiagnosticAnalysis.sessionSummary(
@@ -217,7 +237,10 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
     }
 
     private fun copyEvidence(sessionDir: File, target: File) {
-        listOf("segments", "emergency", "crashes", "forensics").forEach { folder ->
+        if (environment.testers != null) {
+            File(sessionDir, BugMarks.DIRECTORY).takeIf(File::exists)?.copyRecursively(File(target, BugMarks.DIRECTORY), overwrite = true)
+        }
+        listOf("segments", "emergency", "crashes", "forensics", "logs").forEach { folder ->
             val source = File(sessionDir, folder)
             val destination = File(target, folder).apply { mkdirs() }
             source.listFiles().orEmpty().filter { it.isFile }.forEach { file ->
@@ -239,6 +262,52 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
                 }
             }
         }
+    }
+
+    private fun writeTestersEvidence(
+        sessionDir: File,
+        snapshot: File,
+        staging: File,
+        testers: TestersEvidence,
+        problems: Collection<String>,
+    ) {
+        val bugs = File(staging, BugMarks.DIRECTORY)
+        val marks = testers.earlierSessions.flatMap { BugArchive.write(it, File(it, SCREENS), ::readEvents, bugs) } +
+            BugArchive.write(snapshot, File(sessionDir, SCREENS), ::readEvents, bugs)
+        File(snapshot, "logs").listFiles().orEmpty().forEach { it.copyTo(File(staging, "log/${it.name}"), overwrite = true) }
+        var room = MAX_PICTURE_BYTES
+        File(sessionDir, SCREENS).listFiles().orEmpty().sortedByDescending { it.name }
+            .takeWhile { picture -> (room - picture.length()).also { room = it } >= 0 }
+            .forEach { picture -> runCatching { picture.copyTo(File(staging, "pictures/${picture.name}"), overwrite = true) } }
+        testers.state.forEach { (name, text) -> writeText(staging, "state/$name.txt", text) }
+        writeText(staging, "START-HERE.md", startHere(marks, problems))
+    }
+
+    private fun startHere(marks: List<BugMark>, problems: Collection<String>): String = buildString {
+        appendLine("# Inami testing log")
+        appendLine()
+        appendLine("Build ${environment.appVersion} (${environment.versionCode}, ${environment.buildType}, commit ${environment.gitCommit ?: "unknown"}) " +
+            "on ${environment.manufacturer} ${environment.model}, Android ${environment.androidRelease}. All times are UTC.")
+        appendLine()
+        appendLine("## Marked bugs")
+        appendLine()
+        if (marks.isEmpty()) appendLine("No bug was marked.")
+        marks.sortedByDescending { it.id }.forEach { mark ->
+            appendLine("- `bugs/${BugArchive.folderName(mark)}/`: ${mark.kind.label}, ${mark.note.lineSequence().firstOrNull().orEmpty().ifBlank { "no note" }}")
+        }
+        appendLine()
+        appendLine("## Problems Inami noticed by itself")
+        appendLine()
+        if (problems.isEmpty()) appendLine("None.") else problems.reversed().forEach { appendLine("    $it") }
+        appendLine()
+        appendLine("## Where to look")
+        appendLine()
+        appendLine("- `timeline.txt`: what was tapped, shown, played and fetched, and what failed, one line each.")
+        appendLine("- `log/`: the whole app log with stack traces, oldest first; packed files open with `zcat`.")
+        appendLine("- `pictures/`: the latest screenshots; the number in front is the time in milliseconds.")
+        appendLine("- `state/`: settings, player, queue and connection at the time of saving.")
+        appendLine("- `errors/crashes.txt`: crashes, freezes and why Android ended the app.")
+        appendLine("- `playback/`, `network/`, `performance/`, `database/`: every event as a table. `analysis/file-schema.md` explains them.")
     }
 
     private fun readEvents(sessionDir: File): Sequence<DiagnosticEvent> = sequence {
@@ -442,6 +511,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             "errors/anr-and-stall-events.jsonl" to "the strongest stall and suspected-ANR records only",
             "errors/exceptions.jsonl" to "warnings, errors, failures and crash records",
             "playback/playback-events.jsonl" to "player state, load, buffering, underrun and error events",
+            "playback/online-lookups.jsonl" to "every source and YouTube client asked for an online song: outcome, time taken, reason for a refusal",
             "network/failures.jsonl" to "failed `http` rows (error or status 400 and above) plus failed `http_ws` rows",
             "network/websockets.jsonl" to "WebSocket open, close and failure events without message bodies",
             "battery/background-work.jsonl" to "WorkManager states and foreground/background/trim transitions",
@@ -964,6 +1034,9 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         const val STAGING = "export-staging"
         const val SNAPSHOT = "export-snapshot"
         const val KEEP_EXPORTS = 3
+        const val SCREENS = "screens"
+        const val MAX_PROBLEMS = 200
+        const val MAX_PICTURE_BYTES = 60L * 1024 * 1024
         const val EXPORTS = "exports"
     }
 }

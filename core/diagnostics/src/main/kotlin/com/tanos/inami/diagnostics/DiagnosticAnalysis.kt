@@ -256,7 +256,7 @@ internal object DiagnosticAnalysis {
         })
         put("missingMeasurements", JSONArray(missingMeasurements))
         put("limitations", JSONArray(limitations))
-        put("privacy", privacyJson())
+        put("privacy", if (environment.testers != null) testersPrivacyJson() else privacyJson())
         put("sessionId", session.id)
     }.toString(2)
 
@@ -787,7 +787,7 @@ internal object DiagnosticAnalysis {
         })
         put("missingMeasurements", JSONArray(missingMeasurements))
         put("limitations", JSONArray(limitations))
-        put("privacy", privacyJson())
+        put("privacy", if (environment.testers != null) testersPrivacyJson() else privacyJson())
         put("files", JSONArray().apply {
             files.entries.sortedBy { it.key }.forEach { (path, file) ->
                 put(JSONObject().apply {
@@ -799,6 +799,12 @@ internal object DiagnosticAnalysis {
             }
         })
     }.toString(2)
+
+    private fun testersPrivacyJson(): JSONObject = JSONObject().apply {
+        put("included", "song names, the library database, screenshots of Inami, taps, the app log, settings and account names")
+        put("leftOut", "passwords, tokens, cookies, API keys, full links and e-mail addresses in the log; screenshots of sign-in pages and password fields")
+        put("location", "local only; nothing is uploaded")
+    }
 
     private fun privacyJson(): JSONObject = JSONObject().apply {
         put("redactedKeys", "tokens, secrets, passwords, cookies, authorization, API keys, credentials, signatures")

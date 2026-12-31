@@ -10,7 +10,7 @@ data class DiagnosticSettings(
     val activeSessionId: String? = null,
 )
 
-class DiagnosticSettingsStore(context: Context) {
+class DiagnosticSettingsStore(context: Context, private val defaults: DiagnosticSettings = DiagnosticSettings()) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @Volatile
@@ -28,9 +28,9 @@ class DiagnosticSettingsStore(context: Context) {
                 .ifEmpty { DiagnosticCategory.ALL }
         }
         return DiagnosticSettings(
-            verbosity = DiagnosticVerbosity.fromId(prefs.getString(KEY_VERBOSITY, null)),
+            verbosity = prefs.getString(KEY_VERBOSITY, null)?.let(DiagnosticVerbosity::fromId) ?: defaults.verbosity,
             categories = categories,
-            budgetBytes = prefs.getLong(KEY_BUDGET, ProfiledSnapshot.DEFAULT_BUDGET_BYTES)
+            budgetBytes = prefs.getLong(KEY_BUDGET, defaults.budgetBytes)
                 .coerceIn(ProfiledSnapshot.MIN_BUDGET_BYTES, ProfiledSnapshot.MAX_BUDGET_BYTES),
             collectionEnabled = prefs.getBoolean(KEY_ENABLED, false),
             activeSessionId = prefs.getString(KEY_SESSION, null)?.takeIf { it.isNotBlank() },

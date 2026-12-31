@@ -8,6 +8,12 @@ plugins {
     alias(libs.plugins.aboutlibraries.android)
 }
 
+// Tells which code a testers log came from. Empty outside a Git checkout.
+val gitCommit = providers.exec {
+    commandLine("git", "describe", "--always", "--dirty", "--exclude=*")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map(String::trim).orElse("").get()
+
 android {
     namespace = "com.tanos.inami"
 
@@ -17,6 +23,7 @@ android {
         buildConfigField("boolean", "PERF_DIAGNOSTICS", "false")
         buildConfigField("boolean", "PROFILE_DIAGNOSTICS", "false")
         buildConfigField("boolean", "TESTERS_BUILD", "false")
+        buildConfigField("String", "GIT_COMMIT", "\"\"")
     }
 
     buildFeatures {
@@ -92,7 +99,7 @@ android {
             val diagnostics = providers.gradleProperty("inami.perfDiagnostics").orNull?.toBoolean() ?: true
             buildConfigField("boolean", "PERF_DIAGNOSTICS", diagnostics.toString())
         }
-        // Testers release (fullQa only; AGP forbids build types named test*): a minified, shareable full build with perf loggers and the Performance lab.
+        // Testers release (fullQa only; AGP forbids build types named test*): a minified, shareable full build that records everything for bug reports.
         // Own app id, so its generated library never touches a daily install.
         create("qa") {
             initWith(getByName("release"))
@@ -103,7 +110,9 @@ android {
             matchingFallbacks += "release"
             proguardFile("proguard-perf.pro")
             buildConfigField("boolean", "PERF_DIAGNOSTICS", "true")
+            buildConfigField("boolean", "PROFILE_DIAGNOSTICS", "true")
             buildConfigField("boolean", "TESTERS_BUILD", "true")
+            buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
         }
         create("profiled") {
             initWith(getByName("release"))
@@ -115,7 +124,10 @@ android {
             proguardFile("proguard-perf.pro")
             buildConfigField("boolean", "PERF_DIAGNOSTICS", "true")
             buildConfigField("boolean", "PROFILE_DIAGNOSTICS", "true")
+            buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
         }
+        // Last, because the builds above start as copies of these two and must keep what this removes.
+        listOf("release", "releaseClone").forEach { getByName(it).proguardFile("proguard-release.pro") }
     }
 }
 

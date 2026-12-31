@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import com.tanos.inami.common.showToast
 import com.tanos.inami.designsystem.LocalHapticController
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
@@ -23,7 +24,7 @@ internal fun PlaybackNoticeHost(viewModel: PlayerBarViewModel) {
                 haptic.elasticBounce()
                 // Several skipped songs in a row replace each other's message instead of queueing up.
                 shown?.cancel()
-                shown = Toast.makeText(context, notice, Toast.LENGTH_LONG).also(Toast::show)
+                shown = context.showToast(notice.orEmpty(), long = true)
                 viewModel.consumeNotice()
             }
     }

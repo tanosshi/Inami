@@ -282,6 +282,12 @@ object ProviderDiagnostics {
     private val queryValue = Regex("""([?&][^=\s&]+)=([^&\s]+)""")
     private val url = Regex("""https?://[^\s,;]+""", RegexOption.IGNORE_CASE)
 
+    private val eMail = Regex("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+")
+    private val accountName = Regex("(?i)\\b(user(?:_?name)?\\s*[:=]\\s*)[^,\\s;)]+")
+
+    /** [redact], and without account names and e-mail addresses too. */
+    fun withoutPersonalData(value: String): String = redact(value).replace(eMail, "<e-mail>").replace(accountName, "$1<name>")
+
     fun redact(value: String): String = value
         .replace(sensitiveHeader, "$1$2<redacted>")
         .replace(bearer, "Bearer <redacted>")

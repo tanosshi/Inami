@@ -391,9 +391,9 @@ class InamiPlayerFactory @Inject constructor(
         exoPlayer.addListener(
             RouteLossRecovery(exoPlayer, role::isPrimary, externalAudioOutputCoordinator::routeSignature),
         )
-        exoPlayer.addAnalyticsListener(GaplessPlaybackLogger(playerLabel = playerLabel))
         var appliedWakeMode = C.WAKE_MODE_LOCAL
         if (PerfDiagnostics.enabled) {
+            exoPlayer.addAnalyticsListener(GaplessPlaybackLogger(playerLabel = playerLabel))
             exoPlayer.addAnalyticsListener(EventLogger("InamiExo-$playerLabel"))
             exoPlayer.addAnalyticsListener(PerfPlaybackListener(playerLabel))
         }

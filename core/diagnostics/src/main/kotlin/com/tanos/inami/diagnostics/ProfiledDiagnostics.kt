@@ -5,6 +5,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** [testing] is the testers build: it records by itself, and also the app log, taps, pictures and marked bugs. */
+data class DiagnosticOptions(
+    val testing: Boolean = false,
+    val buildType: String = "",
+    val gitCommit: String = "",
+)
+
+enum class BugStep { COLLECTING, READY, SAVING, FAILED }
+
+/** A bug that was just marked and still needs a word about what went wrong. */
+data class BugDraft(val id: Long, val screen: String, val step: BugStep = BugStep.COLLECTING)
+
 object ProfiledDiagnostics {
     @Volatile
     private var runtime: ProfiledRuntime? = null
@@ -14,19 +26,37 @@ object ProfiledDiagnostics {
         private set
 
     private val emptySnapshot = MutableStateFlow(ProfiledSnapshot())
+    private val noDraft = MutableStateFlow<BugDraft?>(null)
     private val _screenOpen = MutableStateFlow(false)
     val screenOpen: StateFlow<Boolean> = _screenOpen.asStateFlow()
 
     val snapshot: StateFlow<ProfiledSnapshot>
         get() = runtime?.snapshot ?: emptySnapshot
 
-    fun install(application: Application) {
+    fun install(application: Application, options: DiagnosticOptions = DiagnosticOptions()) {
         if (available) return
-        val created = ProfiledRuntime(application)
+        val created = ProfiledRuntime(application, options)
         runtime = created
         available = true
         created.install()
     }
+
+    val testing: Boolean
+        get() = available && runtime?.testing == true
+
+    val draft: StateFlow<BugDraft?>
+        get() = runtime?.draft ?: noDraft
+
+    fun startBug() = runtime?.startBug()
+
+    /** [closing] means nobody is looking at the sheet any more, so a failure is told in a message. */
+    fun saveBug(kind: BugKind, time: BugTime, note: String, closing: Boolean = false) = runtime?.saveBug(kind, time, note, closing)
+
+    fun dropBug() = runtime?.dropBug()
+
+    fun deleteBug(id: Long) = runtime?.deleteBug(id)
+
+    fun provideState(name: String, read: () -> String) = runtime?.provideState(name, read)
 
     fun markRunning() {
         runtime?.markRunning()

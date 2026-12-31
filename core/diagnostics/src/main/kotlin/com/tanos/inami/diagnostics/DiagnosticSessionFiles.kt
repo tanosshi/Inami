@@ -28,6 +28,15 @@ internal fun sessionBuildChanged(session: SessionMeta, appVersion: String, versi
     return last.appVersion != appVersion || last.versionCode != versionCode || last.installedAtMs != installedAtMs
 }
 
+/**
+ * Starts in a row that ended in a crash. Android also starts the app for a job or a widget and ends it without ever
+ * drawing a screen; that is normal and must not pause recording.
+ */
+internal fun SessionMeta.failedStarts(): Int = when (processes.lastOrNull()?.end) {
+    ProcessEnd.CRASH, ProcessEnd.NATIVE_CRASH, ProcessEnd.ANR -> startupFailures + 1
+    else -> 0
+}
+
 data class SessionMeta(
     val id: String,
     var phase: SessionPhase,

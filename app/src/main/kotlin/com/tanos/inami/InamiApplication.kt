@@ -1,9 +1,5 @@
 package com.tanos.inami
 
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import com.tanos.inami.common.PlaybackHaptics
-import com.tanos.inami.network.http.ProviderDns
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
@@ -15,67 +11,74 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
-import coil3.memory.MemoryCache
 import coil3.toBitmap
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.ambience.AmbienceShortcuts
-import com.tanos.inami.feature.shell.LauncherShortcuts
+import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.MusicServerUris
+import com.tanos.inami.common.PlaybackHaptics
+import com.tanos.inami.common.applyAppLanguage
+import com.tanos.inami.common.diagnostics.CrashReports
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.common.diagnostics.TestersBuild
+import com.tanos.inami.common.withAppLanguage
+import com.tanos.inami.data.DuplicateMaintainer
+import com.tanos.inami.data.LastFmWarmup
+import com.tanos.inami.data.LyricsIndexController
+import com.tanos.inami.data.PlaybackTelemetry
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.RecyclingBinRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.YouTubeMusicAutoDownloader
 import com.tanos.inami.data.internal.ChosenHostsTracker
 import com.tanos.inami.data.metadata.ArtworkDiskCache
 import com.tanos.inami.data.metadata.DataSaverImageInterceptor
 import com.tanos.inami.data.metadata.ServerCoverCalls
 import com.tanos.inami.data.metadata.ServerCoverInterceptor
-import com.tanos.inami.common.MusicServerUris
-import com.tanos.inami.network.servers.MusicServerHttp
+import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
 import com.tanos.inami.data.storage.CacheLimitKeeper
 import com.tanos.inami.data.storage.StorageWarmup
+import com.tanos.inami.diagnostics.DiagnosticOptions
+import com.tanos.inami.diagnostics.ProfiledDiagnostics
+import com.tanos.inami.feature.shell.LauncherShortcuts
+import com.tanos.inami.feature.widget.sync.WidgetSyncEngine
 import com.tanos.inami.network.http.ChosenHosts
 import com.tanos.inami.network.http.ChosenHostsInterceptor
+import com.tanos.inami.network.http.ConnectivityMonitor
 import com.tanos.inami.network.http.HostGuardPolicy
 import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.network.http.OfflineModeInterceptor
+import com.tanos.inami.network.http.ProviderDns
+import com.tanos.inami.network.servers.MusicServerHttp
 import com.tanos.inami.playback.session.SessionArtworkSchemes
-import com.tanos.inami.remote.backend.RemoteUris
-import java.util.Optional
-import kotlin.jvm.optionals.getOrNull
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.OkHttpClient
-import com.tanos.inami.common.ApplicationScope
-import com.tanos.inami.common.applyAppLanguage
-import com.tanos.inami.common.withAppLanguage
-import com.tanos.inami.common.diagnostics.CrashReports
-import com.tanos.inami.common.diagnostics.PerfDiagnostics
-import com.tanos.inami.common.diagnostics.TestersBuild
-import com.tanos.inami.diagnostics.ProfiledDiagnostics
-import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
-import com.tanos.inami.data.DuplicateMaintainer
-import com.tanos.inami.data.YouTubeMusicAutoDownloader
-import com.tanos.inami.data.LastFmWarmup
-import com.tanos.inami.data.LyricsIndexController
-import com.tanos.inami.data.PlaybackTelemetry
-import com.tanos.inami.data.RecyclingBinRepository
-import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.feature.widget.sync.WidgetSyncEngine
 import com.tanos.inami.remote.android.RemoteHostController
 import com.tanos.inami.remote.android.client.ActiveBackend
 import com.tanos.inami.remote.backend.RemoteArtworkInterceptor
+import com.tanos.inami.remote.backend.RemoteUris
 import com.tanos.inami.remote.diagnostics.RemoteLog
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import java.util.Optional
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicBoolean
-import javax.inject.Inject
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
 
 @HiltAndroidApp
 class InamiApplication : Application(), Configuration.Provider {
@@ -101,6 +104,12 @@ class InamiApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var settingsRepository: Lazy<SettingsRepository>
+
+    @Inject
+    lateinit var playerController: Lazy<PlayerController>
+
+    @Inject
+    lateinit var connectivity: Lazy<ConnectivityMonitor>
 
     @Inject
     lateinit var lyricsIndexController: Lazy<LyricsIndexController>
@@ -184,11 +193,14 @@ class InamiApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         CrashReports.install(this)
         if (BuildConfig.PERF_DIAGNOSTICS) PerfDiagnostics.install(this, sampleStallStacks = BuildConfig.PROFILE_DIAGNOSTICS)
-        if (BuildConfig.PROFILE_DIAGNOSTICS) ProfiledDiagnostics.install(this)
+        if (BuildConfig.PROFILE_DIAGNOSTICS) {
+            ProfiledDiagnostics.install(this, DiagnosticOptions(BuildConfig.TESTERS_BUILD, BuildConfig.BUILD_TYPE, BuildConfig.GIT_COMMIT))
+        }
         if (BuildConfig.TESTERS_BUILD) TestersBuild.enable()
         if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
         super.onCreate()
         networkAccessPolicy.waitForSettings()
+        if (BuildConfig.TESTERS_BUILD) TestersWatch(settingsRepository, playerController, connectivity, applicationScope).start()
         appCreatedElapsedRealtime = SystemClock.elapsedRealtime()
         RemoteLog.install { Log.i("InamiRemote", it) }
         SingletonImageLoader.setSafe { context ->

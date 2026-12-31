@@ -2,7 +2,6 @@ package com.tanos.inami.feature.shell.settings
 
 import android.content.Intent
 import android.text.format.DateUtils
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -64,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.common.diagnostics.CrashKind
 import com.tanos.inami.common.diagnostics.CrashReport
+import com.tanos.inami.common.showToast
 import com.tanos.inami.common.timeAgo
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -223,7 +223,7 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
                 }.getOrDefault(false)
             }
             if (saved) haptics.successPulse()
-            Toast.makeText(context, if (saved) "Report saved" else "Couldn't save the report", Toast.LENGTH_SHORT).show()
+            context.showToast(if (saved) "Report saved" else "Couldn't save the report")
         }
     }
 
