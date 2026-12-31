@@ -1,5 +1,7 @@
 package com.tanos.inami.baselineprofile
 
+import android.graphics.Rect
+import android.os.SystemClock
 import android.util.Log
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.uiautomator.By
@@ -16,13 +18,20 @@ internal const val TIMEOUT_MS = 3_000L
 private const val SETTLE_MS = 1_000L
 private const val FLING_DP_PER_S = 7_500
 private const val STALE_RETRIES = 3
+private const val TAP_TRIES = 2
+private const val STILL_CHECK_MS = 250L
 private const val LOG_TAG = "InamiJourneys"
 internal const val TRACKS_LIST = "tracks_list"
 internal const val ALBUMS_GRID = "albums_grid"
 internal val MiniPlayer: BySelector = By.res("mini_player")
 internal val FullPlayer: BySelector = By.res("full_player")
 
-private val ListTags = mapOf("tracks" to TRACKS_LIST, "albums" to ALBUMS_GRID)
+private val ListTags = mapOf(
+    "tracks" to TRACKS_LIST,
+    "albums" to ALBUMS_GRID,
+    "artists" to "artists_list",
+    "playlists" to "playlists_list",
+)
 private val LibraryTab: BySelector = By.res("tab_library")
 private val AnyTab: BySelector = By.res(Pattern.compile("tab_.*"))
 
@@ -96,12 +105,29 @@ internal fun MacrobenchmarkScope.flingList(listTag: String? = null, down: Int = 
 
 internal fun MacrobenchmarkScope.openFirstItemIn(tab: String) {
     openTab(tab)
-    staleSafe { firstListItem(ListTags[tab.lowercase()])?.click() } ?: return
-    // Back on a top-level tab leaves the app; only go back if the tap really opened a page.
-    if (!device.wait(Until.gone(AnyTab), TIMEOUT_MS)) return
+    val tag = ListTags[tab.lowercase()]
+    // Back on a top-level tab leaves the app; only go back if a tap really opened a page.
+    val opened = (1..TAP_TRIES).any {
+        waitUntilStill(tag)
+        checkNotNull(staleSafe { firstListItem(tag)?.click() }) { "nothing to tap in $tab" }
+        device.wait(Until.gone(AnyTab), TIMEOUT_MS)
+    }
+    check(opened) { "the first item in $tab opened no page" }
     flingList()
     device.pressBack()
     device.wait(Until.hasObject(AnyTab), TIMEOUT_MS)
+}
+
+/** The pages take a tap during a slide between tabs as "stop here", and nothing opens. */
+private fun MacrobenchmarkScope.waitUntilStill(listTag: String?) {
+    var last: Rect? = null
+    val end = SystemClock.uptimeMillis() + TIMEOUT_MS
+    while (SystemClock.uptimeMillis() < end) {
+        val bounds = staleSafe { findList(listTag)?.visibleBounds }
+        if (bounds != null && bounds == last && bounds.width() > device.displayWidth / 2) return
+        last = bounds
+        SystemClock.sleep(STILL_CHECK_MS)
+    }
 }
 
 internal fun MacrobenchmarkScope.ensureMiniPlayer(): Boolean {
@@ -132,13 +158,26 @@ internal fun MacrobenchmarkScope.click(selector: BySelector): Boolean {
     return true
 }
 
-internal fun MacrobenchmarkScope.optionalStep(name: String, block: MacrobenchmarkScope.() -> Unit) {
-    try {
-        block()
-    } catch (error: Exception) {
-        Log.w(LOG_TAG, "step '$name' skipped: $error")
-        closeFullPlayer()
-        if (!device.hasObject(AnyTab)) launchToMainScreen()
+/** A step may fail in one round, but one that never worked leaves its page out of the profile. */
+internal class JourneySteps {
+    private val done = mutableSetOf<String>()
+    private val failed = mutableMapOf<String, Exception>()
+
+    fun MacrobenchmarkScope.step(name: String, block: MacrobenchmarkScope.() -> Unit) {
+        try {
+            block()
+            done += name
+        } catch (error: Exception) {
+            failed[name] = error
+            Log.w(LOG_TAG, "step '$name' failed: $error")
+            closeFullPlayer()
+            if (!device.hasObject(AnyTab)) launchToMainScreen()
+        }
+    }
+
+    fun requireAllDone() {
+        val missing = failed - done
+        check(missing.isEmpty()) { "never worked: " + missing.entries.joinToString { "${it.key} (${it.value.message})" } }
     }
 }
 

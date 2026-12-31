@@ -26,27 +26,37 @@ class BaselineProfileGenerator {
     }
 
     @Test
-    fun libraryAndPlayer() = rule.collect(packageName = PACKAGE) {
-        launchToMainScreen()
-
-        optionalStep("tracks scroll") {
-            openTab("Tracks")
-            flingList(TRACKS_LIST)
-        }
-        listOf("Albums", "Artists", "Playlists", "Home", "Tracks").forEach { tab ->
-            optionalStep("tab $tab") { openTab(tab) }
-        }
-        listOf("Albums", "Artists", "Playlists").forEach { tab ->
-            optionalStep("first item in $tab") { openFirstItemIn(tab) }
-        }
-        optionalStep("player") {
-            if (openPlayer()) {
-                repeat(3) { tapIfPresent(By.desc("Next")) }
-                if (tapIfPresent(By.desc("Show lyrics"))) device.pressBack()
-                if (tapIfPresent(By.desc("Comments"))) device.pressBack()
-                tapIfPresent(By.desc("Pause"))
+    fun libraryAndPlayer() {
+        val steps = JourneySteps()
+        rule.collect(packageName = PACKAGE, maxIterations = LIBRARY_ROUNDS) {
+            launchToMainScreen()
+            with(steps) {
+                step("tracks scroll") {
+                    openTab("Tracks")
+                    flingList(TRACKS_LIST)
+                }
+                listOf("Albums", "Artists", "Playlists", "Home", "Tracks").forEach { tab ->
+                    step("tab $tab") { openTab(tab) }
+                }
+                listOf("Albums", "Artists", "Playlists").forEach { tab ->
+                    step("first item in $tab") { openFirstItemIn(tab) }
+                }
+                step("player") {
+                    check(openPlayer()) { "the player didn't open" }
+                    repeat(3) { tapIfPresent(By.desc("Next")) }
+                    if (tapIfPresent(By.desc("Show lyrics"))) device.pressBack()
+                    if (tapIfPresent(By.desc("Comments"))) device.pressBack()
+                    tapIfPresent(By.desc("Pause"))
+                }
             }
+            closeFullPlayer()
         }
-        closeFullPlayer()
+        // Only after the profile is written, so a missing page doesn't cost the rest of the recording.
+        steps.requireAllDone()
+    }
+
+    private companion object {
+        /** Over a minute each; a large library keeps turning up a few new rules for much longer. */
+        const val LIBRARY_ROUNDS = 6
     }
 }

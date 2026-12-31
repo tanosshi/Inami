@@ -256,6 +256,7 @@ private fun PlaylistsTab(
                                 sortKey = Triple(sortFilter, activeKind, pins.order),
                                 contentPadding = listPadding,
                                 fadeInset = 0.dp,
+                                testTag = "playlists_list",
                                 contentType = { item -> item::class },
                                 animateMoves = true,
                             ) { item, index ->

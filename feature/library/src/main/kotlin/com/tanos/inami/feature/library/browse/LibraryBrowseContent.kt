@@ -152,6 +152,7 @@ fun InamiArtistsContent(
             labelForItem = { artist, index, totalCount -> artistScrollLabel(artist, sortField, index, totalCount) },
             sortKey = sortKey,
             contentPadding = contentPadding,
+            testTag = "artists_list",
         ) { artist, index ->
             val name = com.tanos.inami.model.ArtistCredit.primary(artist.name)
             val personIcon: @Composable () -> Unit = {
