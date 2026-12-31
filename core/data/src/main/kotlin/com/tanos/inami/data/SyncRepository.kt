@@ -48,7 +48,7 @@ enum class BackupSettingsGroup {
         PLAYER -> "Player look and saved looks, buttons and where they sit, progress bar, notification icon and buttons, head gestures"
         PLAYBACK -> "Equalizer and your presets, saved trims, crossfade, gapless, normalisation, sleep timer, USB DAC, SponsorBlock, Ambience"
         WIDGETS -> "Saved widget styles and Widget Studio options. Widgets are added to the home screen again"
-        LIBRARY -> "Tab and playlist layouts, Home sections, duplicates, listening habits, cross-syncing, recycling bin"
+        LIBRARY -> "Favourites, tab and playlist layouts, Home sections, duplicates, listening habits, cross-syncing, recycling bin"
         METADATA_AND_LYRICS -> "Lyrics look and style, floating lyrics, translation, enrichment"
         CUSTOM_PROVIDERS -> "Your providers with their headers"
         DOWNLOADS -> "Format, parallel downloads and auto-download rules. The download folder is picked again on each device"
@@ -118,6 +118,8 @@ data class BackupResult(
     val settingsGroupsRestored: Int = 0,
     val statsRestored: Int = 0,
     val metadataRestored: Int = 0,
+    /** Songs of restored playlists and favourites that this phone doesn't have. */
+    val songsNotFound: Int = 0,
 )
 
 @Serializable
@@ -138,6 +140,7 @@ data class LibraryBackup(
     val metadata: List<BackupMetadata>? = null,
     val metadataFields: Set<BackupMetadataField> = emptySet(),
     val songs: List<BackupSongRef>? = null,
+    val favorites: BackupFavorites? = null,
 ) {
     companion object { const val SCHEMA_VERSION = 6 }
 }
@@ -151,11 +154,50 @@ data class BackupSongRef(
     val durationMs: Long? = null,
 )
 
+/** [songPath] is empty for a song without a library row; [title] and the fields after it then tell what played. */
 @Serializable
-data class BackupPlayEvent(val songPath: String, val playedAtSec: Long, val msPlayed: Long, val completed: Boolean)
+data class BackupPlayEvent(
+    val songPath: String,
+    val playedAtSec: Long,
+    val msPlayed: Long,
+    val completed: Boolean,
+    val title: String? = null,
+    val artist: String? = null,
+    val durationMs: Long? = null,
+    val sourceUrl: String? = null,
+)
 
 @Serializable
-data class BackupPlaylist(val name: String, val songPaths: List<String>)
+data class BackupPlaylist(
+    val name: String,
+    val songPaths: List<String>,
+    val onlineSongs: List<BackupOnlineSong> = emptyList(),
+)
+
+/** A playlist row that plays from the internet. */
+@Serializable
+data class BackupOnlineSong(
+    val id: String,
+    val sourceUrl: String,
+    val title: String,
+    val artist: String? = null,
+    val durationMs: Long = 0L,
+    val thumbnailUrl: String? = null,
+)
+
+@Serializable
+data class BackupFavorites(
+    val songPaths: List<String> = emptyList(),
+    val albums: List<BackupFavoriteAlbum> = emptyList(),
+    val artists: List<BackupFavoriteArtist> = emptyList(),
+    val playlists: List<String> = emptyList(),
+)
+
+@Serializable
+data class BackupFavoriteAlbum(val name: String, val artist: String? = null)
+
+@Serializable
+data class BackupFavoriteArtist(val name: String, val imageUrl: String? = null)
 
 @Serializable
 data class BackupSmartPlaylist(val name: String, val ruleSetJson: String)

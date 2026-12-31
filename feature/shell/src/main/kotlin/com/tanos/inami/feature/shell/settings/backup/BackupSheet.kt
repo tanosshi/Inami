@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.common.countOf
@@ -88,6 +89,13 @@ private fun RestoredBackupContent(result: BackupResult, onDone: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (result.songsNotFound > 0) {
+                Text(
+                    pluralStringResource(R.plurals.settings_backup_songs_not_found, result.songsNotFound, result.songsNotFound),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         OpenNeeds(Modifier.fillMaxWidth())
         val height = ButtonDefaults.MediumContainerHeight

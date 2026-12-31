@@ -1217,6 +1217,10 @@
     <string name="settings_backed_up">Backed up %1$s</string>
     <string name="settings_settings_playlists_and_listening_stats_in">Settings, playlists and listening stats in one file. Keep it somewhere outside this phone.</string>
     <string name="settings_backup_restored">Backup restored</string>
+    <plurals name="settings_backup_songs_not_found">
+        <item quantity="one">%1$d song isn\'t on this phone and was left out</item>
+        <item quantity="other">%1$d songs aren\'t on this phone and were left out</item>
+    </plurals>
     <string name="settings_nothing_new_was_in_the_parts_you">Nothing new was in the parts you picked</string>
     <string name="settings_create_a_backup">Create a backup</string>
     <string name="settings_pick_exactly_what_travels_with_this_file">Pick exactly what travels with this file.</string>

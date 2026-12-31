@@ -57,6 +57,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import com.tanos.inami.data.BackupOnlineSong
+import com.tanos.inami.database.CrossSyncRemoteItemEntity
+import com.tanos.inami.model.onlineSongId
+import com.tanos.inami.model.onlineTrackKey
+import java.io.IOException
 
 @Singleton
 internal class SyncRepositoryImpl @Inject constructor(
@@ -75,6 +80,7 @@ internal class SyncRepositoryImpl @Inject constructor(
     private val artistDao: ArtistDao,
     private val settingsRepository: SettingsRepository,
     private val settingsStore: SettingsDataStore,
+    private val favoritesBackup: FavoritesBackup,
     private val contributors: Set<@JvmSuppressWildcards BackupContributor>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SyncRepository {
@@ -157,7 +163,8 @@ internal class SyncRepositoryImpl @Inject constructor(
     }
 
     private suspend fun encodeBackup(selection: BackupExportSelection): String {
-        val songById = songDao.observeAll().first().associateBy { it.id }
+        // Also songs whose file is away now: their plays and playlist places belong to the person all the same.
+        val songById = songDao.allRows().associateBy { it.id }
 
         val storedGroups = selection.settingsGroups - BackupSettingsGroup.CUSTOM_PROVIDERS
         val preferences = storedGroups.takeIf { it.isNotEmpty() }?.let { groups ->
@@ -181,8 +188,11 @@ internal class SyncRepositoryImpl @Inject constructor(
 
         val playlists = selection.playlistIds.takeIf { it.isNotEmpty() }?.let { ids ->
             playlistDao.observePlaylists().first().filter { it.id in ids }.map { pl ->
-                val paths = playlistDao.observePlaylistTracks(pl.id).first().map { it.mediaUri }
-                BackupPlaylist(name = pl.name, songPaths = paths)
+                val paths = playlistDao.observePlaylistTracks(pl.id).first().map { songById[it.id]?.mediaUri ?: it.mediaUri }
+                val online = playlistDao.onlineItems(pl.id).distinctBy { it.remoteTrackId }.map {
+                    BackupOnlineSong(it.remoteTrackId, it.sourceUrl, it.title, it.artist, it.durationMs, it.thumbnailUrl)
+                }
+                BackupPlaylist(name = pl.name, songPaths = paths, onlineSongs = online)
             }
         }
 
@@ -241,12 +251,22 @@ internal class SyncRepositoryImpl @Inject constructor(
 
         val events = if (selection.includeStats) {
             playStatsDao.allEvents().mapNotNull { event ->
-                val path = songById[event.songId]?.mediaUri ?: return@mapNotNull null
-                BackupPlayEvent(path, event.playedAtSec, event.msPlayed, event.completed)
+                val path = songById[event.songId]?.mediaUri
+                when {
+                    path != null -> BackupPlayEvent(path, event.playedAtSec, event.msPlayed, event.completed)
+                    event.title == null -> null
+                    else -> BackupPlayEvent(
+                        "", event.playedAtSec, event.msPlayed, event.completed,
+                        event.title, event.artist, event.durationMs, event.sourceUrl,
+                    )
+                }
             }
         } else null
 
+        val favorites = if (BackupSettingsGroup.LIBRARY in selection.settingsGroups) favoritesBackup.export(songById) else null
+
         val usedPaths = buildSet {
+            favorites?.let { addAll(it.songPaths) }
             playlists?.forEach { addAll(it.songPaths) }
             stats?.forEach { add(it.songPath) }
             events?.forEach { add(it.songPath) }
@@ -268,6 +288,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             metadata = metadata,
             metadataFields = selection.metadataFields,
             songs = songRefs.takeIf { it.isNotEmpty() },
+            favorites = favorites,
         )
         return json.encodeToString(LibraryBackup.serializer(), backup)
     }
@@ -300,17 +321,23 @@ internal class SyncRepositoryImpl @Inject constructor(
         // Read before anything is written: a backup that can't be understood changes nothing.
         val decodedSettings = backup.settings?.let { json.decodeFromJsonElement(AppSettings.serializer(), it) }
 
-        val library = songDao.observeAll().first()
+        val library = songDao.allRows().filterNot { it.isDeleted }.sortedBy { it.isUnavailable }
         val libraryById = library.associateBy(SongEntity::id)
         val matcher = BackupSongMatcher(library, backup.songs.orEmpty())
 
-        val playlistsToRestore = backup.playlists.orEmpty()
-            .filterIndexed { index, _ -> index in selection.playlistIndexes }
-            .map { it.name to it.songPaths.mapNotNull(matcher::resolve) }
+        val chosenPlaylists = backup.playlists.orEmpty().filterIndexed { index, _ -> index in selection.playlistIndexes }
+        val playlistsToRestore = chosenPlaylists.map { playlist ->
+            RestoredPlaylist(playlist.name, playlist.songPaths.mapNotNull(matcher::resolve), playlist.onlineSongs)
+        }
         val existingPlaylists = playlistDao.observePlaylists().first()
-            .filter { existing -> playlistsToRestore.any { it.first == existing.name } }
-            .map { it.name to playlistDao.observePlaylistTracks(it.id).first().map { row -> row.id } }
-            .toSet()
+            .filter { existing -> playlistsToRestore.any { it.name == existing.name } }
+            .mapTo(HashSet()) { playlist ->
+                Triple(
+                    playlist.name,
+                    playlistDao.observePlaylistTracks(playlist.id).first().map { it.id },
+                    playlistDao.onlineItems(playlist.id).mapTo(HashSet()) { it.remoteTrackId },
+                )
+            }
         val existingSmart = smartPlaylistDao.observeAll().first().map { it.name to it.ruleSetJson }.toSet()
 
         val existingEvents = if (selection.includeStats) playStatsDao.allEvents() else emptyList()
@@ -318,14 +345,16 @@ internal class SyncRepositoryImpl @Inject constructor(
 
         database.withTransaction {
             playlistsToRestore.forEach { restored ->
-                if (restored in existingPlaylists) return@forEach
-                val (name, songIds) = restored
+                if (Triple(restored.name, restored.songIds, restored.onlineIds) in existingPlaylists) return@forEach
                 val playlistId = playlistDao.insertPlaylist(
-                    PlaylistEntity(name = name, createdAtSec = nowSec(), isSmart = false),
+                    PlaylistEntity(name = restored.name, createdAtSec = nowSec(), isSmart = false),
                 )
-                if (songIds.isNotEmpty()) playlistDao.insertMembers(songIds.mapIndexed { i, id ->
+                if (restored.songIds.isNotEmpty()) playlistDao.insertMembers(restored.songIds.mapIndexed { i, id ->
                     PlaylistSongEntity(playlistId = playlistId, songId = id, position = i)
                 })
+                if (restored.onlineSongs.isNotEmpty()) {
+                    playlistDao.upsertResolvedItems(restored.onlineSongs.mapIndexed { i, song -> song.toPlaylistRow(playlistId, i) })
+                }
                 playlistsRestored++
             }
 
@@ -341,8 +370,15 @@ internal class SyncRepositoryImpl @Inject constructor(
                 // Restored plays enter through recordAll, so the year fold is rebuilt from them once.
                 recapDao.rebuildFromPlayEvents()
                 backup.telemetryCounters.orEmpty().forEach { counter ->
+                    val current = telemetryDao.get(counter.category, counter.key)
                     telemetryDao.upsert(
-                        TelemetryCounterEntity(counter.category, counter.key, counter.value, counter.firstAtMs, counter.lastAtMs),
+                        TelemetryCounterEntity(
+                            category = counter.category,
+                            key = counter.key,
+                            value = maxOf(counter.value, current?.value ?: 0L),
+                            firstAtMs = listOfNotNull(counter.firstAtMs, current?.firstAtMs).filter { it > 0L }.minOrNull() ?: 0L,
+                            lastAtMs = maxOf(counter.lastAtMs, current?.lastAtMs ?: 0L),
+                        ),
                     )
                     statsRestored++
                 }
@@ -375,9 +411,16 @@ internal class SyncRepositoryImpl @Inject constructor(
         }
 
         // After the library, which is restored whole or not at all.
-        val settingsGroupsRestored = settingsStore.allOrNothing { restoreSettings(backup, settingsGroups, decodedSettings) }
+        val favorites = backup.favorites?.takeIf { BackupSettingsGroup.LIBRARY in settingsGroups }
+        val settingsGroupsRestored = settingsStore.allOrNothing {
+            favorites?.let { favoritesBackup.restore(it, matcher) }
+            restoreSettings(backup, settingsGroups, decodedSettings)
+        }
+        val notFound = (chosenPlaylists.flatMap { it.songPaths } + favorites?.songPaths.orEmpty())
+            .distinct()
+            .count { matcher.resolve(it) == null }
 
-        InamiResult.Success(BackupResult(playlistsRestored, settingsGroupsRestored, statsRestored, metadataRestored))
+        InamiResult.Success(BackupResult(playlistsRestored, settingsGroupsRestored, statsRestored, metadataRestored, notFound))
     }
 
     /** Returns how many groups were restored. */
@@ -580,36 +623,61 @@ internal class SyncRepositoryImpl @Inject constructor(
         else -> BackupMetadataField.entries.toSet() // schema v2 metadata was one indivisible category
     }
 
+    /** Details the backup doesn't have stay as they are: they may have been found after it was made. */
     private fun MetadataCacheEntity.merge(
         item: BackupMetadata,
         fields: Set<BackupMetadataField>,
-    ): MetadataCacheEntity = copy(
-        title = if (BackupMetadataField.TAGS in fields) item.title else title,
-        artist = if (BackupMetadataField.TAGS in fields) item.artist else artist,
-        album = if (BackupMetadataField.TAGS in fields) item.album else album,
-        releaseDate = if (BackupMetadataField.TAGS in fields) item.releaseDate else releaseDate,
-        genres = if (BackupMetadataField.TAGS in fields) item.genres.orEmpty() else genres,
-        sources = if (BackupMetadataField.TAGS in fields) item.sources.orEmpty() else sources,
-        editedFields = if (BackupMetadataField.TAGS in fields) item.editedFields.orEmpty() else editedFields,
-        artworkUrl = if (BackupMetadataField.ORIGINAL_COVER_URLS in fields) item.artworkUrl else artworkUrl,
-        lyrics = if (BackupMetadataField.LYRICS in fields) item.lyrics else lyrics,
-        lyricsOrigin = if (BackupMetadataField.LYRICS in fields) item.lyricsOrigin else lyricsOrigin,
-        artistMbid = if (BackupMetadataField.ARTIST_DETAILS in fields) item.artistMbid else artistMbid,
-        artistCountry = if (BackupMetadataField.ARTIST_DETAILS in fields) item.artistCountry else artistCountry,
-        artistImageUrl = if (BackupMetadataField.ARTIST_DETAILS in fields) item.artistImageUrl else artistImageUrl,
-        artistImageSource = if (BackupMetadataField.ARTIST_DETAILS in fields) item.artistImageSource else artistImageSource,
-        wikidataId = if (BackupMetadataField.ARTIST_DETAILS in fields) item.wikidataId else wikidataId,
-        tumblrUrl = if (BackupMetadataField.ARTIST_DETAILS in fields) item.tumblrUrl else tumblrUrl,
-        bandcampUrl = if (BackupMetadataField.ARTIST_DETAILS in fields) item.bandcampUrl else bandcampUrl,
-        listeners = if (BackupMetadataField.LISTENERS_AND_POPULARITY in fields) item.listeners else listeners,
-        popularity = if (BackupMetadataField.LISTENERS_AND_POPULARITY in fields) item.popularity else popularity,
-        trackSmallInfo = if (BackupMetadataField.TRACK_INFO in fields) item.trackSmallInfo else trackSmallInfo,
-        trackBigInfo = if (BackupMetadataField.TRACK_INFO in fields) item.trackBigInfo else trackBigInfo,
-        notes = if (BackupMetadataField.TRACK_INFO in fields) item.notes.orEmpty() else notes,
-        normalTrackDurationMs = if (BackupMetadataField.TRACK_INFO in fields) item.normalTrackDurationMs else normalTrackDurationMs,
-        commentsJson = if (BackupMetadataField.COMMENTS in fields) item.commentsJson else commentsJson,
-        fetchedAtEpochMs = nowSec() * 1000L,
-        enriched = true,
+    ): MetadataCacheEntity {
+        fun <T : Any> pick(field: BackupMetadataField, saved: T?, current: T?): T? =
+            saved?.takeIf { field in fields && (it as? String)?.isBlank() != true } ?: current
+
+        fun text(field: BackupMetadataField, saved: String?, current: String): String = pick(field, saved, current).orEmpty()
+        val takesLyrics = BackupMetadataField.LYRICS in fields && !item.lyrics.isNullOrBlank()
+        return copy(
+            title = pick(BackupMetadataField.TAGS, item.title, title),
+            artist = pick(BackupMetadataField.TAGS, item.artist, artist),
+            album = pick(BackupMetadataField.TAGS, item.album, album),
+            releaseDate = pick(BackupMetadataField.TAGS, item.releaseDate, releaseDate),
+            genres = text(BackupMetadataField.TAGS, item.genres, genres),
+            sources = text(BackupMetadataField.TAGS, item.sources, sources),
+            editedFields = text(BackupMetadataField.TAGS, item.editedFields, editedFields),
+            artworkUrl = pick(BackupMetadataField.ORIGINAL_COVER_URLS, item.artworkUrl, artworkUrl),
+            lyrics = if (takesLyrics) item.lyrics else lyrics,
+            lyricsOrigin = if (takesLyrics) item.lyricsOrigin else lyricsOrigin,
+            artistMbid = pick(BackupMetadataField.ARTIST_DETAILS, item.artistMbid, artistMbid),
+            artistCountry = pick(BackupMetadataField.ARTIST_DETAILS, item.artistCountry, artistCountry),
+            artistImageUrl = pick(BackupMetadataField.ARTIST_DETAILS, item.artistImageUrl, artistImageUrl),
+            artistImageSource = pick(BackupMetadataField.ARTIST_DETAILS, item.artistImageSource, artistImageSource),
+            wikidataId = pick(BackupMetadataField.ARTIST_DETAILS, item.wikidataId, wikidataId),
+            tumblrUrl = pick(BackupMetadataField.ARTIST_DETAILS, item.tumblrUrl, tumblrUrl),
+            bandcampUrl = pick(BackupMetadataField.ARTIST_DETAILS, item.bandcampUrl, bandcampUrl),
+            listeners = pick(BackupMetadataField.LISTENERS_AND_POPULARITY, item.listeners, listeners),
+            popularity = pick(BackupMetadataField.LISTENERS_AND_POPULARITY, item.popularity, popularity),
+            trackSmallInfo = pick(BackupMetadataField.TRACK_INFO, item.trackSmallInfo, trackSmallInfo),
+            trackBigInfo = pick(BackupMetadataField.TRACK_INFO, item.trackBigInfo, trackBigInfo),
+            notes = text(BackupMetadataField.TRACK_INFO, item.notes, notes),
+            normalTrackDurationMs = pick(BackupMetadataField.TRACK_INFO, item.normalTrackDurationMs, normalTrackDurationMs),
+            commentsJson = pick(BackupMetadataField.COMMENTS, item.commentsJson, commentsJson),
+            fetchedAtEpochMs = nowSec() * 1000L,
+            enriched = true,
+        )
+    }
+
+    private class RestoredPlaylist(val name: String, val songIds: List<Long>, val onlineSongs: List<BackupOnlineSong>) {
+        val onlineIds: Set<String> = onlineSongs.mapTo(HashSet()) { it.id }
+    }
+
+    private fun BackupOnlineSong.toPlaylistRow(playlistId: Long, position: Int) = CrossSyncRemoteItemEntity(
+        provider = "RESOLVED",
+        remotePlaylistId = "local:$playlistId",
+        remoteTrackId = id,
+        position = position,
+        addedAtSec = nowSec(),
+        sourceUrl = sourceUrl,
+        title = title,
+        artist = artist,
+        durationMs = durationMs,
+        thumbnailUrl = thumbnailUrl,
     )
 
     // --- Path resolution + SAF I/O -----------------------------------------------------------
@@ -633,14 +701,24 @@ internal class SyncRepositoryImpl @Inject constructor(
         val events = backup.playEvents
         if (events != null) {
             val known = existing.mapTo(HashSet()) { it.songId to it.playedAtSec }
+            existing.forEach { event -> event.title?.let { known += goneSongId(it, event.artist) to event.playedAtSec } }
+            val refs = backup.songs.orEmpty().associateBy { it.path }
             val added = events.mapNotNull { event ->
-                val songId = matcher.resolve(event.songPath) ?: return@mapNotNull null
+                val ref = refs[event.songPath]
+                val title = event.title ?: ref?.title
+                val librarySong = matcher.resolve(event.songPath)
+                // A song this phone doesn't have keeps its place in the history under its name.
+                val songId = librarySong ?: title?.let { goneSongId(it, event.artist ?: ref?.artist) } ?: return@mapNotNull null
                 if (!known.add(songId to event.playedAtSec)) return@mapNotNull null
                 PlayEventEntity(
                     songId = songId,
                     playedAtSec = event.playedAtSec,
                     msPlayed = event.msPlayed,
                     completed = event.completed,
+                    title = title.takeIf { librarySong == null },
+                    artist = (event.artist ?: ref?.artist).takeIf { librarySong == null },
+                    durationMs = (event.durationMs ?: ref?.durationMs).takeIf { librarySong == null },
+                    sourceUrl = event.sourceUrl.takeIf { librarySong == null },
                 )
             }
             if (added.isNotEmpty()) {
@@ -674,10 +752,22 @@ internal class SyncRepositoryImpl @Inject constructor(
         return restored
     }
 
+    private fun goneSongId(title: String, artist: String?): Long = onlineSongId(onlineTrackKey(title, artist.orEmpty()))
+
     private fun writeText(documentUri: String, content: String) {
-        context.contentResolver.openOutputStream(Uri.parse(documentUri), "wt")?.use { out ->
-            out.write(content.toByteArray(Charsets.UTF_8))
-        } ?: error("Cannot open output stream for $documentUri")
+        val document = Uri.parse(documentUri)
+        val before = runCatching { context.contentResolver.openInputStream(document)?.use { it.readBytes() } }.getOrNull()
+        fun write(bytes: ByteArray) {
+            context.contentResolver.openOutputStream(document, "wt")?.use { it.write(bytes) }
+                ?: error("Cannot open output stream for $documentUri")
+        }
+        try {
+            write(content.toByteArray(Charsets.UTF_8))
+        } catch (error: IOException) {
+            // The person may have chosen an older backup to write over; half a file must not take its place.
+            if (before != null && before.isNotEmpty()) runCatching { write(before) }
+            throw error
+        }
     }
 
     private fun readText(documentUri: String): String? =
