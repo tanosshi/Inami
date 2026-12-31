@@ -82,7 +82,7 @@ internal class AutoPlaylistWriter(
             edited = prefs.getBoolean(keyEdited(key), false),
         )
         val missing = before.written - current.toSet()
-        val inLibrary = if (missing.isEmpty()) emptySet() else playlistDao.songIdsInLibrary(missing).toSet()
+        val inLibrary = if (missing.isEmpty()) emptySet() else missing.chunked(MAX_BINDS).flatMapTo(HashSet()) { playlistDao.songIdsInLibrary(it) }
         return before.afterEdits(current, inLibrary, hasOnlineSongs = linked || online.isNotEmpty())
     }
 
@@ -95,5 +95,6 @@ internal class AutoPlaylistWriter(
     private companion object {
         const val SEPARATOR = ","
         const val MAX_ATTEMPTS = 5
+        const val MAX_BINDS = 900
     }
 }

@@ -221,6 +221,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
 import javax.inject.Singleton
+import com.tanos.inami.data.SongLinks
+import com.tanos.inami.data.impl.SongLinksImpl
 
 
 
@@ -607,6 +609,9 @@ internal interface DataModule {
 
     @Binds @Singleton
 
+    fun bindSongLinks(impl: SongLinksImpl): SongLinks
+
+    @Binds @Singleton
     fun bindMissingSongRecovery(impl: MissingSongRecoveryImpl): MissingSongRecovery
 
     @Binds @Singleton

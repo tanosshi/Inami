@@ -79,7 +79,7 @@ interface LibraryCleanupDao {
     }
 }
 
-private const val BIND_CHUNK = 500
+internal const val BIND_CHUNK = 500
 
 data class LibraryCleanupRow(
     val duplicates: Int,

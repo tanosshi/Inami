@@ -428,7 +428,8 @@ class PlaylistViewModel @Inject constructor(
                 .onSuccess { resolvedPlaylist ->
                     updateIfOpen { it.copy(playlist = playlist.withDetailsOf(resolvedPlaylist)) }
                 }
-            accounts.ofPlaylist(playlist.id).playlistTracks(playlist.id)
+            val account = accounts.ofPlaylist(playlist.id)
+            account.playlistTracks(playlist.id)
                 .onSuccess { tracks ->
                     // Sync bookkeeping keeps the provider's own rows; only what the screen shows is cleaned.
                     val shown = displayRows(tracks)
@@ -436,10 +437,16 @@ class PlaylistViewModel @Inject constructor(
                     if (_youtubeMusicDetail.value.playlist?.id == playlist.id) prefetchStreamingTracks(shown)
                     if (existingLink != null) {
                         runCatching {
+                            // The user's playlist follows this list, so an old copy would take songs out of it.
+                            val current = if (existingLink.autoLinked) {
+                                tracks
+                            } else {
+                                account.currentPlaylistTracks(playlist.id).getOrThrow()
+                            }
                             val syncedAtSec = Instant.now().epochSecond
                             playlistRepository.recordYouTubeMusicRemoteItems(
                                 remotePlaylistId = existingLink.remotePlaylistId,
-                                tracks = tracks,
+                                tracks = current,
                                 firstLoad = existingLink.lastSyncedAtSec == null,
                                 loadedAtSec = syncedAtSec,
                             )
@@ -464,7 +471,13 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 state.libraryPlaylistId?.let { localPlaylistId ->
-                    discardLocalPlaylist(localPlaylistId)
+                    val link = playlistRepository.crossSyncLinks().firstOrNull { it.localPlaylistId == localPlaylistId }
+                    // The user's own playlist stays, with its songs; only the connection goes.
+                    if (link != null && !link.fromYouTubeMusic) {
+                        playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
+                    } else {
+                        discardLocalPlaylist(localPlaylistId)
+                    }
                     return@runCatching null
                 }
 
@@ -537,17 +550,18 @@ class PlaylistViewModel @Inject constructor(
                             autoLinked = true,
                         )
                     }
-                    playlistId to firstLoad
+                    Triple(playlistId, firstLoad, existing?.autoLinked ?: true)
                 }
             } finally {
                 openOnlineLock.unlock()
             }
-            opened.onSuccess { (playlistId, firstLoad) ->
+            opened.onSuccess { (playlistId, firstLoad, onlyOnline) ->
                 onOpenPlaylist(playlistId)
                 refreshYouTubeMusicPlaylistItemsIfNeeded(
                     playlistId = playlistId,
                     remotePlaylistId = playlist.id,
                     firstLoad = firstLoad,
+                    preferCache = onlyOnline,
                 )
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
@@ -1399,6 +1413,7 @@ class PlaylistViewModel @Inject constructor(
         playlistId: Long,
         remotePlaylistId: String,
         firstLoad: Boolean,
+        preferCache: Boolean,
     ) {
         if (!linkedPlaylistRefreshes.add(playlistId)) return
         viewModelScope.launch {
@@ -1406,6 +1421,7 @@ class PlaylistViewModel @Inject constructor(
                 playlistId = playlistId,
                 remotePlaylistId = remotePlaylistId,
                 firstLoad = firstLoad,
+                preferCache = preferCache,
             )
                 .onFailure {
                     linkedPlaylistRefreshes.remove(playlistId)
@@ -1417,7 +1433,7 @@ class PlaylistViewModel @Inject constructor(
         playlistId: Long,
         remotePlaylistId: String,
         firstLoad: Boolean,
-        preferCache: Boolean = true,
+        preferCache: Boolean,
         prefetch: Boolean = true,
     ): Result<Unit> {
         updateDetailIfCurrent(playlistId) { it.copy(onlineLoading = true) }

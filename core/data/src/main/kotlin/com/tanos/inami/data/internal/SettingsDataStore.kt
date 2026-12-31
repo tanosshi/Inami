@@ -761,8 +761,10 @@ internal class SettingsDataStore(
             prefs[Keys.REPLACE_SETTINGS_WITH_PROFILE] = enabled
         }
 
-        fun setSafTrees(trees: Set<String>) { prefs[Keys.SAF_TREES] = trees }
-        fun setIgnoredSafTrees(trees: Set<String>) { prefs[Keys.IGNORED_SAF_TREES] = trees }
+        fun updateSafTrees(change: (Set<String>) -> Set<String>) { prefs[Keys.SAF_TREES] = change(prefs[Keys.SAF_TREES].orEmpty()) }
+        fun updateIgnoredSafTrees(change: (Set<String>) -> Set<String>) {
+            prefs[Keys.IGNORED_SAF_TREES] = change(prefs[Keys.IGNORED_SAF_TREES].orEmpty())
+        }
         fun setDebugCorruptedSongIds(ids: Set<String>) { prefs[Keys.DEBUG_CORRUPTED_SONG_IDS] = ids }
     }
 

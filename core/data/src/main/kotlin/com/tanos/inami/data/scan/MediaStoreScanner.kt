@@ -31,6 +31,7 @@ internal class MediaStoreScanner @Inject constructor(
                     MediaStore.Audio.Media.TRACK,
                     MediaStore.Audio.Media.YEAR,
                     MediaStore.Audio.Media.DATE_MODIFIED,
+                    MediaStore.Audio.Media.DATE_ADDED,
                     MediaStore.Audio.Media.SIZE,
                     MediaStore.Audio.Media.DISPLAY_NAME,
                     MediaStore.Audio.Media.MIME_TYPE,
@@ -64,6 +65,7 @@ internal class MediaStoreScanner @Inject constructor(
             val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             val yearCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
             val dateModCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+            val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
             val displayNameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             val mimeTypeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
@@ -127,6 +129,7 @@ internal class MediaStoreScanner @Inject constructor(
                     sourceUri = contentUri.toString(),
                     artworkUri = artworkUri,
                     dateModifiedSec = cursor.getLong(dateModCol),
+                    dateAddedSec = cursor.getLong(dateAddedCol),
                     sizeBytes = sizeBytes,
                     genre = genreCol.takeIf { it >= 0 }?.let(cursor::getString),
                     mimeType = cursor.getString(mimeTypeCol),

@@ -38,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.tanos.inami.data.scan.DuplicateHiding
 
 @Singleton
 internal class RecyclingBinRepositoryImpl @Inject constructor(
@@ -45,6 +46,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
     @param:LocalBackend private val playerController: Lazy<PlayerController>,
     private val workManager: Lazy<WorkManager>,
+    private val duplicates: Lazy<DuplicateHiding>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : RecyclingBinRepository {
 
@@ -53,7 +55,8 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
 
     override suspend fun recycle(songIds: List<Long>): Boolean = withContext(ioDispatcher) {
         if (songIds.isNotEmpty()) {
-            songDao.recycle(songIds, nowSec())
+            val now = nowSec()
+            changingCopies(songIds) { songDao.recycle(it, now) }
             playerController.get().removeRecycledSongs(songIds.toSet())
             PlaybackHaptics.playDeleteItem(context)
             true
@@ -61,11 +64,22 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
     }
 
     override suspend fun restore(songIds: List<Long>): Unit = withContext(ioDispatcher) {
-        if (songIds.isNotEmpty()) songDao.restore(songIds)
+        songIds.chunked(BIND_CHUNK).forEach { songDao.restore(it) }
+        duplicates.get().recheck()
     }
 
     override suspend fun purge(songIds: List<Long>): Unit = withContext(ioDispatcher) {
-        if (songIds.isNotEmpty()) songDao.purgeRecycled(songIds)
+        purgeRows(songIds)
+    }
+
+    private suspend fun purgeRows(songIds: List<Long>) = changingCopies(songIds) { songDao.purgeRecycled(it) }
+
+    /** When the visible copy of a song goes, another one that was hidden behind it takes its place. */
+    private suspend fun changingCopies(songIds: List<Long>, change: suspend (List<Long>) -> Unit) {
+        val chunks = songIds.chunked(BIND_CHUNK)
+        val hidesCopies = chunks.any { songDao.hasHiddenCopies(it) }
+        chunks.forEach { change(it) }
+        if (hidesCopies) duplicates.get().recheck()
     }
 
     override suspend fun deleteFromDevice(songIds: List<Long>): SystemDeleteOutcome =
@@ -85,12 +99,12 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                             // The file is already gone, and a stale id makes the batch delete request
                             // fail for every song in it.
                             Log.w(TAG, "Purging stale MediaStore row: $uri")
-                            songDao.purgeRecycled(listOf(row.id))
+                            purgeRows(listOf(row.id))
                             deleted += row.id
                         }
                     }
                     deleteNonMediaStoreFile(row) -> {
-                        songDao.purgeRecycled(listOf(row.id))
+                        purgeRows(listOf(row.id))
                         deleted += row.id
                     }
                     else -> {
@@ -143,7 +157,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                 val target = queue.removeFirst()
                 try {
                     context.contentResolver.delete(target.uri, null, null)
-                    songDao.purgeRecycled(listOf(target.id))
+                    purgeRows(listOf(target.id))
                     deleted += target.id
                 } catch (security: SecurityException) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && security is RecoverableSecurityException) {
@@ -178,7 +192,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                     // On API 29 consent grants access; the delete itself must be retried by the app.
                     runCatching { context.contentResolver.delete(deleteUri ?: Uri.parse(row.mediaUri), null, null) }
                 }
-                songDao.purgeRecycled(listOf(id))
+                purgeRows(listOf(id))
                 purgedAny = true
             }
             if (purgedAny) {
@@ -198,7 +212,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                     // bin (a DB-only purge would resurrect the file on the next scan).
                     row.mediaUri.startsWith(MEDIA_STORE_URI_PREFIX) -> pendingMediaStore++
                     deleteNonMediaStoreFile(row) -> {
-                        songDao.purgeRecycled(listOf(row.id))
+                        purgeRows(listOf(row.id))
                         purged++
                     }
                 }
@@ -216,7 +230,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                 if (error is SecurityException) {
                     Log.w(TAG, "SAF delete denied, folder grant missing: $uri")
                 }
-                result.getOrDefault(false) || error is FileNotFoundException
+                result.getOrDefault(false) || error is FileNotFoundException || (error !is SecurityException && isGoneFromFolder(uri))
             }
             "file" -> {
                 val file = uri.path?.let(::File) ?: return true
@@ -226,6 +240,17 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
             // Unknown scheme (e.g. online source): nothing on disk to delete.
             else -> true
         }
+    }
+
+    /** Android reports a missing file in several ways. It is gone when its folder still opens and the file doesn't. */
+    private fun isGoneFromFolder(uri: Uri): Boolean {
+        fun opens(document: Uri) = runCatching {
+            context.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+                ?.use { it.moveToFirst() }
+        }.getOrNull() == true
+        val folder = runCatching { DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)) }
+            .getOrNull() ?: return false
+        return opens(folder) && !opens(uri)
     }
 
     private fun deleteRequestSender(targets: List<MediaDeleteTarget>): IntentSender? = runCatching {
@@ -293,6 +318,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
     private companion object {
         const val MEDIA_STORE_URI_PREFIX = "content://media/"
         const val TAG = "RecyclingBin"
+        const val BIND_CHUNK = 900
     }
 }
 

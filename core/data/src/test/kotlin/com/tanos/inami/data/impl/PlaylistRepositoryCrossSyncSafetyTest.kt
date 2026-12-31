@@ -31,6 +31,7 @@ class PlaylistRepositoryCrossSyncSafetyTest {
             features = com.tanos.inami.common.DistributionFeatures(onlineMusic = true),
             linkedPlaylists = mockk(relaxed = true),
             shelfStore = mockk(relaxed = true),
+            songLinks = mockk(relaxed = true),
             ioDispatcher = StandardTestDispatcher(testScheduler),
         )
 

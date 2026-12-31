@@ -32,14 +32,15 @@ internal class MediaStoreChangeTracker @Inject constructor(
             currentGeneration?.let { it != previousGeneration } == true
     }
 
-    fun markCurrentAudioCountSynced() {
-        currentAudio()?.let { save(it.count, it.generation) }
+    /** [state] must be read before the scan: a song that arrives during it then still counts as a change. */
+    fun markSynced(state: AudioState?) {
+        state?.let { save(it.count, it.generation) }
     }
 
-    private data class AudioState(val count: Int, val generation: Long?)
+    data class AudioState(val count: Int, val generation: Long?)
 
     /** The generation is that of the audio file changed last: the volume's own also counts photos and screenshots. */
-    private fun currentAudio(): AudioState? = runCatching {
+    fun currentAudio(): AudioState? = runCatching {
         val hasGenerations = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         appContext.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,

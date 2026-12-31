@@ -44,6 +44,7 @@ import com.tanos.inami.data.LibraryUpgradeStatus
 import com.tanos.inami.data.LibraryUpgradeSummary
 import com.tanos.inami.data.audioFormatLabel
 import com.tanos.inami.data.needsLosslessUpgrade
+import com.tanos.inami.data.SongLinks
 
 class LibraryUpgradeControllerTest {
 
@@ -103,6 +104,7 @@ class LibraryUpgradeControllerTest {
         assertEquals(LibraryUpgradeSummary(upgraded = 1, notFound = 0, failed = 0, cancelled = false), state.lastRun)
         coVerifyOrder {
             fixture.metadata.enrich(fixture.replacement.id, any(), any(), any(), any(), any())
+            fixture.links.move(fixture.original.id, fixture.replacement.id)
             fixture.recycling.recycle(listOf(fixture.original.id))
         }
     }
@@ -204,6 +206,7 @@ class LibraryUpgradeControllerTest {
             coEvery { enrich(any(), any(), any(), any(), any(), any()) } returns
                 (mockk<MetadataResult>(relaxed = true) to emptyList<MetadataDiff>())
         }
+        val links = mockk<SongLinks> { coEvery { move(any(), any()) } returns 0 }
         val recycling = mockk<RecyclingBinRepository> {
             coEvery { recycle(any()) } returns true
         }
@@ -217,6 +220,7 @@ class LibraryUpgradeControllerTest {
             library = mockk(relaxed = true),
             metadata = Lazy { metadata },
             recyclingBin = recycling,
+            songLinks = links,
             soulseek = Lazy { soulseek },
             downloadFolder = mockk {
                 coEvery { check() } returns null

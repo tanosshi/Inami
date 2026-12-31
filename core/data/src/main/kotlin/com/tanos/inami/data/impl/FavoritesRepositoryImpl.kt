@@ -42,6 +42,30 @@ class FavoritesRepositoryImpl @Inject constructor(
         }
     }
 
+    /** In one step, so nothing sees the song without its like in between. */
+    suspend fun moveFavorite(fromId: Long, toId: Long) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY].orEmpty()
+            if (fromId.toString() in current) prefs[KEY] = current - fromId.toString() + toId.toString()
+        }
+    }
+
+    suspend fun addAll(
+        songs: Collection<Long>,
+        albums: Collection<Long>,
+        playlists: Collection<Long>,
+        artists: Collection<FavoriteArtist>,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[KEY] = prefs[KEY].orEmpty() + songs.map(Long::toString)
+            prefs[ALBUM_KEY] = prefs[ALBUM_KEY].orEmpty() + albums.map(Long::toString)
+            prefs[PLAYLIST_KEY] = prefs[PLAYLIST_KEY].orEmpty() + playlists.map(Long::toString)
+            val saved = prefs[ARTIST_KEY].orEmpty()
+            val known = saved.mapTo(HashSet()) { decodeArtist(it).key }
+            prefs[ARTIST_KEY] = saved + artists.filter { known.add(it.key) }.map(::encodeArtist)
+        }
+    }
+
     override suspend fun isFavorite(songId: Long): Boolean =
         observeFavorites().first().contains(songId)
 

@@ -50,6 +50,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.tanos.inami.data.impl.FavoritesRepositoryImpl
+import com.tanos.inami.data.impl.SongLinksImpl
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -58,6 +62,8 @@ class ServerLibraryRepositoryTest {
     private val db = Room.inMemoryDatabaseBuilder(app, InamiDatabase::class.java).allowMainThreadQueries().build()
     private val songs = db.songDao()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val favorites = FavoritesRepositoryImpl(PreferenceDataStoreFactory.create { File.createTempFile("likes", ".preferences_pb") })
+    private val links = SongLinksImpl(db.playlistDao(), favorites)
     private val indexer = LibraryIndexer(
         songDao = songs,
         artistDao = db.artistDao(),
@@ -69,6 +75,7 @@ class ServerLibraryRepositoryTest {
             every { isUsableArtwork(any()) } returns true
         },
         mediaStoreScanner = mockk(relaxed = true),
+        songLinks = links,
         ioDispatcher = Dispatchers.IO,
     )
     private val listed = HashMap<String, List<ServerSong>>()

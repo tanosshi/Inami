@@ -168,11 +168,15 @@ internal class EmbeddedTagReader @Inject constructor(
             val dir = File(context.filesDir, "embedded_artwork").apply { mkdirs() }
             // Thousands of songs on another machine would each store a copy of their album's cover.
             val name = if (sourceUri.isWebAddress()) UUID.nameUUIDFromBytes(bytes).toString() else "${sourceUri.hashCode().toLong().absoluteValue}"
-            val file = File(dir, "art_$name.jpg")
+            val file = coverFile(dir, name, bytes)
             if (!file.exists() || file.length() == 0L) file.writeBytes(bytes)
             Uri.fromFile(file).toString()
         }.getOrNull()
     }
+
+    /** Whether [cover] was taken out of the same song file as [saved], after its picture changed. */
+    fun isNewerCover(cover: String?, saved: String?): Boolean =
+        cover != saved && coverSong(cover) != null && coverSong(cover) == coverSong(saved)
 
     private fun MediaMetadataRetriever.string(key: Int): String? =
         runCatching { extractMetadata(key) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
@@ -180,6 +184,18 @@ internal class EmbeddedTagReader @Inject constructor(
     private fun String.isWebAddress(): Boolean = startsWith("http://") || startsWith("https://")
 
     internal companion object {
+        private val COVER_FILE = Regex("/embedded_artwork/art_(\\d+)(?:_[0-9a-f-]+)?\\.jpg$")
+
+        private fun coverSong(uri: String?): String? = uri?.let(COVER_FILE::find)?.groupValues?.get(1)
+
+        /** A changed picture gets a new name: image caches keep showing the old one under the old name. */
+        fun coverFile(dir: File, name: String, bytes: ByteArray): File {
+            val first = File(dir, "art_$name.jpg")
+            val isSame = !first.exists() || first.length() == 0L ||
+                (first.length() == bytes.size.toLong() && first.readBytes().contentEquals(bytes))
+            return if (isSame) first else File(dir, "art_${name}_${UUID.nameUUIDFromBytes(bytes)}.jpg")
+        }
+
         const val UNKNOWN_ARTIST = "Unknown Artist"
         const val UNKNOWN_ALBUM = "Unknown Album"
         private const val MEDIASTORE_ALBUM_ART = "content://media/external/audio/albumart/"

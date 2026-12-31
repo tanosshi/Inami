@@ -1,16 +1,21 @@
 package com.tanos.inami.data.scan
 
 import android.app.Application
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.impl.FavoritesRepositoryImpl
+import com.tanos.inami.data.impl.SongLinksImpl
 import com.tanos.inami.data.internal.ReplayGainReader
 import com.tanos.inami.database.InamiDatabase
+import com.tanos.inami.database.PlayEventEntity
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistSongEntity
 import com.tanos.inami.model.DuplicateRules
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -30,6 +35,8 @@ class LibraryIndexerTest {
         .build()
     private val songs = db.songDao()
     private val mediaStore = mockk<MediaStoreScanner> { coEvery { fileKeys() } returns emptyMap() }
+    private val favorites = FavoritesRepositoryImpl(PreferenceDataStoreFactory.create { File.createTempFile("likes", ".preferences_pb") })
+    private val links = SongLinksImpl(db.playlistDao(), favorites)
     private val indexer = LibraryIndexer(
         songDao = songs,
         artistDao = db.artistDao(),
@@ -41,6 +48,7 @@ class LibraryIndexerTest {
             every { isUsableArtwork(any()) } returns true
         },
         mediaStoreScanner = mediaStore,
+        songLinks = links,
         ioDispatcher = Dispatchers.IO,
     )
 
@@ -75,8 +83,19 @@ class LibraryIndexerTest {
     @Test
     fun `a folder that can't be opened keeps its songs`() = runBlocking {
         indexer.index(listOf(downloaded), everything)
-        indexer.index(emptyList(), foldersOnly.copy(unreadableFolders = setOf(TREE)))
+        indexer.index(emptyList(), foldersOnly.copy(unreadable = setOf("$TREE/document/")))
         assertEquals(setOf(downloaded.id), shown())
+    }
+
+    @Test
+    fun `an unreadable folder inside a picked one keeps only its own songs`() = runBlocking {
+        val inside = picked("Albums%2FOne")
+        val beside = picked("AlbumsTwo")
+        indexer.index(listOf(inside, beside), everything)
+
+        indexer.index(emptyList(), foldersOnly.copy(unreadable = setOf("$TREE/document/primary%3AMusic%2FAlbums%2F")))
+
+        assertEquals(setOf(inside.id), shown())
     }
 
     @Test
@@ -155,6 +174,71 @@ class LibraryIndexerTest {
         assertEquals(ScanState.Idle, indexer.scanState.value)
         assertEquals(setOf(own.id), shown())
     }
+
+    @Test
+    fun `a scan after a change notices deleted and changed files`() = runBlocking {
+        val other = item(2, "content://media/external/audio/media/2", "Other")
+        indexer.index(listOf(own, other), everything)
+
+        indexer.refreshOnLaunch(listOf(own.copy(title = "Renamed", dateModifiedSec = 99)), removal = mediaStoreOnly)
+
+        assertEquals(setOf(own.id), shown())
+        assertEquals("Renamed", songs.getById(own.id)?.title)
+    }
+
+    @Test
+    fun `the date a song was added is kept, and filled in where it was missing`() = runBlocking {
+        indexer.index(listOf(own.copy(dateAddedSec = 50)), everything)
+        indexer.index(listOf(own.copy(dateAddedSec = 70, dateModifiedSec = 70)), everything)
+        assertEquals(50L, songs.getById(own.id)?.dateAddedSec)
+
+        songs.update(songs.getById(own.id)!!.copy(dateAddedSec = 0))
+        indexer.index(listOf(own.copy(dateAddedSec = 70, dateModifiedSec = 70)), everything)
+        assertEquals(70L, songs.getById(own.id)?.dateAddedSec)
+    }
+
+    @Test
+    fun `two files whose addresses give the same number are both songs`() = runBlocking {
+        val first = picked("Aa")
+        val second = picked("BB")
+        assertEquals("the test needs a clash", first.id, second.id)
+
+        repeat(2) { indexer.index(listOf(first, second), everything) }
+        val ids = songs.getAllActive().associate { it.mediaUri to it.id }
+        assertEquals(2, ids.size)
+
+        indexer.index(listOf(second), everything)
+        assertEquals("a song keeps its number when the other one goes", ids[second.sourceUri], songs.getAllActive().single().id)
+        songs.deleteByIds(listOf(first.id))
+        indexer.index(listOf(second), everything)
+        assertEquals(ids[second.sourceUri], songs.getAllActive().single().id)
+    }
+
+    @Test
+    fun `a cover found in a later part reaches the songs before it`() = runBlocking {
+        val many = (1L..300L).map { item(it, "content://media/external/audio/media/$it", "Song $it").copy(artworkUri = null) }
+        val covered = item(301, "content://media/external/audio/media/301", "Covered").copy(artworkUri = "content://cover/1")
+        indexer.index(many + covered, everything)
+        assertEquals(setOf<String?>("content://cover/1"), songs.getAllActive().mapTo(HashSet()) { it.artworkUri })
+    }
+
+    @Test
+    fun `a file that replaces a stream takes over its playlists, like and plays`() = runBlocking {
+        indexer.index(listOf(own, downloaded), everything)
+        val playlists = db.playlistDao()
+        val mix = playlists.insertPlaylist(PlaylistEntity(name = "Mix", createdAtSec = 1))
+        playlists.insertMembers(listOf(PlaylistSongEntity(mix, own.id, 0)))
+        db.playStatsDao().recordPlay(PlayEventEntity(songId = own.id, playedAtSec = 5, msPlayed = 9, completed = true))
+        favorites.setFavorite(own.id, true)
+
+        indexer.replaceStream(streamId = own.id, localId = downloaded.id)
+
+        assertEquals(listOf(downloaded.id), playlists.observePlaylistTracks(mix).first().map { it.id })
+        assertEquals(listOf(downloaded.id), db.playStatsDao().allEvents().map { it.songId })
+        assertEquals(setOf(downloaded.id), favorites.observeFavorites().first())
+    }
+
+    private fun picked(name: String) = "$TREE/document/primary%3AMusic%2F$name.flac".let { item(folderSongId(it), it, name) }
 
     private suspend fun shown() = songs.getAllActive().mapTo(HashSet()) { it.id }
 

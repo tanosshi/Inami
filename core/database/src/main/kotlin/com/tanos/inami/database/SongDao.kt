@@ -221,8 +221,28 @@ interface SongDao {
     @Query("UPDATE songs SET isDeleted = 1, dateDeletedSec = :deletedAtSec WHERE id IN (:songIds)")
     suspend fun recycle(songIds: List<Long>, deletedAtSec: Long)
 
-    @Query("UPDATE songs SET isDeleted = 0, dateDeletedSec = NULL WHERE id IN (:songIds)")
+    @Query("UPDATE songs SET isDeleted = 0, dateDeletedSec = NULL, duplicateOfId = NULL WHERE id IN (:songIds)")
     suspend fun restore(songIds: List<Long>)
+
+    @Query("SELECT id, mediaUri FROM songs WHERE mediaUri IN (:uris)")
+    suspend fun addresses(uris: List<String>): List<SongAddress>
+
+    /** Every row, also the songs whose file is away or in the recycling bin. */
+    @Query("SELECT * FROM songs")
+    suspend fun allRows(): List<SongEntity>
+
+    /** Whether a copy is hidden behind one of [songIds] and has to show once that one is gone. */
+    @Query("SELECT EXISTS(SELECT 1 FROM songs WHERE duplicateOfId IN (:songIds) AND dateDeletedSec IS NULL)")
+    suspend fun hasHiddenCopies(songIds: List<Long>): Boolean
+
+    @Query("UPDATE songs SET dateAddedSec = :dateAddedSec WHERE id = :songId AND dateAddedSec <= 0")
+    suspend fun fillDateAdded(songId: Long, dateAddedSec: Long)
+
+    /** Songs from versions that didn't keep the date. */
+    @Transaction
+    suspend fun fillDatesAdded(dates: Map<Long, Long>) {
+        dates.forEach { (songId, dateAddedSec) -> fillDateAdded(songId, dateAddedSec) }
+    }
 
     @Query("SELECT id FROM songs WHERE isDeleted = 0 AND id IN (:songIds)")
     suspend fun liveIds(songIds: List<Long>): List<Long>
@@ -288,16 +308,12 @@ interface SongDao {
     @Query("SELECT DISTINCT songId FROM playlist_songs WHERE songId IN (:songIds)")
     suspend fun playlistedIds(songIds: List<Long>): List<Long>
 
-    @Query("UPDATE cross_sync_remote_items SET localSongId = :toId WHERE localSongId = :fromId")
-    suspend fun moveOnlineRowBacking(fromId: Long, toId: Long)
-
-    @Query("UPDATE OR IGNORE playlist_songs SET songId = :toId WHERE songId = :fromId")
-    suspend fun movePlaylistEntries(fromId: Long, toId: Long)
-
     @Query("DELETE FROM songs WHERE id IN (:songIds)")
     suspend fun deleteByIds(songIds: List<Long>)
 
 }
+
+data class SongAddress(val id: Long, val mediaUri: String)
 
 data class FolderRow(
     val path: String,

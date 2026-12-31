@@ -61,6 +61,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.MediaStore
+import androidx.work.WorkInfo
+import com.tanos.inami.data.scan.DuplicateHiding
 
 @Singleton
 internal class LibraryRepositoryImpl @Inject constructor(
@@ -80,6 +82,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
     private val audioPermissionStateTracker: AudioPermissionStateTracker,
     private val folderGrants: FolderGrants,
     private val metadataRepository: Lazy<MetadataRepository>,
+    private val duplicates: DuplicateHiding,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LibraryRepository {
@@ -112,10 +115,9 @@ internal class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun addSafTree(treeUri: String) = withContext(ioDispatcher) {
         persistTreeAccess(Uri.parse(treeUri))
-        val trees = settingsStore.safTrees.first().toMutableSet().apply { add(treeUri) }
-        settingsStore.edit { it.setSafTrees(trees) }
-        indexer.shown { indexer.index(safScanner.scan(listOf(treeUri), settingsStore.ignoredSafTrees.first())) }
-        hideDuplicatesIfEnabled()
+        settingsStore.edit { it.updateSafTrees { trees -> trees + treeUri } }
+        indexer.shown { indexer.index(safScanner.scan(listOf(treeUri), settingsStore.ignoredSafTrees.first()).items) }
+        duplicates.recheck()
         runCatching { metadataRepository.get().enrichNewSongs() }
         Unit
     }
@@ -124,18 +126,14 @@ internal class LibraryRepositoryImpl @Inject constructor(
         val trees = settingsStore.safTrees.first()
         if (treeUri !in trees) {
             persistTreeAccess(Uri.parse(treeUri))
-            settingsStore.edit { it.setSafTrees(trees + treeUri) }
+            settingsStore.edit { it.updateSafTrees { now -> now + treeUri } }
         }
         indexer.index(safScanner.files(treeUri, fileUris, settingsStore.ignoredSafTrees.first()), quiet = true)
-        hideDuplicatesIfEnabled()
+        duplicates.recheck()
     }
 
     override suspend fun hasFile(fileUri: String): Boolean = withContext(ioDispatcher) {
         songDao.getByUri(fileUri)?.let { !it.isDeleted || it.duplicateOfId != null } == true
-    }
-
-    private suspend fun hideDuplicatesIfEnabled() {
-        if (settingsStore.hideDuplicatesEnabled.first()) indexer.hideDuplicates(settingsStore.duplicateRules.first())
     }
 
     /**
@@ -156,8 +154,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun removeSafTree(treeUri: String) = withContext(ioDispatcher) {
-        val trees = settingsStore.safTrees.first().toMutableSet().apply { remove(treeUri) }
-        settingsStore.edit { it.setSafTrees(trees) }
+        settingsStore.edit { it.updateSafTrees { trees -> trees - treeUri } }
         folderGrants.releaseIfUnused(treeUri)
     }
 
@@ -165,13 +162,11 @@ internal class LibraryRepositoryImpl @Inject constructor(
         settingsStore.safTrees.map { it.toList().sorted() }
 
     override suspend fun addIgnoredSafTree(treeUri: String) = withContext(ioDispatcher) {
-        val trees = settingsStore.ignoredSafTrees.first().toMutableSet().apply { add(treeUri) }
-        settingsStore.edit { it.setIgnoredSafTrees(trees) }
+        settingsStore.edit { it.updateIgnoredSafTrees { trees -> trees + treeUri } }
     }
 
     override suspend fun removeIgnoredSafTree(treeUri: String) = withContext(ioDispatcher) {
-        val trees = settingsStore.ignoredSafTrees.first().toMutableSet().apply { remove(treeUri) }
-        settingsStore.edit { it.setIgnoredSafTrees(trees) }
+        settingsStore.edit { it.updateIgnoredSafTrees { trees -> trees - treeUri } }
     }
 
     override fun observeIgnoredSafTrees(): Flow<List<String>> =
@@ -210,13 +205,13 @@ internal class LibraryRepositoryImpl @Inject constructor(
             // Checked every time, not only when access is lost: a restored backup or an older version can hold songs
             // that can't be opened. MediaStore still lists the files this app made itself.
             !granted -> {
-                if (songDao.limitMediaStoreSongs(mediaStoreScanner.fileKeys().keys) > 0) hideDuplicatesIfEnabled()
+                if (songDao.limitMediaStoreSongs(mediaStoreScanner.fileKeys().keys) > 0) duplicates.recheck()
                 Unit
             }
             previous == null || previous == granted -> Unit
             else -> {
                 songDao.markAllAvailable()
-                hideDuplicatesIfEnabled()
+                duplicates.recheck()
                 val autoRescan = settingsStore.settings.first().autoRescanOnPermissionGrant
                 if (autoRescan) {
                     enqueueScan(source = ScanSource.MEDIA_STORE, removeMissing = true)
@@ -323,13 +318,20 @@ internal class LibraryRepositoryImpl @Inject constructor(
             }
             workManager.get().enqueueUniqueWork(
                 LibraryScanWorker.UNIQUE_ONE_SHOT,
-                if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                if (replaceExisting) ExistingWorkPolicy.REPLACE else policyBesideRunningScan(),
                 requestBuilder.build(),
             )
         }.fold(
             onSuccess = { InamiResult.Success(Unit) },
             onFailure = { InamiResult.Error(it) },
         )
+    }
+
+    /** A running scan may have passed the change already, so one more follows it. One that still waits sees everything. */
+    private fun policyBesideRunningScan(): ExistingWorkPolicy {
+        val scans = workManager.get().getWorkInfosForUniqueWork(LibraryScanWorker.UNIQUE_ONE_SHOT).get()
+        val isWaiting = scans.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+        return if (isWaiting) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.APPEND_OR_REPLACE
     }
 
     override fun schedulePeriodicScan() {

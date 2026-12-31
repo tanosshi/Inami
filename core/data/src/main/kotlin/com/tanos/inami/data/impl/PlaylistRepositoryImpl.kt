@@ -63,6 +63,7 @@ import com.tanos.inami.model.playlistShelfKey
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
+import com.tanos.inami.data.SongLinks
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Singleton
@@ -75,6 +76,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     private val features: DistributionFeatures,
     private val linkedPlaylists: LinkedPlaylistStore,
     private val shelfStore: PlaylistShelfStore,
+    private val songLinks: SongLinks,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlaylistRepository {
 
@@ -156,7 +158,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
 
     override suspend fun replaceMissingSong(missingSongId: Long, replacementSongId: Long): Int =
         withContext(ioDispatcher) {
-            playlistDao.replaceSongInPlaylists(oldSongId = missingSongId, newSongId = replacementSongId)
+            songLinks.move(fromId = missingSongId, toId = replacementSongId)
         }
 
     override fun observePlaylist(playlistId: Long): Flow<Playlist?> =
@@ -565,7 +567,6 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             }
             playlistDao.replaceImportedPlaylist(
                 playlistId = existing.log.playlistId,
-                name = name,
                 songIds = songIds,
                 log = existing.log.copy(importedAtSec = importedAt),
                 items = items,

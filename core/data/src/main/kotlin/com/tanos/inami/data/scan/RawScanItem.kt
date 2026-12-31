@@ -15,6 +15,8 @@ internal data class RawScanItem(
     val artworkUri: String?,
     val dateModifiedSec: Long,
     val sizeBytes: Long,
+    /** 0 when the phone doesn't say. */
+    val dateAddedSec: Long = 0,
     val trackGainDb: Double? = null,
     val albumGainDb: Double? = null,
     val genre: String? = null,
@@ -39,6 +41,7 @@ internal data class RawScanItem(
         discNumber = discNumber,
         year = year,
         dateModifiedSec = dateModifiedSec,
+        dateAddedSec = dateAddedSec,
         sizeBytes = sizeBytes,
         artworkUri = artworkUri,
         trackGainDb = trackGainDb,

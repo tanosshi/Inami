@@ -39,6 +39,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.tanos.inami.data.SongLinks
 
 @Singleton
 internal class LibraryIndexer @Inject constructor(
@@ -49,6 +50,7 @@ internal class LibraryIndexer @Inject constructor(
     private val replayGainReader: ReplayGainReader,
     private val embeddedTagReader: EmbeddedTagReader,
     private val mediaStoreScanner: MediaStoreScanner,
+    private val songLinks: SongLinks,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
     /** Scans the user started or waits for. Quiet ones, which follow a download or a change on the phone, stay out. */
@@ -100,73 +102,59 @@ internal class LibraryIndexer @Inject constructor(
         }
     }
 
+    /** Repairs covers the database points to but that are gone, then brings [items] into the library like [index]. */
     suspend fun refreshOnLaunch(
-        mediaStoreItems: List<RawScanItem>,
+        items: List<RawScanItem>,
         forcedRepairIds: Set<Long> = emptySet(),
+        removal: ScanCoverage? = null,
         quiet: Boolean = false,
-    ): ScanState.Done =
-        withContext(ioDispatcher) {
-            val existing = songDao.getAllActive()
-            val known = songsByIds(mediaStoreItems.map { it.id })
-                .filter { !it.isDeleted || it.duplicateOfId != null || it.dateDeletedSec != null }
-                .mapTo(HashSet()) { it.mediaUri }
-            val newItems = mediaStoreItems.filter { it.sourceUri !in known }
-            val artworkRepairs = existing.filter {
-                it.needsArtworkRepair() || (it.id in forcedRepairIds && it.artworkUri == null)
-            }
-            val totalWork = newItems.size + artworkRepairs.size
-
-            if (totalWork == 0) {
-                val done = ScanState.Done(added = 0, updated = 0, removed = 0)
-                publish(done, quiet)
-                return@withContext done
-            }
-
-            val completed = AtomicInteger(0)
-            val repaired = coroutineScope {
-                val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
-                artworkRepairs.map { prior ->
-                    async {
-                        limiter.withPermit {
-                            val raw = prior.toRawScanItem(artworkUri = null)
-                            val repairedArtwork = embeddedTagReader.enrich(raw).artworkUri
-                            val didRepair = repairedArtwork != null
-                            if (didRepair) {
-                                songDao.update(prior.copy(artworkUri = repairedArtwork))
-                                prior.albumId?.let { albumDao.updateArtwork(it, repairedArtwork) }
-                            }
-                            publish(ScanState.Scanning(scanned = completed.incrementAndGet(), total = totalWork), quiet)
-                            didRepair
-                        }
-                    }
-                }.awaitAll().count { it }
-            }
-
-            if (newItems.isNotEmpty()) {
-                val indexed = index(newItems, quiet = quiet)
-                indexed.copy(updated = indexed.updated + repaired).also { publish(it, quiet) }
-            } else {
-                ScanState.Done(added = 0, updated = repaired, removed = 0)
-                    .also { publish(it, quiet) }
-            }
+    ): ScanState.Done = withContext(ioDispatcher) {
+        val artworkRepairs = songDao.getAllActive().filter {
+            it.needsArtworkRepair() || (it.id in forcedRepairIds && it.artworkUri == null)
         }
+        val completed = AtomicInteger(0)
+        val repaired = coroutineScope {
+            val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
+            artworkRepairs.map { prior ->
+                async {
+                    limiter.withPermit {
+                        val raw = prior.toRawScanItem(artworkUri = null)
+                        val repairedArtwork = embeddedTagReader.enrich(raw).artworkUri
+                        val didRepair = repairedArtwork != null
+                        if (didRepair) {
+                            songDao.update(prior.copy(artworkUri = repairedArtwork))
+                            prior.albumId?.let { albumDao.updateArtwork(it, repairedArtwork) }
+                        }
+                        publish(ScanState.Scanning(scanned = completed.incrementAndGet(), total = artworkRepairs.size), quiet)
+                        didRepair
+                    }
+                }
+            }.awaitAll().count { it }
+        }
+        val indexed = index(items, removal, quiet, checkCovers = false)
+        indexed.copy(updated = indexed.updated + repaired).also { publish(it, quiet) }
+    }
 
     /**
      * Brings [items] into the library. Songs that aren't among them are removed only where [removal] says the scan
      * looked: a scan of the picked folders knows nothing about the rest of the phone, and the other way round.
+     * [checkCovers] opens the cover of every album, which is too much work for a scan after each change on the phone.
      */
     suspend fun index(
         items: List<RawScanItem>,
         removal: ScanCoverage? = null,
         quiet: Boolean = false,
-    ): ScanState.Done = indexing.withLock { indexLocked(items, removal, quiet) }
+        checkCovers: Boolean = true,
+    ): ScanState.Done = indexing.withLock { indexLocked(items, removal, quiet, checkCovers) }
 
     private suspend fun indexLocked(
-        items: List<RawScanItem>,
+        scanned: List<RawScanItem>,
         removal: ScanCoverage?,
         quiet: Boolean,
+        checkCovers: Boolean,
     ): ScanState.Done = withContext(ioDispatcher) {
         val startNs = System.nanoTime()
+        val items = withOwnIds(scanned)
         embeddedTagReader.clearArtworkProbes()
         val existing = songDao.getDuplicateCandidates()
         val knownById = songsByIds(items.map { it.id }).associateBy { it.id }
@@ -178,32 +166,42 @@ internal class LibraryIndexer @Inject constructor(
             if (prior.dateDeletedSec != null) return@mapNotNull null
             val isBack = prior.isDeleted && prior.duplicateOfId == null
             when {
-                prior.changedBy(raw) || prior.needsArtworkRepair() || prior.hasUnresolvableArtwork() -> raw to isBack
+                prior.changedBy(raw) || prior.needsArtworkRepair() || (checkCovers && prior.hasUnresolvableArtwork()) -> raw to isBack
                 isBack -> null.also { returned += raw.id }
                 else -> null
             }
         }
         returned.chunked(STREAM_BIND_CHUNK).forEach { songDao.revive(it) }
+        val undated = items.mapNotNull { raw ->
+            raw.dateAddedSec.takeIf { it > 0 && knownById[raw.id]?.dateAddedSec == 0L }?.let { raw.id to it }
+        }
+        if (undated.isNotEmpty()) songDao.fillDatesAdded(undated.toMap())
         val added = candidates.count { it.second } + returned.size
         val updated = candidates.count { !it.second }
         val completed = AtomicInteger(0)
-        val toUpsert = coroutineScope {
-            val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
-            candidates.map { (raw, _) ->
-                async {
-                    limiter.withPermit {
-                        val item = withGains(embeddedTagReader.enrich(raw))
-                        publish(ScanState.Scanning(scanned = completed.incrementAndGet(), total = candidates.size), quiet)
-                        item
+        val nowSec = System.currentTimeMillis() / 1_000
+        val covers = AlbumCovers(existing)
+        val uncovered = ArrayList<RawScanItem>()
+        // Saved in parts: Android stops long work after about ten minutes, and the next try goes on from here.
+        candidates.chunked(INDEX_PART).forEach { part ->
+            val read = coroutineScope {
+                val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
+                part.map { (raw, _) ->
+                    async {
+                        limiter.withPermit {
+                            val item = withGains(embeddedTagReader.enrich(raw))
+                            publish(ScanState.Scanning(scanned = completed.incrementAndGet(), total = candidates.size), quiet)
+                            val dateAdded = knownById[raw.id]?.dateAddedSec?.takeIf { it > 0 } ?: item.dateAddedSec.takeIf { it > 0 }
+                            item.copy(dateAddedSec = dateAdded ?: nowSec)
+                        }
                     }
-                }
-            }.awaitAll().withSiblingArtwork(existing)
+                }.awaitAll()
+            }
+            read.forEach(covers::add)
+            save(read.map { item -> covers.fill(item).also { if (it.artworkUri == null) uncovered += it } })
         }
-
-        if (toUpsert.isNotEmpty()) {
-            songDao.upsert(toUpsert.map { it.toEntity() })
-            indexCatalog(toUpsert)
-        }
+        // The song that carries the cover of an album can come in a later part.
+        save(uncovered.map(covers::fill).filter { it.artworkUri != null })
 
         val scannedIds = items.mapTo(HashSet()) { it.id }
         val removedIds = if (removal == null) {
@@ -224,6 +222,40 @@ internal class LibraryIndexer @Inject constructor(
                 "added=$added updated=$updated removed=${removedIds.size} coverage=$removal quiet=$quiet"
         }
         done
+    }
+
+    private suspend fun save(items: List<RawScanItem>) {
+        if (items.isEmpty()) return
+        songDao.upsert(items.map { it.toEntity() })
+        indexCatalog(items)
+    }
+
+    /**
+     * The number of a song in a picked folder comes from its address, and two addresses can give the same one. The
+     * song that has the number keeps it; the other takes the one it got before, or the next free one.
+     */
+    private suspend fun withOwnIds(items: List<RawScanItem>): List<RawScanItem> {
+        val made = items.filter { it.id < 0 }
+        if (made.isEmpty()) return items
+        val owners = songsByIds(made.map { it.id })
+            .filterNot { it.mediaUri.startsWith("debug-missing://") }
+            .associateTo(HashMap()) { it.id to it.mediaUri }
+        val settled = made.filter { owners[it.id] != it.sourceUri }.map { it.sourceUri }.chunked(STREAM_BIND_CHUNK)
+            .flatMap { songDao.addresses(it) }
+            .associate { it.mediaUri to it.id }
+        val moved = HashMap<String, Long>()
+        made.forEach { item ->
+            var id = settled[item.sourceUri]
+            if (id == null && owners.getOrPut(item.id) { item.sourceUri } == item.sourceUri) return@forEach
+            var attempt = 0
+            while (id == null) {
+                val next = folderSongId(item.sourceUri, ++attempt)
+                if (next !in owners && songDao.getById(next) == null) id = next
+            }
+            owners[id] = item.sourceUri
+            moved[item.sourceUri] = id
+        }
+        return if (moved.isEmpty()) items else items.map { item -> moved[item.sourceUri]?.let { item.copy(id = it) } ?: item }
     }
 
     /**
@@ -306,10 +338,9 @@ internal class LibraryIndexer @Inject constructor(
         removed
     }
 
-    /** Swaps an online row for the device file of the same song, carrying its playlist entries over. */
+    /** Swaps an online row for the device file of the same song, which takes over its playlists, like and plays. */
     suspend fun replaceStream(streamId: Long, localId: Long): Unit = withContext(ioDispatcher) {
-        songDao.movePlaylistEntries(fromId = streamId, toId = localId)
-        songDao.moveOnlineRowBacking(fromId = streamId, toId = localId)
+        songLinks.move(fromId = streamId, toId = localId)
         songDao.deleteByIds(listOf(streamId))
     }
 
@@ -357,7 +388,8 @@ internal class LibraryIndexer @Inject constructor(
             albumIdByKey[albumName to artistId] = album.id
             val artwork = albumEntities[index].artworkUri
             // A server gives a changed cover a new address, and the old one may stop working.
-            val isOutdated = OwnNetwork.isOwn(album.artworkUri) && OwnNetwork.isOwn(artwork)
+            val isOutdated = (OwnNetwork.isOwn(album.artworkUri) && OwnNetwork.isOwn(artwork)) ||
+                embeddedTagReader.isNewerCover(artwork, album.artworkUri)
             if (artwork != null && artwork != album.artworkUri && (isOutdated || !embeddedTagReader.isUsableArtwork(album.artworkUri))) {
                 albumDao.updateArtwork(album.id, artwork)
             }
@@ -487,23 +519,24 @@ internal class LibraryIndexer @Inject constructor(
         artworkUri != null && !embeddedTagReader.isUsableArtwork(artworkUri)
 
     /** A track with no cover of its own shows the cover another track of the same album carries. */
-    private fun List<RawScanItem>.withSiblingArtwork(existing: List<SongEntity>): List<RawScanItem> {
-        val wanted = mapNotNullTo(HashSet()) { item -> if (item.artworkUri == null) albumKey(item.album, item.artist) else null }
-        if (wanted.isEmpty()) return this
-        val artworkByAlbum = HashMap<Pair<String, String>, String>(wanted.size)
-        for (item in this) {
-            val key = albumKey(item.album, item.artist) ?: continue
-            if (key in wanted) item.artworkUri?.let { artworkByAlbum.putIfAbsent(key, it) }
+    private inner class AlbumCovers(existing: List<SongEntity>) {
+        private val byAlbum = HashMap<Pair<String, String>, String>()
+        private val known by lazy {
+            existing.filter { it.artworkUri != null }.groupBy { albumKey(it.album, it.artist) }
         }
-        for (song in existing) {
-            val key = albumKey(song.album, song.artist) ?: continue
-            if (key !in wanted || key in artworkByAlbum) continue
-            song.artworkUri?.takeIf { embeddedTagReader.isUsableArtwork(it) }?.let { artworkByAlbum[key] = it }
+
+        fun add(item: RawScanItem) {
+            val cover = item.artworkUri ?: return
+            albumKey(item.album, item.artist)?.let { byAlbum.putIfAbsent(it, cover) }
         }
-        if (artworkByAlbum.isEmpty()) return this
-        return map { item ->
-            if (item.artworkUri != null) item
-            else albumKey(item.album, item.artist)?.let(artworkByAlbum::get)?.let { item.copy(artworkUri = it) } ?: item
+
+        fun fill(item: RawScanItem): RawScanItem {
+            if (item.artworkUri != null) return item
+            val key = albumKey(item.album, item.artist) ?: return item
+            val cover = byAlbum[key] ?: known[key]
+                ?.firstNotNullOfOrNull { song -> song.artworkUri?.takeIf { embeddedTagReader.isUsableArtwork(it) } }
+                ?.also { byAlbum[key] = it }
+            return if (cover == null) item else item.copy(artworkUri = cover)
         }
     }
 
@@ -548,6 +581,7 @@ internal class LibraryIndexer @Inject constructor(
 
         const val MAX_PARALLEL_TAG_READS = 5
         const val STREAM_BIND_CHUNK = 500
+        const val INDEX_PART = 250
         const val UNKNOWN_ARTIST = "Unknown Artist"
         const val UNKNOWN_ALBUM = "Unknown Album"
     }
@@ -556,11 +590,12 @@ internal class LibraryIndexer @Inject constructor(
 internal data class ScanCoverage(
     val mediaStore: Boolean,
     val folders: Boolean,
-    val unreadableFolders: Set<String> = emptySet(),
+    /** The start of every address that couldn't be looked at. */
+    val unreadable: Set<String> = emptySet(),
 ) {
     fun covers(mediaUri: String): Boolean = when {
         mediaUri.startsWith("content://media/") -> mediaStore
-        isPickedFolderFile(mediaUri) -> folders && unreadableFolders.none { mediaUri.startsWith("$it/document/") }
+        isPickedFolderFile(mediaUri) -> folders && unreadable.none(mediaUri::startsWith)
         else -> mediaStore && folders
     }
 }

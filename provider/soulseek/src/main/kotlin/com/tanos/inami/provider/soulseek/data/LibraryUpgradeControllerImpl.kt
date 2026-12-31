@@ -52,6 +52,7 @@ import com.tanos.inami.data.LibraryUpgradeSummary
 import com.tanos.inami.data.needsLosslessUpgrade
 import com.tanos.inami.data.isUpgradable
 import com.tanos.inami.data.isWorking
+import com.tanos.inami.data.SongLinks
 
 
 /**
@@ -66,6 +67,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
     private val library: LibraryRepository,
     private val metadata: Lazy<MetadataRepository>,
     private val recyclingBin: RecyclingBinRepository,
+    private val songLinks: SongLinks,
     private val soulseek: Lazy<SoulseekRepository>,
     private val downloadFolder: DownloadFolderAccess,
     standing: SoulseekStandingSource,
@@ -287,6 +289,8 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
 
             enrich(replacement, original, appSettings)
             val upgraded = music.getSong(replacement.id) ?: replacement
+            // Before the original goes: once it is purged, its places in playlists go with it.
+            songLinks.move(fromId = original.id, toId = replacement.id)
             val recycled = runCatching { recyclingBin.recycle(listOf(original.id)) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(false)

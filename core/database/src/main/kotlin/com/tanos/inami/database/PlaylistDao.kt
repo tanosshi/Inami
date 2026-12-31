@@ -195,6 +195,20 @@ interface PlaylistDao {
     @Query("UPDATE cross_sync_remote_items SET localSongId = :newSongId WHERE localSongId = :oldSongId")
     suspend fun repointOnlineRows(oldSongId: Long, newSongId: Long)
 
+    @Query("UPDATE play_events SET songId = :newSongId WHERE songId = :oldSongId")
+    suspend fun movePlays(oldSongId: Long, newSongId: Long)
+
+    @Query("UPDATE recap_song_stats SET songId = :newSongId WHERE songId = :oldSongId")
+    suspend fun moveRecapPlays(oldSongId: Long, newSongId: Long)
+
+    /** Playlists and plays of a song whose place another file takes. Returns the number of playlists. */
+    @Transaction
+    suspend fun moveSongLinks(oldSongId: Long, newSongId: Long): Int {
+        movePlays(oldSongId, newSongId)
+        moveRecapPlays(oldSongId, newSongId)
+        return replaceSongInPlaylists(oldSongId, newSongId)
+    }
+
     @Transaction
     suspend fun replaceSongInPlaylists(oldSongId: Long, newSongId: Long): Int {
         if (oldSongId == newSongId) return 0
@@ -380,8 +394,13 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertOutgoing(items: List<CrossSyncOutgoingEntity>)
 
+    @Transaction
+    suspend fun deleteOutgoing(playlistId: Long, itemKeys: List<String>) {
+        itemKeys.chunked(BIND_CHUNK).forEach { deleteOutgoingChunk(playlistId, it) }
+    }
+
     @Query("DELETE FROM cross_sync_outgoing WHERE playlistId = :playlistId AND itemKey IN (:itemKeys)")
-    suspend fun deleteOutgoing(playlistId: Long, itemKeys: List<String>)
+    suspend fun deleteOutgoingChunk(playlistId: Long, itemKeys: List<String>)
 
     @Query("DELETE FROM cross_sync_outgoing WHERE playlistId = :playlistId")
     suspend fun clearOutgoing(playlistId: Long)
@@ -821,15 +840,14 @@ interface PlaylistDao {
         return playlistId
     }
 
+    /** Keeps the name: the person may have given the playlist another one since the first import. */
     @Transaction
     suspend fun replaceImportedPlaylist(
         playlistId: Long,
-        name: String,
         songIds: List<Long>,
         log: PlaylistImportLogEntity,
         items: List<PlaylistImportItemEntity>,
     ) {
-        renamePlaylist(playlistId, name)
         clearMembers(playlistId)
         insertMembers(songIds.distinct().mapIndexed { index, songId ->
             PlaylistSongEntity(playlistId, songId, index, log.importedAtSec)
