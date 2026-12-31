@@ -34,6 +34,12 @@ data class PlaybackErrorSummary(
                     hint = "Change this in Settings › Accounts & sources › Hide AI music.",
                     canRetry = false,
                 )
+                "COULDN'T FIND" in text && "ONLINE" in text -> PlaybackErrorSummary(
+                    title = "Couldn't find this song online",
+                    message = "None of your online sources has a matching version of this song.",
+                    hint = "Try again, or look for another version in Search.",
+                    canRetry = true,
+                )
                 "SECURITYEXCEPTION" in text -> PlaybackErrorSummary(
                     title = "Inami can't open this file",
                     message = "Android no longer lets Inami read the place this song is stored in.",

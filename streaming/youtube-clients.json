@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "revision": 2026123101,
+  "clients": [
+    {
+      "name": "VISIONOS",
+      "id": 101,
+      "screen": "WATCH",
+      "version": "1.04",
+      "device": { "make": "Apple", "model": "RealityDevice17,1", "osName": "visionOS", "osVersion": "26.6.0.23O770" },
+      "token": "token"
+    },
+    {
+      "name": "IOS_PRODUCER",
+      "id": 92,
+      "version": "0.147.945",
+      "userAgent": "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      "device": { "make": "Apple", "model": "iPhone16,2", "osName": "iPhone", "osVersion": "18.3.2.22D82" },
+      "token": "none"
+    },
+    {
+      "name": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+      "id": 85,
+      "screen": "EMBED",
+      "version": "2.0",
+      "token": "token"
+    },
+    {
+      "name": "WEB_REMIX",
+      "id": 67,
+      "version": "1.20260804.16.00",
+      "token": "tokenWithUserAgent"
+    },
+    {
+      "name": "WEB",
+      "id": 1,
+      "token": "tokenWithUserAgent"
+    },
+    {
+      "name": "MWEB",
+      "id": 2,
+      "screen": "WATCH",
+      "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+      "token": "token"
+    }
+  ]
+}

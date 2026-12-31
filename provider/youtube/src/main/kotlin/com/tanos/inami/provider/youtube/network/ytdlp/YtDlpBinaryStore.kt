@@ -45,14 +45,23 @@ class YtDlpBinaryStore @Inject constructor(
         if (stale && file.delete()) record(bundled, user = false)
     }
 
-    fun record(version: String?, user: Boolean) {
-        prefs.edit().putString(KEY_VERSION, version).putBoolean(KEY_USER, user).apply()
+    val automatic: Boolean get() = prefs.getBoolean(KEY_AUTOMATIC, false)
+
+    /** A release that couldn't play songs, or that the user went back from. Only a tap on Update installs it again. */
+    var turnedDownVersion: String?
+        get() = prefs.getString(KEY_TURNED_DOWN, null)
+        set(version) = prefs.edit().putString(KEY_TURNED_DOWN, version).apply()
+
+    fun record(version: String?, user: Boolean, automatic: Boolean = false) {
+        prefs.edit().putString(KEY_VERSION, version).putBoolean(KEY_USER, user).putBoolean(KEY_AUTOMATIC, automatic).apply()
     }
 
     private companion object {
         const val PREFS = "inami_ytdlp"
         const val KEY_VERSION = "version"
         const val KEY_USER = "userInstalled"
+        const val KEY_AUTOMATIC = "automatic"
+        const val KEY_TURNED_DOWN = "turnedDown"
         const val LIBRARY_DIR = "youtubedl-android"
         const val BINARY_DIR = "yt-dlp"
         const val BINARY_NAME = "yt-dlp"

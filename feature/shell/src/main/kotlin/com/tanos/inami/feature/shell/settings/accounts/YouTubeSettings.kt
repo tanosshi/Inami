@@ -23,6 +23,7 @@ import com.tanos.inami.feature.shell.settings.SettingsViewModel
 import com.tanos.inami.feature.shell.settings.SponsorBlockSettingsRows
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.settings.YtDlpCustomFlagsRow
+import com.tanos.inami.feature.shell.settings.YtDlpAutoUpdateRow
 import com.tanos.inami.feature.shell.settings.YtDlpUpdateRow
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.OnlineService
@@ -106,6 +107,7 @@ internal fun YouTubeSettings(
         SettingsSubheader(stringResource(R.string.settings_advanced))
         YouTubeDnsRow(settings.youTubeDns)
         YtDlpUpdateRow()
+        YtDlpAutoUpdateRow(settings.ytDlpAutoUpdate)
         YtDlpCustomFlagsRow(value = settings.ytDlpCustomArguments, onValueChange = viewModel::setYtDlpCustomArguments)
         SettingsSliderRow(
             title = stringResource(R.string.settings_songs_prepared_ahead),

@@ -1,6 +1,7 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.model.DnsService
+import com.tanos.inami.model.YtDlpAutoUpdate
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.CacheLimits
 import com.tanos.inami.model.ColorSource
@@ -303,6 +304,7 @@ interface SettingsRepository {
     suspend fun setNewPipeResolveAmount(amount: Int) = Unit
 
     suspend fun setYouTubeDns(service: DnsService) = Unit
+    suspend fun setYtDlpAutoUpdate(mode: YtDlpAutoUpdate) = Unit
     suspend fun setAiMusic(settings: com.tanos.inami.model.AiMusicSettings) = Unit
     suspend fun setYtDlpCustomArguments(arguments: String) = Unit
     suspend fun setShowExtraSearchInformation(enabled: Boolean) = Unit

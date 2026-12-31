@@ -260,6 +260,7 @@ data class AppSettings(
     val youtubeMusicAutoDownloadPlaylists: Boolean = false,
     val youtubeMusicAutoDownloadLiked: Boolean = false,
     val newPipeResolveAmount: Int = 4,
+    val ytDlpAutoUpdate: YtDlpAutoUpdate = YtDlpAutoUpdate.AFTER_FAILURES,
     val ytDlpCustomArguments: String = DEFAULT_YT_DLP_CUSTOM_ARGUMENTS,
     val showExtraSearchInformation: Boolean = false,
     val deezerArtistSearchEnabled: Boolean = true,

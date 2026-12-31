@@ -20,6 +20,7 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.tanos.inami.provider.youtube.network.http.YouTubeDns
+import com.tanos.inami.provider.youtube.network.recovery.YouTubeHealth
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -48,6 +50,7 @@ class RealYtDlpEngine @Inject constructor(
     private val networkAccessPolicy: NetworkAccessPolicy,
     private val poTokenMinter: PoTokenMinter,
     private val binaryStore: YtDlpBinaryStore,
+    private val health: YouTubeHealth,
 ) : YtDlpEngine {
 
     private val youtubeDlInitialized = AtomicBoolean(false)
@@ -218,6 +221,7 @@ class RealYtDlpEngine @Inject constructor(
             addOption("--no-overwrites")
             addOption("--no-playlist")
             addOption("--print", "after_move:filepath")
+            addOption("--print", "before_dl:${YtDlpEngine.FILE_NAME_LINE}%(_filename)s")
             addOption("-o", "${folder.absolutePath}/%(title)s.%(ext)s")
             configure()
         }
@@ -260,10 +264,12 @@ class RealYtDlpEngine @Inject constructor(
             when (result) {
                 is YtDlpResult.Ok -> {
                     outcome = "ok"
+                    if (isYouTubeSource(sourceUrl)) health.toolWorked()
                     Log.i(TAG, "yt-dlp $operation completed in ${SystemClock.elapsedRealtime() - startedAt}ms")
                 }
                 is YtDlpResult.Err -> {
                     outcome = "failed"
+                    if (isYouTubeSource(sourceUrl)) health.toolFailed(sourceUrl, IOException(result.message, result.cause))
                     val causeName = result.cause?.javaClass?.simpleName
                     error = "yt-dlp $operation failed" + (causeName?.let { " ($it)" } ?: "")
                     Log.w(TAG, "yt-dlp $operation failed in ${SystemClock.elapsedRealtime() - startedAt}ms")

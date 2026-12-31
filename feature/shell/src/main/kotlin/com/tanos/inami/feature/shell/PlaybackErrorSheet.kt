@@ -40,12 +40,14 @@ import com.tanos.inami.designsystem.component.InamiActionRow
 import com.tanos.inami.designsystem.component.InamiFoldRow
 import com.tanos.inami.designsystem.component.InamiRowText
 import com.tanos.inami.designsystem.component.InamiSheet
+import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.model.PlaybackErrorSummary
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.StreamFailure
+import com.tanos.inami.network.StreamingRepairState
 import kotlinx.coroutines.delay
 
 /**
@@ -59,6 +61,7 @@ internal fun PlaybackErrorHost(
     uploadersViewModel: SoulseekUploadersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val repair by viewModel.repair.collectAsStateWithLifecycle()
     val failedUploader by uploadersViewModel.failedUploader.collectAsStateWithLifecycle()
     val error = state.playbackError
     val key = if (error == null) null else state.currentSong?.id?.toString().orEmpty()
@@ -83,6 +86,7 @@ internal fun PlaybackErrorHost(
         summary = summary,
         streamErrors = state.streamErrors,
         rawError = error,
+        repair = repair,
         uploader = uploader,
         onIgnoreUploader = { name ->
             dismissedKey = key
@@ -118,6 +122,7 @@ private fun PlaybackErrorSheet(
     summary: PlaybackErrorSummary,
     streamErrors: List<StreamFailure>,
     rawError: String,
+    repair: StreamingRepairState,
     uploader: String?,
     onIgnoreUploader: (String) -> Unit,
     onBlockUploader: (String) -> Unit,
@@ -132,16 +137,19 @@ private fun PlaybackErrorSheet(
         title = song?.title?.takeIf(String::isNotBlank)?.let { "$it won't play" } ?: summary.title,
         onDismiss = onDismiss,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ArtworkImage(model = song?.artworkUri, contentDescription = null, modifier = Modifier.size(56.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(summary.title, style = MaterialTheme.typography.titleMediumEmphasized, color = colors.error)
-                Text(summary.message, style = MaterialTheme.typography.bodyMedium)
-                Text(summary.hint, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        RevealColumn(spacing = 16.dp) {
+            RepairCard(repair)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                ArtworkImage(model = song?.artworkUri, contentDescription = null, modifier = Modifier.size(56.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(summary.title, style = MaterialTheme.typography.titleMediumEmphasized, color = colors.error)
+                    Text(summary.message, style = MaterialTheme.typography.bodyMedium)
+                    Text(summary.hint, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (summary.canRetry) HeroButton("Try again", primary = true, modifier = Modifier.fillMaxWidth(), onClick = onRetry)
+            if (summary.canRetry) HeroButton("Try again", primary = !repair.step.running, modifier = Modifier.fillMaxWidth(), onClick = onRetry)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TonalAction("Skip song", Icons.Rounded.SkipNext, Modifier.weight(1f), onClick = onSkip)
                 if (searchWords.isNotEmpty()) {

@@ -32,8 +32,15 @@ object YouTubeDns : ProviderDns {
 
     override fun isCaptchaWallHost(host: String): Boolean = isYouTubeHost(host)
 
-    override fun isPerRequestRefusal(host: String, path: String): Boolean =
-        host.lowercase().trimEnd('.') == INNERTUBE_API_HOST && path == INNERTUBE_PLAYER_PATH
+    /**
+     * A refused player call or audio address says nothing about the next one: the same media host serves the address
+     * another client gets, so resting the whole host would block songs that play fine.
+     */
+    override fun isPerRequestRefusal(host: String, path: String): Boolean {
+        val name = host.lowercase().trimEnd('.')
+        return name == INNERTUBE_API_HOST && path == INNERTUBE_PLAYER_PATH ||
+            name.endsWith(".googlevideo.com") && path == MEDIA_PATH
+    }
 
     fun isYouTubeHost(host: String): Boolean = host.isIn(YOUTUBE_DOMAINS)
 
@@ -47,6 +54,7 @@ object YouTubeDns : ProviderDns {
 
     private const val INNERTUBE_API_HOST = "youtubei.googleapis.com"
     private const val INNERTUBE_PLAYER_PATH = "/youtubei/v1/player"
+    private const val MEDIA_PATH = "/videoplayback"
 
     /** IPv6-only mobile data still counts: Android's CLAT interface carries IPv4 through NAT64. */
     fun hasIpv4Path(): Boolean = runCatching {

@@ -134,12 +134,15 @@ fun MiniPlayerBar(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     showSkipButton: Boolean = true,
     playButtonFilled: Boolean = true,
+    repairing: Boolean = false,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val stretchState = LocalMiniPlayerStretch.current
     val song = state.currentSong ?: return
-    val failure = state.playbackError
+    // While the source is being repaired the song is still on its way, so it looks busy instead of dead.
+    val waitsForRepair = repairing && state.playbackError != null
+    val failure = state.playbackError.takeUnless { waitsForRepair }
     DisposableEffect(stretchState) {
         onDispose { stretchState?.pullUpPx = 0f }
     }
@@ -274,7 +277,7 @@ fun MiniPlayerBar(
                         Box(Modifier.fillMaxWidth().padding(start = MiniPlayerArtworkInset)) {
                             MiniPlayerSongRow(
                                 visibleSong,
-                                state.miniPlayerSubtitle(visibleSong.artist),
+                                if (waitsForRepair) "Repairing YouTube…" else state.miniPlayerSubtitle(visibleSong.artist),
                                 sharedArtwork = true,
                                 retainCover = true,
                                 subtitleIsError = failure != null,
@@ -298,7 +301,7 @@ fun MiniPlayerBar(
                         label = "miniPlayContent",
                     )
                     FilledTonalIconButton(
-                        enabled = playbackEnabled,
+                        enabled = playbackEnabled && !waitsForRepair,
                         onClick = {
                             if (failure != null) {
                                 haptic.quickClick()
@@ -312,6 +315,8 @@ fun MiniPlayerBar(
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = if (failure != null) MaterialTheme.colorScheme.errorContainer else playContainer,
                             contentColor = if (failure != null) MaterialTheme.colorScheme.onErrorContainer else playContent,
+                            disabledContainerColor = if (waitsForRepair) MaterialTheme.colorScheme.tertiaryContainer else Color.Unspecified,
+                            disabledContentColor = if (waitsForRepair) MaterialTheme.colorScheme.onTertiaryContainer else Color.Unspecified,
                         ),
                         modifier = Modifier.size(48.dp),
                     ) {
@@ -322,7 +327,7 @@ fun MiniPlayerBar(
                                 contentDescription = "Retry playback",
                                 modifier = Modifier.size(26.dp),
                             )
-                            state.isBufferingIndicatorVisible && song.source == SongSource.STREAM -> LoadingIndicator(
+                            waitsForRepair || state.isBufferingIndicatorVisible && song.source == SongSource.STREAM -> LoadingIndicator(
                                 modifier = Modifier.size(32.dp),
                                 color = LocalContentColor.current,
                             )

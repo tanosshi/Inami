@@ -20,6 +20,7 @@ import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.DnsService
+import com.tanos.inami.model.YtDlpAutoUpdate
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
@@ -478,6 +479,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) =
         store.edit { it.setYouTubeMusicAutoDownloadLiked(enabled) }
     override suspend fun setYouTubeDns(service: DnsService) = store.edit { it.setYouTubeDns(service) }
+    override suspend fun setYtDlpAutoUpdate(mode: YtDlpAutoUpdate) = store.edit { it.setYtDlpAutoUpdate(mode) }
 
     override suspend fun setAiMusic(settings: com.tanos.inami.model.AiMusicSettings) = store.edit { it.setAiMusic(settings) }
 

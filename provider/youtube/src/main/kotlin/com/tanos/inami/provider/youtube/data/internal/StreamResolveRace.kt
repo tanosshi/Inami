@@ -25,7 +25,7 @@ internal enum class ResolveLane(
     SC_DIRECT(StreamSource.SOUNDCLOUD, "SoundCloud", typicalLatencyMs = 900L, timeoutMs = 4_000L),
     SC_NEWPIPE(StreamSource.SOUNDCLOUD, "SoundCloud (NewPipe)", typicalLatencyMs = 1_500L, timeoutMs = 6_000L),
 
-    YT_DLP(StreamSource.YT_DLP, "yt-dlp", typicalLatencyMs = 6_000L, timeoutMs = 8_000L),
+    YT_DLP(StreamSource.YT_DLP, "yt-dlp", typicalLatencyMs = 6_000L, timeoutMs = 12_000L),
 }
 
 internal data class HedgedTask<K>(val key: K, val startAfterMs: Long)
@@ -70,6 +70,8 @@ internal class ResolveLaneHealth(
     )
 
     private val stats = ConcurrentHashMap<ResolveLane, Stats>()
+
+    fun reset() = stats.clear()
 
     fun isOpen(lane: ResolveLane): Boolean = (stats[lane]?.openUntilMs ?: 0L) > now()
 

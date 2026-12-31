@@ -16,7 +16,9 @@ import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.comments.OnlineCommentService
 import com.tanos.inami.network.comments.OnlineCommentSource
 import com.tanos.inami.network.http.ProviderDns
+import com.tanos.inami.network.StreamingRepair
 import com.tanos.inami.provider.youtube.network.http.ChosenYouTubeDns
+import com.tanos.inami.provider.youtube.network.recovery.StreamingRepairImpl
 import com.tanos.inami.provider.newpipe.NewPipeCommentSource
 import com.tanos.inami.provider.youtube.network.newpipe.NewPipeRelatedItemsProvider
 import com.tanos.inami.provider.youtube.network.newpipe.NewPipeStreamExtractor
@@ -65,6 +67,10 @@ internal interface YouTubeProviderModule {
     @Binds
     @Singleton
     fun bindYtDlpUpdater(impl: com.tanos.inami.provider.youtube.network.ytdlp.RealYtDlpUpdater): com.tanos.inami.network.YtDlpUpdater
+
+    @Binds
+    @Singleton
+    fun bindStreamingRepair(impl: StreamingRepairImpl): StreamingRepair
 
     @Binds
     @Singleton
@@ -137,6 +143,17 @@ internal interface YouTubeProviderModule {
 
                 override suspend fun start(scope: CoroutineScope) {
                     sponsorBlock.get().attach(scope)
+                }
+            }
+
+        @Provides
+        @IntoSet
+        fun provideStreamingRepairStartup(repair: dagger.Lazy<StreamingRepairImpl>): ProviderStartup =
+            object : ProviderStartup {
+                override val name = "YouTube repair"
+
+                override suspend fun start(scope: CoroutineScope) {
+                    repair.get().attach(scope)
                 }
             }
 

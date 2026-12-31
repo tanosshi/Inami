@@ -20,6 +20,7 @@ import com.tanos.inami.feature.shell.news.CoversHint
 import com.tanos.inami.feature.shell.news.HardwareQuestion
 import com.tanos.inami.feature.shell.news.NewsSheetHost
 import com.tanos.inami.feature.shell.settings.SettingsCategory
+import com.tanos.inami.feature.shell.settings.SettingsSearchId
 import com.tanos.inami.feature.shell.settings.songinfo.SongInfoDestination
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FreshMixPrompt
@@ -62,6 +63,8 @@ internal fun ShellNotices(
                             ActivityKind.LYRICS_INDEX -> SettingsCategoryDetail(SettingsCategory.LYRICS)
                             ActivityKind.LAST_FM -> SettingsCategoryDetail(SettingsCategory.LAST_FM)
                             ActivityKind.SERVER_LIBRARY -> MusicServers
+                            ActivityKind.STREAMING_REPAIR ->
+                                SettingsCategoryDetail(SettingsCategory.YOUTUBE_MUSIC, SettingsSearchId.YOUTUBE_AUTO_UPDATE.name)
                             ActivityKind.METADATA_APPLY -> SongInfoPage(SongInfoDestination.FILES)
                             else -> SettingsCategoryDetail(SettingsCategory.METADATA)
                         },

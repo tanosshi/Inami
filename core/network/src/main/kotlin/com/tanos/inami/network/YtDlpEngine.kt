@@ -36,6 +36,11 @@ interface YtDlpEngine {
     ): YtDlpResult<String> = YtDlpResult.Err("Known addresses are not supported by this engine")
 
     fun cancel(processId: String)
+
+    companion object {
+        /** Starts the line that tells [download]'s `onProgress` the path of the file, before any of it is loaded. */
+        const val FILE_NAME_LINE = "[name] "
+    }
 }
 
 data class YtDlpAddress(

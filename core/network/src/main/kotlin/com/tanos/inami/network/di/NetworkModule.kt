@@ -6,6 +6,7 @@ import com.tanos.inami.network.LastFmApi
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.RelatedTracksSource
 import com.tanos.inami.network.YtDlpEngine
+import com.tanos.inami.network.StreamingRepair
 import com.tanos.inami.network.YtDlpUpdater
 import com.tanos.inami.network.deezer.DeezerArtistSearchService
 import com.tanos.inami.network.http.HostRateLimiter
@@ -16,6 +17,7 @@ import android.content.Context
 import com.tanos.inami.network.lastfm.LastFmConfigProvider
 import com.tanos.inami.network.lastfm.LastFmGuard
 import com.tanos.inami.network.lastfm.LastFmGuardInterceptor
+import com.tanos.inami.network.lastfm.LastFmKeyRouter
 import com.tanos.inami.network.lastfm.LastFmKeyStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tanos.inami.network.lastfm.MutableLastFmConfigProvider
@@ -42,10 +44,11 @@ object NetworkModule {
         rateLimiter: HostRateLimiter,
         dns: Optional<ProviderDns>,
         lastFmGuard: LastFmGuard,
+        lastFmKeys: LastFmKeyRouter,
     ): OkHttpClient =
         HttpClientProvider.build(
             enableLogging = BuildConfig.DEBUG,
-            extraInterceptors = listOf(offlineModeInterceptor, LastFmGuardInterceptor(lastFmGuard)),
+            extraInterceptors = listOf(offlineModeInterceptor, LastFmGuardInterceptor(lastFmGuard, lastFmKeys)),
             rateLimiter = rateLimiter,
             dns = dns.getOrNull(),
         )
@@ -87,6 +90,9 @@ interface NetworkBindsModule {
 
     @BindsOptionalOf
     fun ytDlpUpdater(): YtDlpUpdater
+
+    @BindsOptionalOf
+    fun streamingRepair(): StreamingRepair
 
     @BindsOptionalOf
     fun relatedTracksSource(): RelatedTracksSource

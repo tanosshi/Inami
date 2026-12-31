@@ -27,6 +27,7 @@ import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.DnsService
+import com.tanos.inami.model.YtDlpAutoUpdate
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
@@ -691,6 +692,7 @@ internal class SettingsDataStore(
             prefs[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED] = enabled
         }
         fun setYouTubeDns(service: DnsService) { prefs[Keys.YOUTUBE_DNS] = service.name }
+        fun setYtDlpAutoUpdate(mode: YtDlpAutoUpdate) { prefs[Keys.YT_DLP_AUTO_UPDATE] = mode.name }
         fun setAiMusic(settings: com.tanos.inami.model.AiMusicSettings) { prefs[Keys.AI_MUSIC] = settingsJson.encodeToString(settings) }
         fun setNewPipeResolveAmount(amount: Int) {
             prefs[Keys.NEWPIPE_RESOLVE_AMOUNT] = amount.coerceIn(1, 24)
@@ -969,6 +971,7 @@ internal class SettingsDataStore(
         val FRESH_MIX_SUGGESTIONS = booleanPreferencesKey("fresh_mix_suggestions")
         val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val YOUTUBE_DNS = stringPreferencesKey("youtube_dns")
+        val YT_DLP_AUTO_UPDATE = stringPreferencesKey("yt_dlp_auto_update")
         val HIDE_EXPLICIT_SONGS = booleanPreferencesKey("hide_explicit_songs")
         val AI_MUSIC = stringPreferencesKey("ai_music")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
@@ -1341,6 +1344,7 @@ internal class SettingsDataStore(
             lastFmRecommendationImprovementEnabled = this[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT]
                 ?: defaults.lastFmRecommendationImprovementEnabled,
             youTubeDns = enumOrDefault(this[Keys.YOUTUBE_DNS], defaults.youTubeDns),
+            ytDlpAutoUpdate = enumOrDefault(this[Keys.YT_DLP_AUTO_UPDATE], defaults.ytDlpAutoUpdate),
             hideExplicitSongs = this[Keys.HIDE_EXPLICIT_SONGS] ?: defaults.hideExplicitSongs,
             aiMusic = this[Keys.AI_MUSIC]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.AiMusicSettings>(encoded) }.getOrNull() }

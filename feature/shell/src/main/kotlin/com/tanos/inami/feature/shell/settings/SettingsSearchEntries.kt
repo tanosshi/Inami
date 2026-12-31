@@ -56,7 +56,7 @@ private val namedSettingsEntries = listOf(
         SettingsSearchId.STREAMING_ENGINE,
         SettingsCategory.YOUTUBE_MUSIC,
         "YouTube toolkit",
-        "Downloads, playlist imports and backup playback. Updates itself when YouTube breaks it.",
+        "Downloads, playlist imports and backup playback.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.DOWNLOAD_SOURCE,
@@ -290,6 +290,12 @@ private val namedSettingsEntries = listOf(
         SettingsCategory.YOUTUBE_MUSIC,
         "DNS for YouTube",
         "Another DNS where a network blocks YouTube.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.YOUTUBE_AUTO_UPDATE,
+        SettingsCategory.YOUTUBE_MUSIC,
+        "Auto update",
+        "When the YouTube toolkit updates itself.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.STRICT_SEARCH,

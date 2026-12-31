@@ -305,6 +305,7 @@ internal fun ShellMiniPlayer(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
+    val repair by viewModel.repair.collectAsStateWithLifecycle()
     Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerBounds(LocalMiniPlayerAnchor.current)) {
         MiniPlayerBar(
             state = state,
@@ -318,6 +319,7 @@ internal fun ShellMiniPlayer(
             containerColor = if (transparent) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
             showSkipButton = showSkipButton,
             playButtonFilled = playButtonFilled,
+            repairing = repair.step.running,
         )
     }
 }

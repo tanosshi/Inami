@@ -25,6 +25,7 @@ import com.tanos.inami.data.LibraryUpgradePhase
 import com.tanos.inami.data.LibraryUpgradeState
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.MetadataFileApplyPhase
+import com.tanos.inami.data.UnfinishedFiles
 import com.tanos.inami.data.MetadataService
 import com.tanos.inami.data.PlaylistResolveController
 import com.tanos.inami.data.ResolveStatus
@@ -35,6 +36,9 @@ import com.tanos.inami.data.SoulseekTransferPhase
 import com.tanos.inami.data.TranslationBatchController
 import com.tanos.inami.data.TranslationBatchStatus
 import com.tanos.inami.model.DownloadState
+import com.tanos.inami.network.StreamingRepair
+import com.tanos.inami.network.StreamingRepairState
+import com.tanos.inami.network.StreamingRepairStep
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -71,6 +75,7 @@ enum class ActivityKind {
     LYRICS_INDEX,
     LAST_FM,
     SERVER_LIBRARY,
+    STREAMING_REPAIR,
 }
 
 enum class ActivityPhase(val active: Boolean, val rank: Int) {
@@ -127,6 +132,7 @@ class BackgroundActivityMonitor @Inject constructor(
     private val downloadRepository: DownloadRepository,
     soulseekSlot: Optional<SoulseekDownloadController>,
     upgradesSlot: Optional<LibraryUpgradeController>,
+    repairSlot: Optional<StreamingRepair>,
     private val resolve: PlaylistResolveController,
     private val translation: TranslationBatchController,
     private val lyricsIndex: LyricsIndexController,
@@ -138,6 +144,7 @@ class BackgroundActivityMonitor @Inject constructor(
 ) {
     private val soulseek = soulseekSlot.getOrNull()
     private val upgrades = upgradesSlot.getOrNull()
+    private val repair = repairSlot.getOrNull()
     private val dismissedKeys = MutableStateFlow<Set<String>>(emptySet())
     private val scheduledDismissals = HashSet<String>()
     private var activeDownloadIds: List<String> = emptyList()
@@ -163,7 +170,7 @@ class BackgroundActivityMonitor @Inject constructor(
                 resolve.status.map(::resolveTask).tracked(ActivityKind.PLAYLIST_RESOLVE),
                 metadataService.state.map(::enrichmentTask)
                     .tracked(ActivityKind.ENRICHMENT, showRestoredProblems = true),
-                metadataService.metadataFileApplyState.map { applyTask(it.phase) }
+                metadataService.metadataFileApplyState.map { applyTask(it.phase) ?: unfinishedFilesTask(it.unfinished) }
                     .tracked(ActivityKind.METADATA_APPLY, showRestoredProblems = true),
                 libraryRepository.observeScanState().map(::scanTask).tracked(ActivityKind.LIBRARY_SCAN),
                 translation.status.map(::translationTask).tracked(ActivityKind.TRANSLATION),
@@ -175,6 +182,7 @@ class BackgroundActivityMonitor @Inject constructor(
                     candidates.firstOrNull { it.phase.active } ?: candidates.firstOrNull()
                 }.tracked(ActivityKind.LAST_FM),
                 serverLibrary.observeAll().map { serverLibraryTask(it.values) }.tracked(ActivityKind.SERVER_LIBRARY),
+                (repair?.state ?: flowOf(StreamingRepairState())).map(::streamingRepairTask).tracked(ActivityKind.STREAMING_REPAIR),
             ),
         ) { tasks -> tasks.filterNotNull() }
             .combine(demoTasks) { real, demo -> real + demo }
@@ -210,6 +218,7 @@ class BackgroundActivityMonitor @Inject constructor(
             ActivityKind.METADATA_APPLY,
             ActivityKind.LIBRARY_SCAN,
             ActivityKind.SERVER_LIBRARY,
+            ActivityKind.STREAMING_REPAIR,
             -> Unit
             ActivityKind.LAST_FM -> appScope.launch {
                 historyUsername(lastFmHistory.importState.value)?.let { runCatching { lastFmHistory.cancelImport(it) } }
@@ -247,11 +256,14 @@ class BackgroundActivityMonitor @Inject constructor(
     }
 
     fun retry(task: ActivityTask) {
-        dismiss(task)
+        // These two answer on the same task when they can't go on, so the task must stay.
+        if (task.demo || task.kind != ActivityKind.STREAMING_REPAIR && task.kind != ActivityKind.METADATA_APPLY) dismiss(task)
         if (task.demo) return
         when (task.kind) {
             ActivityKind.QUALITY_UPGRADE -> upgrades?.retryIssues()
             ActivityKind.ENRICHMENT -> metadataService.retryMisses()
+            ActivityKind.STREAMING_REPAIR -> repair?.start()
+            ActivityKind.METADATA_APPLY -> metadataService.finishUnfinishedFiles()
             ActivityKind.SERVER_LIBRARY -> appScope.launch {
                 serverLibrary.observeAll().first().filterValues { it.failure != null }.keys.forEach(serverLibrary::syncNow)
             }
@@ -267,7 +279,9 @@ class BackgroundActivityMonitor @Inject constructor(
             ActivityKind.QUALITY_UPGRADE -> upgrades?.dismissLastRun()
             ActivityKind.SOULSEEK -> soulseek?.dismissFinishedTransfers()
             ActivityKind.ENRICHMENT -> metadataService.dismissEnrichmentRun()
-            ActivityKind.METADATA_APPLY -> metadataService.dismissCompletedFileApply()
+            // Only unfinished files can be tried again here.
+            ActivityKind.METADATA_APPLY ->
+                if (task.canRetry) metadataService.dismissUnfinishedFiles() else metadataService.dismissCompletedFileApply()
             else -> Unit
         }
     }
@@ -627,6 +641,18 @@ private fun applyTask(phase: MetadataFileApplyPhase): ActivityTask? = when (phas
     )
 }
 
+private fun unfinishedFilesTask(unfinished: UnfinishedFiles): ActivityTask? = if (unfinished.songs == 0) null else ActivityTask(
+    kind = ActivityKind.METADATA_APPLY,
+    phase = ActivityPhase.ATTENTION,
+    title = "${countOf(unfinished.songs, "song file")} may be incomplete",
+    detail = if (unfinished.triedAgain) {
+        "Still out of reach. Put the SD card back, or edit the song to give access"
+    } else {
+        "Inami kept a whole copy. Put the SD card back, then try again"
+    },
+    canRetry = true,
+)
+
 private fun scanTask(state: ScanState): ActivityTask? = when (state) {
     ScanState.Idle -> null
     is ScanState.Scanning -> ActivityTask(
@@ -871,6 +897,40 @@ private fun lastFmTask(state: LastFmWarmupState): ActivityTask? = when (state) {
     )
 }
 
+private fun streamingRepairTask(state: StreamingRepairState): ActivityTask? = when (state.step) {
+    StreamingRepairStep.IDLE -> null
+    StreamingRepairStep.FIXED -> ActivityTask(
+        kind = ActivityKind.STREAMING_REPAIR,
+        phase = ActivityPhase.DONE,
+        title = if (state.afterFailures) "YouTube works again" else "YouTube toolkit updated",
+    )
+    StreamingRepairStep.FAILED -> ActivityTask(
+        kind = ActivityKind.STREAMING_REPAIR,
+        phase = ActivityPhase.ATTENTION,
+        title = if (state.afterFailures) "YouTube still won't play" else "Couldn't update the YouTube toolkit",
+        detail = state.message ?: if (state.afterFailures) "No newer fix is out yet" else "The version that worked stays",
+        canRetry = state.afterFailures,
+    )
+    else -> ActivityTask(
+        kind = ActivityKind.STREAMING_REPAIR,
+        phase = ActivityPhase.RUNNING,
+        title = if (state.afterFailures) "Repairing YouTube" else "Updating the YouTube toolkit",
+        detail = state.step.label(),
+        fraction = state.progress,
+    )
+}
+
+/** What the repair is doing right now, in the words every screen uses for it. */
+internal fun StreamingRepairStep.label(): String = when (this) {
+    StreamingRepairStep.IDLE -> ""
+    StreamingRepairStep.CHECKING -> "Looking for a fix"
+    StreamingRepairStep.DOWNLOADING -> "Downloading the newest version"
+    StreamingRepairStep.INSTALLING -> "Installing"
+    StreamingRepairStep.TESTING -> "Testing it with a song"
+    StreamingRepairStep.FIXED -> "Playing your song again"
+    StreamingRepairStep.FAILED -> "No newer fix is out yet. Inami tries again when songs keep failing."
+}
+
 private data class DemoSample(val title: String, val done: String, val problem: String, val determinate: Boolean = true)
 
 private fun demoSample(kind: ActivityKind): DemoSample = when (kind) {
@@ -884,6 +944,7 @@ private fun demoSample(kind: ActivityKind): DemoSample = when (kind) {
     ActivityKind.TRANSLATION -> DemoSample("Translating lyrics", "Translated 40 songs", "3 translations failed")
     ActivityKind.LYRICS_INDEX -> DemoSample("Indexing lyrics", "Indexed lyrics for 40 songs", "Lyrics indexing failed")
     ActivityKind.LAST_FM -> DemoSample("Getting your Last.fm ready", "Last.fm is up to date", "Couldn't update Last.fm")
+    ActivityKind.STREAMING_REPAIR -> DemoSample("Repairing YouTube", "YouTube works again", "YouTube still won't play", determinate = false)
     ActivityKind.SERVER_LIBRARY ->
         DemoSample("Adding music from your servers", "Music from your servers added", "Couldn't update music from your servers")
 }

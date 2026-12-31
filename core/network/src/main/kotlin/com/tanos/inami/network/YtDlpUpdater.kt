@@ -3,7 +3,7 @@ package com.tanos.inami.network
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Lets the user move yt-dlp past the copy shipped in the app, without waiting for an app release. Only the GitHub
+ * Moves yt-dlp past the copy shipped in the app, without waiting for an app release. Only the GitHub
  * (full) build provides one; Play builds carry no yt-dlp at all.
  */
 interface YtDlpUpdater {
@@ -12,18 +12,33 @@ interface YtDlpUpdater {
     /** Reads the installed version and asks GitHub for the newest stable release. */
     suspend fun check()
 
-    /** Downloads, verifies and installs the release [check] found. */
+    /** Downloads, verifies, installs and tests the release [check] found. A release that can't play songs is not kept. */
     suspend fun update()
+
+    /** [check] and [update] in one go, skipping a release that was turned down before. */
+    suspend fun updateAutomatically(): YtDlpAutoResult
 
     /** Drops a user-installed yt-dlp and goes back to the copy shipped in the app. */
     suspend fun restoreBundled()
 }
 
+enum class YtDlpAutoResult {
+    UPDATED,
+
+    /** Nothing newer, or the newer one was not good enough. */
+    UNCHANGED,
+
+    /** GitHub gave no answer, so nothing is known. */
+    UNREACHABLE,
+}
+
 data class YtDlpUpdateState(
     val installedVersion: String? = null,
     val bundledVersion: String? = null,
-    /** The installed copy came from an update the user started, not from the app. */
+    /** The installed copy came from an update, not from the app. */
     val userInstalled: Boolean = false,
+    /** Inami started that update by itself. */
+    val automatic: Boolean = false,
     val latestVersion: String? = null,
     val phase: YtDlpUpdatePhase = YtDlpUpdatePhase.IDLE,
     /** 0..1 while downloading, null when unknown. */
@@ -34,7 +49,7 @@ data class YtDlpUpdateState(
         get() = latestVersion != null && YtDlpVersions.isNewer(latestVersion, installedVersion)
 }
 
-enum class YtDlpUpdatePhase { IDLE, CHECKING, DOWNLOADING, VERIFYING, INSTALLING, DONE, FAILED }
+enum class YtDlpUpdatePhase { IDLE, CHECKING, DOWNLOADING, VERIFYING, INSTALLING, TESTING, DONE, FAILED }
 
 /** yt-dlp versions are dates, sometimes with a build number: "2026.10.26", "2026.10.26.1". */
 object YtDlpVersions {

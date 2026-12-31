@@ -9,17 +9,21 @@ import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.http.HttpOriginTag
 import com.tanos.inami.network.lightestStream
 import com.tanos.inami.network.streamContentLengthOf
-import com.tanos.inami.provider.youtube.network.potoken.BotGuardProtocol
 import com.tanos.inami.provider.youtube.network.potoken.PoTokenMinter
 import com.tanos.inami.provider.youtube.network.potoken.SessionPoToken
+import com.tanos.inami.provider.youtube.network.recovery.YouTubeClientMemory
+import com.tanos.inami.provider.youtube.network.recovery.YouTubeHealth
+import com.tanos.inami.provider.youtube.network.recovery.YouTubeRecipeStore
 import java.io.IOException
 import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -36,22 +40,25 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.schabi.newpipe.extractor.localization.Localization
-import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 
 class SabrOnlyException(client: String) : IOException("YouTube $client: SABR-only response (no direct audio URL)")
 
 /**
  * Asks YouTube for a video's audio as its visionOS app first: that client is still served without a PO token and
- * without a bot check. The TV embedded player follows (its HLS is exempt from the streaming token), then YouTube
+ * without a bot check. YouTube Studio's iPhone app follows, which still serves songs whose visionOS address answers
+ * 403. Then come the TV embedded player (its HLS is exempt from the streaming token), YouTube
  * Music's web client and the plain web client with the shared token. Clients that only answer with SABR are skipped
- * by name instead of being reported as "no audio".
+ * by name instead of being reported as "no audio". That order is only the start: [YouTubeRecipe] can change it and
+ * [YouTubeClientMemory] moves clients that keep refusing to the end.
  */
 @Singleton
 class YouTubeDirectClient @Inject constructor(
     private val client: OkHttpClient,
     private val visitors: YouTubeVisitorStore,
     private val poTokenMinter: PoTokenMinter,
+    private val recipes: YouTubeRecipeStore,
+    private val memory: YouTubeClientMemory,
+    private val health: YouTubeHealth,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
     suspend fun warmUp() {
@@ -67,40 +74,94 @@ class YouTubeDirectClient @Inject constructor(
         var mintedToken = false
         while (true) {
             val visitor = token?.visitorData ?: visitors.current()
-            for (clientKind in CLIENT_ORDER) {
-                val response = runCatching {
-                    runInterruptible { requestPlayer(videoId, clientKind, visitor, token) }
-                }.getOrElse { error ->
+            val refused = mutableListOf<InnertubeClient>()
+            for (clientKind in memory.order(recipes.current.clients)) {
+                try {
+                    val stream = ask(videoId, clientKind, visitor, token, pick)
+                    memory.served(clientKind, refused)
+                    return@withContext stream
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
                     lastFailure = error
-                    Log.i(TAG, "${clientKind.clientName} failed for $videoId: ${error.message}")
-                    continue
+                    refused += clientKind
+                    // Reported one by one, because the lane often runs out of time before its last client answers.
+                    health.sourceFailed(videoId, error)
+                    Log.i(TAG, "${clientKind.clientName} can't play $videoId: ${error.message}")
                 }
-                if (response.identityRefused()) {
-                    lastFailure = IOException("YouTube ${clientKind.clientName}: ${response.refusalReason()}")
-                    Log.i(TAG, "${clientKind.clientName} refused $videoId: ${response.refusalReason()}")
-                    continue
-                }
-                val stream = runCatching {
-                    response.toStreamResult(videoId, clientKind, response.userAgent, pick)
-                }.getOrElse { error ->
-                    lastFailure = error
-                    Log.i(TAG, "${clientKind.clientName} returned no audio for $videoId: ${error.message}")
-                    continue
-                }
-                runCatching { client.requireServedMedia(stream.url, mapOf("User-Agent" to response.userAgent), "YouTube ${clientKind.clientName}") }
-                    .onSuccess { return@withContext stream }
-                    .onFailure { error ->
-                        lastFailure = error
-                        Log.i(TAG, "${clientKind.clientName} URL refused for $videoId: ${error.message}")
-                    }
             }
             if (mintedToken) break
             mintedToken = true
             token?.let { poTokenMinter.invalidate(it.token) }
-            Log.i(TAG, "Retrying $videoId with a freshly minted PO token")
-            token = poTokenMinter.sessionToken() ?: break
+            // Refusals follow the visitor for as long as it lives, so the second pass asks as somebody new.
+            visitors.forget(visitor)
+            Log.i(TAG, "Retrying $videoId as a new visitor")
+            token = poTokenMinter.sessionToken()
         }
         throw lastFailure ?: IOException("YouTube: no anonymous client offered audio for $videoId")
+    }
+
+    /**
+     * Whether any client of [recipe] serves [videoId] right now, whatever recipe is in use. Clients that take a token
+     * get a second try with a fresh one, as in [resolve]. Null when time ran out before that was clear.
+     */
+    internal suspend fun plays(recipe: YouTubeRecipe, videoId: String): Boolean? = withContext(ioDispatcher) {
+        withTimeoutOrNull(TRIAL_TIMEOUT_MS) {
+            val inHand = poTokenMinter.cachedToken()
+            if (anyServes(recipe.clients, videoId, inHand)) return@withTimeoutOrNull true
+            val takesToken = recipe.clients.filter { it.token != ClientToken.NONE }
+            val fresh = if (inHand == null && takesToken.isNotEmpty()) poTokenMinter.sessionToken() else null
+            fresh != null && anyServes(takesToken, videoId, fresh)
+        }
+    }
+
+    private suspend fun anyServes(clients: List<InnertubeClient>, videoId: String, token: SessionPoToken?): Boolean =
+        clients.any { clientKind ->
+            try {
+                ask(videoId, clientKind, token?.visitorData ?: visitors.current(), token, StreamPick())
+                true
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                Log.i(TAG, "Trial: ${clientKind.clientName} can't play $videoId: ${error.message}")
+                false
+            }
+        }
+
+    internal suspend fun startAsNewVisitor() {
+        poTokenMinter.invalidate(null)
+        try {
+            visitors.refresh()
+        } catch (error: IOException) {
+            Log.i(TAG, "No new visitor: ${error.message}")
+        }
+    }
+
+    /** Playback was refused after [clientName] had already handed out the address. */
+    internal fun refusedDuringPlayback(clientName: String) {
+        recipes.current.clients.firstOrNull { it.clientName.equals(clientName, ignoreCase = true) }?.let(memory::refuse)
+    }
+
+    /** NewPipe and yt-dlp never ask as these, so an address naming one came from here. */
+    internal fun isOnlyAskedHere(clientName: String): Boolean =
+        clientName !in SHARED_CLIENTS && recipes.current.clients.any { it.clientName == clientName }
+
+    private suspend fun ask(
+        videoId: String,
+        clientKind: InnertubeClient,
+        visitor: String,
+        token: SessionPoToken?,
+        pick: StreamPick,
+    ): StreamResult {
+        val response = runInterruptible {
+            requestPlayer(videoId, clientKind, visitor, token.takeIf { clientKind.token != ClientToken.NONE })
+        }
+        if (response.identityRefused()) throw IOException("YouTube ${clientKind.clientName}: ${response.refusalReason()}")
+        val stream = response.toStreamResult(videoId, clientKind, response.userAgent, pick)
+        runInterruptible {
+            client.requireServedMedia(stream.url, mapOf("User-Agent" to response.userAgent), "YouTube ${clientKind.clientName}")
+        }
+        return stream
     }
 
     private fun requestPlayer(
@@ -118,7 +179,7 @@ class YouTubeDirectClient @Inject constructor(
         }
         val url = "$GAPIS_ENDPOINT/player?prettyPrint=false&t=${randomToken(T_PARAMETER_LENGTH)}&id=$videoId"
         val userAgent = token?.userAgent
-            ?.takeIf { clientKind.usesTokenIdentity }
+            ?.takeIf { clientKind.token == ClientToken.TOKEN_WITH_USER_AGENT }
             ?: clientKind.userAgent
         return PlayerResponse(
             root = post(url, userAgent, clientKind, body),
@@ -236,108 +297,26 @@ class YouTubeDirectClient @Inject constructor(
         val userAgent: String,
     )
 
-    private enum class InnertubeClient(
-        val clientName: String,
-        val clientScreen: String?,
-        val numericId: Int,
-        private val fixedVersion: String?,
-        val userAgent: String,
-        val device: ClientDevice? = null,
-    ) {
-        VISIONOS(
-            clientName = "VISIONOS",
-            clientScreen = "WATCH",
-            numericId = 101,
-            fixedVersion = VISIONOS_CLIENT_VERSION,
-            userAgent = visionOsUserAgent(),
-            device = VISIONOS_DEVICE,
-        ),
-        TVHTML5_SIMPLY(
-            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-            clientScreen = "EMBED",
-            numericId = 85,
-            fixedVersion = TV_SIMPLY_CLIENT_VERSION,
-            userAgent = BotGuardProtocol.USER_AGENT,
-        ),
-        WEB_REMIX(
-            clientName = "WEB_REMIX",
-            clientScreen = null,
-            numericId = 67,
-            fixedVersion = WEB_REMIX_CLIENT_VERSION,
-            userAgent = BotGuardProtocol.USER_AGENT,
-        ),
-        WEB(
-            clientName = "WEB",
-            clientScreen = null,
-            numericId = 1,
-            fixedVersion = null,
-            userAgent = BotGuardProtocol.USER_AGENT,
-        ),
-        MWEB(
-            clientName = "MWEB",
-            clientScreen = "WATCH",
-            numericId = 2,
-            fixedVersion = null,
-            userAgent = MWEB_USER_AGENT,
-        );
-
-        val version: String
-            get() = fixedVersion
-                ?: runCatching { YoutubeParsingHelper.getClientVersion() }.getOrElse { WEB_CLIENT_VERSION }
-
-        val usesTokenIdentity: Boolean
-            get() = this == WEB || this == WEB_REMIX
-    }
-
     companion object {
         private const val TAG = "YouTubeDirect"
         private const val GAPIS_ENDPOINT = "https://youtubei.googleapis.com/youtubei/v1"
         private const val INNERTUBE_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
         private const val EMBED_URL = "https://www.youtube.com/"
         private const val CPN_LENGTH = 16
+
+        /** Long enough to mint a token on a slow phone. */
+        private const val TRIAL_TIMEOUT_MS = 40_000L
         private const val T_PARAMETER_LENGTH = 12
         private const val TOKEN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-        private val CLIENT_ORDER = listOf(
-            InnertubeClient.VISIONOS,
-            InnertubeClient.TVHTML5_SIMPLY,
-            InnertubeClient.WEB_REMIX,
-            InnertubeClient.WEB,
-            InnertubeClient.MWEB,
-        )
+        private val SHARED_CLIENTS = setOf("WEB", "MWEB", "WEB_REMIX", "TVHTML5_SIMPLY_EMBEDDED_PLAYER", "TVHTML5", "ANDROID", "ANDROID_VR", "IOS")
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
         private val json = Json { ignoreUnknownKeys = true }
         private val random = SecureRandom()
 
         private fun randomToken(length: Int): String =
             buildString(length) { repeat(length) { append(TOKEN_ALPHABET[random.nextInt(TOKEN_ALPHABET.length)]) } }
-
-        private fun visionOsUserAgent(): String =
-            runCatching { YoutubeParsingHelper.getVisionOsUserAgent(Localization.DEFAULT) }
-                .getOrNull()
-                ?: BotGuardProtocol.USER_AGENT
     }
 }
-
-private const val VISIONOS_CLIENT_VERSION = "1.04"
-private const val TV_SIMPLY_CLIENT_VERSION = "2.0"
-private const val WEB_REMIX_CLIENT_VERSION = "1.20260804.16.00"
-private const val WEB_CLIENT_VERSION = "2.20260805.01.00"
-private const val MWEB_USER_AGENT =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/131.0.0.0 Mobile Safari/537.36"
-private val VISIONOS_DEVICE = ClientDevice(
-    make = "Apple",
-    model = "RealityDevice17,1",
-    osName = "visionOS",
-    osVersion = "26.6.0.23O770",
-)
-
-internal data class ClientDevice(
-    val make: String,
-    val model: String,
-    val osName: String,
-    val osVersion: String,
-)
 
 internal data class DirectAudioFormat(
     val url: String,

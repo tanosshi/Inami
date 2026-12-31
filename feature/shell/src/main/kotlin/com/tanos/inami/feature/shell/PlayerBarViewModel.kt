@@ -10,9 +10,12 @@ import com.tanos.inami.model.FreshMixPrompt
 import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
+import com.tanos.inami.network.StreamingRepair
+import com.tanos.inami.network.StreamingRepairState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -21,7 +24,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.designsystem.component.NowPlayingInfo
 
 private const val COMMENTS_PRELOAD_DELAY_MS = 5_000L
@@ -31,7 +36,10 @@ class PlayerBarViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
     private val metadataRepository: MetadataRepository,
+    repair: Optional<StreamingRepair>,
 ) : ViewModel() {
+
+    val repair: StateFlow<StreamingRepairState> = repair.getOrNull()?.state ?: MutableStateFlow(StreamingRepairState())
 
     val state: StateFlow<PlaybackState> = playerController.state
 

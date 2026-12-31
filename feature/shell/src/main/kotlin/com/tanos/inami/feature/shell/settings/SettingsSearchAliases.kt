@@ -312,6 +312,16 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "change name server resolver",
         "censored streams covers not loading",
     ),
+    SettingsSearchId.YOUTUBE_AUTO_UPDATE to listOf(
+        "auto update youtube toolkit",
+        "automatic yt dlp updates daily weekly",
+        "repair youtube by itself after failures",
+        "self healing automatic recovery when songs keep failing",
+        "how often the toolkit updates itself",
+        "turn off automatic toolkit updates",
+        "autoupdate schedule every day every week",
+        "youtube repair background",
+    ),
     SettingsSearchId.STRICT_SEARCH to listOf(
         "accurate exact online results fewer unrelated matches",
         "tighten youtube query",

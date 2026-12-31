@@ -36,6 +36,11 @@ class YouTubeVisitorStore @Inject constructor(
 
     suspend fun refresh(): String = runInterruptible(ioDispatcher) { value(refresh = true) }
 
+    /** Drops [refused], unless another song's lookup already replaced it. */
+    fun forget(refused: String) {
+        synchronized(lock) { if (visitor?.value == refused) visitor = null }
+    }
+
     private fun value(refresh: Boolean): String {
         val stale = visitor
         if (!refresh && stale != null && System.currentTimeMillis() < stale.expiresAtMillis) return stale.value

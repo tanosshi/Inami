@@ -591,6 +591,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setEnsureYouTubeMusicResults(s.ensureYouTubeMusicResults)
                 settingsRepository.setNewPipeResolveAmount(s.newPipeResolveAmount)
                 settingsRepository.setYouTubeDns(s.youTubeDns)
+                settingsRepository.setYtDlpAutoUpdate(s.ytDlpAutoUpdate)
                 settingsRepository.setAiMusic(s.aiMusic)
                 settingsRepository.setHideExplicitSongs(s.hideExplicitSongs)
                 settingsRepository.setShowExtraSearchInformation(s.showExtraSearchInformation)

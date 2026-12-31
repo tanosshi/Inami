@@ -37,6 +37,8 @@ import com.tanos.inami.designsystem.component.RevealColumn
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.network.YtDlpUpdatePhase
 import com.tanos.inami.network.YtDlpUpdateState
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.YtDlpAutoUpdate
 import com.tanos.inami.network.YtDlpUpdater
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Optional
@@ -50,6 +52,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 internal class YtDlpUpdateViewModel @Inject constructor(
     updater: Optional<YtDlpUpdater>,
+    private val settings: SettingsRepository,
     /** An update keeps going when the user leaves Settings; it is short and must not stop half way. */
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
@@ -71,6 +74,10 @@ internal class YtDlpUpdateViewModel @Inject constructor(
         appScope.launch { updater.update() }
     }
 
+    fun chooseAutoUpdate(mode: YtDlpAutoUpdate) {
+        appScope.launch { settings.setYtDlpAutoUpdate(mode) }
+    }
+
     fun restoreBundled() {
         val updater = updater ?: return
         if (state.value.phase.busy) return
@@ -82,7 +89,8 @@ private const val TITLE = "YouTube toolkit"
 
 private val YtDlpUpdatePhase.busy: Boolean
     get() = this == YtDlpUpdatePhase.CHECKING || this == YtDlpUpdatePhase.DOWNLOADING ||
-        this == YtDlpUpdatePhase.VERIFYING || this == YtDlpUpdatePhase.INSTALLING
+        this == YtDlpUpdatePhase.VERIFYING || this == YtDlpUpdatePhase.INSTALLING ||
+        this == YtDlpUpdatePhase.TESTING
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -169,14 +177,46 @@ internal fun YtDlpUpdateRow(viewModel: YtDlpUpdateViewModel = hiltViewModel()) {
     }
 }
 
+@Composable
+internal fun YtDlpAutoUpdateRow(mode: YtDlpAutoUpdate, viewModel: YtDlpUpdateViewModel = hiltViewModel()) {
+    if (!viewModel.available) return
+    ChoiceRow(
+        title = stringResource(R.string.settings_auto_update),
+        subtitle = stringResource(
+            when (mode) {
+                YtDlpAutoUpdate.OFF -> R.string.settings_auto_update_off
+                YtDlpAutoUpdate.AFTER_FAILURES -> R.string.settings_auto_update_failures
+                YtDlpAutoUpdate.DAILY -> R.string.settings_auto_update_daily
+                YtDlpAutoUpdate.WEEKLY -> R.string.settings_auto_update_weekly
+            },
+        ),
+        options = YtDlpAutoUpdate.entries,
+        selected = mode,
+        label = {
+            when (it) {
+                YtDlpAutoUpdate.OFF -> "Off"
+                YtDlpAutoUpdate.AFTER_FAILURES -> "Failures"
+                YtDlpAutoUpdate.DAILY -> "Daily"
+                YtDlpAutoUpdate.WEEKLY -> "Weekly"
+            }
+        },
+        onSelect = viewModel::chooseAutoUpdate,
+    )
+}
+
 private fun YtDlpUpdateState.subtitle(updatable: Boolean): String {
     if (!updatable) return "yt-dlp, updates with the app"
-    val installed = installedVersion?.let { if (userInstalled) "yt-dlp $it, updated by you" else "yt-dlp $it" } ?: "yt-dlp"
+    val installed = installedVersion?.let { when {
+            automatic -> "yt-dlp $it, updated by itself"
+            userInstalled -> "yt-dlp $it, updated by you"
+            else -> "yt-dlp $it"
+        } } ?: "yt-dlp"
     return when (phase) {
         YtDlpUpdatePhase.CHECKING -> "Checking GitHub for a newer version…"
         YtDlpUpdatePhase.DOWNLOADING -> "Downloading $latestVersion…"
         YtDlpUpdatePhase.VERIFYING -> "Checking the download…"
         YtDlpUpdatePhase.INSTALLING -> "Installing…"
+        YtDlpUpdatePhase.TESTING -> "Testing it with a song…"
         YtDlpUpdatePhase.DONE, YtDlpUpdatePhase.FAILED -> message ?: installed
         YtDlpUpdatePhase.IDLE -> when {
             updateAvailable -> "$latestVersion is out · $installed"

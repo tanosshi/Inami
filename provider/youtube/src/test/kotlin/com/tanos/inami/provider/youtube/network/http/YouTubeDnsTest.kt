@@ -35,7 +35,9 @@ class YouTubeDnsTest {
         assertFalse(YouTubeDns.isPerRequestRefusal("youtubei.googleapis.com", "/youtubei/v1/visitor_id"))
         assertFalse(YouTubeDns.isPerRequestRefusal("youtubei.googleapis.com", "/youtubei/v1/browse"))
         assertFalse(YouTubeDns.isPerRequestRefusal("www.youtube.com", "/youtubei/v1/player"))
-        assertFalse(YouTubeDns.isPerRequestRefusal("rr1---sn-32o-5hn6.googlevideo.com", "/videoplayback"))
+        assertTrue(YouTubeDns.isPerRequestRefusal("rr1---sn-32o-5hn6.googlevideo.com", "/videoplayback"))
+        assertFalse(YouTubeDns.isPerRequestRefusal("rr1---sn-32o-5hn6.googlevideo.com", "/generate_204"))
+        assertFalse(YouTubeDns.isPerRequestRefusal("googlevideo.com.evil.test", "/videoplayback"))
     }
 
     @Test

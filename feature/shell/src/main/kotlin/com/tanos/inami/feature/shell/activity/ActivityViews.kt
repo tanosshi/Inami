@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lyrics
@@ -75,6 +76,7 @@ internal fun ActivityKind.icon(): ImageVector = when (this) {
     ActivityKind.LYRICS_INDEX -> Icons.Filled.Lyrics
     ActivityKind.LAST_FM -> Icons.Filled.GraphicEq
     ActivityKind.SERVER_LIBRARY -> Icons.Filled.Dns
+    ActivityKind.STREAMING_REPAIR -> Icons.Filled.Healing
 }
 
 /** Each kind keeps one colour family everywhere it appears; problems always switch to the error family. */
@@ -90,7 +92,7 @@ internal fun ActivityTask.tint(): ActivityTint {
     return when (kind) {
         ActivityKind.QUALITY_UPGRADE, ActivityKind.DOWNLOADS, ActivityKind.SOULSEEK ->
             ActivityTint(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary)
-        ActivityKind.ENRICHMENT, ActivityKind.METADATA_APPLY, ActivityKind.TRANSLATION ->
+        ActivityKind.ENRICHMENT, ActivityKind.METADATA_APPLY, ActivityKind.TRANSLATION, ActivityKind.STREAMING_REPAIR ->
             ActivityTint(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary)
         ActivityKind.LIBRARY_SCAN, ActivityKind.LYRICS_INDEX, ActivityKind.PLAYLIST_RESOLVE, ActivityKind.LAST_FM,
         ActivityKind.SERVER_LIBRARY,

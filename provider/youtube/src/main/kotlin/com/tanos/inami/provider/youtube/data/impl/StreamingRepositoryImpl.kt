@@ -9,7 +9,9 @@ import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.OnlineLookup
 import com.tanos.inami.data.OwnNetwork
+import com.tanos.inami.data.findRecording
 import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.AiMusicBlockedException
@@ -30,6 +32,7 @@ import com.tanos.inami.provider.youtube.data.internal.AlbumCatalogLookup
 import com.tanos.inami.provider.youtube.data.internal.ItunesLookup
 import com.tanos.inami.provider.youtube.data.internal.ResolveLane
 import com.tanos.inami.provider.youtube.data.internal.ResolveLaneHealth
+import com.tanos.inami.provider.youtube.data.internal.LaneRefusals
 import com.tanos.inami.provider.youtube.data.internal.SharedCalls
 import com.tanos.inami.provider.youtube.data.internal.SponsorSegmentCache
 import com.tanos.inami.provider.youtube.data.internal.StreamUrlCache
@@ -73,6 +76,7 @@ import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.provider.youtube.network.invidious.InvidiousClient
 import com.tanos.inami.provider.youtube.network.newpipe.YouTubeDirectClient
 import com.tanos.inami.provider.youtube.network.potoken.PoTokenMinter
+import com.tanos.inami.provider.youtube.network.recovery.YouTubeHealth
 import com.tanos.inami.network.streamItagOf
 import com.tanos.inami.network.streamUrlParam
 import com.tanos.inami.network.youtubeVideoIdOf
@@ -101,7 +105,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.Collections
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -128,6 +131,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val searchMetadata: SearchMetadataResolver,
     private val invidiousClient: InvidiousClient,
     private val directClient: YouTubeDirectClient,
+    private val youTubeHealth: YouTubeHealth,
     private val poTokenMinter: PoTokenMinter,
     private val urlCache: StreamUrlCache,
     private val sponsorSegments: SponsorSegmentCache,
@@ -150,14 +154,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val quickResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val ytDlpResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val protectedSoundCloudUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val refusedLanes = ConcurrentHashMap<String, Map<ResolveLane, Long>>()
-    private val laneRefusals = ConcurrentHashMap<ResolveLane, List<Long>>()
-    private val benchedLanes = ConcurrentHashMap<ResolveLane, Long>()
-    private val laneOfUrl: MutableMap<String, ResolveLane> = Collections.synchronizedMap(
-        object : LinkedHashMap<String, ResolveLane>(LANE_MEMORY, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolveLane>) = size > LANE_MEMORY
-        },
-    )
+    private val laneRefusals = LaneRefusals()
 
     private val searchCache = object : LinkedHashMap<String, List<RemoteTrack>>(
         SEARCH_CACHE_CAP,
@@ -682,7 +679,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 urlCache.invalidate(track.urlKey(light = false))
             }
             val lanes = quickLanesFor(track, settingsRepository.observeSettings().first().streamingFallbacks.effective())
-            if (refused != null && lanes.all { isRefused(track.sourceUrl, it) }) {
+            if (refused != null && lanes.all { laneRefusals.isRefused(track.sourceUrl, it) }) {
                 return@withContext InamiResult.Error(IOException("YouTube refused every source"))
             }
             withTimeoutOrNull(RESOLVE_CEILING_MS) { runCatchingResolve { quickResolve(track, lanes, StreamPick(light = false)) } }
@@ -690,13 +687,42 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
 
     override suspend fun playableTrack(track: RemoteTrack): Result<RemoteTrack?> =
-        if (track.spotifyUri == null) Result.success(track) else spotifySongs.recordingOf(track)
+        when {
+            OnlineLookup.isLookup(track.sourceUrl) -> lookUp(track)
+            track.spotifyUri == null -> Result.success(track)
+            else -> spotifySongs.recordingOf(track)
+        }
+
+    /** The upload of a song queued by name only, still shown under the name it was tapped with. */
+    private suspend fun lookUp(track: RemoteTrack): Result<RemoteTrack> {
+        val artist = track.artist.orEmpty()
+        val name = "$artist ${track.title}".trim()
+        val hit = try {
+            findRecording(track.title, artist, track.durationMs, queries = listOf(name, "$name official audio"))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return Result.failure(error)
+        } ?: return Result.failure(UserFacingException("Couldn't find “${track.title}” online."))
+        return Result.success(
+            hit.copy(
+                title = track.title,
+                artist = track.artist ?: hit.artist,
+                durationMs = track.durationMs.takeIf { it > 0L } ?: hit.durationMs,
+                thumbnailUrl = track.thumbnailUrl ?: hit.thumbnailUrl,
+            ),
+        )
+    }
 
     private suspend fun <T> withPlayable(track: RemoteTrack, resolve: suspend (RemoteTrack) -> InamiResult<T>): InamiResult<T> =
         aiMusicBlock(track) ?: playableTrack(track).fold(
             onSuccess = { playable ->
-                if (playable != null) aiMusicBlock(playable) ?: resolve(playable)
-                else InamiResult.Error(UserFacingException("This song isn't on YouTube Music, so it can't play here."))
+                if (playable != null) {
+                    if (playable.sourceUrl != track.sourceUrl) playable.youTubeVideoId()?.let { youTubeHealth.queued(it, track.sourceUrl) }
+                    aiMusicBlock(playable) ?: resolve(playable)
+                } else {
+                    InamiResult.Error(UserFacingException("This song isn't on YouTube Music, so it can't play here."))
+                }
             },
             onFailure = { InamiResult.Error(it) },
         )
@@ -722,7 +748,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
     ): InamiResult<StreamResult> = withContext(ioDispatcher) {
         // One pass across every source; a blocked or offline device fails in seconds instead of retrying for minutes.
         withTimeoutOrNull(RESOLVE_CEILING_MS) { resolveWithinBudget(track, mode, forceRefresh) }?.unlessAiMusic(track)
-            ?: InamiResult.Error(IOException("Stream resolve stopped after ${RESOLVE_CEILING_MS / 1_000} s"))
+            ?: InamiResult.Error(IOException("Stream resolve stopped after ${RESOLVE_CEILING_MS / 1_000} s")).also {
+                if (mode == ResolveMode.PLAY && track.backend.isYouTube()) track.youTubeVideoId()?.let(youTubeHealth::songFailed)
+            }
     }
 
     private suspend fun resolveWithinBudget(
@@ -861,36 +889,20 @@ internal class StreamingRepositoryImpl @Inject constructor(
      * the client lost access as a whole, so it sits out every song for a while instead of failing each one in turn.
      */
     private fun refuseLaneThatServed(track: RemoteTrack, stream: StreamResult, storedAtMillis: Long) {
-        val lane = laneOfUrl[stream.url]
-            ?: ResolveLane.DIRECT.takeIf { streamUrlParam(stream.url, "c").equals("VISIONOS", ignoreCase = true) }
+        val client = streamUrlParam(stream.url, "c")?.uppercase()
+        val lane = laneRefusals.laneOf(stream.url)
+            ?: ResolveLane.DIRECT.takeIf { client != null && directClient.isOnlyAskedHere(client) }
             ?: return
         val now = System.currentTimeMillis()
         val nearExpiry = stream.expiresAtMillis?.let { it <= now + EXPIRY_GRACE_MS } ?: false
         if (nearExpiry) return
         if (stream.expiresAtMillis == null && now - storedAtMillis >= CLIENT_REFUSAL_WINDOW_MS) return
-        val until = now + REFUSED_LANE_MS
-        listOfNotNull(track.sourceUrl, stream.sourceUrl).distinct().forEach { page ->
-            refusedLanes.merge(page, mapOf(lane to until)) { old, new -> old + new }
-        }
+        laneRefusals.refuse(listOfNotNull(track.sourceUrl, stream.sourceUrl), lane)
+        if (lane.backend.isYouTube()) track.youTubeVideoId()?.let(youTubeHealth::playbackRefused)
+        if (lane == ResolveLane.DIRECT && client != null) directClient.refusedDuringPlayback(client)
         laneHealth.recordFailure(lane)
-        benchIfRefusedEverywhere(lane, now)
         poTokenMinter.invalidate(null)
         Log.i(TAG, "YouTube refused ${lane.name}'s URL for ${track.sourceId}; asking the other clients")
-    }
-
-    private fun benchIfRefusedEverywhere(lane: ResolveLane, now: Long) {
-        val recent = laneRefusals.merge(lane, listOf(now)) { old, new ->
-            old.filter { now - it < LANE_REFUSAL_SPAN_MS } + new
-        }.orEmpty()
-        if (recent.size < REFUSALS_TO_BENCH) return
-        laneRefusals.remove(lane)
-        benchedLanes[lane] = now + BENCHED_LANE_MS
-        Log.i(TAG, "${lane.name} refused ${recent.size} songs in a row; benched for ${BENCHED_LANE_MS / 60_000} min")
-    }
-
-    private fun isRefused(page: String, lane: ResolveLane): Boolean {
-        val now = System.currentTimeMillis()
-        return (benchedLanes[lane] ?: 0L) > now || (refusedLanes[page]?.get(lane) ?: 0L) > now
     }
 
     private fun quickLanesFor(track: RemoteTrack, fallbacks: StreamingFallbackSettings): List<ResolveLane> {
@@ -914,7 +926,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             }
             StreamSource.SOULSEEK, StreamSource.SERVER -> emptyList()
         }.filter { lane -> lane == ResolveLane.DIRECT || lane.backend in extractorByBackend }
-        val allowed = lanes.filterNot { lane -> isRefused(track.sourceUrl, lane) }
+        val allowed = lanes.filterNot { lane -> laneRefusals.isRefused(track.sourceUrl, lane) }
         return allowed.ifEmpty { lanes }
     }
 
@@ -924,10 +936,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
         pick: StreamPick,
     ): InamiResult<StreamResult> {
         val ytDlpUsable = track.backend.isYouTube() && StreamSource.YT_DLP in extractorByBackend &&
-            !isRefused(track.sourceUrl, ResolveLane.YT_DLP)
+            !laneRefusals.isRefused(track.sourceUrl, ResolveLane.YT_DLP)
         val stages = engineStages(
             hasQuick = quickLanes.isNotEmpty(),
-            quickRefused = quickLanes.all { isRefused(track.sourceUrl, it) },
+            quickRefused = quickLanes.all { laneRefusals.isRefused(track.sourceUrl, it) },
             ytDlpStartAfterMs = if (ytDlpUsable) ytDlpStartAfterMs(quickLanes) else null,
         )
         if (stages.isEmpty()) return noEngineError()
@@ -944,12 +956,16 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 }
             },
         )
-        if (winner != null) return InamiResult.Success(winner)
-        return laneFailureError(
-            failures.flatMap { (stage, error) ->
-                (error as? LaneFailures)?.failures ?: listOf(stage.lane to error)
-            },
-        )
+        val videoId = track.takeIf { it.backend.isYouTube() }?.youTubeVideoId()
+        if (winner != null) {
+            videoId?.let(youTubeHealth::addressFound)
+            return InamiResult.Success(winner)
+        }
+        val laneFailures = failures.flatMap { (stage, error) ->
+            (error as? LaneFailures)?.failures ?: listOf(stage.lane to error)
+        }
+        videoId?.let(youTubeHealth::songFailed)
+        return laneFailureError(laneFailures)
     }
 
     private fun ytDlpStartAfterMs(quickLanes: List<ResolveLane>): Long = when {
@@ -978,7 +994,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         } catch (error: Exception) {
             // A lane that lost the race is interrupted mid-request; that is not a failure of the lane.
             if (!currentCoroutineContext().isActive) throw CancellationException("${lane.name} lost the race").apply { initCause(error) }
-            // A song SoundCloud cannot stream says nothing about SoundCloud's health; it is remembered instead, so
+            // A song SoundCloud cannot stream says nothing about SoundCloud's health; it is remembered instead, so the
+            // next play goes straight to its YouTube upload.
             val unplayableOnSoundCloud = lane.backend == StreamSource.SOUNDCLOUD && error.isSoundCloudUnplayable()
             if (unplayableOnSoundCloud) protectedSoundCloudUrls += track.sourceUrl
             if (!unplayableOnSoundCloud && !error.isProtectedStreamFailure()) laneHealth.recordFailure(lane)
@@ -987,6 +1004,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             ) {
                 streamGate.report(StreamFallbackSource.ALTERNATE_CLIENT, SourceOutcome.FAILED)
             }
+            if (lane.backend.isYouTube()) track.youTubeVideoId()?.let { youTubeHealth.sourceFailed(it, error) }
             Log.w(TAG, "${lane.name} failed for ${track.sourceId}", error)
             throw error
         }
@@ -995,7 +1013,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         if (lane == ResolveLane.DIRECT) {
             streamGate.report(StreamFallbackSource.ALTERNATE_CLIENT, SourceOutcome.USEFUL)
         }
-        laneOfUrl[stream.url] = lane
+        laneRefusals.served(stream.url, lane)
         urlCache.put(track.urlKey(pick.light), stream)
         Log.i(
             TAG,
@@ -1247,6 +1265,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private fun StreamSource.isYouTube(): Boolean = this == StreamSource.NEWPIPE || this == StreamSource.YT_DLP
 
     init {
+        youTubeHealth.onRepaired = {
+            laneHealth.reset()
+            laneRefusals.reset()
+            streamGate.report(StreamFallbackSource.ALTERNATE_CLIENT, SourceOutcome.USEFUL)
+        }
         if (soulseekEngine.isPresent) {
             settingsRepository.observeSettings()
                 .map { it.soulseekStreamingActive }
@@ -1420,6 +1443,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         deliveryMethod = deliveryMethod,
         sourceUrl = sourceUrl ?: track.sourceUrl,
         sourceBackend = backend.name,
+        durationMs = track.durationMs,
         metadataPolished = track.namedByCatalog,
     )
 
@@ -1501,7 +1525,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val SOULSEEK_SEARCH_SETTLE_MS = 300L
         const val SOULSEEK_SEARCH_LIMIT = 50
         const val SEARCH_METADATA_FLUSH_MS = 200L
-        const val RESOLVE_CEILING_MS = 12_000L
+        const val RESOLVE_CEILING_MS = 16_000L
         const val INVIDIOUS_FALLBACK_TIMEOUT_MS = 3_000L
         const val FALLBACK_GRACE_MS = 2_000L
         const val SOUNDCLOUD_FALLBACK_TIMEOUT_MS = 6_000L
@@ -1510,13 +1534,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val STAND_IN_HEAD_START_MS = 1_500L
         const val STAND_IN_ATTEMPTS = 2
         const val SEARCH_CACHE_CAP = 20
-        const val REFUSED_LANE_MS = 30 * 60_000L
         const val EXPIRY_GRACE_MS = 60_000L
         const val CLIENT_REFUSAL_WINDOW_MS = 10_000L
-        const val LANE_REFUSAL_SPAN_MS = 10 * 60_000L
-        const val REFUSALS_TO_BENCH = 2
-        const val BENCHED_LANE_MS = 20 * 60_000L
-        const val LANE_MEMORY = 256
         val GUEST_CREDIT_IN_ARTIST = Regex("""\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$""", RegexOption.IGNORE_CASE)
         val GUEST_CREDIT_IN_TITLE = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s""", RegexOption.IGNORE_CASE)
     }

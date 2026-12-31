@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.Explicit
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Layers
@@ -307,6 +308,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Convert DSD to" to { Icons.Filled.Transform },
     "Resampler quality" to { Icons.Filled.Tune },
     "YouTube toolkit" to { Icons.Filled.SystemUpdate },
+    "Auto update" to { Icons.Filled.Healing },
     "Fixed rate" to { Icons.Filled.Speed },
     "Equalizer" to { Icons.Filled.Equalizer },
     "Sleep timer" to { Icons.Filled.Bedtime },

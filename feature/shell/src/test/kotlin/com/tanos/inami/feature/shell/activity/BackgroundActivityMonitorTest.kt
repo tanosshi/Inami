@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.activity
 
+import com.tanos.inami.network.StreamingRepair
+import com.tanos.inami.network.StreamingRepairState
+import com.tanos.inami.network.StreamingRepairStep
 import com.tanos.inami.data.SoulseekTransferPhase
 import java.util.Optional
 import com.tanos.inami.data.DownloadRecord
@@ -11,6 +14,7 @@ import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.data.LibraryUpgradeState
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.MetadataFileApplyState
+import com.tanos.inami.data.UnfinishedFiles
 import com.tanos.inami.data.MetadataService
 import com.tanos.inami.data.PlaylistResolveController
 import com.tanos.inami.data.ResolveStatus
@@ -253,6 +257,48 @@ class BackgroundActivityMonitorTest {
         collector.cancel()
     }
 
+    @Test
+    fun `a YouTube repair shows its download and can be tried again when it found nothing`() = runTest {
+        val fixture = Fixture(this)
+        val collector = launch { fixture.monitor.tasks.collect {} }
+
+        fixture.repair.value = StreamingRepairState(StreamingRepairStep.DOWNLOADING, progress = 0.4f)
+        runCurrent()
+        val running = fixture.monitor.tasks.value.single()
+        assertEquals(ActivityPhase.RUNNING, running.phase)
+        assertEquals(0.4f, running.progress)
+
+        fixture.repair.value = StreamingRepairState(StreamingRepairStep.FAILED)
+        runCurrent()
+        val failed = fixture.monitor.tasks.value.single()
+        assertEquals(ActivityPhase.ATTENTION, failed.phase)
+        assertTrue(failed.canRetry)
+        collector.cancel()
+    }
+
+    @Test
+    fun `an unfinished song file stays listed while trying again doesn't help`() = runTest {
+        val fixture = Fixture(this)
+        val collector = launch { fixture.monitor.tasks.collect {} }
+
+        fixture.fileWrites.value = MetadataFileApplyState(unfinished = UnfinishedFiles(songs = 1))
+        runCurrent()
+        val before = fixture.monitor.tasks.value.single()
+        fixture.monitor.retry(before)
+        fixture.fileWrites.value = MetadataFileApplyState(unfinished = UnfinishedFiles(songs = 1, triedAgain = true))
+        runCurrent()
+
+        verify { fixture.metadata.finishUnfinishedFiles() }
+        val after = fixture.monitor.tasks.value.single()
+        assertTrue(after.detail != before.detail)
+
+        fixture.monitor.dismiss(after)
+        runCurrent()
+        verify { fixture.metadata.dismissUnfinishedFiles() }
+        assertTrue(fixture.monitor.tasks.value.isEmpty())
+        collector.cancel()
+    }
+
     private class Fixture(scope: TestScope) {
         val enrichment = MutableStateFlow<EnrichmentStatus>(EnrichmentStatus.Idle)
         val downloads = MutableStateFlow<List<DownloadRecord>>(emptyList())
@@ -263,15 +309,18 @@ class BackgroundActivityMonitorTest {
         )
         val lastFmFavourites = MutableStateFlow(com.tanos.inami.data.LastFmImportStatus())
 
+        val fileWrites = MutableStateFlow(MetadataFileApplyState())
         val metadata = mockk<MetadataService>(relaxed = true) {
             every { state } returns enrichment
-            every { metadataFileApplyState } returns MutableStateFlow(MetadataFileApplyState())
+            every { metadataFileApplyState } returns fileWrites
         }
 
         val transfers = MutableStateFlow(emptyList<SoulseekTransfer>())
         val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
             every { transfers } returns this@Fixture.transfers
         }
+
+        val repair = MutableStateFlow(StreamingRepairState())
 
         val monitor = BackgroundActivityMonitor(
             context = mockk(relaxed = true),
@@ -284,6 +333,7 @@ class BackgroundActivityMonitorTest {
                     every { state } returns MutableStateFlow(LibraryUpgradeState())
                 },
             ),
+            repairSlot = Optional.of(mockk<StreamingRepair>(relaxed = true) { every { state } returns repair }),
             resolve = mockk<PlaylistResolveController> { every { status } returns MutableStateFlow(ResolveStatus.Idle) },
             translation = mockk<TranslationBatchController>(relaxed = true) { every { status } returns translation },
             lyricsIndex = mockk<LyricsIndexController> {
