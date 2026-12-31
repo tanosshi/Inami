@@ -91,6 +91,10 @@ class AndroidMetadataService @Inject constructor(
         fileApplyController.dismissCompleted()
     }
 
+    override fun finishUnfinishedFiles() = fileApplyController.finishUnfinished()
+
+    override fun dismissUnfinishedFiles() = fileApplyController.dismissUnfinished()
+
     override fun close() {
     }
 }

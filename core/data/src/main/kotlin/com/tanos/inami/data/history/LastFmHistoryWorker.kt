@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.tanos.inami.data.LastFmImportNetworkPolicy
+import com.tanos.inami.data.work.tryForeground
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -25,7 +26,7 @@ class LastFmHistoryWorker @AssistedInject constructor(
             LastFmImportNetworkPolicy.valueOf(inputData.getString(KEY_NETWORK_POLICY).orEmpty())
         }.getOrDefault(LastFmImportNetworkPolicy.ANY)
         val mode = inputData.getString(KEY_MODE) ?: MODE_FULL
-        setForeground(notifications.preparing(username))
+        tryForeground(notifications.preparing(username))
         val progress: suspend (com.tanos.inami.database.LastFmHistoryImportEntity) -> Unit = { entity ->
             setProgress(
                 workDataOf(
@@ -34,7 +35,7 @@ class LastFmHistoryWorker @AssistedInject constructor(
                     KEY_CHUNKS to entity.completedChunkCount,
                 ),
             )
-            setForeground(notifications.foregroundInfo(entity))
+            tryForeground(notifications.foregroundInfo(entity))
         }
         val result = if (mode == MODE_INCREMENTAL) {
             engine.runIncrementalImport(username, policy, progress)

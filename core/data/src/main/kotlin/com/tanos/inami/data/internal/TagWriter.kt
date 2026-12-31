@@ -38,8 +38,13 @@ internal interface TagWriter {
     /** Puts [tags] back into the file. */
     fun restoreTags(sourceUri: String, tags: HeldTags): TagWriteOutcome
 
-    /** Finishes files whose writing was cut off because the app was ended. */
-    fun finishInterrupted()
+    /**
+     * Finishes files whose writing was cut off because the app was ended. Returns how many can't be reached yet; their
+     * finished copies are kept for as long as it takes. Those the user was told about ([stopMentioning]) don't count.
+     */
+    fun finishInterrupted(): Int
+
+    fun stopMentioning()
 }
 
 internal data class TagEdit(
@@ -90,6 +95,7 @@ internal class JAudioTaggerTagWriter @Inject constructor(
 ) : TagWriter {
     private val workDirectory by lazy { File(context.noBackupFilesDir, "tag-writes").apply { mkdirs() } }
     private val documentLock = Any()
+    private val notes by lazy { context.getSharedPreferences(NOTES, Context.MODE_PRIVATE) }
 
     override fun writeBasicTags(file: File, title: String, artist: String, album: String?) {
         if (!file.exists()) return
@@ -137,23 +143,21 @@ internal class JAudioTaggerTagWriter @Inject constructor(
         true
     }
 
-    override fun finishInterrupted() {
-        synchronized(documentLock) {
-            val files = workDirectory.listFiles().orEmpty()
-            val tickets = files.filter { it.name.endsWith(TICKET) }
-            val now = System.currentTimeMillis()
-            tickets.forEach { ticket ->
-                if (!finish(ticket) && ticket.lastModified() < now - LOST_SONG_MS) {
-                    File(ticket.path.removeSuffix(TICKET)).delete()
-                    ticket.delete()
-                }
-            }
-            // A copy without a ticket never got as far as the song itself.
-            val waiting = tickets.mapTo(HashSet()) { it.name.removeSuffix(TICKET) }
-            files.filter { !it.name.endsWith(TICKET) && it.name !in waiting && it.lastModified() < now - STALE_COPY_MS }
-                .forEach(File::delete)
-        }
+    override fun finishInterrupted(): Int = synchronized(documentLock) {
+        val waiting = tickets().filterNot(::finish).mapTo(HashSet()) { it.name }
+        // A copy without a ticket never got as far as the song itself.
+        val now = System.currentTimeMillis()
+        workDirectory.listFiles().orEmpty()
+            .filter { !it.name.endsWith(TICKET) && it.name + TICKET !in waiting && it.lastModified() < now - STALE_COPY_MS }
+            .forEach(File::delete)
+        waiting.count { it !in notes.getStringSet(KEY_MENTIONED, null).orEmpty() }
     }
+
+    override fun stopMentioning() = synchronized(documentLock) {
+        notes.edit().putStringSet(KEY_MENTIONED, tickets().mapTo(HashSet()) { it.name }).apply()
+    }
+
+    private fun tickets(): List<File> = workDirectory.listFiles().orEmpty().filter { it.name.endsWith(TICKET) }
 
     /** [edit] returns false when the file already is as it should be. */
     private fun change(sourceUri: String, edit: (File) -> Boolean): TagWriteOutcome {
@@ -219,8 +223,9 @@ internal class JAudioTaggerTagWriter @Inject constructor(
     private fun finish(ticket: File): Boolean {
         val copy = File(ticket.path.removeSuffix(TICKET))
         try {
-            if (copy.isFile) {
-                val output = context.contentResolver.openOutputStream(Uri.parse(ticket.readText()), "wt") ?: return false
+            val uri = Uri.parse(ticket.readText())
+            if (copy.isFile && !wasReplaced(uri, copy)) {
+                val output = context.contentResolver.openOutputStream(uri, "wt") ?: return false
                 output.use { out -> copy.inputStream().use { it.copyTo(out) } }
             }
         } catch (error: Exception) {
@@ -230,6 +235,31 @@ internal class JAudioTaggerTagWriter @Inject constructor(
         ticket.delete()
         copy.delete()
         return true
+    }
+
+    /** Whether a whole other file took the song's place since, which an old copy must not overwrite. */
+    private fun wasReplaced(uri: Uri, finished: File): Boolean {
+        val held = File(workDirectory, "${UUID.randomUUID()}.${finished.extension}")
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException()
+            input.use { from -> held.outputStream().use(from::copyTo) }
+            return !held.isStartOf(finished) && runCatching { AudioFileIO.read(held) }.isSuccess
+        } finally {
+            held.delete()
+        }
+    }
+
+    private fun File.isStartOf(whole: File): Boolean {
+        if (length() > whole.length()) return false
+        inputStream().buffered().use { start ->
+            whole.inputStream().buffered().use { all ->
+                while (true) {
+                    val byte = start.read()
+                    if (byte < 0) return true
+                    if (byte != all.read()) return false
+                }
+            }
+        }
     }
 
     private fun ticketOf(copy: File) = File(copy.path + TICKET)
@@ -320,7 +350,8 @@ internal class JAudioTaggerTagWriter @Inject constructor(
         const val GONE = "The file isn't there any more"
         const val SPARE_BYTES = 1_000_000L
         const val STALE_COPY_MS = 3_600_000L
-        const val LOST_SONG_MS = 7 * 86_400_000L
+        const val NOTES = "tag_writes"
+        const val KEY_MENTIONED = "mentioned"
     }
 }
 

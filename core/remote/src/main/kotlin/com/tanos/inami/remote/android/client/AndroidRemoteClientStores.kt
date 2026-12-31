@@ -1,12 +1,9 @@
-@file:Suppress("DEPRECATION")
-
 package com.tanos.inami.remote.android.client
 
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import com.tanos.inami.network.security.EncryptedStorage
 import com.tanos.inami.remote.cache.InamiRemoteCacheDatabase
 import com.tanos.inami.remote.transport.RemoteSecretBox
 
@@ -16,12 +13,7 @@ import com.tanos.inami.remote.transport.RemoteSecretBox
  */
 internal class EncryptedRemoteSecretBox(context: Context) : RemoteSecretBox {
     private val preferences: SharedPreferences? = runCatching {
-        val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            context, FILE_NAME, key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+        EncryptedStorage.open(context, FILE_NAME)
     }.getOrNull()
 
     override fun get(key: String): String? = preferences?.getString(key, null)

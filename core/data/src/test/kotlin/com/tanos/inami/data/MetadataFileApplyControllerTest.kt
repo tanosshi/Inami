@@ -43,7 +43,7 @@ class MetadataFileApplyControllerTest {
         coEvery { cachedArtworkUri(any()) } returns null
     }
     private val tags = mockk<TagEditRepository> {
-        coEvery { finishInterrupted() } returns Unit
+        coEvery { finishInterrupted() } returns 0
         coEvery { write(any()) } answers {
             written += firstArg<TagEditRequest>().songId
             TagWriteResult.Success

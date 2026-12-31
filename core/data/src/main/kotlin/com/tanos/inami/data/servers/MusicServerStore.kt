@@ -1,16 +1,13 @@
-@file:Suppress("DEPRECATION")
-
 package com.tanos.inami.data.servers
 
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.network.security.EncryptedStorage
 import com.tanos.inami.network.servers.MusicServerConnection
 import com.tanos.inami.network.servers.MusicServerConnections
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -77,14 +74,7 @@ internal class MusicServerStore @Inject constructor(
     }.onFailure { Log.w(TAG, "The saved servers couldn't be read: ${it.javaClass.simpleName}") }.getOrNull().orEmpty()
 
     private fun open(): SharedPreferences? = runCatching {
-        val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            context,
-            PREFERENCES_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+        EncryptedStorage.open(context, PREFERENCES_NAME)
     }.onFailure { Log.w(TAG, "No encrypted storage; servers last until the app closes", it) }.getOrNull()
 
     private companion object {

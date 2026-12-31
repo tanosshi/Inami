@@ -15,6 +15,7 @@ import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SoulseekUploaderFilter
+import com.tanos.inami.provider.soulseek.data.SoulseekFiles
 import com.tanos.inami.provider.soulseek.data.internal.SoulseekCredentialStore
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.SoulseekDownloadResult
@@ -80,7 +81,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             accountState.value = result.username.ifBlank { username.trim() }
         }
     } catch (error: SoulseekLoginException) {
-        throw clearInvalidSoulseekCredentials(error)
+        // What was typed was never saved, so a login that is saved has nothing to do with it.
+        throw loginProblem(error)
     }
 
     override suspend fun logout() {
@@ -102,7 +104,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
                     if (hidden.isEmpty()) result else result.copy(items = result.items.filterNot { it.username.lowercase() in hidden })
                 }
                 .catch { error ->
-                    throw if (error is SoulseekLoginException) clearInvalidSoulseekCredentials(error) else error
+                    throw if (error is SoulseekLoginException) savedLoginRefused(error) else error
                 },
         )
     }
@@ -119,44 +121,32 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             return SoulseekDownloadResult(ok = false, message = problem.message)
         }
 
-        if (tree == null) {
-            val directory = context.getExternalFilesDir("SoulseekDownloads")
-                ?: error("Soulseek download directory is unavailable")
-            val destFile = File(directory, sanitized)
-            destFile.parentFile?.mkdirs()
+        return SoulseekFiles.withOwnFolder(File(context.cacheDir, DOWNLOAD_WORK_DIR)) { folder ->
+            val received = File(folder, sanitized)
             val result = withSoulseekAuthentication {
-                client.download(credentials.username, credentials.password, item, destFile, waitInQueue = true)
+                client.download(credentials.username, credentials.password, item, received, waitInQueue = true)
             }
-            val saved = result.localFile.takeIf { result.ok }
-            if (saved != null) {
-                tagCleaner.clean(File(saved))
-                MediaScannerConnection.scanFile(context, arrayOf(saved), null, null)
-                rememberForSharing(saved, sanitized)
+            if (!result.ok || !received.exists()) return withCheckHint(item, result)
+            tagCleaner.clean(received)
+            val saved = if (tree != null) {
+                copyIntoTree(tree, received, sanitized) ?: return result.copy(ok = false, message = "Couldn't copy into download folder")
+            } else {
+                withContext(ioDispatcher) { SoulseekFiles.moveInto(appFolder(), received, sanitized) }.absolutePath
             }
-            return withCheckHint(item, result)
+            noteSaved(saved, tree, sanitized)
+            result.copy(localFile = saved)
         }
+    }
 
-        val cacheDir = File(context.cacheDir, "soulseek").apply { mkdirs() }
-        val cacheFile = File(cacheDir, sanitized)
-        val result = withSoulseekAuthentication {
-            client.download(credentials.username, credentials.password, item, cacheFile, waitInQueue = true)
-        }
-        if (!result.ok || !cacheFile.exists()) {
-            runCatching { cacheFile.delete() }
-            return withCheckHint(item, result)
-        }
+    /** Where songs go while no download folder is chosen. */
+    private fun appFolder(): File = context.getExternalFilesDir("SoulseekDownloads")
+        ?: error("Soulseek download directory is unavailable")
 
-        tagCleaner.clean(cacheFile)
-        val libraryUri = copyIntoTree(tree, cacheFile, sanitized)
-        runCatching { cacheFile.delete() }
-        if (libraryUri == null) {
-            return result.copy(ok = false, message = "Couldn't copy into download folder")
-        }
-        MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
-        runCatching { libraryRepository.addDownloadedFiles(tree, listOf(libraryUri)) }
-        rememberForSharing(libraryUri, sanitized)
-        Log.i(TAG, "Soulseek saved $sanitized to $libraryUri")
-        return result.copy(localFile = libraryUri)
+    private suspend fun noteSaved(location: String, tree: String?, name: String) {
+        MediaScannerConnection.scanFile(context, arrayOf(location), null, null)
+        if (tree != null) runCatching { libraryRepository.addDownloadedFiles(tree, listOf(location)) }
+        rememberForSharing(location, name)
+        Log.i(TAG, "Soulseek saved $name to $location")
     }
 
     override suspend fun warmUp() {
@@ -195,33 +185,20 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             val name = sanitizedName(item, "soulseek_stream")
             // A song that was streamed to the end is kept in app storage when the chosen folder is out of reach.
             val tree = destTreeUri?.takeIf { it.isNotBlank() }?.let { downloadFolder.usableFolder(it) }
-            val libraryUri = if (tree != null) {
-                val workDir = File(context.cacheDir, "soulseek_save")
-                // [file] is the live stream cache, so the tags are cleaned on a copy.
-                val cleaned = runCatching { tagCleaner.cleanedCopy(file, workDir) }.getOrNull()?.takeIf(File::isFile)
-                try {
-                    runCatching { copyIntoTree(tree, cleaned ?: file, name) }.getOrNull()
-                } finally {
-                    cleaned?.delete()
-                }
-            } else {
-                context.getExternalFilesDir("SoulseekDownloads")?.let { directory ->
-                    runCatching {
-                        val finalFile = File(directory, name)
-                        finalFile.parentFile?.mkdirs()
-                        file.copyTo(finalFile, overwrite = true)
-                        tagCleaner.clean(finalFile)
-                        finalFile.absolutePath
-                    }.getOrNull()
-                }
+            val saved = SoulseekFiles.withOwnFolder(File(context.cacheDir, STREAM_WORK_DIR)) { folder ->
+                runCatching {
+                    // [file] is the live stream cache, so the tags are cleaned on a copy.
+                    val cleaned = runCatching { tagCleaner.cleanedCopy(file, folder) }.getOrNull()?.takeIf(File::isFile)
+                    if (tree != null) {
+                        copyIntoTree(tree, cleaned ?: file, name)
+                    } else {
+                        val copy = cleaned ?: file.copyTo(File(folder, "whole-$name"), overwrite = true)
+                        SoulseekFiles.moveInto(appFolder(), copy, name).absolutePath
+                    }
+                }.getOrNull()
             }
-            if (libraryUri != null) {
-                MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
-                if (tree != null) runCatching { libraryRepository.addDownloadedFiles(tree, listOf(libraryUri)) }
-                rememberForSharing(libraryUri, name)
-                Log.i(TAG, "Soulseek stream saved $name to $libraryUri")
-            }
-            libraryUri
+            if (saved != null) noteSaved(saved, tree, name)
+            saved
         }
 
     override fun clearStreamCache() {
@@ -253,18 +230,27 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private suspend fun <T> withSoulseekAuthentication(block: suspend () -> T): T = try {
         block()
     } catch (error: SoulseekLoginException) {
-        throw clearInvalidSoulseekCredentials(error)
+        throw savedLoginRefused(error)
     }
 
-    private fun clearInvalidSoulseekCredentials(error: SoulseekLoginException): UserFacingException {
-        credentialStore.clear()
-        accountLoaded.set(true)
-        accountState.value = null
-        return UserFacingException(
-            "Your Soulseek login is no longer valid. Sign in again in Settings › Accounts & sources › Soulseek.",
-            error,
-        )
+    /** Signs out only when the login itself is wrong; a full server says nothing about it. */
+    private fun savedLoginRefused(error: SoulseekLoginException): UserFacingException {
+        if (error.loginIsWrong) {
+            credentialStore.clear()
+            accountLoaded.set(true)
+            accountState.value = null
+        }
+        return loginProblem(error)
     }
+
+    private fun loginProblem(error: SoulseekLoginException) = UserFacingException(
+        if (error.loginIsWrong) {
+            "Your Soulseek login is no longer valid. Sign in again in Settings › Accounts & sources › Soulseek."
+        } else {
+            "Soulseek isn't letting anyone in right now. Try again soon."
+        },
+        error,
+    )
 
     private fun copyIntoTree(treeUri: String, cacheFile: File, name: String): String? {
         val parent = DocumentFile.fromTreeUri(context, Uri.parse(treeUri)) ?: return null
@@ -306,6 +292,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private companion object {
         const val TAG = "Soulseek"
         const val STREAM_CACHE_DIR = "soulseek_stream"
+        const val DOWNLOAD_WORK_DIR = "soulseek"
+        const val STREAM_WORK_DIR = "soulseek_save"
         const val REPLAY_CACHE_DIR = "soulseek_replay"
         val ILLEGAL_NAME_CHARS = Regex("[\\\\/:*?\"<>|]")
     }

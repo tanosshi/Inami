@@ -49,7 +49,7 @@ class LyricsIndexWorker @AssistedInject constructor(
         }
 
         ensureChannel()
-        setForeground(
+        tryForeground(
             foregroundInfo(
                 title = "Indexing lyrics...",
                 text = "Preparing",
@@ -60,7 +60,7 @@ class LyricsIndexWorker @AssistedInject constructor(
 
         return try {
             lyricsIndexer.runIndexing(clearFirst = rebuild) { state ->
-                setForeground(
+                tryForeground(
                     foregroundInfo(
                         title = "Indexing lyrics...",
                         text = buildProgressText(state),

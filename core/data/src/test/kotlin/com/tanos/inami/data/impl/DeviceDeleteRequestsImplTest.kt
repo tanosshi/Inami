@@ -92,4 +92,20 @@ class DeviceDeleteRequestsImplTest {
         coVerify(exactly = 0) { bin.deleteFromDevice(listOf(3L)) }
         assertEquals(listOf(DeviceDeleteResult.Declined), results)
     }
+
+    @Test
+    fun `a file that stays after consent is reported as failed`() = runTest {
+        coEvery { bin.deleteFromDevice(listOf(1L, 2L)) } returns
+            SystemDeleteOutcome.RequiresConsent(sender, pendingIds = listOf(1L, 2L), remainingIds = emptyList(), deletedIds = listOf(3L))
+        coEvery { bin.onDeleteConsent(listOf(1L, 2L), true) } returns listOf(2L)
+        val requests = requests()
+        val results = results(requests)
+
+        requests.delete(listOf(1L, 2L))
+        runCurrent()
+        requests.onConsentResult(granted = true)
+        runCurrent()
+
+        assertEquals(listOf(DeviceDeleteResult.Finished(deleted = 2, failed = 1)), results)
+    }
 }

@@ -123,6 +123,8 @@ internal class TagEditRepositoryImpl @Inject constructor(
 
     override suspend fun finishInterrupted() = withContext(ioDispatcher) { tagWriter.finishInterrupted() }
 
+    override suspend fun stopMentioningUnfinished() = withContext(ioDispatcher) { tagWriter.stopMentioning() }
+
     // Goes through the applier so a changed artist or album relinks the song; typed genres skip the curator.
     private suspend fun applyUserEdit(row: SongEntity, request: TagEditRequest) {
         val genres = request.newGenre

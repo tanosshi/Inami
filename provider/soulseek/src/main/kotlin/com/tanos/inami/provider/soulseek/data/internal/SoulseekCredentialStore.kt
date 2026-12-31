@@ -1,12 +1,9 @@
-@file:Suppress("DEPRECATION")
-
 package com.tanos.inami.provider.soulseek.data.internal
 
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import com.tanos.inami.network.security.EncryptedStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,8 +62,9 @@ internal class SoulseekCredentialStore(context: Context) {
     private fun load() = synchronized(this) {
         if (loaded) return@synchronized
         val store = prefs
-        val username = store?.getString(KEY_USERNAME, null)
-        val password = store?.getString(KEY_PASSWORD, null)
+        // A single unreadable entry throws, and this runs on a thread of its own, where that would end the app.
+        val username = runCatching { store?.getString(KEY_USERNAME, null) }.getOrNull()
+        val password = runCatching { store?.getString(KEY_PASSWORD, null) }.getOrNull()
         inMemoryCredentials = if (username != null && password != null) Credentials(username, password) else null
         loaded = true
         publish()
@@ -77,16 +75,7 @@ internal class SoulseekCredentialStore(context: Context) {
     }
 
     private fun open(): SharedPreferences? = runCatching {
-        val masterKey = MasterKey.Builder(appContext, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            appContext,
-            "soulseek_secure",
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+        EncryptedStorage.open(appContext, PREFS_NAME)
     }.getOrNull()
 
     data class Credentials(val username: String, val password: String) {
@@ -97,6 +86,7 @@ internal class SoulseekCredentialStore(context: Context) {
     data class Account(val username: String?)
 
     private companion object {
+        const val PREFS_NAME = "soulseek_secure"
         const val KEY_USERNAME = "username"
         const val KEY_PASSWORD = "password"
     }

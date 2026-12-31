@@ -57,7 +57,7 @@ class TranslationBatchWorker @AssistedInject constructor(
         val runId = inputData.getString(KEY_RUN_ID) ?: return Result.success()
         if (!controller.claimRun(runId)) return Result.success()
         ensureNotificationChannel()
-        setForeground(foregroundInfo("Preparing your library", completed = 0, total = 0))
+        tryForeground(foregroundInfo("Preparing your library", completed = 0, total = 0))
         val settings = settingsRepository.observeSettings().first()
         val providers = settings.activeTranslationProviders()
         if (providers.isEmpty()) {
@@ -79,7 +79,7 @@ class TranslationBatchWorker @AssistedInject constructor(
         controller.begin(
             pending.map { TranslationBatchItem(songId = it.songId, title = it.title, artist = it.artist) },
         )
-        setForeground(
+        tryForeground(
             foregroundInfo(
                 text = if (pending.isEmpty()) "All translations are already saved" else "0 of ${pending.size} songs processed",
                 completed = 0,
@@ -147,7 +147,7 @@ class TranslationBatchWorker @AssistedInject constructor(
                     val done = completed.incrementAndGet()
                     if (controller.isCurrentRun(runId) && !controller.stopRequested) {
                         controller.updateStatus(currentTitle = "", done = done, total = pending.size)
-                        setForeground(
+                        tryForeground(
                             foregroundInfo(
                                 text = "$done of ${pending.size} songs processed",
                                 completed = done,

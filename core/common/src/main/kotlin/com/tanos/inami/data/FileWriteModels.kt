@@ -47,9 +47,13 @@ sealed interface FileWriteAccess {
 /** What files held before Inami wrote into them. */
 data class OldFileInfo(val songs: Int = 0, val sizeBytes: Long = 0L)
 
+/** Songs that were cut off while Inami wrote into them and can't be reached to finish them. */
+data class UnfinishedFiles(val songs: Int = 0, val triedAgain: Boolean = false)
+
 data class MetadataFileApplyState(
     val phase: MetadataFileApplyPhase = MetadataFileApplyPhase.Idle,
     val oldInfo: OldFileInfo = OldFileInfo(),
+    val unfinished: UnfinishedFiles = UnfinishedFiles(),
 )
 
 sealed interface MetadataFileApplyPhase {

@@ -3,8 +3,11 @@ package com.tanos.inami.data
 interface TagEditRepository {
     suspend fun write(request: TagEditRequest): TagWriteResult
 
-    /** Finishes files that were cut off because the app was ended while writing them. */
-    suspend fun finishInterrupted()
+    /** Finishes files that were cut off because the app was ended while writing them. Returns how many still wait. */
+    suspend fun finishInterrupted(): Int
+
+    /** Unfinished files the user knows about aren't counted again. */
+    suspend fun stopMentioningUnfinished()
 }
 
 

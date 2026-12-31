@@ -121,6 +121,39 @@ class TagWriterTest {
         assertFalse(leftovers())
     }
 
+    @Test
+    fun `a song out of reach keeps its copy for as long as it takes`() {
+        MediaLibrary.cutOffAfter = 10
+        writer.writeTags(edit(title = "New"))
+        MediaLibrary.cutOffAfter = null
+        MediaLibrary.writable = false
+        File(context.noBackupFilesDir, "tag-writes").listFiles().orEmpty().forEach { it.setLastModified(1_000L) }
+
+        assertEquals(1, writer.finishInterrupted())
+        writer.stopMentioning()
+        assertEquals(0, writer.finishInterrupted())
+        assertTrue(leftovers())
+
+        MediaLibrary.writable = true
+        writer.finishInterrupted()
+        assertEquals("New", read().getFirst(FieldKey.TITLE))
+        assertFalse(leftovers())
+    }
+
+    @Test
+    fun `an old copy never overwrites another file that took the song's place`() {
+        MediaLibrary.cutOffAfter = 10
+        writer.writeTags(edit(title = "New"))
+        MediaLibrary.cutOffAfter = null
+        val other = flac().also { it[it.lastIndex] = 99 }
+        song.writeBytes(other)
+
+        assertEquals(0, writer.finishInterrupted())
+
+        assertArrayEquals(other, song.readBytes())
+        assertFalse(leftovers())
+    }
+
     private fun leftovers() = File(context.noBackupFilesDir, "tag-writes").listFiles().orEmpty().isNotEmpty()
 
     private fun read(): Tag {

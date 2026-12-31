@@ -48,11 +48,12 @@ class MetadataFileApplyController @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) {
     private val phase = MutableStateFlow<MetadataFileApplyPhase>(MetadataFileApplyPhase.Idle)
+    private val unfinished = MutableStateFlow(UnfinishedFiles())
 
     /** Guards the run on disk against a start, a stop and the worker at the same time. */
     private val mutex = Mutex()
 
-    val state: StateFlow<MetadataFileApplyState> = combine(phase, oldFileInfo.summary, ::MetadataFileApplyState)
+    val state: StateFlow<MetadataFileApplyState> = combine(phase, oldFileInfo.summary, unfinished, ::MetadataFileApplyState)
         .stateIn(applicationScope, SharingStarted.Eagerly, MetadataFileApplyState())
 
     /** Both only with [mutex]. */
@@ -61,7 +62,7 @@ class MetadataFileApplyController @Inject constructor(
 
     init {
         applicationScope.launch {
-            tagEditRepository.finishInterrupted()
+            unfinished.value = UnfinishedFiles(tagEditRepository.finishInterrupted())
             oldFileInfo.refresh()
             mutex.withLock {
                 val run = current() ?: return@withLock
@@ -103,6 +104,16 @@ class MetadataFileApplyController @Inject constructor(
 
     fun dismissCompleted() {
         phase.compareAndSet(phase.value as? MetadataFileApplyPhase.Completed ?: return, MetadataFileApplyPhase.Idle)
+    }
+
+    fun finishUnfinished() {
+        applicationScope.launch { unfinished.value = UnfinishedFiles(tagEditRepository.finishInterrupted(), triedAgain = true) }
+    }
+
+    /** The finished copies stay and are tried again at every start; only the notice goes. */
+    fun dismissUnfinished() {
+        unfinished.value = UnfinishedFiles()
+        applicationScope.launch { tagEditRepository.stopMentioningUnfinished() }
     }
 
     private fun locked(action: suspend () -> Unit) {

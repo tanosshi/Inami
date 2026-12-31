@@ -1,13 +1,10 @@
-@file:Suppress("DEPRECATION")
-
 package com.tanos.inami.data.discord
 
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.tanos.inami.model.DiscordAccount
+import com.tanos.inami.network.security.EncryptedStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,16 +23,7 @@ internal data class PendingSignIn(val state: String, val verifier: String, val c
 internal class DiscordCredentialStore(context: Context) {
 
     private val prefs: SharedPreferences? = runCatching {
-        val key = MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            PREFS_NAME,
-            key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+        EncryptedStorage.open(context, PREFS_NAME)
     }.onFailure { Log.w(TAG, "Encrypted storage unavailable; Discord sign-in is off", it) }.getOrNull()
 
     private val lock = Any()

@@ -56,12 +56,13 @@ internal class DeviceDeleteRequestsImpl @Inject constructor(
             mutex.withLock {
                 if (_pending.value !== consent) return@withLock
                 _pending.value = null
-                recyclingBin.onDeleteConsent(consent.songIds, granted)
+                val failed = recyclingBin.onDeleteConsent(consent.songIds, granted)
                 if (!granted) {
                     _results.emit(DeviceDeleteResult.Declined)
                     return@withLock
                 }
-                deletedSoFar += consent.songIds.size
+                deletedSoFar += consent.songIds.size - failed.size
+                failedSoFar += failed.size
                 if (consent.remainingIds.isEmpty()) finish() else request(consent.remainingIds)
             }
         }
@@ -74,11 +75,15 @@ internal class DeviceDeleteRequestsImpl @Inject constructor(
             return
         }
         when (outcome) {
-            is SystemDeleteOutcome.RequiresConsent -> _pending.value = DeviceDeleteConsent(
-                intentSender = outcome.intentSender,
-                songIds = outcome.pendingIds,
-                remainingIds = outcome.remainingIds,
-            )
+            is SystemDeleteOutcome.RequiresConsent -> {
+                deletedSoFar += outcome.deletedIds.size
+                failedSoFar += outcome.failedIds.size
+                _pending.value = DeviceDeleteConsent(
+                    intentSender = outcome.intentSender,
+                    songIds = outcome.pendingIds,
+                    remainingIds = outcome.remainingIds,
+                )
+            }
             is SystemDeleteOutcome.Completed -> {
                 deletedSoFar += outcome.deletedIds.size
                 failedSoFar += outcome.failedIds.size

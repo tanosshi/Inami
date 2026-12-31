@@ -129,6 +129,8 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                         intentSender = batch,
                         pendingIds = consents.map { it.id },
                         remainingIds = emptyList(),
+                        deletedIds = deleted,
+                        failedIds = failed,
                     )
                 }
                 // The system rejects the whole request for a single unowned or stale uri, so retry one
@@ -142,6 +144,8 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                             intentSender = sender,
                             pendingIds = listOf(target.id),
                             remainingIds = retry.map { it.id },
+                            deletedIds = deleted,
+                            failedIds = failed,
                         )
                     }
                     Log.w(TAG, "System refused delete request for ${target.uri}")
@@ -156,15 +160,21 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
             while (queue.isNotEmpty()) {
                 val target = queue.removeFirst()
                 try {
-                    context.contentResolver.delete(target.uri, null, null)
-                    purgeRows(listOf(target.id))
-                    deleted += target.id
+                    if (context.contentResolver.delete(target.uri, null, null) > 0 || !isMediaStoreItem(target.uri)) {
+                        purgeRows(listOf(target.id))
+                        deleted += target.id
+                    } else {
+                        failed += target.id
+                    }
                 } catch (security: SecurityException) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && security is RecoverableSecurityException) {
+                        if (deleted.isNotEmpty()) playerController.get().removeRecycledSongs(deleted.toSet())
                         return@withContext SystemDeleteOutcome.RequiresConsent(
                             intentSender = security.userAction.actionIntent.intentSender,
                             pendingIds = listOf(target.id),
                             remainingIds = queue.map { it.id },
+                            deletedIds = deleted,
+                            failedIds = failed,
                         )
                     }
                     failed += target.id
@@ -178,28 +188,39 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
             }
         }
 
-    override suspend fun onDeleteConsent(songIds: List<Long>, granted: Boolean): Unit =
+    override suspend fun onDeleteConsent(songIds: List<Long>, granted: Boolean): List<Long> =
         withContext(ioDispatcher) {
             if (!granted || songIds.isEmpty()) {
                 songIds.forEach(pendingDeleteUris::remove)
-                return@withContext
+                return@withContext emptyList()
             }
-            var purgedAny = false
+            val failed = mutableListOf<Long>()
+            val purged = mutableSetOf<Long>()
             for (id in songIds) {
                 val row = songDao.getById(id) ?: continue
-                val deleteUri = pendingDeleteUris.remove(id)
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                    // On API 29 consent grants access; the delete itself must be retried by the app.
-                    runCatching { context.contentResolver.delete(deleteUri ?: Uri.parse(row.mediaUri), null, null) }
+                val uri = pendingDeleteUris.remove(id) ?: Uri.parse(row.mediaUri)
+                // On API 29 consent grants access; the delete itself must be retried by the app.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !deleteMediaStoreItem(uri)) {
+                    failed += id
+                    continue
                 }
                 purgeRows(listOf(id))
-                purgedAny = true
+                purged += id
             }
-            if (purgedAny) {
-                playerController.get().removeRecycledSongs(songIds.toSet())
+            if (purged.isNotEmpty()) {
+                playerController.get().removeRecycledSongs(purged)
                 PlaybackHaptics.playDeleteItem(context)
             }
+            failed
         }
+
+    /** True when the file is gone, also when it was gone before. */
+    private fun deleteMediaStoreItem(uri: Uri): Boolean {
+        val removed = runCatching { context.contentResolver.delete(uri, null, null) }
+            .onFailure { Log.w(TAG, "Couldn't delete $uri", it) }
+            .getOrDefault(0)
+        return removed > 0 || !isMediaStoreItem(uri)
+    }
 
     override suspend fun emptyExpired(retentionDays: Int): ExpiredCleanupResult =
         withContext(ioDispatcher) {
@@ -318,6 +339,8 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
     private companion object {
         const val MEDIA_STORE_URI_PREFIX = "content://media/"
         const val TAG = "RecyclingBin"
+
+        /** SQLite takes 999 values per statement before Android 12. */
         const val BIND_CHUNK = 900
     }
 }

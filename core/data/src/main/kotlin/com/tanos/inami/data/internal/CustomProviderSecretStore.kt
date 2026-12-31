@@ -1,13 +1,10 @@
-@file:Suppress("DEPRECATION")
-
 package com.tanos.inami.data.internal
 
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.network.security.EncryptedStorage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,16 +15,7 @@ internal class CustomProviderSecretStore @Inject constructor(
 ) {
     private val securePreferences: SharedPreferences? by lazy {
         runCatching {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFERENCES_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
+            EncryptedStorage.open(context, PREFERENCES_NAME)
         }.getOrNull()
     }
 

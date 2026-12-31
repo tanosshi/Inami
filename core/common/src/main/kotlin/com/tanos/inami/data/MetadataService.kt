@@ -65,6 +65,8 @@ interface MetadataService : AutoCloseable {
     /** Goes on after Android allowed the files that [MetadataFileApplyPhase.PermissionDenied] asked for. */
     fun continueFileApply() {}
     fun dismissCompletedFileApply() {}
+    fun finishUnfinishedFiles() {}
+    fun dismissUnfinishedFiles() {}
 
     /** Ends the file queue. Files that are written stay written, the rest are left alone. */
     fun stopFileApply() {}
