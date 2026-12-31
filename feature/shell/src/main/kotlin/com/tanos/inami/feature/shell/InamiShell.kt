@@ -98,6 +98,7 @@ import com.tanos.inami.remote.android.RemoteHostService
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import com.tanos.inami.feature.shell.settings.openSafely
 
 @Composable
 fun InamiShell(
@@ -502,7 +503,7 @@ private fun InamiShellContent(
                 onOpenLastFm = {
                     lastFmProfileUrl(profileState.username)?.let { url ->
                         pages.showProfileSheet = false
-                        uriHandler.openUri(url)
+                        uriHandler.openSafely(url)
                     }
                 },
                 onOpenInsights = {

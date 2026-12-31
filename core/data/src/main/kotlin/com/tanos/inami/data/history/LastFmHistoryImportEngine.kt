@@ -99,6 +99,9 @@ class LastFmHistoryImportEngine @Inject constructor(
         }
     }
 
+    /** Runs [change] when no download writes to the history any more. Stop the download first. */
+    suspend fun afterRuns(change: suspend () -> Unit) = runLock.withLock { change() }
+
     private suspend fun runImport(
         username: String,
         networkPolicy: LastFmImportNetworkPolicy,

@@ -27,6 +27,11 @@ internal class SoulseekCredentialStore(context: Context) {
     /** Null until the store has been read. */
     val account: StateFlow<Account?> = accountFlow.asStateFlow()
 
+    private val saveCount = MutableStateFlow(0)
+
+    /** Goes up with every login that is saved, also when only the password is another one. */
+    val saves: StateFlow<Int> = saveCount.asStateFlow()
+
     init {
         thread(name = "soulseek-credentials", isDaemon = true) { load() }
     }
@@ -34,6 +39,7 @@ internal class SoulseekCredentialStore(context: Context) {
     fun save(username: String, password: String) = synchronized(this) {
         inMemoryCredentials = Credentials(username, password)
         loaded = true
+        saveCount.value++
         prefs?.edit {
             putString(KEY_USERNAME, username)
             putString(KEY_PASSWORD, password)

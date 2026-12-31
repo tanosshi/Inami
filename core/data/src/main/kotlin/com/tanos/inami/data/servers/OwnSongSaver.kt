@@ -64,7 +64,10 @@ internal class OwnSongSaver @Inject constructor(
                 val part = partFileFor(uri)
                 if (!fetch(source, part, listener)) return null
                 listener.onProgress(DownloadPhase.MOVING_TO_DESTINATION, part.length(), part.length())
-                directory.publish(part, source.name, tag = part.nameWithoutExtension.take(12)).uri.toString().also { part.delete() }
+                directory.publish(part, source.name, tag = part.nameWithoutExtension.take(12)).uri.toString().also {
+                    part.delete()
+                    part.versionFile().delete()
+                }
             }
             source.sizeBytes <= 0 || existing.length() == source.sizeBytes -> existing.uri.toString()
             else -> throw NameTakenException(source.name)
@@ -74,7 +77,7 @@ internal class OwnSongSaver @Inject constructor(
     }
 
     fun forget(uri: String) {
-        partFileFor(uri).delete()
+        partFileFor(uri).run { delete(); versionFile().delete() }
     }
 
     fun pruneStaleParts() {
@@ -113,8 +116,18 @@ internal class OwnSongSaver @Inject constructor(
     /** False when the user stopped it. */
     private suspend fun fetch(source: Source, part: File, listener: Listener): Boolean {
         partDirectory.mkdirs()
+        val version = part.versionFile()
         val offset = part.length()
         val response = source.open(offset)
+        val versionNow = response.header("ETag") ?: response.header("Last-Modified") ?: response.totalBytes()?.toString()
+        if (offset > 0 && response.code == HTTP_PARTIAL_CONTENT && versionNow != null && version.exists() && version.readText() != versionNow) {
+            // Another file has the address now. Its end behind the start of the old one would be a broken song.
+            response.close()
+            part.delete()
+            version.delete()
+            return fetch(source, part, listener)
+        }
+        if (response.isSuccessful && versionNow != null) version.writeText(versionNow)
         val closeOnCancel = currentCoroutineContext().job.invokeOnCompletion { runCatching { response.close() } }
         try {
             response.use {
@@ -169,6 +182,8 @@ internal class OwnSongSaver @Inject constructor(
     }
 
     private fun Response.totalBytes(): Long? = header("Content-Range")?.substringAfter('/')?.toLongOrNull()
+
+    private fun File.versionFile() = File(path + ".version")
 
     private fun partFileFor(uri: String): File {
         val digest = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray())

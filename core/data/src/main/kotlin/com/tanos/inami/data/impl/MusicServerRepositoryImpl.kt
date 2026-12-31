@@ -12,6 +12,7 @@ import com.tanos.inami.data.MusicServerFailure
 import com.tanos.inami.data.MusicServerLogin
 import com.tanos.inami.data.MusicServerRepository
 import com.tanos.inami.data.servers.MusicServerStore
+import com.tanos.inami.data.servers.UnsentServerPlays
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.MusicServer
@@ -46,6 +47,7 @@ internal class MusicServerRepositoryImpl @Inject constructor(
     private val downloads: DownloadRepository,
     private val downloadFolder: DownloadFolderAccess,
     @ApplicationScope scope: CoroutineScope,
+    private val unsentPlays: UnsentServerPlays,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : MusicServerRepository {
 
@@ -118,6 +120,23 @@ internal class MusicServerRepositoryImpl @Inject constructor(
             ask(target.serverId) { reportPlayed(target.id, playedAtSec) }
         } catch (error: MusicServerException) {
             Log.i(TAG, "The server wasn't told about a play: ${error.failure}")
+            if (error.failure != MusicServerFailure.REMOVED && error.failure != MusicServerFailure.NOT_FOUND) {
+                withContext(ioDispatcher) { unsentPlays.add(UnsentServerPlays.Play(songUri, playedAtSec)) }
+            }
+            return
+        }
+        sendUnsentPlays(target.serverId)
+    }
+
+    private suspend fun sendUnsentPlays(serverId: String) {
+        withContext(ioDispatcher) { unsentPlays.all() }.forEach { play ->
+            val target = MusicServerUris.parse(play.songUri)?.takeIf { it.serverId == serverId } ?: return@forEach
+            try {
+                ask(serverId) { reportPlayed(target.id, play.playedAtSec) }
+            } catch (error: MusicServerException) {
+                if (error.failure != MusicServerFailure.NOT_FOUND) return
+            }
+            unsentPlays.remove(play)
         }
     }
 

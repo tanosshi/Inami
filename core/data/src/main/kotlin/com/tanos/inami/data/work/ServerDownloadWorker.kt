@@ -236,6 +236,7 @@ internal class ServerDownloadWorker @AssistedInject constructor(
 
     private fun fail(reason: String, kind: DownloadFailureKind, recovery: String = ""): Result {
         Log.w(TAG, "Server download $id failed: $reason")
+        cancellations.fail(downloadId, DownloadFailure(reason, kind, recovery.ifBlank { null }, System.currentTimeMillis()))
         // Success on purpose: a failed work would also fail every download queued behind it in its lane.
         return Result.success(
             workDataOf(

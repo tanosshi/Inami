@@ -41,7 +41,7 @@ internal fun SoulseekEnableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
                 TextButton(
                     onClick = {
                         haptic.quickClick()
-                        uriHandler.openUri(SOULSEEK_RULES_URL)
+                        runCatching { uriHandler.openUri(SOULSEEK_RULES_URL) }
                     },
                     shapes = ButtonDefaults.shapes(),
                 ) {

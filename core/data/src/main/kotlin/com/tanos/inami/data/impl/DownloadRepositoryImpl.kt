@@ -67,6 +67,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import com.tanos.inami.data.work.DownloadFailure
+import kotlinx.coroutines.flow.flowOn
 
 internal fun DownloadRequest.toWorkerInputData() = StoredDownload.of(this).toInputData()
 
@@ -175,7 +177,9 @@ internal class DownloadRepositoryImpl @Inject constructor(
                     id !in clearedIds.value && latest.toDownloadState(id, cancelled, paused) is DownloadState.WaitingForPermission
                 }
                 .sortedBy { (_, latest) -> latest.generation() }
-                .forEach { (id, _) ->
+                .map { (id, _) -> id }
+                .let { waiting -> forgottenFailures { it.kind == DownloadFailureKind.DESTINATION_PERMISSION } + waiting }
+                .forEach { id ->
                     val stored = storedRequest(id)?.copy(destTreeUri = folder) ?: return@forEach
                     // The song may have been asked for again meanwhile.
                     if (activeDownloadOf(stored) == null) retryLocked(id, folder)
@@ -197,7 +201,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
             cancellations.cancelled,
             cancellations.paused,
         ) { infos, cancelled, paused ->
-            infos.latest()?.toDownloadState(downloadId, cancelled, paused) ?: DownloadState.Queued
+            infos.latest()?.toDownloadState(downloadId, cancelled, paused) ?: forgottenState(downloadId) ?: DownloadState.Queued
         }.distinctUntilChanged()
 
     override fun observeAllDownloads(): Flow<List<DownloadRecord>> =
@@ -206,9 +210,16 @@ internal class DownloadRepositoryImpl @Inject constructor(
             clearedIds,
             cancellations.cancelled,
             cancellations.paused,
-            observeMeteredNetwork(),
-        ) { infos, hiddenIds, cancelled, paused, metered ->
-            infos.groupBy { it.inamiDownloadId() }
+            combine(observeMeteredNetwork(), cancellations.failures, ::Pair),
+        ) { infos, hiddenIds, cancelled, paused, (metered, failures) ->
+            val known = infos.mapTo(HashSet()) { it.inamiDownloadId() }
+            val forgotten = (paused + failures.keys).filter { it !in known && it !in hiddenIds }
+                .sortedBy { failures[it]?.failedAtMs ?: 0L }
+                .mapNotNull { id ->
+                    val state = forgottenState(id) ?: return@mapNotNull null
+                    storedRequest(id)?.let { DownloadRecord(id = id, title = it.title.ifBlank { UNNAMED }, state = state) }
+                }
+            forgotten + infos.groupBy { it.inamiDownloadId() }
                 .mapNotNull { (id, attempts) ->
                     if (id in hiddenIds) return@mapNotNull null
                     val info = attempts.latest() ?: return@mapNotNull null
@@ -218,7 +229,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
                         title = info.tags.firstOrNull { it.startsWith(DOWNLOAD_TITLE_TAG_PREFIX) }
                             ?.removePrefix(DOWNLOAD_TITLE_TAG_PREFIX)
                             ?.takeIf(String::isNotBlank)
-                            ?: "Previous download",
+                            ?: UNNAMED,
                         state = state,
                         waitsForWifi = metered && state == DownloadState.Queued &&
                             info.constraints.requiredNetworkType == NetworkType.UNMETERED,
@@ -226,7 +237,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
                 }
                 .sortedBy { it.first }
                 .map { it.second }
-        }
+        }.flowOn(ioDispatcher)
 
     override fun observeActiveDownloadCount(): Flow<Int> =
         combine(
@@ -321,6 +332,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
             allInfos().groupBy { it.inamiDownloadId() }
                 .filter { (id, works) -> works.latest()?.toDownloadState(id, cancelled, paused) is DownloadState.Failed }
                 .keys
+                .plus(forgottenFailures { it.kind != DownloadFailureKind.DESTINATION_PERMISSION })
                 .count { id -> retryLocked(id, destTreeUri = null) }
         }
     }
@@ -338,14 +350,16 @@ internal class DownloadRepositoryImpl @Inject constructor(
 
     override suspend fun clearCompleted() = withContext(ioDispatcher) {
         val paused = cancellations.paused.value
-        val finishedIds = allInfos().groupBy { it.inamiDownloadId() }
-            .filter { (id, works) -> id !in paused && works.all { it.state.isFinished } }
-            .keys
+        val known = allInfos().groupBy { it.inamiDownloadId() }
+        val finishedIds = known.filter { (id, works) -> id !in paused && works.all { it.state.isFinished } }.keys +
+            forgottenFailures { true }
         if (finishedIds.isNotEmpty()) {
-            val updated = clearedIds.value + finishedIds
+            // What WorkManager has forgotten can't come back into the list, so it needs no mark.
+            val updated = (clearedIds.value + finishedIds).filterTo(HashSet()) { it in known }
             historyPreferences.edit().putStringSet(KEY_CLEARED_IDS, updated).apply()
             clearedIds.value = updated
             requestPreferences.edit().apply { finishedIds.forEach { remove(it) } }.apply()
+            cancellations.clearFailures(finishedIds)
         }
     }
 
@@ -365,16 +379,26 @@ internal class DownloadRepositoryImpl @Inject constructor(
         if (paused.isEmpty()) return
         val byId = allInfos().groupBy { it.inamiDownloadId() }
         // A worker told to pause keeps running until yt-dlp exits; it must end as paused before the pause lifts.
-        coroutineScope {
-            paused.mapNotNull { id -> byId[id]?.firstOrNull { it.state == WorkInfo.State.RUNNING } }
-                .map { running -> async { awaitFinished(running.id) } }
+        val stopping = coroutineScope {
+            paused.mapNotNull { id -> byId[id]?.firstOrNull { it.state == WorkInfo.State.RUNNING }?.let { id to it.id } }
+                .map { (id, workId) -> async { id.takeUnless { awaitFinished(workId) } } }
                 .awaitAll()
+                .filterNotNull()
         }
+        stopping.forEach { id -> resumeOnceStopped(id) }
         val settings = settingsRepository.observeSettings().first()
-        paused.sortedBy { id -> byId[id]?.latest()?.generation() ?: Long.MAX_VALUE }.forEach { id ->
+        (paused - stopping.toSet()).sortedBy { id -> byId[id]?.latest()?.generation() ?: Long.MAX_VALUE }.forEach { id ->
             cancellations.clearPause(id)
             val stillQueued = workInfos(id).any { !it.state.isFinished }
             if (!stillQueued) storedRequest(id)?.let { submit(id, it, settings) }
+        }
+    }
+
+    /** For a worker that takes very long to stop. Its row reads as paused until then. */
+    private fun resumeOnceStopped(downloadId: String) {
+        appScope.launch(ioDispatcher) {
+            workManager.getWorkInfosByTagFlow(downloadTag(downloadId)).first { works -> works.none { it.state == WorkInfo.State.RUNNING } }
+            controlMutex.withLock { resumeLocked(listOf(downloadId)) }
         }
     }
 
@@ -423,6 +447,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
 
     private suspend fun submit(downloadId: String, stored: StoredDownload, settings: AppSettings? = null) {
         val current = settings ?: settingsRepository.observeSettings().first()
+        cancellations.clearFailures(listOf(downloadId))
         val work = buildWork(downloadId, stored, current.downloadOnWifiOnly)
         // Saving a whole server takes hours; in a lane, every download behind it would wait that long.
         val saves = MusicServerUris.parse(stored.sourceUrl)?.takeIf { it.part == MusicServerUris.Part.LIBRARY }
@@ -447,11 +472,11 @@ internal class DownloadRepositoryImpl @Inject constructor(
         .apply { downloadListTags(downloadId, stored.title, generation).forEach { addTag(it) } }
         .build()
 
-    private suspend fun awaitFinished(workId: UUID) {
-        withTimeoutOrNull(PAUSE_SETTLE_TIMEOUT_MS) {
-            workManager.getWorkInfoByIdFlow(workId).first { it == null || it.state.isFinished }
-        }
-    }
+    /** False when it still runs after a while. */
+    private suspend fun awaitFinished(workId: UUID): Boolean = withTimeoutOrNull(PAUSE_SETTLE_TIMEOUT_MS) {
+        workManager.getWorkInfoByIdFlow(workId).first { it == null || it.state.isFinished }
+        true
+    } ?: false
 
     private fun workInfos(downloadId: String): List<WorkInfo> =
         workManager.getWorkInfosByTag(downloadTag(downloadId)).get()
@@ -480,12 +505,24 @@ internal class DownloadRepositoryImpl @Inject constructor(
             }
     }
 
-    /** WorkManager forgets finished work after a day; their saved requests go with them. */
+    /** The state of a download WorkManager doesn't know any more. */
+    private fun forgottenState(id: String): DownloadState? = when {
+        cancellations.isPaused(id) -> DownloadState.Paused
+        else -> cancellations.failures.value[id]?.let { failedState(it.reason, it.kind, it.recoveryAction) }
+    }
+
+    private fun forgottenFailures(matches: (DownloadFailure) -> Boolean): Set<String> {
+        val failures = cancellations.failures.value.filterValues(matches).keys
+        if (failures.isEmpty()) return emptySet()
+        return failures - allInfos().mapTo(HashSet()) { it.inamiDownloadId() } - cancellations.paused.value - clearedIds.value
+    }
+
+    /** WorkManager forgets finished work after a day. Paused and failed downloads stay, since they can start again. */
     private fun pruneStoredRequests() {
         val saved = requestPreferences.all.keys
         if (saved.size < PRUNE_THRESHOLD) return
         val known = allInfos().mapTo(HashSet()) { it.inamiDownloadId() }
-        val stale = saved - known
+        val stale = saved - known - cancellations.paused.value - cancellations.failures.value.keys
         if (stale.isNotEmpty()) requestPreferences.edit().apply { stale.forEach { remove(it) } }.apply()
     }
 
@@ -535,7 +572,11 @@ internal class DownloadRepositoryImpl @Inject constructor(
             ?.let { value -> runCatching { DownloadFailureKind.valueOf(value) }.getOrNull() }
             ?: DownloadFailureKind.UNKNOWN
         val recoveryAction = getString(DownloadWorker.KEY_RECOVERY_ACTION)?.takeIf(String::isNotBlank)
-        return if (kind == DownloadFailureKind.DESTINATION_PERMISSION) {
+        return failedState(reason, kind, recoveryAction)
+    }
+
+    private fun failedState(reason: String, kind: DownloadFailureKind, recoveryAction: String?): DownloadState =
+        if (kind == DownloadFailureKind.DESTINATION_PERMISSION) {
             DownloadState.WaitingForPermission(
                 reason = reason,
                 recoveryAction = recoveryAction ?: "Choose download folder",
@@ -543,7 +584,6 @@ internal class DownloadRepositoryImpl @Inject constructor(
         } else {
             DownloadState.Failed(reason, kind, recoveryAction)
         }
-    }
 
     private fun nextDownloadLane(maxConcurrentDownloads: Int): Int = synchronized(historyPreferences) {
         val cursor = historyPreferences.getInt(KEY_NEXT_QUEUE_LANE, 0)
@@ -581,6 +621,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
         internal fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
 
         private const val TAG = "DownloadRepository"
+        private const val UNNAMED = "Previous download"
         private const val LIBRARY_QUEUE_PREFIX = "inami_download_library:"
         const val ALL_DOWNLOADS_TAG = "inami_download"
         const val DOWNLOAD_TAG_PREFIX = "inami_download_id:"

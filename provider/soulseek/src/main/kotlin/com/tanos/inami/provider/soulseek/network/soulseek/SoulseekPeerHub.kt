@@ -39,7 +39,7 @@ internal class SoulseekPeerHub(
     private val repeats = RepeatRequestLimiter()
     private val queueSignal = Channel<Unit>(Channel.CONFLATED)
     private val activePeers: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val dailyBytes = ConcurrentHashMap<String, Long>()
+    private val dailyBytes = DailyBytes()
     private val servedPeers: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val uploadIds = AtomicLong(0)
     private val hasParent = AtomicBoolean(false)
@@ -153,7 +153,7 @@ internal class SoulseekPeerHub(
         when (SoulseekCodec.peerCode(frame)) {
             SoulseekCodec.PEER_SEARCH_RESPONSE -> session.onSearchFrame(frame)
             SoulseekCodec.SHARED_FILE_LIST_REQUEST -> {
-                val list = policy.activeSnapshot()?.compressedFileList ?: EMPTY_LIST
+                val list = policy.activeSnapshot()?.takeUnless { policy.isBlocked(username) }?.compressedFileList ?: EMPTY_LIST
                 connection.send { SoulseekCodec.writeCompressedPeerMessage(it, SoulseekCodec.SHARED_FILE_LIST_RESPONSE, list) }
                 state.updateStats { it.copy(browses = it.browses + 1) }
                 Log.i(TAG, "served browse to $username (${list.size} B)")
@@ -170,7 +170,7 @@ internal class SoulseekPeerHub(
             }
             SoulseekCodec.FOLDER_CONTENTS_REQUEST -> {
                 val (token, folder) = SoulseekCodec.parseFolderContentsRequest(frame)
-                val folders = policy.activeSnapshot()?.folder(folder).orEmpty()
+                val folders = policy.activeSnapshot()?.takeUnless { policy.isBlocked(username) }?.folder(folder).orEmpty()
                 connection.send { SoulseekCodec.writeFolderContentsResponse(it, token, folder, folders) }
             }
             SoulseekCodec.QUEUE_UPLOAD -> enqueue(connection, SoulseekCodec.parseFilePath(frame))
@@ -198,7 +198,7 @@ internal class SoulseekPeerHub(
         val denial = when {
             policy.isBlocked(peer) || policy.isBot(peer) -> "Banned"
             entry == null -> "File not shared."
-            (dailyBytes[peer.lowercase()] ?: 0L) + entry.size > DAILY_BYTES_PER_PEER -> "Too many megabytes"
+            dailyBytes.of(peer) + entry.size > DAILY_BYTES_PER_PEER -> "Too many megabytes"
             else -> null
         }
         if (denial != null) {
@@ -286,7 +286,7 @@ internal class SoulseekPeerHub(
             }
             val seconds = ((System.nanoTime() - started) / 1_000_000_000.0).coerceAtLeast(0.001)
             runCatching { session.send { SoulseekCodec.writeSendUploadSpeed(it, (sent / seconds).toInt()) } }
-            dailyBytes.merge(item.peer.lowercase(), sent, Long::plus)
+            dailyBytes.add(item.peer, sent)
             val firstTime = servedPeers.add(item.peer.lowercase())
             state.updateStats {
                 it.copy(

@@ -127,17 +127,20 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
 
     override suspend fun cancelImport(username: String) {
         select(username)
-        dao.importFor(username)?.let { entity ->
-            dao.upsertImport(entity.copy(state = LastFmHistoryImportEngine.STATE_CANCELLED, updatedAtEpochMs = now()))
-        }
         scheduler.cancel(username)
         notifications.dismiss(username)
+        // A page that is being saved would otherwise write "downloading" over it.
+        engine.afterRuns {
+            dao.importFor(username)?.let { entity ->
+                dao.upsertImport(entity.copy(state = LastFmHistoryImportEngine.STATE_CANCELLED, updatedAtEpochMs = now()))
+            }
+        }
     }
 
     override suspend fun restartImport(username: String, networkPolicy: LastFmImportNetworkPolicy) {
         val connected = requireConnected(username)
         scheduler.cancel(connected)
-        archive.delete(connected)
+        engine.afterRuns { archive.delete(connected) }
         select(connected)
         scheduler.enqueueFull(connected, networkPolicy, estimates[connected.lowercase()]?.estimatedStoredBytes)
     }
@@ -164,7 +167,7 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
     override suspend fun deleteHistory(username: String) {
         scheduler.cancel(username)
         notifications.dismiss(username)
-        archive.delete(username)
+        engine.afterRuns { archive.delete(username) }
         estimates.remove(username.lowercase())
         select(username)
         _importState.value = LastFmHistoryImportState.NotDownloaded

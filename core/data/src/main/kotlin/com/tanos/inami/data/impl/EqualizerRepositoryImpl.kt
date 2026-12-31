@@ -8,6 +8,7 @@ import com.tanos.inami.database.EqualizerDao
 import com.tanos.inami.database.EqualizerPresetEntity
 import com.tanos.inami.model.BUILTIN_FLAT_EQUALIZER_ID
 import com.tanos.inami.model.BuiltInEqualizerPresets
+import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.EqualizerAssignment
 import com.tanos.inami.model.EqualizerAssignmentTargetType
 import com.tanos.inami.model.EqualizerPreset
@@ -20,6 +21,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -28,6 +31,7 @@ internal class EqualizerRepositoryImpl @Inject constructor(
     private val dao: EqualizerDao,
     private val settingsRepository: SettingsRepository,
 ) : EqualizerRepository {
+    private val changing = Mutex()
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -55,14 +59,19 @@ internal class EqualizerRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setEnabled(enabled: Boolean) {
-        val settings = settingsRepository.observeSettings().first().equalizer
-        settingsRepository.setEqualizer(settings.copy(enabled = enabled))
+        change { it.copy(enabled = enabled) }
     }
 
     override suspend fun activatePreset(id: String) {
         require(presets.first().any { it.id == id }) { "Unknown equalizer preset: $id" }
-        val settings = settingsRepository.observeSettings().first().equalizer
-        settingsRepository.setEqualizer(settings.copy(activePresetId = id))
+        change { it.copy(activePresetId = id) }
+    }
+
+    /** One at a time: two changes that read the same old settings would undo each other. */
+    private suspend fun change(update: (EqualizerAppSettings) -> EqualizerAppSettings) = changing.withLock {
+        val current = settingsRepository.observeSettings().first().equalizer
+        val updated = update(current)
+        if (updated != current) settingsRepository.setEqualizer(updated)
     }
 
     override suspend fun savePreset(preset: EqualizerPreset, source: EqualizerPresetSource) {
@@ -104,10 +113,7 @@ internal class EqualizerRepositoryImpl @Inject constructor(
 
     override suspend fun deletePreset(id: String) {
         require(BuiltInEqualizerPresets.find(id) == null) { "Built-in presets are immutable" }
-        val settings = settingsRepository.observeSettings().first().equalizer
-        if (settings.activePresetId == id) {
-            settingsRepository.setEqualizer(settings.copy(activePresetId = BUILTIN_FLAT_EQUALIZER_ID))
-        }
+        change { if (it.activePresetId == id) it.copy(activePresetId = BUILTIN_FLAT_EQUALIZER_ID) else it }
         dao.deletePresetAndAssignments(id)
     }
 

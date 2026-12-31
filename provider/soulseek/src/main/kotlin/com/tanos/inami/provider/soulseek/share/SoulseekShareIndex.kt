@@ -481,6 +481,7 @@ internal class SoulseekShareIndex @Inject constructor(
             val cursor = runCatching { resolver.query(children, PROJECTION, null, null, null) }.getOrNull() ?: continue
             readable = true
             val folderFiles = ArrayList<ShareEntry>()
+            val subfolders = ArrayList<Pair<String, String>>()
             var hidden = false
             cursor.use {
                 while (it.moveToNext()) {
@@ -489,7 +490,7 @@ internal class SoulseekShareIndex @Inject constructor(
                     if (name == NO_MEDIA) hidden = true
                     if (name.startsWith('.')) continue
                     if (it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        stack.add(id to "$virtual\\${sanitize(name)}")
+                        subfolders += id to "$virtual\\${sanitize(name)}"
                     } else if (name.substringAfterLast('.', "").lowercase() in ShareQuality.AUDIO_EXTENSIONS) {
                         val size = if (it.isNull(3)) 0L else it.getLong(3)
                         if (size > 0L) {
@@ -504,6 +505,7 @@ internal class SoulseekShareIndex @Inject constructor(
             }
             if (!hidden) {
                 into += folderFiles
+                stack.addAll(subfolders)
                 progress(into.size)
             }
         }

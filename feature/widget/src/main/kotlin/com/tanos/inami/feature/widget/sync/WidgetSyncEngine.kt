@@ -86,6 +86,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.tanos.inami.common.InamiResult
 
 @Singleton
 class WidgetSyncEngine @Inject constructor(
@@ -248,7 +249,12 @@ class WidgetSyncEngine @Inject constructor(
         if (lyrics == Lyrics.None && lyricLoadsAttempted.add(songId)) {
             val snapshot = live.value
             scope.launch {
-                runSafely("lyrics") { lyricsRepository.load(songId, snapshot.title, snapshot.artist, snapshot.album) }
+                var failed = true
+                runSafely("lyrics") {
+                    failed = lyricsRepository.load(songId, snapshot.title, snapshot.artist, snapshot.album) is InamiResult.Error
+                }
+                // Without a connection, for example: asked again when the song plays the next time.
+                if (failed) lyricLoadsAttempted.remove(songId)
             }
         }
     }

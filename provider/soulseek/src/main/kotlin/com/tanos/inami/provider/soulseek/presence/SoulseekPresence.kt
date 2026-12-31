@@ -36,6 +36,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
+import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekLoginException
+import kotlinx.coroutines.flow.first
 
 enum class PresencePhase { SIGNED_OUT, LOCKED, OFFLINE, CONNECTING, ONLINE, ELSEWHERE }
 
@@ -121,8 +123,10 @@ internal class SoulseekPresence @Inject constructor(
     private suspend fun holdOnline() {
         var backoff = INITIAL_BACKOFF_MS
         while (true) {
+            val saves = credentials.saves.value
             val login = credentials.get() ?: return
             phaseFlow.value = PresencePhase.CONNECTING
+            var loginIsWrong = false
             try {
                 coroutineScopeOnline(login.username, login.password)
             } catch (cancelled: CancellationException) {
@@ -134,8 +138,17 @@ internal class SoulseekPresence @Inject constructor(
                     return
                 }
                 Log.i(TAG, "presence dropped: ${error.message}")
+                loginIsWrong = error.saysLoginIsWrong()
             } catch (error: Exception) {
                 Log.i(TAG, "presence failed: ${error.message}")
+                loginIsWrong = error.saysLoginIsWrong()
+            }
+            if (loginIsWrong) {
+                // Asking again with the same login only looks like an attack to the server.
+                phaseFlow.value = PresencePhase.OFFLINE
+                credentials.saves.first { it != saves }
+                backoff = INITIAL_BACKOFF_MS
+                continue
             }
             if (phaseFlow.value == PresencePhase.ONLINE) backoff = INITIAL_BACKOFF_MS
             phaseFlow.value = PresencePhase.CONNECTING
@@ -143,6 +156,9 @@ internal class SoulseekPresence @Inject constructor(
             backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF_MS)
         }
     }
+
+    private fun Throwable.saysLoginIsWrong(): Boolean =
+        generateSequence(this) { it.cause }.any { it is SoulseekLoginException && it.loginIsWrong }
 
     private suspend fun coroutineScopeOnline(username: String, password: String) = kotlinx.coroutines.coroutineScope {
         var wishlistJob: kotlinx.coroutines.Job? = null

@@ -281,7 +281,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 if (downloadId in cancellations) return@withContext cancelled()
                 // Asked again: the user may have picked another folder while the song was loading.
                 val destTreeUri = downloadFolder.usableFolder(inputData.getString(KEY_DEST_TREE)) ?: return@withContext noFolder()
-                val libraryUri = when (val publish = copyIntoTree(destTreeUri, cacheFile, format)) {
+                val libraryUri = when (val publish = copyIntoTree(destTreeUri, cacheFile)) {
                     is PublishResult.Success -> publish.uri
                     is PublishResult.Failure -> return@withContext fail(
                         publish.reason,
@@ -311,7 +311,7 @@ internal class DownloadWorker @AssistedInject constructor(
     }
 
     /** Publishes [cacheFile] into [treeUri] without exposing a partial or overwritten final file. */
-    private fun copyIntoTree(treeUri: String, cacheFile: File, format: DownloadFormat): PublishResult {
+    private fun copyIntoTree(treeUri: String, cacheFile: File): PublishResult {
         val tree = runCatching { DocumentFile.fromTreeUri(appContext, Uri.parse(treeUri)) }.getOrNull()
             ?: return PublishResult.Failure(
                 "The download folder is no longer available.",
@@ -342,12 +342,11 @@ internal class DownloadWorker @AssistedInject constructor(
             )
         }
 
-        val mime = if (format == DownloadFormat.FLAC) "audio/flac" else "audio/mpeg"
         val temporaryName = ".inami-${id}.part"
         runCatching { tree.findFile(temporaryName)?.delete() }
         var temporary: DocumentFile? = null
         return try {
-            temporary = tree.createFile(mime, temporaryName)
+            temporary = tree.createFile(PART_FILE_TYPE, temporaryName)
                 ?: return PublishResult.Failure(
                     "The destination refused to create a temporary file.",
                     DownloadFailureKind.DESTINATION_PERMISSION,
@@ -450,6 +449,7 @@ internal class DownloadWorker @AssistedInject constructor(
         Log.e(TAG, "Download $id failed: ${ProviderDiagnostics.redact(reason).take(MAX_FAILURE_LENGTH)}")
         val safeReason = ProviderDiagnostics.redact(shownFailure(reason, kind)).take(MAX_FAILURE_LENGTH)
         telemetry.record("download", "failed:${kind.name}")
+        cancellations.fail(downloadId, DownloadFailure(safeReason, kind, recoveryAction, System.currentTimeMillis()))
         // Reported as success with a failure payload: a FAILED request would also fail every download queued
         // behind it in the same lane, and those would show no reason at all.
         return Result.success(
@@ -506,6 +506,8 @@ internal class DownloadWorker @AssistedInject constructor(
         const val KEY_FAILURE_KIND = "failure_kind"
         const val KEY_RECOVERY_ACTION = "recovery_action"
 
+        /** With an audio type the folder adds its own ending, and a part that is left behind shows up as a song. */
+        private const val PART_FILE_TYPE = "application/octet-stream"
         private const val MIN_FREE_BYTES = 50L * 1024 * 1024
         private const val UNKNOWN_TOTAL_BYTES = -1L
         private const val MAX_PROGRESS_LINE_LENGTH = 240

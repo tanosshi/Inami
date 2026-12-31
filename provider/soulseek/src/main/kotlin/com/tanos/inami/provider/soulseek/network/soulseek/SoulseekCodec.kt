@@ -832,4 +832,7 @@ internal object SoulseekCodec {
     private val AUDIO_EXTENSIONS = setOf("aac", "flac", "m4a", "mp3", "ogg", "opus", "wav", "wma")
 }
 
-class SoulseekLoginException(message: String) : Exception(message)
+class SoulseekLoginException(message: String) : Exception(message) {
+    /** False when the server turned everybody down, for example because it is full. */
+    val loginIsWrong: Boolean = listOf("INVALIDPASS", "INVALIDUSERNAME").any { message.contains(it, ignoreCase = true) }
+}

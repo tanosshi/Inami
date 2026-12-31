@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -322,9 +322,9 @@ internal fun NewReleaseSheet(
                         FilledTonalButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Try again") }
                     }
                 }
-                else -> items(state.tracks, key = { "${it.position}:${it.title}" }) { track ->
-                    val first = track == state.tracks.first()
-                    val last = track == state.tracks.last()
+                else -> itemsIndexed(state.tracks, key = { index, _ -> "track$index" }) { index, track ->
+                    val first = index == 0
+                    val last = index == state.tracks.lastIndex
                     val resolving = state.resolvingTitle == track.title
                     Surface(
                         onClick = {

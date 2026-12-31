@@ -47,6 +47,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import com.tanos.inami.model.DownloadFailureKind
+import com.tanos.inami.data.work.DownloadFailure
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -179,6 +181,26 @@ class DownloadFolderTest {
         repository.cancel(ids.take(2))
         val states = repository.observeAllDownloads().first().associate { it.id to it.state }
         assertEquals(listOf(DownloadState.Cancelled, DownloadState.Cancelled, DownloadState.Queued), ids.map(states::get))
+    }
+
+    @Test
+    fun `paused and failed songs stay in the list after Android forgot their work`() = runBlocking {
+        val repository = repository()
+        val (paused, failed, gone) = listOf("a", "b", "c").map { repository.enqueue(request(it)) }
+        repository.pause(paused)
+        cancellations.fail(failed, DownloadFailure("No connection", DownloadFailureKind.NETWORK))
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        WorkManager.getInstance(context).pruneWork().result.get()
+
+        val states = repository.observeAllDownloads().first().associate { it.id to it.state }
+        assertEquals(DownloadState.Paused, states[paused])
+        assertEquals("No connection", (states[failed] as DownloadState.Failed).reason)
+        assertNull(states[gone])
+
+        assertEquals(1, repository.retryFailed())
+        repository.resume(paused)
+        val again = repository.observeAllDownloads().first().associate { it.id to it.state }
+        assertEquals(mapOf(paused to DownloadState.Queued, failed to DownloadState.Queued), again)
     }
 
     @Test

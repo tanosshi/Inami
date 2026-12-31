@@ -73,6 +73,7 @@ import com.tanos.inami.designsystem.theme.badgeShape
 import com.tanos.inami.designsystem.theme.cardShapes
 import com.tanos.inami.designsystem.theme.partShape
 import com.tanos.inami.feature.shell.R
+import com.tanos.inami.feature.shell.settings.openSafely
 import com.tanos.inami.model.CornerPart
 import kotlinx.coroutines.launch
 
@@ -244,7 +245,7 @@ internal fun AutoEqSheet(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    onClick = { haptic.quickClick(); uriHandler.openUri(AUTO_EQ_SITE) },
+                    onClick = { haptic.quickClick(); uriHandler.openSafely(AUTO_EQ_SITE) },
                     shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.settings_open_autoeq_app)) }
             }
