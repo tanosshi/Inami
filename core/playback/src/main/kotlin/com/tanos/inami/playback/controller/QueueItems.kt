@@ -48,6 +48,7 @@ internal fun MediaItem.toRemoteTrack(): RemoteTrack? {
         sourceUrl = sourceUrl,
         title = mediaMetadata.title?.toString().orEmpty(),
         artist = mediaMetadata.artist?.toString(),
+        durationMs = MediaItemMapper.wantedDurationMsOf(this),
         thumbnailUrl = mediaMetadata.artworkUri?.toString(),
         backend = backend,
     )
@@ -96,6 +97,7 @@ internal fun RecommendationCandidate.toPendingSpec(): MediaItemSpec {
         uri = watchUrl,
         title = title,
         artist = artists.joinToString().ifBlank { "Unknown artist" },
+        durationMs = durationMs ?: 0L,
         artworkUri = artworkUrl,
         source = SongSource.STREAM,
         sourceUrl = watchUrl,

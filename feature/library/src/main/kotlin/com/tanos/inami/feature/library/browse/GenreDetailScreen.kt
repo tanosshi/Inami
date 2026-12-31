@@ -213,19 +213,17 @@ class GenreDetailViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GenreOnlineSections())
 
     fun play(track: LastFmTrackPlayCount) {
-        if (resolvingKey.value != null) return
-        resolvingKey.value = track.key()
+        val key = track.key()
+        resolvingKey.value = key
         viewModelScope.launch {
             try {
-                when (val result = bridge.launch(track.name, track.artist)) {
+                when (val result = bridge.launch(track.name, track.artist, artworkUri = track.artworkUrl)) {
                     is LastFmLaunchResult.Local -> eventChannel.send(GenreDetailEvent.PlayLocal(result.songId))
-                    LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.Streaming, LastFmLaunchResult.Superseded -> Unit
                     LastFmLaunchResult.NotInLibrary -> eventChannel.send(GenreDetailEvent.Message(notInLibraryMessage(track.name)))
-                    LastFmLaunchResult.NotFound -> eventChannel.send(GenreDetailEvent.Message("Couldn't find \"${track.name}\" to play"))
-                    LastFmLaunchResult.Failed -> eventChannel.send(GenreDetailEvent.Message("Couldn't start \"${track.name}\""))
                 }
             } finally {
-                resolvingKey.value = null
+                resolvingKey.compareAndSet(key, null)
             }
         }
     }
@@ -491,7 +489,6 @@ private fun LazyListScope.onlineRows(
         OnlineTrackRow(
             track = track,
             resolving = resolvingKey == track.key(),
-            enabled = resolvingKey == null,
             showPlays = showPlays,
             onClick = { onPlay(track) },
             modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
@@ -504,7 +501,6 @@ private fun LazyListScope.onlineRows(
 private fun OnlineTrackRow(
     track: LastFmTrackPlayCount,
     resolving: Boolean,
-    enabled: Boolean,
     showPlays: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -513,7 +509,7 @@ private fun OnlineTrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, role = Role.Button) {
+            .clickable(role = Role.Button) {
                 haptic.quickClick()
                 onClick()
             }

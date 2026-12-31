@@ -1,30 +1,35 @@
 package com.tanos.inami.feature.library.lastfm
 
-import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.OnlineLookup
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.StreamingRepository
-import com.tanos.inami.data.findRecording
-import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 sealed interface LastFmLaunchResult {
     data class Local(val songId: Long) : LastFmLaunchResult
+
+    /** The player has the song and shows how it goes from here, also when no source has it. */
     data object Streaming : LastFmLaunchResult
-    data object NotFound : LastFmLaunchResult
 
     /** Not in the library, and this build can't play songs from online. */
     data object NotInLibrary : LastFmLaunchResult
-    data object Failed : LastFmLaunchResult
+
+    /** Another song was tapped while this one was looked up. */
+    data object Superseded : LastFmLaunchResult
 }
 
 fun notInLibraryMessage(title: String): String = "“$title” isn't in your library"
@@ -42,48 +47,49 @@ class LastFmLibraryBridge @Inject constructor(
     private val localMatches = ConcurrentHashMap<String, LocalMatch>()
     private val lookups = Semaphore(MAX_PARALLEL_LOOKUPS)
 
-    suspend fun launch(title: String, artist: String, durationMs: Long = 0L): LastFmLaunchResult = try {
+    private val launches = AtomicLong()
+
+    suspend fun launch(
+        title: String,
+        artist: String,
+        durationMs: Long = 0L,
+        artworkUri: String? = null,
+        album: String = "",
+    ): LastFmLaunchResult {
+        val launch = launches.incrementAndGet()
         val local = findLocal(title, artist, LOCAL_PLAY_MINIMUM)
-        if (local != null) {
-            LastFmLaunchResult.Local(local.id)
-        } else if (!streamingRepository.isAvailable) {
-            LastFmLaunchResult.NotInLibrary
-        } else {
-            val online = findOnline(title, artist, durationMs)
-            if (online == null) {
-                LastFmLaunchResult.NotFound
-            } else {
-                when (val spec = streamingRepository.resolveToSpec(online)) {
-                    is InamiResult.Success -> {
-                        playerController.setQueue(listOf(spec.data.copy(title = title, artist = artist)), startIndex = 0)
-                        playerController.play()
-                        LastFmLaunchResult.Streaming
-                    }
-                    else -> LastFmLaunchResult.Failed
-                }
+        return when {
+            launches.get() != launch -> LastFmLaunchResult.Superseded
+            local != null -> LastFmLaunchResult.Local(local.id)
+            !streamingRepository.isAvailable -> LastFmLaunchResult.NotInLibrary
+            else -> {
+                playerController.setPendingStreamQueue(
+                    items = listOf(OnlineLookup.spec(title, artist, album, artworkUri, durationMs)),
+                    startIndex = 0,
+                )
+                LastFmLaunchResult.Streaming
             }
         }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        LastFmLaunchResult.Failed
     }
 
     /**
      * Library covers for scrobbles whose title and artist are a near-exact (≥95 %) match, keyed by [coverKey].
      * Results, including misses, are remembered for the session so repeated feeds cost nothing.
      */
-    suspend fun localCovers(tracks: Collection<Pair<String, String>>): Map<String, String> {
-        val result = HashMap<String, String>()
-        tracks.distinctBy { (artist, title) -> coverKey(artist, title) }.forEach { (artist, title) ->
-            val key = coverKey(artist, title)
-            val match = localMatches[key] ?: lookups.withPermit {
-                val song = findLocal(title, artist, COVER_MINIMUM)
-                LocalMatch(song?.id, song?.artworkUri?.takeIf(String::isNotBlank)).also { localMatches[key] = it }
+    suspend fun localCovers(tracks: Collection<Pair<String, String>>): Map<String, String> = coroutineScope {
+        tracks.associateBy { (artist, title) -> coverKey(artist, title) }
+            .map { (key, track) ->
+                async {
+                    val match = localMatches[key] ?: lookups.withPermit {
+                        val song = findLocal(title = track.second, artist = track.first, COVER_MINIMUM)
+                        LocalMatch(song?.id, song?.artworkUri?.takeIf(String::isNotBlank)).also { localMatches[key] = it }
+                    }
+                    match.artworkUri?.let { key to it }
+                }
             }
-            match.artworkUri?.let { result[key] = it }
-        }
-        return result
+            .awaitAll()
+            .filterNotNull()
+            .toMap()
     }
 
     /** Library songs for scrobbles, in order, skipping anything not in the library. */
@@ -104,14 +110,6 @@ class LastFmLibraryBridge @Inject constructor(
             .maxByOrNull { it.second }
             ?.first
     }
-
-    private suspend fun findOnline(title: String, artist: String, durationMs: Long): RemoteTrack? =
-        streamingRepository.findRecording(
-            title = title,
-            artist = artist,
-            durationMs = durationMs,
-            queries = listOf("$artist $title", "$artist $title official audio"),
-        )
 
     private class LocalMatch(val songId: Long?, val artworkUri: String?)
 

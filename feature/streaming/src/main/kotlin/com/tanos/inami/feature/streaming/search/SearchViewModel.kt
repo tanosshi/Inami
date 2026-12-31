@@ -807,11 +807,11 @@ class SearchViewModel @Inject constructor(
         val job = viewModelScope.launch {
             val playbackSettings = async { settingsRepository.observeSettings().first() }
             
-            val pendingQueue = autoPlay && queue != null && queue.size > 1
-            if (pendingQueue) {
-                val start = queue.indexOfFirst { it.sourceId == track.sourceId }.coerceAtLeast(0)
+            if (autoPlay) {
+                val songs = queue ?: listOf(track)
+                val start = songs.indexOfFirst { it.sourceId == track.sourceId }.coerceAtLeast(0)
                 playerController.setPendingStreamQueue(
-                    items = queue.map { it.toPendingStreamSpec() },
+                    items = songs.map { it.toPendingStreamSpec() },
                     startIndex = start,
                 )
             }
@@ -849,10 +849,8 @@ class SearchViewModel @Inject constructor(
                         )
                         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
                         if (autoPlay) {
-                            // With the search queue already loaded, the player has usually resolved and started this song itself;
-                            // replacing the whole queue with the seed would restart it and drop the other results.
-                            if (pendingQueue) playerController.replaceCurrentIfStream(track.sourceId, spec)
-                            else playerController.setRadioSeed(spec)
+                            // The queue is already loaded and the player has usually started this song itself.
+                            playerController.replaceCurrentIfStream(track.sourceId, spec)
                             playerController.play()
                             val (radioEnabled, page) = radio?.await()
                                 ?: songRadio(playbackSettings.await(), seed.playedAs(spec))
@@ -875,7 +873,9 @@ class SearchViewModel @Inject constructor(
                         radio?.cancel()
                         activityStatus.value =
                             "Resolution failed for \"${track.title}\": ${result.throwable.detailedReason()}"
-                        message.value = "Couldn't play \"${track.title}\". ${result.throwable.streamFailureMessage()}"
+                        if (!isPlayerPlaying(track)) {
+                            message.value = "Couldn't play \"${track.title}\". ${result.throwable.streamFailureMessage()}"
+                        }
                     }
 
                     InamiResult.Loading -> Unit
@@ -902,6 +902,13 @@ class SearchViewModel @Inject constructor(
         (settings.queueEnd == QueueEnd.SIMILAR) to
             if (settings.queueEnd == QueueEnd.SIMILAR) recommendationRepository.startSongRadio(seed) else null
 
+    /** The player looks a queued song up on its own, so it can have the song playing after this screen's lookup failed. */
+    private fun isPlayerPlaying(track: RemoteTrack): Boolean {
+        val playback = playerController.state.value
+        val mediaId = track.sourceId.toLongOrNull() ?: track.sourceId.hashCode().toLong()
+        return playback.isPlaying && playback.currentSong?.id == mediaId
+    }
+
     private fun RecommendationSeed.playedAs(spec: MediaItemSpec): RecommendationSeed {
         val playedUrl = spec.sourceUrl ?: return this
         val playedVideoId = youtubeVideoIdOf(playedUrl) ?: return this
@@ -926,6 +933,7 @@ class SearchViewModel @Inject constructor(
             source = SongSource.STREAM,
             sourceUrl = sourceUrl,
             sourceBackend = backend.name,
+            durationMs = durationMs,
             metadataPolished = namedByCatalog,
         )
 

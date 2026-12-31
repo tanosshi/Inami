@@ -325,6 +325,7 @@ class RemotePlayerControllerTest {
         player.setRadioSeed(spec(1))
         player.awaitCommands()
         assertTrue(transport.calls.isEmpty())
+        assertEquals(listOf(RemoteErrorCode.INVALID_REQUEST), errors.toList())
 
         host.online = false
         transport.calls.clear()
@@ -334,7 +335,7 @@ class RemotePlayerControllerTest {
         player.awaitCommands()
 
         assertTrue(transport.calls.isEmpty())
-        assertEquals(List(3) { RemoteErrorCode.HOST_OFFLINE }, errors.toList())
+        assertEquals(List(3) { RemoteErrorCode.HOST_OFFLINE }, errors.drop(1))
     }
 
     @Test

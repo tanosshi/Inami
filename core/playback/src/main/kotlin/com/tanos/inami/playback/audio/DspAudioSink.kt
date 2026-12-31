@@ -7,6 +7,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
@@ -36,6 +37,8 @@ internal interface OutputRatePolicy {
  *
  * [delegate] changes speed and pitch for 16-bit PCM only and silently ignores them for anything deeper, so
  * while either is off normal the stream is narrowed to 16 bits with dither and resampling stands aside.
+ * It also keeps scaling its clock by what [stretcher] did last, even for sound that no longer passes through it, so
+ * [stretcher] is cleared as soon as such sound starts.
  *
  * Long silence is left out before all of that, see [SilenceSkipper]. [delegate] never hears about it and
  * keeps its own clock.
@@ -48,6 +51,7 @@ internal class DspAudioSink(
     private val reporter: PipelineReporter? = null,
     private val routeSignature: (() -> Long)? = null,
     private val pauseFade: PauseFade? = null,
+    private val stretcher: SonicAudioProcessor? = null,
 ) : ForwardingAudioSink(delegate) {
     private val levelMeter = PlayheadLevelMeter()
     private var processingEnabled = false
@@ -70,6 +74,7 @@ internal class DspAudioSink(
     private var listener: AudioSink.Listener? = null
     private var requestedParameters = PlaybackParameters.DEFAULT
     private var parametersPending = false
+    private var delegateCanStretch = false
     private var stretchOutput: ByteBuffer = EMPTY
     private val stretchQuantizer = PcmSampleQuantizer()
     private var configured: Configured? = null
@@ -122,6 +127,8 @@ internal class DspAudioSink(
             channelCount = inputFormat.channelCount.takeIf { it > 0 },
         )
         super.configure(delegateFormat, specifiedBufferSize, outputChannels)
+        delegateCanStretch = MimeTypes.AUDIO_RAW == delegateFormat.sampleMimeType &&
+            delegateFormat.pcmEncoding == C.ENCODING_PCM_16BIT
         // The delegate falls back to normal speed whenever it meets a format it cannot stretch.
         if (super.getPlaybackParameters() != requestedParameters) super.setPlaybackParameters(requestedParameters)
         parametersPending = false
@@ -210,7 +217,7 @@ internal class DspAudioSink(
 
     override fun setListener(listener: AudioSink.Listener) {
         this.listener = listener
-        super.setListener(SinkListener(listener))
+        super.setListener(SinkListener(listener, ::onDelegateFormatApplied))
     }
 
     /** The delegate's own silence processor stays off: it only handles 16-bit sound and cuts musical pauses. */
@@ -440,6 +447,11 @@ internal class DspAudioSink(
         if (position != AudioSink.CURRENT_POSITION_NOT_SET) levelMeter.publishUpTo(position, activeReporter)
     }
 
+    /** Not earlier: until the delegate has played out the stretched sound, its clock still needs the old speed. */
+    private fun onDelegateFormatApplied() {
+        if (!delegateCanStretch) stretcher?.reset()
+    }
+
     private fun clearPending() {
         pendingOutput = null
         pendingInput = null
@@ -461,9 +473,13 @@ internal class DspAudioSink(
 
     /**
      * Passes everything on except the delegate's silence setting, which is always off and would make the player forget
-     * its own. Written out because Kotlin's delegation leaves out the default methods of a Java interface.
+     * its own. The delegate reports it whenever a new format takes effect, which is what [onFormatApplied] is for.
+     * Written out because Kotlin's delegation leaves out the default methods of a Java interface.
      */
-    private class SinkListener(private val target: AudioSink.Listener) : AudioSink.Listener {
+    private class SinkListener(
+        private val target: AudioSink.Listener,
+        private val onFormatApplied: () -> Unit,
+    ) : AudioSink.Listener {
         override fun onPositionDiscontinuity() = target.onPositionDiscontinuity()
 
         override fun onPositionAdvancing(playoutStartSystemTimeMs: Long) = target.onPositionAdvancing(playoutStartSystemTimeMs)
@@ -471,7 +487,7 @@ internal class DspAudioSink(
         override fun onUnderrun(bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) =
             target.onUnderrun(bufferSize, bufferSizeMs, elapsedSinceLastFeedMs)
 
-        override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) = Unit
+        override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) = onFormatApplied()
 
         override fun onOffloadBufferEmptying() = target.onOffloadBufferEmptying()
 

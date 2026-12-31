@@ -145,18 +145,16 @@ class LastFmHomeViewModel @Inject constructor(
         viewModelScope.launch { lastFmRepository.await().refreshHomeFeed(force = true) }
     }
 
-    fun play(title: String, artist: String, durationMs: Long = 0L) {
+    fun play(title: String, artist: String, durationMs: Long = 0L, artworkUri: String? = null) {
         val key = "$artist|$title"
         if (key in resolving.value) return
         viewModelScope.launch {
             resolving.update { it + key }
             try {
-                when (val result = bridge.launch(title, artist, durationMs)) {
+                when (val result = bridge.launch(title, artist, durationMs, artworkUri)) {
                     is LastFmLaunchResult.Local -> events.send(LastFmHomeEvent.PlayLocal(result.songId))
-                    LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.Streaming, LastFmLaunchResult.Superseded -> Unit
                     LastFmLaunchResult.NotInLibrary -> events.send(LastFmHomeEvent.Message(notInLibraryMessage(title)))
-                    LastFmLaunchResult.NotFound -> events.send(LastFmHomeEvent.Message("Couldn't find \"$title\" to play"))
-                    LastFmLaunchResult.Failed -> events.send(LastFmHomeEvent.Message("Couldn't start \"$title\""))
                 }
             } finally {
                 resolving.update { it - key }

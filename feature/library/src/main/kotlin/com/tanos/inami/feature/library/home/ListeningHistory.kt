@@ -331,19 +331,16 @@ class ListeningHistoryViewModel @Inject constructor(
 
     /** Plays a scrobble: the library copy when there is one, otherwise an online stream. */
     fun playLastFm(entry: HistoryEntryUi) {
-        if (resolvingKey.value != null) return
         resolvingKey.value = entry.stableKey
         viewModelScope.launch {
             try {
-                when (val result = bridge.launch(entry.title, entry.artist)) {
+                when (val result = bridge.launch(entry.title, entry.artist, artworkUri = entry.artwork, album = entry.album.orEmpty())) {
                     is LastFmLaunchResult.Local -> playEvents.send(result.songId)
-                    LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.Streaming, LastFmLaunchResult.Superseded -> Unit
                     LastFmLaunchResult.NotInLibrary -> userMessage.value = notInLibraryMessage(entry.title)
-                    LastFmLaunchResult.NotFound -> userMessage.value = "Couldn't find \"${entry.title}\" to play"
-                    LastFmLaunchResult.Failed -> userMessage.value = "Couldn't start \"${entry.title}\""
                 }
             } finally {
-                resolvingKey.value = null
+                resolvingKey.compareAndSet(entry.stableKey, null)
             }
         }
     }

@@ -583,19 +583,17 @@ class FavouritesViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LastFmLovedState())
 
     fun playLoved(track: LastFmTrackPlayCount) {
-        if (resolvingKey.value != null) return
-        resolvingKey.value = lovedKey(track)
+        val key = lovedKey(track)
+        resolvingKey.value = key
         viewModelScope.launch {
             try {
-                when (val result = bridge.launch(track.name, track.artist)) {
+                when (val result = bridge.launch(track.name, track.artist, artworkUri = track.artworkUrl)) {
                     is LastFmLaunchResult.Local -> eventChannel.send(FavouritesEvent.PlayLocal(result.songId))
-                    LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.Streaming, LastFmLaunchResult.Superseded -> Unit
                     LastFmLaunchResult.NotInLibrary -> eventChannel.send(FavouritesEvent.Message(notInLibraryMessage(track.name)))
-                    LastFmLaunchResult.NotFound -> eventChannel.send(FavouritesEvent.Message("Couldn't find \"${track.name}\" to play"))
-                    LastFmLaunchResult.Failed -> eventChannel.send(FavouritesEvent.Message("Couldn't start \"${track.name}\""))
                 }
             } finally {
-                resolvingKey.value = null
+                resolvingKey.compareAndSet(key, null)
             }
         }
     }

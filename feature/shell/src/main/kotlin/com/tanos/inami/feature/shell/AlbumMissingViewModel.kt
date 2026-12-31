@@ -8,7 +8,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.OnlineLookup
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.toQueuedSpec
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.findRecording
@@ -133,11 +135,10 @@ class AlbumMissingViewModel @Inject constructor(
     }
 
     fun play(track: CatalogTrack) {
-        launchTrackAction(track) { remote ->
-            val spec = resolvedSpec(track, remote) ?: return@launchTrackAction
-            playerController.setQueue(listOf(spec), startIndex = 0)
-            playerController.play()
-        }
+        val known = state.value.streamMatches[track.title.catalogKey()]?.enrichedBy(track)
+        val spec = known?.toQueuedSpec()
+            ?: OnlineLookup.spec(track.title, track.artist, currentAlbum, durationMs = track.durationMs)
+        playerController.setPendingStreamQueue(listOf(spec), startIndex = 0)
     }
 
     fun playNext(track: CatalogTrack) {

@@ -49,7 +49,7 @@ import com.tanos.inami.model.LastFmSimilarTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 
 class LastFmHomeActions(
-    val onPlay: (title: String, artist: String, durationMs: Long) -> Unit,
+    val onPlay: (title: String, artist: String, durationMs: Long, artworkUri: String?) -> Unit,
     val onOpenArtist: (name: String) -> Unit,
     val onRefresh: () -> Unit,
 )
@@ -104,7 +104,7 @@ internal fun LastFmTopTracksRow(
                 caption = if (track.playCount > 0) countOf(track.playCount, "play") else null,
                 rank = if (ranked) index + 1 else null,
                 loading = "${track.artist}|${track.name}" in resolving,
-                onClick = { actions.onPlay(track.name, track.artist, 0L) },
+                onClick = { actions.onPlay(track.name, track.artist, 0L, track.artworkUrl) },
             )
         }
     }
@@ -126,7 +126,7 @@ internal fun LastFmDiscoverRow(
                 fallback = covers[LastFmLibraryBridge.coverKey(track.artist, track.title)],
                 caption = null,
                 loading = "${track.artist}|${track.title}" in resolving,
-                onClick = { actions.onPlay(track.title, track.artist, track.durationMs) },
+                onClick = { actions.onPlay(track.title, track.artist, track.durationMs, track.artworkUrl) },
             )
         }
     }

@@ -17,10 +17,10 @@ import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamedPlaysRepository
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.toQueuedSpec
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
-import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.OnlineRowPurpose
 import com.tanos.inami.feature.library.home.styles.HomeSentenceDeck
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
@@ -707,21 +707,20 @@ class HomeViewModel @Inject constructor(
     }
 
     fun playReleaseTrack(track: NewReleaseTrack) {
-        viewModelScope.launch { playOnlineTrack(track.title, track.artist, track.durationMs) }
+        val cover = releaseSheet.value?.release?.coverUrl
+        viewModelScope.launch { playOnlineTrack(track.title, track.artist, track.durationMs, cover) }
     }
 
-    private suspend fun playOnlineTrack(title: String, artist: String, durationMs: Long) {
+    private suspend fun playOnlineTrack(title: String, artist: String, durationMs: Long, artworkUri: String? = null) {
         val key = onlineSongId(onlineTrackKey(title, artist))
         if (key in resolvingOnline.value) return
         resolvingOnline.update { it + key }
         releaseSheet.update { it?.copy(resolvingTitle = title) }
         try {
-            when (val result = bridge.launch(title, artist, durationMs)) {
+            when (val result = bridge.launch(title, artist, durationMs, artworkUri)) {
                 is LastFmLaunchResult.Local -> events.send(HomeEvent.PlayLocal(result.songId))
-                LastFmLaunchResult.Streaming -> Unit
+                LastFmLaunchResult.Streaming, LastFmLaunchResult.Superseded -> Unit
                 LastFmLaunchResult.NotInLibrary -> events.send(HomeEvent.Message(notInLibraryMessage(title)))
-                LastFmLaunchResult.NotFound -> events.send(HomeEvent.Message("Couldn't find \"$title\" online"))
-                LastFmLaunchResult.Failed -> events.send(HomeEvent.Message("Couldn't start \"$title\""))
             }
         } finally {
             resolvingOnline.update { it - key }
@@ -740,46 +739,12 @@ class HomeViewModel @Inject constructor(
 
     fun playOnline(songId: Long): Boolean {
         val track = uiState.value.onlineTracks[songId] ?: return false
-        if (songId in resolvingOnline.value) return true
-        viewModelScope.launch {
-            resolvingOnline.update { it + songId }
-            try {
-                val direct = track.toRemoteTrack()?.let { remote ->
-                    when (val spec = streamingRepository.resolveToSpec(remote)) {
-                        is InamiResult.Success -> {
-                            playerController.setQueue(
-                                listOf(
-                                    spec.data.copy(
-                                        title = track.title,
-                                        artist = track.artist,
-                                        album = track.album.orEmpty(),
-                                        artworkUri = track.artworkUri ?: spec.data.artworkUri,
-                                        metadataPolished = track.polished || spec.data.metadataPolished,
-                                    ),
-                                ),
-                                startIndex = 0,
-                            )
-                            playerController.play()
-                            true
-                        }
-                        else -> false
-                    }
-                } ?: false
-                if (!direct) {
-                    when (val result = bridge.launch(track.title, track.artist, track.durationMs)) {
-                        is LastFmLaunchResult.Local -> events.send(HomeEvent.PlayLocal(result.songId))
-                        LastFmLaunchResult.Streaming -> Unit
-                        LastFmLaunchResult.NotInLibrary -> events.send(HomeEvent.Message(notInLibraryMessage(track.title)))
-                        LastFmLaunchResult.NotFound -> events.send(HomeEvent.Message("Couldn't find \"${track.title}\" online"))
-                        LastFmLaunchResult.Failed -> events.send(HomeEvent.Message("Couldn't start \"${track.title}\""))
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                events.send(HomeEvent.Message("Couldn't start \"${track.title}\""))
-            } finally {
-                resolvingOnline.update { it - songId }
+        val remote = track.toRemoteTrack()
+        if (remote != null && streamingRepository.isAvailable) {
+            playerController.setPendingStreamQueue(listOf(remote.toQueuedSpec()), startIndex = 0)
+        } else {
+            viewModelScope.launch {
+                playOnlineTrack(track.title, track.artist, track.durationMs, track.artworkUri)
             }
         }
         return true

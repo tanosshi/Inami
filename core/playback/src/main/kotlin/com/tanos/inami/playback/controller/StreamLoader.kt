@@ -151,6 +151,7 @@ internal class StreamLoader(
             mimeType = copy.mimeType,
             sourceUrl = sourceUrl,
             sourceBackend = MediaItemMapper.streamBackendOf(item),
+            durationMs = MediaItemMapper.wantedDurationMsOf(item),
         )
         val cachedItem = MediaItemMapper.fromSpec(spec).let { if (MediaItemMapper.isPolished(item)) it.keepingPolishOf(item) else it }
         if (session.pendingStreamMediaId == item.mediaId) session.pendingStreamMediaId = null
@@ -203,6 +204,7 @@ internal class StreamLoader(
                         sourceUrl = sourceUrl,
                         title = item.mediaMetadata.title?.toString().orEmpty(),
                         artist = item.mediaMetadata.artist?.toString(),
+                        durationMs = MediaItemMapper.wantedDurationMsOf(item),
                         thumbnailUrl = item.mediaMetadata.artworkUri?.toString(),
                         backend = backend,
                     )

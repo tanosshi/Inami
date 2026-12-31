@@ -705,7 +705,8 @@ class StreamingViewModelsTest {
         advanceUntilIdle()
 
         coVerify(exactly = 0) { recommendation.startSongRadio(any(), any()) }
-        verify { player.setRadioSeed(seedSpec) }
+        verify { player.setPendingStreamQueue(match { it.single().id == track.sourceId }, 0) }
+        verify { player.replaceCurrentIfStream(track.sourceId, seedSpec) }
         verify(exactly = 0) { player.appendRadioItems(any()) }
     }
 
@@ -766,7 +767,8 @@ class StreamingViewModelsTest {
         viewModel.play(track)
         runCurrent()
 
-        verify { player.setRadioSeed(seedSpec) }
+        verify { player.setPendingStreamQueue(match { it.single().id == track.sourceId }, 0) }
+        verify { player.replaceCurrentIfStream(track.sourceId, seedSpec) }
         verify { player.play() }
         verify(exactly = 0) { player.appendRadioItems(any()) }
 

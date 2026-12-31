@@ -9,6 +9,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -18,6 +19,7 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.util.EventLogger
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
@@ -251,6 +253,7 @@ class InamiPlayerFactory @Inject constructor(
         }
 
         val pauseFade = PauseFade()
+        val stretcher = SonicAudioProcessor()
         var sink: DspAudioSink? = null
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
@@ -260,6 +263,13 @@ class InamiPlayerFactory @Inject constructor(
             ): AudioSink = DspAudioSink(
                 delegate = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(true)
+                    .setAudioProcessorChain(
+                        DefaultAudioSink.DefaultAudioProcessorChain(
+                            emptyArray(),
+                            SilenceSkippingAudioProcessor(),
+                            stretcher,
+                        ),
+                    )
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioOutputProvider(
                         InamiAudioOutputProvider(
@@ -284,6 +294,7 @@ class InamiPlayerFactory @Inject constructor(
                 ratePolicy = mixerRatePolicy(role),
                 routeSignature = externalAudioOutputCoordinator::routeSignature,
                 pauseFade = pauseFade,
+                stretcher = stretcher,
                 reporter = pipelineReporter(
                     role, pipeline, gainProcessor, volumeNormalizer, equalizerProcessor, shaper, peakGuard,
                 ),

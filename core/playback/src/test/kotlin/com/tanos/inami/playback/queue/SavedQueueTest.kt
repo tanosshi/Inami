@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.playback.controller.toRemoteTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -78,6 +79,29 @@ class SavedQueueTest {
             item("abc", "https://cdn.example/expiring.m4a", SongSource.STREAM, "https://youtube.com/watch?v=abc", "NEWPIPE"),
         )
         assertTrue((entryOf(polished) as QueueEntry.Online).polished)
+    }
+
+    @Test
+    fun `an online song keeps its own length in the queue and across a restore`() {
+        val queued = MediaItemMapper.fromSpec(
+            MediaItemSpec(
+                id = "abc",
+                uri = "https://youtube.com/watch?v=abc",
+                title = "Song",
+                artist = "Artist",
+                source = SongSource.STREAM,
+                sourceUrl = "https://youtube.com/watch?v=abc",
+                sourceBackend = "NEWPIPE",
+                durationMs = 192_000,
+            ),
+        )
+        assertEquals(192_000L, queued.toRemoteTrack()?.durationMs)
+        assertEquals(192_000L, MediaItemMapper.wantedDurationMsOf(MediaItemMapper.markPolished(queued)))
+
+        val saved = SavedQueue(1, listOf(entryOf(queued)!!), listOf(0))
+        val restored = roundTrip({ SavedQueueCodec.writeQueue(it, saved) }, SavedQueueCodec::readQueue)!!
+        val restoredItem = MediaItemMapper.fromSpec((restored.entries.single() as QueueEntry.Online).spec)
+        assertEquals(192_000L, restoredItem.toRemoteTrack()?.durationMs)
     }
 
     @Test

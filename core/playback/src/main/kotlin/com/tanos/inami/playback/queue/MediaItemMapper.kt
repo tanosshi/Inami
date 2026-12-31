@@ -30,6 +30,7 @@ object MediaItemMapper {
     const val EXTRA_TRACK_PEAK = "com.tanos.inami.TRACK_PEAK"
     const val EXTRA_STREAM_SOURCE_URL = "com.tanos.inami.STREAM_SOURCE_URL"
     const val EXTRA_STREAM_BACKEND = "com.tanos.inami.STREAM_BACKEND"
+    const val EXTRA_WANTED_DURATION_MS = "com.tanos.inami.WANTED_DURATION_MS"
     const val EXTRA_PENDING_STREAM = "com.tanos.inami.PENDING_STREAM"
     const val EXTRA_PENDING_REMOTE = "com.tanos.inami.PENDING_REMOTE"
     const val EXTRA_REMOTE_ORIGIN = "com.tanos.inami.REMOTE_ORIGIN"
@@ -65,6 +66,7 @@ object MediaItemMapper {
                             }
                             spec.sourceUrl?.let { putString(EXTRA_STREAM_SOURCE_URL, it) }
                             spec.sourceBackend?.let { putString(EXTRA_STREAM_BACKEND, it) }
+                            if (spec.durationMs > 0L) putLong(EXTRA_WANTED_DURATION_MS, spec.durationMs)
                             if (spec.isUnresolvedRemote()) putString(EXTRA_REMOTE_ORIGIN, spec.uri)
                         },
                     )
@@ -79,6 +81,13 @@ object MediaItemMapper {
 
     fun streamBackendOf(item: MediaItem): String? =
         item.requestMetadata.extras?.getString(EXTRA_STREAM_BACKEND)
+
+    /**
+     * How long the song itself runs, 0 when unknown. An upload that stands in for it is checked against this, so it
+     * stays the song's own length even while a longer or shorter upload plays.
+     */
+    fun wantedDurationMsOf(item: MediaItem): Long =
+        item.requestMetadata.extras?.getLong(EXTRA_WANTED_DURATION_MS, 0L) ?: 0L
 
     fun isPeerStream(item: MediaItem): Boolean =
         streamBackendOf(item) != com.tanos.inami.model.StreamSource.SOULSEEK.name &&

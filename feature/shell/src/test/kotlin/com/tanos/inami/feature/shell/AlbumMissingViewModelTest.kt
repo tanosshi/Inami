@@ -46,7 +46,7 @@ class AlbumMissingViewModelTest {
     fun `missing song playback keeps catalog metadata`() = runTest {
         val queue = slot<List<MediaItemSpec>>()
         val player = mockk<PlayerController>(relaxed = true) {
-            every { setQueue(capture(queue), 0) } just Runs
+            every { setPendingStreamQueue(capture(queue), 0) } just Runs
         }
         val fixture = fixture(player = player)
 
@@ -88,7 +88,7 @@ class AlbumMissingViewModelTest {
         val gate = CompletableDeferred<InamiResult<MediaItemSpec>>()
         coEvery { fixture.streaming.resolveToSpec(any()) } coAnswers { gate.await() }
 
-        fixture.viewModel.play(fixture.catalog)
+        fixture.viewModel.playNext(fixture.catalog)
         runCurrent()
 
         assertTrue(fixture.catalog.title in fixture.viewModel.state.value.resolvingTrackKeys)

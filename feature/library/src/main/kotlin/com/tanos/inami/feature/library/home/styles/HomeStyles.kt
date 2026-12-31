@@ -276,7 +276,7 @@ private fun HomeData.closing(close: () -> Unit): HomeData {
             onOpenAmbience = then(old.onOpenAmbience),
         ),
         lastFm = lastFm,
-        lastFmActions = lastFmActions?.let { LastFmHomeActions({ title, artist, ms -> close(); it.onPlay(title, artist, ms) }, then(it.onOpenArtist), it.onRefresh) },
+        lastFmActions = lastFmActions?.let { LastFmHomeActions({ title, artist, ms, cover -> close(); it.onPlay(title, artist, ms, cover) }, then(it.onOpenArtist), it.onRefresh) },
         memories = memories,
         highlights = highlights,
         highlightActions = highlightActions,

@@ -264,7 +264,10 @@ class RemotePlayerController(
         items: List<MediaItemSpec>,
         startIndex: Int,
         suggestionPlaylist: com.tanos.inami.model.SuggestionPlaylist?,
-    ) = Unit
+    ) {
+        // The other device can't play this phone's online songs; without a word the tap looks broken.
+        if (!rejected(RemoteCommandKind.PLAYBACK)) report(RemoteErrorCode.INVALID_REQUEST, RemoteCommandKind.PLAYBACK)
+    }
 
     override fun reResolveCurrentStream() = Unit
 

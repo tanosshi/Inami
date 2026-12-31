@@ -336,7 +336,7 @@ internal class HomeBlockBuilder(
                 subtitle = subtitle,
                 artwork = artwork,
                 fallback = fallback,
-                onClick = { act.onPlay(title, artist, durationMs) },
+                onClick = { act.onPlay(title, artist, durationMs, artwork ?: fallback) },
                 song = lastFmSong(title, artist, artwork ?: fallback, durationMs),
                 resolving = "$artist|$title" in lastFm.resolvingKeys,
             )
