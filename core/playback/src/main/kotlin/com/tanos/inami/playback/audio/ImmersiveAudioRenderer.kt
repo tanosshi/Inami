@@ -1,6 +1,7 @@
 package com.tanos.inami.playback.audio
 
 import android.content.Context
+import android.media.MediaFormat
 import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -27,7 +28,7 @@ internal class ImmersiveAudioRenderer(
     enableDecoderFallback: Boolean,
     eventHandler: Handler?,
     eventListener: AudioRendererEventListener?,
-    audioSink: AudioSink,
+    private val layoutSink: ChannelLayoutSink,
     private val preferDeviceDecoder: (Format) -> Boolean,
 ) : MediaCodecAudioRenderer(
     context,
@@ -35,7 +36,7 @@ internal class ImmersiveAudioRenderer(
     enableDecoderFallback,
     eventHandler,
     eventListener,
-    audioSink,
+    layoutSink,
 ) {
     override fun getName(): String = "ImmersiveAudioRenderer"
 
@@ -44,6 +45,12 @@ internal class ImmersiveAudioRenderer(
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE)
         }
         return super.supportsFormat(mediaCodecSelector, format)
+    }
+
+    override fun onOutputFormatChanged(format: Format, mediaFormat: MediaFormat?) {
+        layoutSink.sourceMask = mediaFormat?.takeIf { it.containsKey(MediaFormat.KEY_CHANNEL_MASK) }
+            ?.let { ChannelLayout.fromAndroidMask(it.getInteger(MediaFormat.KEY_CHANNEL_MASK)) } ?: 0L
+        super.onOutputFormatChanged(format, mediaFormat)
     }
 
     companion object {

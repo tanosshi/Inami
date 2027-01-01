@@ -9,9 +9,9 @@ import java.nio.ByteBuffer
 /**
  * Media3's FFmpeg audio decoder driven synchronously on the caller's thread. MediaCodec's software decoders live in
  * the media.swcodec process, and the binder round trips per compressed frame cost several times the decoding itself
- * for MP3 and Vorbis. Lives in this package because [FfmpegAudioDecoder.decode] is package-protected.
+ * for MP3 and Vorbis. Lives in this package because Media3 keeps its decoder package-private.
  */
-class InProcessAudioDecoder private constructor(private val decoder: FfmpegAudioDecoder) {
+class InProcessAudioDecoder private constructor(private val decoder: LayoutFfmpegDecoder) {
     private val input: DecoderInputBuffer = decoder.createInputBuffer()
     private val output: SimpleDecoderOutputBuffer = decoder.createOutputBuffer()
     private var reset = true
@@ -52,7 +52,7 @@ class InProcessAudioDecoder private constructor(private val decoder: FfmpegAudio
             val mime = media3Format.sampleMimeType ?: return null
             if (!FfmpegLibrary.supportsFormat(mime)) return null
             val inputSize = media3Format.maxInputSize.takeIf { it > 0 } ?: DEFAULT_INPUT_SIZE
-            InProcessAudioDecoder(FfmpegAudioDecoder(media3Format, 1, 1, inputSize, false))
+            InProcessAudioDecoder(LayoutFfmpegDecoder(media3Format, inputSize, outputFloat = false))
         }.getOrNull()
     }
 }

@@ -35,7 +35,9 @@ import com.tanos.inami.playback.audio.PauseFade
 import com.tanos.inami.playback.audio.PipelineReporter
 import com.tanos.inami.playback.audio.DspAudioSink
 import com.tanos.inami.playback.audio.FloatPeakGuard
+import com.tanos.inami.playback.audio.ChannelLayoutSink
 import com.tanos.inami.playback.audio.ImmersiveAudioRenderer
+import com.tanos.inami.playback.audio.LayoutFfmpegAudioRenderer
 import com.tanos.inami.playback.audio.LoudnessEnhancerController
 import com.tanos.inami.playback.audio.OutputRatePolicy
 import com.tanos.inami.playback.audio.SystemAudioEffectsBridge
@@ -320,6 +322,8 @@ class InamiPlayerFactory @Inject constructor(
                     eventListener,
                     out,
                 )
+                val layoutSink = ChannelLayoutSink(audioSink)
+                out.add(0, LayoutFfmpegAudioRenderer(eventHandler, eventListener, layoutSink))
                 // Dolby Atmos / DTS go to the device's licensed decoders before FFmpeg can claim them.
                 out.add(
                     0,
@@ -329,7 +333,7 @@ class InamiPlayerFactory @Inject constructor(
                         enableDecoderFallback,
                         eventHandler,
                         eventListener,
-                        audioSink,
+                        layoutSink,
                         preferDeviceDecoder = { format ->
                             val external = externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio
                             val softwareDecoder = if (externalAudioOutputCoordinator.directOutputExpected()) {

@@ -14,6 +14,9 @@
 # commons-compress ExtraFieldUtils instantiates ZipExtraField impls reflectively while unzipping the Python runtime.
 -keep,allowobfuscation class * implements org.apache.commons.compress.archivers.zip.ZipExtraField { <init>(); }
 
+# --- Media3 FFmpeg decoder: LayoutFfmpegDecoder reads this field by name to reach the speaker layout ---
+-keepclassmembers class androidx.media3.decoder.ffmpeg.FfmpegAudioDecoder { long nativeContext; }
+
 # --- jaudiotagger: reflective tag-frame instantiation (getDeclaredConstructor pattern) ---
 -keep class org.jaudiotagger.** { *; }
 -dontwarn org.jaudiotagger.**

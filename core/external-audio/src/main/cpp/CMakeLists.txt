@@ -81,6 +81,7 @@ set(INAMI_VORBIS_LIB "${vorbis_source_SOURCE_DIR}/lib")
 add_library(
     inami_codecs
     SHARED
+    codecs/ffmpeg_layout_jni.cpp
     codecs/xiph_decoder_jni.cpp
     "${ogg_source_SOURCE_DIR}/src/bitwise.c"
     "${ogg_source_SOURCE_DIR}/src/framing.c"
@@ -115,7 +116,7 @@ target_include_directories(
 )
 target_compile_options(inami_codecs PRIVATE -O2 -w)
 target_compile_options(opus PRIVATE -O2 -w)
-target_link_libraries(inami_codecs PRIVATE opus m)
+target_link_libraries(inami_codecs PRIVATE opus m dl)
 
 add_library(
     inami_external_audio
