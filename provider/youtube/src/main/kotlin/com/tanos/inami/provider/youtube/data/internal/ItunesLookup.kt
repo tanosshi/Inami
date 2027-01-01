@@ -1,6 +1,7 @@
 package com.tanos.inami.provider.youtube.data.internal
 
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.data.metadata.albumsAgree
 import com.tanos.inami.data.metadata.creditsShareAct
@@ -82,9 +84,23 @@ class ItunesLookup @Inject constructor(
         tracks.sortedWith(compareBy<CatalogTrack> { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }.thenBy { it.title })
     }
 
-    private fun requestJson(url: String): JSONObject? {
+    /** The released recording, [ReleasedSong.Unknown] when the catalog doesn't have it, null when the catalog didn't answer. */
+    suspend fun releasedSong(title: String, artist: String): ReleasedSong? = withContext(Dispatchers.IO) {
+        val term = URLEncoder.encode("$artist $title".trim(), "UTF-8")
+        val songs = requestJson("https://itunes.apple.com/search?term=$term&entity=song&limit=10", SONG_TIMEOUT_MS)?.optJSONArray("results")
+            ?: return@withContext null
+        (0 until songs.length()).asSequence().mapNotNull(songs::optJSONObject).firstOrNull { song ->
+            val score = TrackMatching.score(title, artist, 0L, song.optString("trackName"), song.optString("artistName"), 0L)
+            score != null && score >= TrackMatching.SameRecording
+        }?.let { ReleasedSong(it.optLong("trackTimeMillis"), it.optString("collectionName").ifBlank { null }) } ?: ReleasedSong.Unknown
+    }
+
+    /** The request blocks its thread, so only its own time limit can end it early. */
+    private fun requestJson(url: String, timeoutMs: Long = 0L): JSONObject? {
         val body = runCatching {
-            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            val call = client.newCall(Request.Builder().url(url).build())
+            if (timeoutMs > 0L) call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+            call.execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 response.body?.string()
             }
@@ -100,5 +116,15 @@ class ItunesLookup @Inject constructor(
         val shared = queryTokens.count { candidateTokens.contains(it) }
         return shared.toDouble() / queryTokens.size >= 0.5
     }
+
+    private companion object {
+        const val SONG_TIMEOUT_MS = 5_000L
+    }
 }
 
+/** What a catalog says about a song: its length (0 when unknown) and the album it is on. */
+data class ReleasedSong(val lengthMs: Long, val album: String?) {
+    companion object {
+        val Unknown = ReleasedSong(0L, null)
+    }
+}

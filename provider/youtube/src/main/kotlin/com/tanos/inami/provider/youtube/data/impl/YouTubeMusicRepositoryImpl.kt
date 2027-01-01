@@ -511,6 +511,12 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             .onFailure { Log.w(TAG, "artistDiscography: failed: ${it.logSummary()}") }
     }
 
+    override suspend fun songOnAlbum(title: String, artist: String, album: String, durationMs: Long): Result<RemoteTrack?> =
+        withContext(ioDispatcher) {
+            runCatchingCancellable { artistCatalog.songOnAlbum(title, artist, album, durationMs) }
+                .onFailure { Log.w(TAG, "songOnAlbum: failed: ${it.logSummary()}") }
+        }
+
     override suspend fun releaseTracks(release: ArtistRelease): Result<List<RemoteTrack>> = withContext(ioDispatcher) {
         runCatchingCancellable { artistCatalog.releaseTracks(release) }
             .onFailure { Log.w(TAG, "releaseTracks: ${release.id} failed: ${it.logSummary()}") }

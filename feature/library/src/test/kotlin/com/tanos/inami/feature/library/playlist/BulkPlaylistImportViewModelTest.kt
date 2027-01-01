@@ -249,8 +249,8 @@ class BulkPlaylistImportViewModelTest {
             coEvery { readPlaylist(any()) } returns spotifyResult
         }
         val streaming = mockk<StreamingRepository>(relaxed = true) {
-            coEvery { searchVideosResult(any(), any()) } returns Result.success(emptyList())
-            coEvery { searchSongsResult(any(), any()) } answers {
+            coEvery { wantedVideos(any(), any()) } returns Result.success(emptyList())
+            coEvery { wantedSongs(any(), any()) } answers {
                 val query = invocation.args[0] as String
                 searchResult?.invoke(query) ?: Result.success(searchSongs(query))
             }

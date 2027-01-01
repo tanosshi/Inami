@@ -92,6 +92,10 @@ interface YouTubeMusicRepository : PlaylistAccount {
     /** Every album, EP and single of [artistName]; null when the catalog has no such artist. Needs no account. */
     suspend fun artistDiscography(artistName: String): Result<ArtistDiscography?> = Result.success(null)
 
+    /** The official song read from its album's page, for songs the song search leaves out. Null when it isn't there. */
+    suspend fun songOnAlbum(title: String, artist: String, album: String, durationMs: Long): Result<RemoteTrack?> =
+        Result.success(null)
+
     suspend fun releaseTracks(release: ArtistRelease): Result<List<RemoteTrack>> = Result.success(emptyList())
 
     /** The catalog's own song list of an artist, features on other artists' releases included. */

@@ -48,8 +48,8 @@ internal class SpotifyPlaylistSync(
 ) {
     private val refreshed = mutableSetOf<String>()
     private val matcher = SpotifyTrackMatcher(
-        searchSongs = { query, limit -> streamingRepository.searchSongsResult(query, limit) },
-        searchVideos = { query, limit -> streamingRepository.searchVideosResult(query, limit) },
+        searchSongs = { query, limit -> streamingRepository.wantedSongs(query, limit) },
+        searchVideos = { query, limit -> streamingRepository.wantedVideos(query, limit) },
     )
 
     /**

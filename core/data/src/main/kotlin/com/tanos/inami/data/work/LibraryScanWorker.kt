@@ -144,8 +144,8 @@ internal class LibraryScanWorker @AssistedInject constructor(
         runCatching { audioIndex.schedule() }
         // An earlier attempt may have added songs before it was stopped; this one no longer counts them.
         val mayHaveNewSongs = added > 0 || runAttemptCount > 0
-        if (inputData.getBoolean(KEY_ENRICH_ONLY_IF_ADDED, false) && !mayHaveNewSongs) return
-        runCatching { metadataRepository.get().enrichNewSongs() }
+        val catchUp = inputData.getBoolean(KEY_CATCH_UP, false)
+        if (mayHaveNewSongs || catchUp) runCatching { metadataRepository.get().enrichNewSongs(catchUp = !mayHaveNewSongs) }
     }
 
     /** One-shot per [CURRENT_METADATA_BACKFILL_VERSION]; version saved only after completion so it is retried if interrupted. */
@@ -174,8 +174,8 @@ internal class LibraryScanWorker @AssistedInject constructor(
         /** Nobody waits for this scan, so it doesn't show as an activity. */
         const val KEY_QUIET = "quiet"
 
-        /** Set on scans the app starts by itself on launch or a file change: without new songs they start no enrichment. */
-        const val KEY_ENRICH_ONLY_IF_ADDED = "enrich_only_if_added"
+        /** Only the periodic scan also enriches songs an earlier run missed; pulling to refresh must not start that. */
+        const val KEY_CATCH_UP = "enrich_catch_up"
         const val CURRENT_METADATA_BACKFILL_VERSION = 2
 
         /** One full scan repairs what older versions left: songs missing from one source, and dates never kept. */

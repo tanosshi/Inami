@@ -168,6 +168,7 @@ object MetadataModule {
     fun provideMetadataFetcher(
         @MetadataHttpClient client: OkHttpClient,
         rateLimiter: MusicBrainzRateLimiter,
+        hostLimiter: HostRateLimiter,
         artistSearchService: ArtistSearchService,
         behaviorHolder: com.tanos.inami.data.metadata.EnricherBehaviorHolder,
         lastFmKeys: LastFmKeyRouter,
@@ -176,7 +177,7 @@ object MetadataModule {
         sourceHealth: com.tanos.inami.data.SourceHealthGate,
     ): MetadataFetcher = MetadataFetcher(
         client = client,
-        musicBrainzRateLimit = { rateLimiter.awaitSlot() },
+        musicBrainzRateLimit = { rateLimiter.awaitSlot { hostLimiter.isResting("musicbrainz.org") } },
         // The Last.fm chips (tags, listeners, song lookup) answer only with the app's API key.
         lastFmApiKey = lastFmKeys::readKey,
         lastFmScrobblesOnly = lastFmKeys::readsRefused,

@@ -1,10 +1,15 @@
 package com.tanos.inami.provider.youtube.data.impl
 
+import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.isOtherVersionOf
 import com.tanos.inami.data.YouTubeMusicParser
 import com.tanos.inami.data.albumTitle
 import com.tanos.inami.data.findFirstString
 import com.tanos.inami.data.findPlaylistContinuationToken
 import com.tanos.inami.data.findThumbnail
+import com.tanos.inami.data.metadata.albumsAgree
+import com.tanos.inami.data.metadata.catalogWords
+import com.tanos.inami.data.metadata.creditsShareAct
 import com.tanos.inami.data.stringValue
 import com.tanos.inami.data.walkObjects
 import com.tanos.inami.model.ArtistCredit
@@ -13,6 +18,7 @@ import com.tanos.inami.model.ArtistRelease
 import com.tanos.inami.model.ReleaseType
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicResultInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,6 +57,20 @@ internal class ArtistCatalog(
             val credit = pages.firstOrNull()?.let(::parseReleaseCredit) ?: release.artist
             pages.flatMap { parseReleaseTracks(it, release, credit) }.distinctBy(RemoteTrack::sourceId)
         }.orEmpty()
+
+    suspend fun songOnAlbum(title: String, artist: String, album: String, durationMs: Long): RemoteTrack? {
+        val release = cached("album_${artist.lowercase()}_${album.lowercase()}", RELEASE_TTL_MS, ArtistRelease.serializer()) {
+            val words = catalogWords(album)
+            parseAlbumResults(request("search", buildAlbumSearchBody("$artist $album")))
+                .filter { albumsAgree(album, it.title) && creditsShareAct(artist, it.artist) }
+                .maxByOrNull { if (catalogWords(it.title) == words) 1 else 0 }
+        } ?: return null
+        return releaseTracks(release).firstOrNull { song ->
+            val score = TrackMatching.score(title, artist, durationMs, song.title, song.artist, song.durationMs)
+            score != null && score >= TrackMatching.SameRecording && !song.isOtherVersionOf(title) &&
+                TrackMatching.sameLength(durationMs, song.durationMs)
+        }?.let { it.copy(youtubeInfo = YouTubeMusicResultInfo(videoId = it.sourceId, resultType = "song")) }
+    }
 
     suspend fun songs(discography: ArtistDiscography): List<RemoteTrack> {
         val playlist = discography.songsPlaylistId ?: return emptyList()
@@ -151,6 +171,11 @@ internal fun buildArtistSearchBody(query: String): JsonObject = buildJsonObject 
     put("params", "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D")
 }
 
+internal fun buildAlbumSearchBody(query: String): JsonObject = buildJsonObject {
+    put("query", query)
+    put("params", "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D")
+}
+
 internal fun buildBrowseBody(browseId: String, params: String? = null): JsonObject = buildJsonObject {
     put("browseId", browseId)
     if (params != null) put("params", params)
@@ -164,6 +189,20 @@ internal fun parseArtistResults(root: JsonElement): List<ArtistResult> = buildLi
         val name = row.columnText(0) ?: return@walkObjects
         add(ArtistResult(browseId, name))
     }
+}
+
+/** Album rows of a search; their second line reads "Album • Artist • 2006". */
+internal fun parseAlbumResults(root: JsonElement): List<ArtistRelease> = root.songRows().mapNotNull { row ->
+    val id = row["navigationEndpoint"]?.findFirstString("browseId")?.takeIf { it.startsWith("MPRE") } ?: return@mapNotNull null
+    val details = row.columnText(1).orEmpty()
+    ArtistRelease(
+        id = id,
+        title = row.columnText(0) ?: return@mapNotNull null,
+        artist = details.split(" • ").getOrNull(1) ?: return@mapNotNull null,
+        type = releaseType(details.substringBefore(" • ")),
+        year = YEAR.find(details.substringAfterLast(" • "))?.value?.toInt(),
+        artworkUrl = row["thumbnail"]?.findThumbnail(),
+    )
 }
 
 /**

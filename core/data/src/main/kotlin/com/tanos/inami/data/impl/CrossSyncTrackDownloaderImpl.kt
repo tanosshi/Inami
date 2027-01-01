@@ -218,7 +218,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         val played = original.takeIf { it.spotifyUri != null }?.let { streamingRepository.get().playableTrack(it).getOrNull() }
         val failedIds = setOfNotNull(original.sourceId, pending.replacement?.sourceId, played?.sourceId)
         val query = listOfNotNull(original.artist?.takeIf(String::isNotBlank), original.title).joinToString(" ")
-        val results = streamingRepository.get().search(query, ANOTHER_COPY_SEARCH_LIMIT)
+        val results = streamingRepository.get().wantedUploads(query, ANOTHER_COPY_SEARCH_LIMIT)
             .first { it !is InamiResult.Loading }
         val candidates = (results as? InamiResult.Success)?.data.orEmpty()
         return pickAnotherCopy(original, candidates, failedIds)

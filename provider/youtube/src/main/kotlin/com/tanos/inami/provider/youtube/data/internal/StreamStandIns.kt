@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.youtube.data.internal
 
+import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.isOtherVersionOf
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RemoteTrack
 import kotlin.math.abs
@@ -63,6 +65,7 @@ internal fun rankStandInsDetailed(wanted: RemoteTrack, candidates: List<RemoteTr
                 rejections += StandInRejection(candidate, "title words ${titleWords - candidateWords} missing")
             !candidateWords.containsAll(artistWords) ->
                 rejections += StandInRejection(candidate, "artist ${artistWords - candidateWords} not credited")
+            candidate.isOtherVersionOf(wanted.title) -> rejections += StandInRejection(candidate, "different version")
             versionWord != null ->
                 rejections += StandInRejection(candidate, "different version: \"$versionWord\"")
             !durationsAgree(wanted.durationMs, candidate.durationMs, required = artistWords.isEmpty()) ->
@@ -137,7 +140,7 @@ internal suspend fun <T : Any> firstByPriority(
 
 private fun durationsAgree(wantedMs: Long, candidateMs: Long, required: Boolean): Boolean {
     if (wantedMs <= 0L || candidateMs <= 0L) return !required
-    return abs(wantedMs - candidateMs) <= maxOf(DURATION_TOLERANCE_MS, wantedMs * DURATION_TOLERANCE_PERCENT / 100)
+    return TrackMatching.sameLength(wantedMs, candidateMs)
 }
 
 private fun durationGapMs(wantedMs: Long, candidateMs: Long): Long =
@@ -159,9 +162,6 @@ private val VERSION_WORDS = setOf(
     "live", "remix", "rmx", "cover", "karaoke", "instrumental", "acoustic", "sped", "speed", "slowed", "reverb",
     "nightcore", "mashup", "8d", "bootleg", "flip", "edit", "demo", "remake", "tutorial", "reaction", "chopped",
 )
-
-private const val DURATION_TOLERANCE_MS = 6_000L
-private const val DURATION_TOLERANCE_PERCENT = 4L
 
 internal suspend fun <T : Any> racePrimaryWithFallbacks(
     primary: suspend () -> T?,

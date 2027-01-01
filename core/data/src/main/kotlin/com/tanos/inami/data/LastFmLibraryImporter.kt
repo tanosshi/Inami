@@ -381,14 +381,12 @@ class LastFmLibraryImporter @Inject internal constructor(
 
     private suspend fun find(pick: LastFmTrackPlayCount): RemoteTrack? {
         val queries = listOf("${pick.artist} ${pick.name}", "${pick.artist} ${pick.name} official audio")
-        val hit = queries.firstNotNullOfOrNull { query ->
-            try {
-                streamingRepository.libraryUpload(title = pick.name, artist = pick.artist, query = query, limit = SEARCH_LIMIT)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
+        val hit = try {
+            streamingRepository.findRecording(pick.name, pick.artist, durationMs = 0L, queries = queries, limit = SEARCH_LIMIT)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         } ?: return null
         return hit.copy(title = pick.name, artist = pick.artist, thumbnailUrl = hit.thumbnailUrl ?: pick.artworkUrl)
     }
@@ -470,7 +468,7 @@ class LastFmLibraryImporter @Inject internal constructor(
         const val KEY_REPICKED = "repicked"
 
         /** Bump when [LibraryUploadPicker] changes, so stored picks are looked up again once. */
-        const val PICKER_VERSION = 4
+        const val PICKER_VERSION = 5
         const val KEY_LEGACY_PLAYLIST = "playlist_id"
         const val KEY_DOWNLOADED = "downloaded_urls"
 

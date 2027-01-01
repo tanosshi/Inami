@@ -50,7 +50,7 @@ class SongRecognitionViewModelTest {
     }
     private val settings = mockk<SettingsRepository>(relaxed = true)
     private val music = mockk<MusicRepository> { every { search(any()) } returns flowOf(emptyList()) }
-    private val streaming = mockk<StreamingRepository>(relaxed = true) { coEvery { searchSongs(any(), any()) } returns emptyList() }
+    private val streaming = mockk<StreamingRepository>(relaxed = true) { coEvery { wantedSongs(any(), any()) } returns Result.success(emptyList()) }
     private val history = mockk<SearchHistoryRepository>(relaxed = true)
     private val ambience = mockk<AmbienceToggle>(relaxed = true) { every { isOn } returns MutableStateFlow(false) }
     private var identified = 0
@@ -98,7 +98,7 @@ class SongRecognitionViewModelTest {
         advanceUntilIdle()
         assertEquals(RecognitionUiState.Found(idol, Playable.InLibrary(own)), viewModel.state.value)
         verify { history.record("YOASOBI Idol") }
-        coVerify(exactly = 0) { streaming.searchSongs(any(), any()) }
+        coVerify(exactly = 0) { streaming.wantedSongs(any(), any()) }
     }
 
     @Test
@@ -107,7 +107,7 @@ class SongRecognitionViewModelTest {
             sourceId = "$title$artist", sourceUrl = "https://example.org", title = title, artist = artist, backend = StreamSource.NEWPIPE,
         )
         val right = track("Idol", "YOASOBI")
-        coEvery { streaming.searchSongs(any(), any()) } returns listOf(track("Idol", "Someone"), track("Idol Life", "YOASOBI"), right)
+        coEvery { streaming.wantedSongs(any(), any()) } returns Result.success(listOf(track("Idol", "Someone"), track("Idol Life", "YOASOBI"), right))
         val viewModel = viewModel(listen = flowOf(RecognitionStep.Found(idol)))
         viewModel.open()
         advanceUntilIdle()

@@ -58,6 +58,15 @@ class ArtistCatalogTest {
     }
 
     @Test
+    fun `a song the search leaves out is read from its album`() = runBlocking {
+        val song = catalog.songOnAlbum("Two", "Ado", "Album one", 3_722_000L)
+        assertEquals("v2", song?.sourceId)
+        assertEquals("song", song?.youtubeInfo?.resultType)
+        assertNull(catalog.songOnAlbum("Two", "Ado", "Album one", 200_000L))
+        assertNull(catalog.songOnAlbum("Two", "Someone else", "Album one", 3_722_000L))
+    }
+
+    @Test
     fun `saved pages answer without a request and survive a lost connection`() = runBlocking {
         val first = catalog.discography("Ado")
         val requests = asked.size
@@ -82,7 +91,8 @@ class ArtistCatalogTest {
 
     private fun answer(target: String, payload: JsonObject): JsonElement = Json.parseToJsonElement(
         when (target) {
-            "search" -> """{"rows":[${artistRow("Phantom Siita", "UC1")},${artistRow("Ado", "UC2")}]}"""
+            "search" -> """{"rows":[${artistRow("Phantom Siita", "UC1")},${artistRow("Ado", "UC2")},
+                ${albumRow("Album one", "Album • Nobody • 2020", "MPREother")},${albumRow("Album one", "Album • Ado • 2026", "MPREalbum1")}]}"""
             "UC2" -> """{"rows":[
                 {"musicShelfRenderer":{"contents":[],"bottomEndpoint":{"browseEndpoint":{"browseId":"VLsongs"}}}},
                 ${shelf("Albums", listOf(tile("Album one", "2026", "MPREalbum1")), more = true)},
@@ -106,6 +116,10 @@ class ArtistCatalogTest {
 
     private fun artistRow(name: String, id: String) =
         """{"musicResponsiveListItemRenderer":{"flexColumns":[${column(runs(name))}],
+            "navigationEndpoint":{"browseEndpoint":{"browseId":"$id"}}}}"""
+
+    private fun albumRow(title: String, details: String, id: String) =
+        """{"musicResponsiveListItemRenderer":{"flexColumns":[${column(runs(title))},${column(runs(details))}],
             "navigationEndpoint":{"browseEndpoint":{"browseId":"$id"}}}}"""
 
     private fun column(text: String) = """{"musicResponsiveListItemFlexColumnRenderer":{"text":$text}}"""

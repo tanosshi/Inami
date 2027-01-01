@@ -109,8 +109,11 @@ interface MetadataRepository {
     /** Tries the songs again that were looked up without a result. */
     fun retryMisses()
 
-    /** Enriches songs that arrived since the last run, if that is switched on. Safe to call after every scan. */
-    suspend fun enrichNewSongs()
+    /**
+     * Enriches songs that never were, if that is switched on. [catchUp] means none just arrived, so an automatic run
+     * the person stopped halfway stays stopped.
+     */
+    suspend fun enrichNewSongs(catchUp: Boolean = false)
 
     /** Totals for [kinds], and one count for each kind with a source. Null [kinds] stands for all of those. */
     fun observeSongInfoCounts(kinds: Set<CustomProviderCategory>? = null): Flow<SongInfoCounts>

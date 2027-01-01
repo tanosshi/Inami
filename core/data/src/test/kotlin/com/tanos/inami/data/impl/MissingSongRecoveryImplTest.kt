@@ -88,7 +88,7 @@ class MissingSongRecoveryImplTest {
             val fixture = fixture(this, settings)
             coEvery { fixture.playlists.matchLinkedPlaylistEntry(any()) } returns matched(null)
             coEvery { fixture.youtube.searchTrack(any()) } returns Result.success(null)
-            every { fixture.streaming.search(any(), any()) } returns flowOf()
+            every { fixture.streaming.wantedUploads(any(), any()) } returns flowOf()
             coEvery { fixture.downloads.startDownload(any(), any(), any(), any(), any()) } returns start
 
             fixture.recovery.recover(song)
@@ -103,7 +103,7 @@ class MissingSongRecoveryImplTest {
         val fixture = fixture(this, AppSettings(downloadTreeUri = "content://tree"))
         coEvery { fixture.playlists.matchLinkedPlaylistEntry(any()) } returns matched(5)
         coEvery { fixture.youtube.searchTrack(any()) } returns Result.success(null)
-        every { fixture.streaming.search(any(), any()) } returns flowOf()
+        every { fixture.streaming.wantedUploads(any(), any()) } returns flowOf()
 
         fixture.recovery.recover(song)
         runCurrent()

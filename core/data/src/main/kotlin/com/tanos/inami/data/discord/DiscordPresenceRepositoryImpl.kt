@@ -145,7 +145,7 @@ internal class DiscordPresenceRepositoryImpl @Inject constructor(
                 } else {
                     0L
                 }
-                DiscordTrack.of(song, playback.durationMs, playing, position.positionMs + sampledAgo, System.currentTimeMillis())
+                DiscordTrack.of(song, playback.durationMs, playing, position.positionIn(song.id) + sampledAgo, System.currentTimeMillis())
             },
         )
     }.distinctUntilChanged(::sameTrack)

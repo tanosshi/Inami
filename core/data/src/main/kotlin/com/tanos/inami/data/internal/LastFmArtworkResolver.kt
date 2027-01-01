@@ -5,7 +5,10 @@ import android.content.SharedPreferences
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.NoSourceAnsweredException
+import com.tanos.inami.data.OnlineLookup
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.fetchers.RequestOutcome
@@ -22,6 +25,8 @@ import com.tanos.inami.model.LastFmSimilarTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.lastfm.LastFmDebugLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
@@ -34,6 +39,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
@@ -69,8 +75,8 @@ internal data class CoverTarget(
 
 /**
  * Covers for Last.fm tracks and albums, found through the metadata enrichers the user has enabled (iTunes,
- * Bandcamp, MusicBrainz / Cover Art Archive, custom cover providers), with Last.fm's own album art as the last
- * resort. Hits persist across launches; misses are retried after a while or as soon as the enabled sources change.
+ * Bandcamp, MusicBrainz / Cover Art Archive, custom cover providers), then Last.fm's own album art, then the picture of
+ * the upload that would play, for songs no store sells. Hits persist across launches; misses are retried after a while or as soon as the enabled sources change.
  */
 @Singleton
 internal class LastFmArtworkResolver @Inject constructor(
@@ -79,6 +85,7 @@ internal class LastFmArtworkResolver @Inject constructor(
     private val catalog: LastFmCatalogSource,
     private val settingsRepository: SettingsRepository,
     private val metadataCacheDao: MetadataCacheDao,
+    private val streaming: dagger.Lazy<StreamingRepository>,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -150,7 +157,8 @@ internal class LastFmArtworkResolver @Inject constructor(
         val options = settings.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
         val providers = settings.customMetadataProviders.filter { it.enabled && it.category == CustomProviderCategory.COVERS }
         val useEnricher = settings.looksUp(EnrichmentContext.LAST_FM)
-        val signature = signatureOf(options, providers) + if (useEnricher) "" else "-lastfm-only"
+        val useUploads = useEnricher && target.title != null && streaming.get().isAvailable
+        val signature = signatureOf(options, providers) + (if (useEnricher) "" else "-lastfm-only") + if (useUploads) "-uploads" else ""
         if (store[target.key]?.let { isFreshMiss(it, signature) } == true) return null
         val now = System.currentTimeMillis()
         if (unanswered[target.key]?.let { now - it < UNANSWERED_RETRY_MS } == true) return null
@@ -163,7 +171,7 @@ internal class LastFmArtworkResolver @Inject constructor(
                     signature,
                     permits.withPermit {
                         withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
-                            metadataFetcher.withOutcome { find(target, options, providers, useEnricher) }
+                            metadataFetcher.withOutcome { find(target, options, providers, useEnricher, useUploads) }
                         }
                     },
                 )
@@ -189,15 +197,16 @@ internal class LastFmArtworkResolver @Inject constructor(
         options: Set<MetadataEnricherOption>,
         providers: List<CustomMetadataProvider>,
         useEnricher: Boolean,
+        useUploads: Boolean,
     ): Lookup = try {
         val title = target.title
         val album = target.album?.takeIf(String::isNotBlank)
-        val url = if (target.artistPhoto) {
-            if (useEnricher) metadataFetcher.fetchArtistImage(target.artist, options)?.takeIf(String::isNotBlank) else null
+        if (target.artistPhoto) {
+            val url = if (useEnricher) metadataFetcher.fetchArtistImage(target.artist, options)?.takeIf(String::isNotBlank) else null
+            Lookup(url, answered = true)
         } else {
-            raceCover(target, title, album, options, providers, useEnricher)
+            raceCover(target, title, album, options, providers, useEnricher, useUploads)
         }
-        Lookup(url, answered = true)
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
@@ -214,7 +223,8 @@ internal class LastFmArtworkResolver @Inject constructor(
         options: Set<MetadataEnricherOption>,
         providers: List<CustomMetadataProvider>,
         useEnricher: Boolean,
-    ): String? = coroutineScope {
+        useUploads: Boolean,
+    ): Lookup = coroutineScope {
         val enricher = async {
             if (!useEnricher) {
                 null
@@ -236,7 +246,14 @@ internal class LastFmArtworkResolver @Inject constructor(
         }
         val lastFmAlbum = async { album?.let { catalog.albumInfo(target.artist, it, null)?.artworkUrl }?.takeIf(String::isNotBlank) }
         val lastFmTrack = async { title?.let { catalog.trackInfo(target.artist, it, null)?.artworkUrl }?.takeIf(String::isNotBlank) }
-        val racers = listOf(enricher, lastFmAlbum, lastFmTrack)
+        var uploadsAnswered = true
+        val upload = async {
+            if (!useUploads || title == null) return@async null
+            val stores = withTimeoutOrNull(STORES_HEAD_START_MS) { listOf(enricher, lastFmAlbum, lastFmTrack).awaitAll() }
+            if (stores?.any { it != null } == true) return@async null
+            uploadPicture(target, title).also { uploadsAnswered = it.answered }.url
+        }
+        val racers = listOf(enricher, lastFmAlbum, lastFmTrack, upload)
         val winner = firstNonNull(racers)
         val result = when {
             winner == null -> null
@@ -244,7 +261,27 @@ internal class LastFmArtworkResolver @Inject constructor(
             else -> withTimeoutOrNull(ENRICHER_GRACE_MS) { enricher.await() } ?: winner.second
         }
         racers.forEach { it.cancel() }
-        result
+        Lookup(result, answered = uploadsAnswered)
+    }
+
+    /** Playing the song later uses the upload found here, so the search is not wasted. */
+    private suspend fun uploadPicture(target: CoverTarget, title: String): Lookup {
+        val song = OnlineLookup.spec(title, target.artist, durationMs = target.durationMs)
+        val found = streaming.get().playableTrack(
+            RemoteTrack(
+                sourceId = song.id,
+                sourceUrl = song.sourceUrl.orEmpty(),
+                title = title,
+                artist = target.artist,
+                durationMs = target.durationMs,
+                thumbnailUrl = null,
+                backend = StreamSource.NEWPIPE,
+            ),
+        )
+        return Lookup(
+            url = found.getOrNull()?.thumbnailUrl?.takeIf(String::isNotBlank),
+            answered = found.exceptionOrNull() !is NoSourceAnsweredException,
+        )
     }
 
     private suspend fun firstNonNull(racers: List<Deferred<String?>>): Pair<Deferred<String?>, String>? {
@@ -330,6 +367,7 @@ internal class LastFmArtworkResolver @Inject constructor(
         const val MAX_PARALLEL_LOOKUPS = 6
         const val WAVE_BATCH_MS = 120L
         const val ENRICHER_GRACE_MS = 700L
+        const val STORES_HEAD_START_MS = 2_500L
         const val LOOKUP_TIMEOUT_MS = 12_000L
         const val UNANSWERED_RETRY_MS = 60_000L
         const val MISS_RETRY_MS = 6 * 60 * 60 * 1_000L

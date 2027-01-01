@@ -29,12 +29,16 @@ object TrackMatching {
         if (targetCore.isBlank() || candidateCore.isBlank()) return null
 
         val titleScore = when {
-            targetCore == candidateCore -> 1f
+            // Spaced or dotted spellings of one word: "D>E>A>T>H" and "DEATH".
+            targetCore == candidateCore || targetCore.replace(" ", "") == candidateCore.replace(" ", "") -> 1f
             candidateCore.startsWith(targetCore) || targetCore.startsWith(candidateCore) -> 0.82f
             else -> tokenOverlap(targetCore, candidateCore).takeIf { it >= MinTitleOverlap }?.times(0.75f) ?: return null
         }
 
-        val candidateArtistText = normalize(listOfNotNull(candidateArtist, candidateTitle).joinToString(" "))
+        // In "Perfume" by Perfume the song's own name says nothing about who made it, so it doesn't count as a credit.
+        val selfTitled = artistTokens.isNotEmpty() && targetCore.split(' ').containsAll(artistTokens)
+        val creditingTitle = if (selfTitled) candidate.replaceFirst(targetCore, " ") else candidate
+        val candidateArtistText = "${normalize(candidateArtist.orEmpty())} $creditingTitle"
         // An upload that names neither the artist as uploader nor in its title is a fan re-upload
         // (pitched, instrumental with the tag stripped), never the recording itself.
         val artistScore = when {
@@ -122,7 +126,12 @@ object TrackMatching {
     private val VevoSuffix = Regex("VEVO$")
     private val ArtistDashPrefix = Regex("^([^-–—]{1,60})\\s[-–—]\\s(.+)$")
     private val RepeatedSpaces = Regex("\\s{2,}")
-    private val CombiningMarks = Regex("\\p{Mn}+")
+    // YouTube allows no < or > in titles, so official uploads spell them with lookalikes, some of which count as letters.
+    private val FakeRightAngle = Regex("[\u1433\u02C3\uFF1E\u203A\u3009\u276F]")
+    private val FakeLeftAngle = Regex("[\u1438\u02C2\uFF1C\u2039\u3008\u276E]")
+    private val TradeMarks = Regex("[™℠®©]")
+    private const val SMALL_CAPITALS = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ"
+    private const val SMALL_CAPITALS_PLAIN = "abcdefghijklmnoprstuvwyz"
     private val EmptyBrackets = Regex("[\\(\\[\\{]\\s*[\\)\\]\\}]")
     private val NonWordRun = Regex("[^\\p{L}\\p{N}']+")
 
@@ -132,14 +141,35 @@ object TrackMatching {
         Regex("\\|.*$"),
     )
 
-    fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD)
-        .replace(CombiningMarks, "")
+    /** Whether two lengths can belong to one recording. A slightly slowed or sped-up copy differs by more than this. */
+    fun sameLength(a: Long, b: Long): Boolean =
+        a <= 0L || b <= 0L || abs(a - b) <= maxOf(LENGTH_TOLERANCE_MS, (a * LENGTH_TOLERANCE).toLong())
+
+    fun normalize(value: String): String =
+        if (value.all { it.code < 128 }) value.lowercase(Locale.ROOT).trim() else normalizeUnicode(value)
+
+    /** Also reads letters drawn from symbol fonts ("𝘀𝗹𝗼𝘄𝗲𝗱", "ｓｐｅｄ ｕｐ", "ꜱʟᴏᴡᴇᴅ"), which uploaders like for version tags. */
+    private fun normalizeUnicode(value: String): String = plainLetters(value)
         .lowercase(Locale.ROOT)
         .replace('’', '\'')
         .replace('‘', '\'')
         .replace('–', '-')
         .replace('—', '-')
+        .replace(FakeRightAngle, ">")
+        .replace(FakeLeftAngle, "<")
         .trim()
+
+    private fun plainLetters(value: String): String {
+        val split = Normalizer.normalize(value.replace(TradeMarks, ""), Normalizer.Form.NFKD)
+        val plain = StringBuilder(split.length)
+        for (char in split) {
+            // The two kana voicing marks make another letter, unlike an accent.
+            if (Character.getType(char) == Character.NON_SPACING_MARK.toInt() && char != '\u3099' && char != '\u309A') continue
+            val small = SMALL_CAPITALS.indexOf(char)
+            plain.append(if (small >= 0) SMALL_CAPITALS_PLAIN[small] else char)
+        }
+        return Normalizer.normalize(plain, Normalizer.Form.NFC)
+    }
 
     fun variantsOf(title: String): Set<String> = variantsIn(normalize(title))
 
@@ -175,8 +205,15 @@ object TrackMatching {
     }
 
     private val VariantPatterns: Map<String, Regex> = mapOf(
-        "sped" to Regex("\\bsped[\\s-]*up\\b|\\bspeed\\s*up\\b|\\bfaster\\b"),
-        "slowed" to Regex("\\bslowed\\b|\\bslow(ed)?\\s*\\+|\\bdaycore\\b"),
+        "sped" to Regex(
+            """\bsped\b|\bspe+d(ed)?[\s_-]*up\b|\bs[\s._*]p[\s._*]e[\s._*]d\b|\bfaster\b|(?<![\d.,])1[.,]\d{1,2}\s*x\b|\bx\s*1[.,]\d{1,2}\b""" +
+                """|(?<!des)acelerad[oa]|\baccelere|\bbeschleunigt|h[iı]zland[iı]r[iı]lm[iı]s|ускорен|スピードアップ|倍速|加速版|스피드\s*업|배속""",
+        ),
+        "slowed" to Regex(
+            """\bslowed|\bslow(ed)?\s*\+|\bslow(er)?[\s_-]*(down|version|ver|edit|reverb)\b|\bs[\s._*]l[\s._*]o[\s._*]w[\s._*]e[\s._*]d\b""" +
+                """|\bdaycore\b|\bchopped\s*(and|&|n|'n'?)\s*screwed\b|(?<![\d.,])0[.,]\d{1,2}\s*x\b|\bx\s*0[.,]\d{1,2}\b""" +
+                """|\bralentizad[oa]|\bdesacelerad[oa]|\bralentie?\b|\bverlangsamt|yavaslat[iı]lm[iı]s|замедлен|減速|减速|슬로우""",
+        ),
         "reverb" to Regex("\\breverb\\b"),
         "nightcore" to Regex("\\bnightcore\\b"),
         "remix" to Regex("リミックス|\\bremix(ed)?\\b|\\bbootleg\\b|\\brework\\b|\\bflip\\b|\\bvip\\s*mix\\b"),
@@ -195,7 +232,7 @@ object TrackMatching {
         "demo" to Regex("\\bdemo\\b"),
         "clean" to Regex("\\bclean\\s*(version)?\\b"),
         "tiktok" to Regex("\\btik\\s*tok\\b"),
-        "pitch" to Regex("\\bpitch(ed)?\\b|\\b(male|female)\\s*version\\b"),
+        "pitch" to Regex("\\bpitch(ed)?\\b|\\b(432|528)\\s*hz\\b|\\b(male|female)\\s*version\\b"),
         "edit" to Regex("\\bedit\\s*audio\\b|\\baudio\\s*edit\\b"),
         "preview" to Regex("\\bpreview\\b|\\bsnippet\\b"),
     )
@@ -211,6 +248,7 @@ object TrackMatching {
         Regex("""\b(8|16)\s*-?\s*bit\b|\bchiptune\b|\bvrc6\b|\bfamitracker\b|\bmusic\s*box\b|\bkalimba\b|\bmidi\b"""),
         Regex("""\bdance\s*(practice|cover|tutorial)\b|\bchoreography\b|\bmirrored\b"""),
         Regex("""\b(club|dub|radio)\s*mix\b|\bmegamix\b|\bmedley\b"""),
+        Regex("""\b(low|bad|poor|worst)\s*(quality|bit\s*rate)\b|\bear\s*rape\b|\bbit\s*rot\b"""),
         Regex("""\btutorial\b|\blesson\b|\bhow\s*to\s*play\b|\borchestra(l)?\b|\bsymphonic\b"""),
     )
 
@@ -226,6 +264,8 @@ object TrackMatching {
 
     private const val MinTitleOverlap = 0.6f
     private const val MaxDurationDrift = 0.08f
+    private const val LENGTH_TOLERANCE_MS = 3_000L
+    private const val LENGTH_TOLERANCE = 0.015f
     const val DefaultMinimum = 0.5f
 
     /** An exact title and artist pass on their own; anything looser also needs the length to agree. */

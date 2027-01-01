@@ -72,4 +72,25 @@ class HostRateLimiterTest {
         now = 1_000L * ms
         assertTrue(limiter.acquire("musicbrainz.org", maxWaitMs = 0L))
     }
+
+    @Test
+    fun `a host that keeps answering busy is left alone for a while`() {
+        var now = 0L
+        val limiter = HostRateLimiter(HostRateLimiter.DEFAULT_RULES) { now }
+        repeat(2) { limiter.onAnswer("musicbrainz.org", 503) }
+        assertFalse(limiter.isResting("musicbrainz.org"))
+        limiter.onAnswer("musicbrainz.org", 503)
+        assertTrue(limiter.isResting("musicbrainz.org"))
+        assertFalse(limiter.acquire("musicbrainz.org"))
+        now = 31_000L * ms
+        assertTrue(limiter.acquire("musicbrainz.org"))
+        limiter.onAnswer("musicbrainz.org", 503)
+        now = 62_000L * ms
+        assertTrue(limiter.isResting("musicbrainz.org"))
+        now = 92_000L * ms
+        limiter.onAnswer("musicbrainz.org", 200)
+        assertFalse(limiter.isResting("musicbrainz.org"))
+        repeat(3) { limiter.onAnswer("api.deezer.com", 503) }
+        assertFalse(limiter.isResting("api.deezer.com"))
+    }
 }

@@ -8,6 +8,8 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.common.isOtherVersionOf
+import com.tanos.inami.common.lengthFits
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.AiMusicBlockedException
 import com.tanos.inami.data.AiMusicBlocklist
@@ -23,6 +25,8 @@ import com.tanos.inami.data.SourceHealthGate
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.findRecording
+import com.tanos.inami.data.uploadOfOtherLength
+import com.tanos.inami.data.isAiMusicBlock
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SoulseekNameOrientation
 import com.tanos.inami.data.internal.SoulseekTrackInfo
@@ -61,6 +65,7 @@ import com.tanos.inami.network.youtubeVideoIdOf
 import com.tanos.inami.provider.youtube.data.internal.AlbumCatalogLookup
 import com.tanos.inami.provider.youtube.data.internal.HedgedTask
 import com.tanos.inami.provider.youtube.data.internal.ItunesLookup
+import com.tanos.inami.provider.youtube.data.internal.ReleasedSong
 import com.tanos.inami.provider.youtube.data.internal.LaneRefusals
 import com.tanos.inami.provider.youtube.data.internal.ResolveLane
 import com.tanos.inami.provider.youtube.data.internal.ResolveLaneHealth
@@ -77,6 +82,9 @@ import com.tanos.inami.provider.youtube.data.internal.actNamedIn
 import com.tanos.inami.provider.youtube.data.internal.firstByPriority
 import com.tanos.inami.provider.youtube.data.internal.raceHedged
 import com.tanos.inami.provider.youtube.data.internal.racePrimaryWithFallbacks
+import com.tanos.inami.provider.youtube.data.internal.FoundUpload
+import com.tanos.inami.provider.youtube.data.internal.FoundUploads
+import com.tanos.inami.provider.youtube.data.internal.rankStandIns
 import com.tanos.inami.provider.youtube.data.internal.rankStandInsDetailed
 import com.tanos.inami.provider.youtube.data.internal.standInQuery
 import com.tanos.inami.provider.youtube.network.invidious.InvidiousClient
@@ -140,6 +148,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     spotifySongMatches: SpotifySongMatchDao,
     private val aiMusicBlocklist: AiMusicBlocklist,
     private val youtubeMusic: Lazy<YouTubeMusicRepository>,
+    private val foundUploads: FoundUploads,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
@@ -147,8 +156,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val spotifySongs = SpotifySongs(
         matches = spotifySongMatches,
         scope = applicationScope,
-        searchSongs = ::searchSongsResult,
-        searchVideos = ::searchVideosResult,
+        searchSongs = ::wantedSongs,
+        searchVideos = ::wantedVideos,
     )
     private val laneHealth = ResolveLaneHealth()
     private val streamGate = StreamFallbackGate(sourceHealth)
@@ -156,6 +165,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val ytDlpResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val protectedSoundCloudUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val laneRefusals = LaneRefusals()
+    private val lookups = SharedCalls<String, Result<FoundUpload>>(applicationScope)
 
     private val searchCache = object : LinkedHashMap<String, List<RemoteTrack>>(
         SEARCH_CACHE_CAP,
@@ -220,7 +230,13 @@ internal class StreamingRepositoryImpl @Inject constructor(
     override suspend fun searchSongs(query: String, limit: Int): List<RemoteTrack> =
         searchSongsResult(query, limit).getOrDefault(emptyList())
 
-    override suspend fun searchSongsResult(query: String, limit: Int): Result<List<RemoteTrack>> {
+    override suspend fun searchSongsResult(query: String, limit: Int): Result<List<RemoteTrack>> =
+        findSongs(query, limit, wanted = false)
+
+    override suspend fun wantedSongs(query: String, limit: Int): Result<List<RemoteTrack>> =
+        findSongs(query, limit, wanted = true)
+
+    private suspend fun findSongs(query: String, limit: Int, wanted: Boolean): Result<List<RemoteTrack>> {
         if (query.isBlank()) return Result.success(emptyList())
         val settings = settingsRepository.observeSettings().first()
         if (!settings.streamingEnabled || settings.networking.isOffline) {
@@ -231,8 +247,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val found = withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.searchSongs(query, limit) }
                 ?: return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
             val aiMusic = aiMusicBlocklist.current()
-            learnExplicitSongs(aiMusic, query)
-            Result.success(found.filterNot(aiMusic::hides).map { it.withNormalizedDisplay() })
+            if (!wanted) learnExplicitSongs(aiMusic, query)
+            Result.success(found.filterNot { aiMusic.leavesOut(it, wanted) }.map { it.withNormalizedDisplay() })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -242,7 +258,13 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun searchVideosResult(query: String, limit: Int): Result<List<RemoteTrack>> {
+    override suspend fun searchVideosResult(query: String, limit: Int): Result<List<RemoteTrack>> =
+        findVideos(query, limit, wanted = false)
+
+    override suspend fun wantedVideos(query: String, limit: Int): Result<List<RemoteTrack>> =
+        findVideos(query, limit, wanted = true)
+
+    private suspend fun findVideos(query: String, limit: Int, wanted: Boolean): Result<List<RemoteTrack>> {
         if (query.isBlank()) return Result.success(emptyList())
         val settings = settingsRepository.observeSettings().first()
         if (!settings.streamingEnabled || settings.networking.isOffline) {
@@ -253,8 +275,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val found = withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
                 ?: return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
             val aiMusic = aiMusicBlocklist.current()
-            learnExplicitSongs(aiMusic, query)
-            Result.success(SearchPipeline.cleanVideoRows(query, found.filterNot(aiMusic::hides)).filterNot(aiMusic::hides))
+            if (!wanted) learnExplicitSongs(aiMusic, query)
+            Result.success(SearchPipeline.cleanVideoRows(query, found.filterNot { aiMusic.leavesOut(it, wanted) }).filterNot { aiMusic.leavesOut(it, wanted) })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -263,6 +285,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
             Result.failure(SongSearchUnavailableException(retryAt, error))
         }
     }
+
+    /** Hiding explicit songs is about what gets offered; a song that was already chosen only has to pass the AI lists. */
+    private fun AiMusicFilter.leavesOut(track: RemoteTrack, wanted: Boolean): Boolean = if (wanted) blocks(track) else hides(track)
 
     /** Search rows don't say which songs are explicit, so with those hidden YouTube Music's own answer is asked too. */
     private suspend fun learnExplicitSongs(filter: AiMusicFilter, query: String): Boolean {
@@ -282,7 +307,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
         extractors.filter { it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.SOUNDCLOUD }
     }
 
-    override fun search(query: String, limit: Int): Flow<InamiResult<List<RemoteTrack>>> = channelFlow {
+    override fun search(query: String, limit: Int): Flow<InamiResult<List<RemoteTrack>>> = searchUploads(query, limit, wanted = false)
+
+    override fun wantedUploads(query: String, limit: Int): Flow<InamiResult<List<RemoteTrack>>> = searchUploads(query, limit, wanted = true)
+
+    private fun searchUploads(query: String, limit: Int, wanted: Boolean): Flow<InamiResult<List<RemoteTrack>>> = channelFlow {
         send(InamiResult.Loading)
         if (query.isBlank()) {
             send(InamiResult.Success(emptyList()))
@@ -306,6 +335,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             enabledStreamSources = configuredStreamSources.toMutableSet()
             includeSoulseek = configuredSoulseek
         }
+        // Soulseek files can't stand in for a stream, and its slow answers would only hold up the song.
+        if (wanted && enabledStreamSources.isNotEmpty()) includeSoulseek = false
         if (enabledStreamSources.isEmpty() && !includeSoulseek) {
             send(InamiResult.Success(emptyList()))
             return@channelFlow
@@ -319,7 +350,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             musicOnly = settings.ensureYouTubeMusicResults,
             sources = enabledStreamSources + setOfNotNull(StreamSource.SOULSEEK.takeIf { includeSoulseek }),
             aiMusic = aiMusic.fingerprint,
-        )
+        ) + if (wanted) "#wanted" else ""
         cachedSearch(cacheKey)?.let { cached ->
             send(InamiResult.Success(cached))
             return@channelFlow
@@ -329,7 +360,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         var lastError: Throwable? = null
         val hidAiMusic = AtomicBoolean(false)
         val explicitSongsKnown = AtomicBoolean(false)
-        val withCovers = settings.improveStreamedAlbumCovers && !settings.networking.isOffline
+        val withCovers = !wanted && settings.improveStreamedAlbumCovers && !settings.networking.isOffline
         val streamCovers = ConcurrentHashMap<String, CoverMatch>()
         val coverRequests: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val coversSincePublish = AtomicBoolean(false)
@@ -338,7 +369,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val emitLock = Mutex()
         // Credits are agreed on first, so catalog lookups ask for "Sidney Gish - Imposter Syndrome" and never for an
         fun rankNamed(): List<RemoteTrack> = SearchPipeline.rank(query, resultsMap.toMap(), streamCovers.toMap(), typedSongs.get())
-            .filterNot(aiMusic::hides)
+            .filterNot { aiMusic.leavesOut(it, wanted) }
         suspend fun emitRanked(): List<RemoteTrack> = emitLock.withLock {
             coversSincePublish.set(false)
             val ranked = rankNamed()
@@ -368,7 +399,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     }
                 }
                 // Every source waits for this, or an explicit song shows until the answer is in.
-                val explicitSongs = launch { explicitSongsKnown.set(learnExplicitSongs(aiMusic, query)) }
+                val explicitSongs = launch { explicitSongsKnown.set(wanted || learnExplicitSongs(aiMusic, query)) }
                 if (enabledStreamSources.isNotEmpty()) {
                     val activeExtractors = searchOrder.filter { it.backend in enabledStreamSources }
                     activeExtractors.forEach { extractor ->
@@ -399,7 +430,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                 }
                                 val processed = SearchPipeline.cleanProviderRows(
                                     query = query,
-                                    rows = hits.filterNot(aiMusic::hides).also { if (it.size < hits.size) hidAiMusic.set(true) },
+                                    rows = hits.filterNot { aiMusic.leavesOut(it, wanted) }.also { if (it.size < hits.size) hidAiMusic.set(true) },
                                     strict = settings.strictYouTubeSearchEnabled,
                                     musicOnly = settings.ensureYouTubeMusicResults,
                                 )
@@ -694,39 +725,79 @@ internal class StreamingRepositoryImpl @Inject constructor(
             else -> spotifySongs.recordingOf(track)
         }
 
-    /** The upload of a song queued by name only, still shown under the name it was tapped with. */
-    private suspend fun lookUp(track: RemoteTrack): Result<RemoteTrack> {
-        val artist = track.artist.orEmpty()
-        val name = "$artist ${track.title}".trim()
-        val hit = try {
-            findRecording(track.title, artist, track.durationMs, queries = listOf(name, "$name official audio"))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            return Result.failure(error)
-        } ?: return Result.failure(UserFacingException("Couldn't find “${track.title}” online."))
+    /**
+     * The upload of a song queued by name only, still shown under the name it was tapped with. It is searched for once:
+     * the player and the similar songs share a running search, and later plays use the upload found then.
+     */
+    private suspend fun lookUp(track: RemoteTrack, again: Boolean = false): Result<RemoteTrack> {
+        val found = foundUploads.get(track.sourceUrl).takeIf { !again }
+            ?: lookups.join(track.sourceUrl) { searchFor(track) }.getOrElse { return Result.failure(it) }
+        val hit = found.track
         return Result.success(
             hit.copy(
                 title = track.title,
                 artist = track.artist ?: hit.artist,
-                durationMs = track.durationMs.takeIf { it > 0L } ?: hit.durationMs,
+                durationMs = sequenceOf(track.durationMs, found.releasedMs, hit.durationMs).firstOrNull { it > 0L } ?: 0L,
                 thumbnailUrl = track.thumbnailUrl ?: hit.thumbnailUrl,
             ),
         )
     }
 
-    private suspend fun <T> withPlayable(track: RemoteTrack, resolve: suspend (RemoteTrack) -> InamiResult<T>): InamiResult<T> =
-        aiMusicBlock(track) ?: playableTrack(track).fold(
-            onSuccess = { playable ->
-                if (playable != null) {
-                    if (playable.sourceUrl != track.sourceUrl) playable.youTubeVideoId()?.let { youTubeHealth.queued(it, track.sourceUrl) }
-                    aiMusicBlock(playable) ?: resolve(playable)
-                } else {
-                    InamiResult.Error(UserFacingException("This song isn't on YouTube Music, so it can't play here."))
+    /** Official song or an upload of its length, then the song on its album's page, then an upload of another length. */
+    private suspend fun searchFor(track: RemoteTrack): Result<FoundUpload> {
+        val artist = track.artist.orEmpty()
+        val name = "$artist ${track.title}".trim()
+        val queries = listOf(name, "$name official audio")
+        var asked = false
+        var released: ReleasedSong? = null
+        suspend fun released(): ReleasedSong? {
+            if (!asked) released = itunesLookup.releasedSong(track.title, artist)
+            asked = true
+            return released
+        }
+        val found = try {
+            findRecording(track.title, artist, track.durationMs, queries) { released()?.lengthMs ?: 0L }?.let(::FoundUpload)
+                ?: run {
+                    val lengthMs = track.durationMs.takeIf { it > 0L } ?: released()?.lengthMs ?: 0L
+                    songOnAlbum(track, artist, listOfNotNull(track.album, released()?.album), lengthMs)?.let(::FoundUpload)
+                        ?: uploadOfOtherLength(track.title, artist, lengthMs, queries)?.let { FoundUpload(it, lengthMs) }
                 }
-            },
-            onFailure = { InamiResult.Error(it) },
-        )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return Result.failure(error)
+        } ?: return Result.failure(UserFacingException("Couldn't find “${track.title}” online."))
+        val lengthChecked = track.durationMs > 0L || released != null
+        // Without a length to compare, this may be an altered copy: fine to play once, not to keep.
+        if ((found.isOfficial || lengthChecked) && !aiMusicBlocklist.current().blocks(found.track)) foundUploads.put(track.sourceUrl, found)
+        return Result.success(found)
+    }
+
+    private suspend fun songOnAlbum(track: RemoteTrack, artist: String, albums: List<String>, lengthMs: Long): RemoteTrack? =
+        albums.filter(String::isNotBlank).distinct().firstNotNullOfOrNull { album ->
+            withTimeoutOrNull(ALBUM_SEARCH_WAIT_MS) { youtubeMusic.get().songOnAlbum(track.title, artist, album, lengthMs) }?.getOrNull()
+        }
+
+    private suspend fun <T> withPlayable(track: RemoteTrack, resolve: suspend (RemoteTrack) -> InamiResult<T>): InamiResult<T> {
+        aiMusicBlock(track)?.let { return it }
+        val remembered = OnlineLookup.isLookup(track.sourceUrl) && foundUploads.get(track.sourceUrl) != null
+        val playable = playableTrack(track).getOrElse { return InamiResult.Error(it) }
+            ?: return InamiResult.Error(UserFacingException("This song isn't on YouTube Music, so it can't play here."))
+        val result = resolveInstead(track, playable, resolve)
+        if (!remembered || result !is InamiResult.Error || result.throwable.isAiMusicBlock()) return result
+        // The upload found earlier may be gone since.
+        val other = lookUp(track, again = true).getOrNull()?.takeIf { it.sourceUrl != playable.sourceUrl } ?: return result
+        return resolveInstead(track, other, resolve)
+    }
+
+    private suspend fun <T> resolveInstead(
+        track: RemoteTrack,
+        playable: RemoteTrack,
+        resolve: suspend (RemoteTrack) -> InamiResult<T>,
+    ): InamiResult<T> {
+        if (playable.sourceUrl != track.sourceUrl) playable.youTubeVideoId()?.let { youTubeHealth.queued(it, track.sourceUrl) }
+        return aiMusicBlock(playable) ?: resolve(playable)
+    }
 
     private suspend fun aiMusicBlock(track: RemoteTrack): InamiResult.Error? =
         if (aiMusicBlocklist.current().blocks(track)) InamiResult.Error(AiMusicBlockedException(track.title)) else null
@@ -1193,7 +1264,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val youTubeTrack = try {
             withTimeoutOrNull(STAND_IN_SEARCH_TIMEOUT_MS) {
                 searchOrder.firstOrNull { it.backend == StreamSource.NEWPIPE }?.search(searchQuery, limit = 5)
-                    ?.firstOrNull { !aiMusicBlocklist.current().blocks(it) }
+                    ?.filterNot { aiMusicBlocklist.current().blocks(it) || it.isOtherVersionOf(track.title) || !it.lengthFits(track.durationMs) }
+                    // Many SoundCloud songs credit only their uploader, so without a sure match the top hit has to do.
+                    ?.let { hits -> rankStandIns(track, hits).firstOrNull() ?: hits.firstOrNull() }
             }
         } catch (error: CancellationException) {
             throw error
@@ -1416,7 +1489,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
     ): InamiResult<MediaItemSpec> = withPlayable(track) { playable ->
         when (val resolved = resolveWarmingSegments(playable, mode, forceRefresh)) {
             is InamiResult.Success -> InamiResult.Success(
-                resolved.data.toSpec(playable, artistFor(playable, resolved.data)).copy(id = track.sourceId),
+                resolved.data.toSpec(playable, artistFor(playable, resolved.data)).copy(
+                    id = track.sourceId,
+                    notice = if (OnlineLookup.isLookup(track.sourceUrl)) foundUploads.get(track.sourceUrl)?.notice(track.title) else null,
+                ),
             )
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
@@ -1567,6 +1643,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val FALLBACK_GRACE_MS = 2_000L
         const val SOUNDCLOUD_FALLBACK_TIMEOUT_MS = 6_000L
         const val STAND_IN_SEARCH_TIMEOUT_MS = 5_000L
+        const val ALBUM_SEARCH_WAIT_MS = 5_000L
         const val STAND_IN_SEARCH_LIMIT = 8
         const val STAND_IN_HEAD_START_MS = 1_500L
         const val STAND_IN_ATTEMPTS = 2

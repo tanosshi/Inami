@@ -19,7 +19,9 @@ class MusicBrainzRateLimiter(
 
     private var lastGrantMs: Long = -1L
 
-    suspend fun awaitSlot() = mutex.withLock {
+    /** Returns at once while [isResting]: those requests are never sent, so queueing for them only holds up the caller. */
+    suspend fun awaitSlot(isResting: () -> Boolean = { false }) = mutex.withLock {
+        if (isResting()) return@withLock
         if (lastGrantMs >= 0L) {
             val elapsed = nowMs() - lastGrantMs
             val wait = minIntervalMs - elapsed

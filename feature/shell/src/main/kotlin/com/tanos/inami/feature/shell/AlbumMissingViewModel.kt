@@ -15,7 +15,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.findRecording
 import com.tanos.inami.data.settledSearch
-import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.bestRecordingFor
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.MediaItemSpec
@@ -124,7 +124,7 @@ class AlbumMissingViewModel @Inject constructor(
             }
             val matches = withContext(defaultDispatcher) {
                 missing.mapNotNull { catalog ->
-                    catalog.bestOf(online)?.let { catalog.title.catalogKey() to it.enrichedBy(catalog) }
+                    online.bestRecordingFor(catalog.title, catalog.artist, catalog.durationMs)?.let { catalog.title.catalogKey() to it.enrichedBy(catalog) }
                 }.toMap()
             }
             _state.update { it.copy(streamMatches = matches) }
@@ -220,16 +220,6 @@ class AlbumMissingViewModel @Inject constructor(
         _state.update { it.copy(streamMatches = it.streamMatches + (key to enriched)) }
         return enriched
     }
-
-    private fun CatalogTrack.bestOf(candidates: List<RemoteTrack>): RemoteTrack? = TrackMatching.best(
-        targetTitle = title,
-        targetArtist = artist,
-        targetDurationMs = durationMs,
-        candidates = candidates,
-        title = { it.title },
-        artist = { it.artist },
-        durationMs = { it.durationMs },
-    )
 
     private suspend fun resolvedSpec(track: CatalogTrack, remote: RemoteTrack): MediaItemSpec? {
         val result = streamingRepository.resolveToSpec(remote)

@@ -2,6 +2,7 @@ package com.tanos.inami.provider.soundcloud.network.newpipe
 
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.withVersionFromLink
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamDeliveryMethod
 import com.tanos.inami.model.StreamResult
@@ -55,7 +56,7 @@ class SoundCloudStreamExtractor @Inject constructor(
                         thumbnailUrl = item.thumbnails.maxByOrNull { it.width }?.url,
                         backend = StreamSource.SOUNDCLOUD,
                         viewCount = item.viewCount.coerceAtLeast(0L),
-                    )
+                    ).withVersionFromLink()
                 }
                 .toList()
         }

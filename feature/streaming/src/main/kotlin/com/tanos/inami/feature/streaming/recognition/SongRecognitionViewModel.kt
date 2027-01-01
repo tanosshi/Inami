@@ -254,7 +254,7 @@ class SongRecognitionViewModel @Inject constructor(
             targetTitle = song.title,
             targetArtist = song.artist,
             targetDurationMs = 0L,
-            candidates = streamingRepository.searchSongs(song.searchText),
+            candidates = streamingRepository.wantedSongs(song.searchText).getOrDefault(emptyList()),
             title = RemoteTrack::title,
             artist = RemoteTrack::artist,
             durationMs = RemoteTrack::durationMs,

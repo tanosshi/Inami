@@ -63,6 +63,25 @@ class TrackMatchingTest {
     }
 
     @Test
+    fun `altered uploads are recognised however the tag is written`() {
+        listOf(
+            "Espresso (𝘀𝗹𝗼𝘄𝗲𝗱)", "Espresso ｓｐｅｄ ｕｐ", "Espresso ꜱʟᴏᴡᴇᴅ", "Espresso s l o w e d", "Espresso spedup", "Espresso slowed+reverb",
+            "Espresso 1.25x", "Espresso (0,8x)", "Espresso (slow version)", "Espresso speeded up", "Espresso 432hz",
+            "Espresso (acelerada)", "Espresso (ralentizado)", "Espresso (ускоренная)", "Espresso (Hızlandırılmış)", "Espresso (yavaşlatılmış)",
+            "Espresso 倍速", "Espresso (ライブ)",
+        ).forEach { assertNull(it, score(it)) }
+        listOf("Espresso", "Éspresso", "Espresso™", "ＥＳＰＲＥＳＳＯ", "Espresso (2x Platinum)").forEach { assertNotNull(it, score(it)) }
+        assertNotNull(score("Slow Down", target = "Slow Down"))
+    }
+
+    @Test
+    fun `a small change of speed shows in the length`() {
+        assertEquals(false, TrackMatching.sameLength(329_240L, 323_840L))
+        assertEquals(true, TrackMatching.sameLength(329_240L, 330_000L))
+        assertEquals(true, TrackMatching.sameLength(0L, 330_000L))
+    }
+
+    @Test
     fun `unrelated titles do not match`() {
         assertNull(score("Please Please Please"))
     }
@@ -82,5 +101,14 @@ class TrackMatchingTest {
         assertEquals(true, TrackMatching.isOtherVersion("every day", "bo en - every day [8 bit; VRC6]"))
         assertEquals(false, TrackMatching.isOtherVersion("Espresso", "Sabrina Carpenter - Espresso (Official Video)"))
         assertEquals(false, TrackMatching.isOtherVersion("Medley", "Artist - Medley"))
+    }
+
+    @Test
+    fun `a song named after its artist is not any song of that name`() {
+        fun score(title: String, artist: String) = TrackMatching.score("Perfume", "Perfume", 0L, title, artist, 0L)
+        assertNull(score("Perfume", "YANG YOSEOP & Cube girls"))
+        assertNull(score("Teu Perfume 2", "2ndMoonx"))
+        assertNotNull(score("Perfume", "Perfume"))
+        assertNotNull(score("Perfume - Perfume", "kscj1126"))
     }
 }

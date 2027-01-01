@@ -6,6 +6,7 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.bestRecordingFor
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
@@ -193,17 +194,9 @@ internal class MissingSongRecoveryImpl @Inject constructor(
             }
             ?.let { return it }
         val results = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-            streamingRepository.search(query, SEARCH_LIMIT).firstOrNull { it !is InamiResult.Loading }
+            streamingRepository.wantedUploads(query, SEARCH_LIMIT).firstOrNull { it !is InamiResult.Loading }
         } as? InamiResult.Success ?: return null
-        return TrackMatching.best(
-            targetTitle = title,
-            targetArtist = artist,
-            targetDurationMs = durationMs,
-            candidates = results.data.filter { it.sourceUrl.isNotBlank() },
-            title = RemoteTrack::title,
-            artist = RemoteTrack::artist,
-            durationMs = RemoteTrack::durationMs,
-        )
+        return results.data.filter { it.sourceUrl.isNotBlank() }.bestRecordingFor(title, artist, durationMs)
     }
 
     private fun setState(songId: Long, state: MissingSongRecoveryState) {

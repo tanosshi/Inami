@@ -4,9 +4,12 @@ import android.content.Context
 import android.util.Log
 import androidx.room.Room
 import androidx.work.Configuration
+import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.EnrichmentMode
+import com.tanos.inami.data.EnrichmentRequest
 import com.tanos.inami.data.EnrichmentRunState
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.SettingsRepository
@@ -267,4 +270,33 @@ class MetadataRepositoryRunTest {
         assertEquals(EnrichmentMode.MISSING, resumed.request?.mode)
         assertEquals(EnrichmentRunState.WAITING, resumed.state)
     }
+
+    @Test
+    fun `a background scan leaves an automatic run stopped until songs arrive`() = runBlocking<Unit> {
+        every { settings.observeSettings() } returns MutableStateFlow(
+            AppSettings(metadataEnricherOptions = setOf(MetadataEnricherOption.LYRICS_LRCLIB), autoEnrichEnabled = true),
+        )
+        song("New")
+        val request = EnrichmentRequest(EnrichmentMode.AUTOMATIC, askedAtMillis = 1L)
+        repository.startEnrichmentRun("run", request, setOf("lyrics"), remainingSongs = 2)
+        repository.endEnrichment()
+
+        repository.enrichNewSongs(catchUp = true)
+        assertEquals(0, queuedRuns())
+        repository.enrichNewSongs()
+        assertEquals(1, queuedRuns())
+    }
+
+    @Test
+    fun `a background scan still catches up on songs nobody stopped`() = runBlocking<Unit> {
+        every { settings.observeSettings() } returns MutableStateFlow(
+            AppSettings(metadataEnricherOptions = setOf(MetadataEnricherOption.LYRICS_LRCLIB), autoEnrichEnabled = true),
+        )
+        song("New")
+        repository.enrichNewSongs(catchUp = true)
+        assertEquals(1, queuedRuns())
+    }
+
+    private fun queuedRuns() = WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWork(InamiConstants.WORK_ENRICHMENT).get().count { !it.state.isFinished }
 }

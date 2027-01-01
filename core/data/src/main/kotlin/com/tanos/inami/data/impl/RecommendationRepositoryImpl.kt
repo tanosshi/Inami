@@ -3,6 +3,8 @@ package com.tanos.inami.data.impl
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.data.OnlineLookup
 import com.tanos.inami.model.QueueEnd
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.InamiResult
@@ -24,7 +26,6 @@ import com.tanos.inami.data.internal.normalizeIdentity
 import com.tanos.inami.common.bestRecordingFor
 import com.tanos.inami.data.internal.radioTrackKey
 import com.tanos.inami.data.internal.RailSeedIdStore
-import com.tanos.inami.common.TrackMatching
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -562,14 +563,30 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         youtubeMusicRepository.searchTrack("${seed.artist} ${seed.title}").getOrNull()
             ?.let { track -> track.youtubeInfo?.videoId ?: youtubeVideoId(track.sourceUrl) }
 
-    /** Both searches answer the same question; asking at once costs one round trip instead of two. */
+    /**
+     * A song queued by name is already being searched for by the player, so its answer is shared. Otherwise both
+     * searches answer the same question; asking at once costs one round trip instead of two.
+     */
     private suspend fun searchSeedVideoId(seed: RecommendationSeed): String? = coroutineScope {
+        queuedByName(seed)?.let { return@coroutineScope it }
         val stream = async { streamSearchVideoId(seed) }
         val music = async { musicSearchVideoId(seed) }
         val hit = music.await() ?: stream.await()
         stream.cancel()
         music.cancel()
         hit
+    }
+
+    private suspend fun queuedByName(seed: RecommendationSeed): String? {
+        val address = seed.sourceUrl?.takeIf(OnlineLookup::isLookup) ?: return null
+        val song = RemoteTrack(
+            sourceId = address,
+            sourceUrl = address,
+            title = seed.title,
+            artist = seed.artist,
+            backend = StreamSource.NEWPIPE,
+        )
+        return streamingRepository.playableTrack(song).getOrNull()?.let(::videoIdOfTrack)
     }
 
     /**
@@ -707,16 +724,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             async {
                 runCatching {
                     val hits = streamingRepository.settledSearch("${identity.artist} ${identity.title}", limit = 8)
-                    TrackMatching.best(
-                        targetTitle = identity.title,
-                        targetArtist = identity.artist,
-                        targetDurationMs = 0L,
-                        candidates = hits,
-                        title = { it.title },
-                        artist = { it.artist },
-                        durationMs = { it.durationMs },
-                        minimum = 0.6f,
-                    )
+                    hits.bestRecordingFor(identity.title, identity.artist, minimum = 0.6f)
                 }.getOrNull()
             }
         }.awaitAll()

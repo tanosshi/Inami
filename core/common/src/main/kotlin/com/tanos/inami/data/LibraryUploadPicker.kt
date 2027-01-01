@@ -2,15 +2,18 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.isOtherVersionOf
+import com.tanos.inami.common.lengthFits
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import java.util.Locale
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Picks the stored upload of a library song: official recording first, YouTube Music, then YouTube, then SoundCloud. */
+/** Picks the upload to play for a song known by name: official recording first, YouTube Music, then YouTube, then SoundCloud. */
 internal object LibraryUploadPicker {
 
     data class Rank(
@@ -35,7 +38,7 @@ internal object LibraryUploadPicker {
 
     fun rank(title: String, artist: String, candidate: RemoteTrack, targetDurationMs: Long = 0L): Rank? {
         if (candidate.backend == StreamSource.SOULSEEK || candidate.sourceUrl.isBlank()) return null
-        if (isOtherVersion(title, candidate)) return null
+        if (candidate.isOtherVersionOf(title) || !candidate.lengthFits(targetDurationMs)) return null
         val score = TrackMatching.score(title, artist, targetDurationMs, candidate.title, candidate.artist, candidate.durationMs)
             ?.takeIf { it >= TrackMatching.DefaultMinimum }
             ?: return null
@@ -57,17 +60,10 @@ internal object LibraryUploadPicker {
     fun isFinal(rank: Rank): Boolean =
         rank.clean && rank.exact && rank.tier == TIER_YOUTUBE_MUSIC_SONG && rank.score >= STRONG_MATCH
 
+    fun isYouTubeMusicSong(rank: Rank): Boolean = rank.tier == TIER_YOUTUBE_MUSIC_SONG
+
     fun isSettled(rank: Rank): Boolean =
         rank.clean && rank.plausibleLength && rank.exact && rank.official && rank.tier > TIER_SOUNDCLOUD
-
-    // SoundCloud links often name the version the title leaves out (`hey-ya-radio-mix-club-mix` titled "Hey Ya!").
-    internal fun isOtherVersion(title: String, candidate: RemoteTrack): Boolean =
-        TrackMatching.isOtherVersion(title, candidate.title + " " + slugOf(candidate))
-
-    private fun slugOf(candidate: RemoteTrack): String {
-        if (candidate.backend != StreamSource.SOUNDCLOUD) return ""
-        return candidate.sourceUrl.substringBefore('?').trimEnd('/').substringAfterLast('/').replace('-', ' ')
-    }
 
     private fun stripArtist(title: String, artist: String): String {
         val normalized = TrackMatching.normalize(title)
@@ -117,13 +113,20 @@ internal suspend fun StreamingRepository.libraryUpload(
     artist: String,
     query: String,
     limit: Int,
-    durationMs: Long = 0L,
+    length: Deferred<Long>,
+    onAnswer: () -> Unit,
     graceMs: Long = 600L,
     waitMs: Long = 5_000L,
+    accepts: (RemoteTrack) -> Boolean = { true },
 ): RemoteTrack? = coroutineScope {
     val batches = Channel<List<RemoteTrack>>(Channel.CONFLATED)
     val searching = launch {
-        search(query, limit).collect { result -> (result as? InamiResult.Success)?.let { batches.send(it.data) } }
+        wantedUploads(query, limit).collect { result ->
+            if (result is InamiResult.Success) {
+                onAnswer()
+                batches.send(result.data)
+            }
+        }
         batches.close()
     }
     var best: Pair<RemoteTrack, LibraryUploadPicker.Rank>? = null
@@ -135,7 +138,9 @@ internal suspend fun StreamingRepository.libraryUpload(
             val wait = if (settled) minOf(graceMs, left) else left
             if (wait <= 0L) break
             val batch = withTimeoutOrNull(wait) { batches.receiveCatching() }?.getOrNull() ?: break
+            val durationMs = length.await()
             for (hit in batch) {
+                if (!accepts(hit)) continue
                 val rank = LibraryUploadPicker.rank(title, artist, hit, durationMs) ?: continue
                 if (best == null || rank > best.second) best = hit to rank
             }

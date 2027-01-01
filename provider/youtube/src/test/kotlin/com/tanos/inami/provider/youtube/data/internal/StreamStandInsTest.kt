@@ -180,6 +180,13 @@ class StreamStandInsTest {
         assertNull(racePrimaryWithFallbacks<String>(primary = { null }, fallbacks = listOf({ null }), racedCount = 1, graceMs = 10))
     }
 
+    @Test
+    fun `a stand-in whose link names another version is rejected`() {
+        val fan = track("a", "hole - petals", "v").copy(sourceUrl = "https://soundcloud.com/fan/hole-petals-sped-up")
+        val plain = track("b", "hole - petals", "someone").copy(sourceUrl = "https://soundcloud.com/someone/hole-petals")
+        assertEquals(listOf("b"), rankStandIns(track("w", "Petals", "Hole"), listOf(fan, plain)).map { it.sourceId })
+    }
+
     private fun track(
         id: String,
         title: String,

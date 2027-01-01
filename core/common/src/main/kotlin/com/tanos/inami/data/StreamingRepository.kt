@@ -44,6 +44,18 @@ interface StreamingRepository {
     suspend fun searchVideosResult(query: String, limit: Int = 10): Result<List<RemoteTrack>> =
         Result.success(emptyList())
 
+    /**
+     * [search] for one song the user already chose. Nothing they hide from search and suggestions is left out, and it
+     * ends as soon as every source answered, without waiting for covers.
+     */
+    fun wantedUploads(query: String, limit: Int = 30): Flow<InamiResult<List<RemoteTrack>>> = search(query, limit)
+
+    /** [searchSongsResult] for one song the user already chose, explicit songs included. */
+    suspend fun wantedSongs(query: String, limit: Int = 10): Result<List<RemoteTrack>> = searchSongsResult(query, limit)
+
+    /** [searchVideosResult] for one song the user already chose, explicit songs included. */
+    suspend fun wantedVideos(query: String, limit: Int = 10): Result<List<RemoteTrack>> = searchVideosResult(query, limit)
+
     fun searchArtists(query: String, limit: Int = 3): Flow<InamiResult<List<RemoteArtist>>>
 
     suspend fun canonicalizeArtistName(name: String): String?

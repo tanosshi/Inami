@@ -777,13 +777,18 @@ internal class MetadataRepositoryImpl @Inject constructor(
         enqueueRun(run.runId, request)
     }
 
-    override suspend fun enrichNewSongs() = withContext(ioDispatcher) {
+    override suspend fun enrichNewSongs(catchUp: Boolean) = withContext(ioDispatcher) {
         val settings = settingsRepository.observeSettings().first()
         if (!settings.enrichesNewSongs || settings.sourceKinds().isEmpty()) return@withContext
         // A run the person paused must not come back because a scan finished.
-        if (_enrichmentRun.value?.state == EnrichmentRunState.PAUSED || !songInfoDao.hasNewSongs()) return@withContext
+        val last = _enrichmentRun.value
+        if (last?.state == EnrichmentRunState.PAUSED || (catchUp && last?.wasStoppedEarly() == true)) return@withContext
+        if (!songInfoDao.hasNewSongs()) return@withContext
         BatchMetadataWorker.enqueueAutomatic(context, EnrichmentRequest(EnrichmentMode.AUTOMATIC, askedAtMillis = System.currentTimeMillis()))
     }
+
+    private fun EnrichmentRunSnapshot.wasStoppedEarly(): Boolean = state == EnrichmentRunState.DISMISSED &&
+        request?.mode == EnrichmentMode.AUTOMATIC && completedSongs + failedSongs < totalSongs
 
     private fun EnrichmentRunSnapshot.toRestoredStatus(): EnrichmentStatus = when (state) {
         EnrichmentRunState.RUNNING,
