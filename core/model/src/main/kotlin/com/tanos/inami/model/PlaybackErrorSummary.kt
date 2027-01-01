@@ -34,6 +34,12 @@ data class PlaybackErrorSummary(
                     hint = "Change this in Settings › Accounts & sources › Hide AI music.",
                     canRetry = false,
                 )
+                "ONLINE SOURCES DIDN'T ANSWER" in text -> PlaybackErrorSummary(
+                    title = "Your online sources didn't answer",
+                    message = "Inami couldn't search for this song.",
+                    hint = "Check your connection, then try again.",
+                    canRetry = true,
+                )
                 "COULDN'T FIND" in text && "ONLINE" in text -> PlaybackErrorSummary(
                     title = "Couldn't find this song online",
                     message = "None of your online sources has a matching version of this song.",
@@ -77,7 +83,12 @@ data class PlaybackErrorSummary(
                     hint = "Check your connection, then try again.",
                     canRetry = true,
                 )
-                "REFRESH" in text -> expiredStream
+                "REFRESH" in text -> PlaybackErrorSummary(
+                    title = "Couldn't load this song",
+                    message = "None of your online sources sent its audio.",
+                    hint = "Try again in a moment, or pick another version of the song.",
+                    canRetry = true,
+                )
                 "DECOD" in text || "PARSING" in text || "UNSUPPORTED" in text || "FORMAT" in text -> PlaybackErrorSummary(
                     title = "This format can't be played",
                     message = "The audio couldn't be decoded on this device.",

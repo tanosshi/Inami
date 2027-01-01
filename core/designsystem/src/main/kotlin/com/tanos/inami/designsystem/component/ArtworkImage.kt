@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,6 +40,7 @@ import coil3.size.Size
 import coil3.size.SizeResolver
 import coil3.size.pxOrElse
 import coil3.toBitmap
+import kotlinx.coroutines.delay
 
 /** True while covers come from the phone only (Data saver on mobile data, or no connection). */
 val LocalCoversWait = compositionLocalOf { false }
@@ -55,6 +57,8 @@ fun ArtworkImage(
     fallbackIcon: (@Composable () -> Unit)? = null,
     fallbackModel: Any? = null,
     retainPreviousCover: Boolean = false,
+    /** The song a kept cover belongs to. Another song shows it only for a moment, never as its own. */
+    coverOwner: Any? = null,
     /** Applied to the picture inside its clipped frame, never to the placeholder. */
     pictureModifier: Modifier = Modifier,
 ) {
@@ -75,6 +79,13 @@ fun ArtworkImage(
     // A now-playing slot keeps its last cover through a model change or a re-issued request: Coil
     // paints no image for a frame in between, which otherwise collapses the art to the default icon.
     val retained = remember { RetainedArtwork() }
+    var overstayed by remember(coverOwner) { mutableStateOf(false) }
+    if (retainPreviousCover) {
+        LaunchedEffect(coverOwner) {
+            delay(PREVIOUS_SONG_COVER_MS)
+            overstayed = true
+        }
+    }
     Box(modifier = modifier.clip(artworkShape), contentAlignment = Alignment.Center) {
         val model = usable
         val placeholder = fallbackIcon ?: {
@@ -97,7 +108,7 @@ fun ArtworkImage(
             var loaded by remember(model, again) { mutableStateOf(false) }
             if (!loaded) {
                 // A cover another slot already decoded for this exact model is the best frame to show.
-                val cover = RecentArtwork.bitmapFor(model) ?: if (retainPreviousCover) retained.bitmap else null
+                val cover = RecentArtwork.bitmapFor(model) ?: retained.bitmap.takeIf { retainPreviousCover && (retained.owner == coverOwner || !overstayed) }
                 if (cover == null) {
                     placeholder()
                 } else {
@@ -121,7 +132,10 @@ fun ArtworkImage(
                         loaded = state is AsyncImagePainter.State.Success
                         if (state is AsyncImagePainter.State.Success) {
                             val cover = state.result.image.toBitmap()
-                            if (retainPreviousCover) retained.bitmap = cover
+                            if (retainPreviousCover) {
+                                retained.bitmap = cover
+                                retained.owner = coverOwner
+                            }
                             RecentArtwork.remember(model, cover)
                         }
                         if (state is AsyncImagePainter.State.Error) {
@@ -160,7 +174,10 @@ private fun WaitingCover(model: Any) {
     }
 }
 
-private class RetainedArtwork(var bitmap: Bitmap? = null)
+private class RetainedArtwork(var bitmap: Bitmap? = null, var owner: Any? = null)
+
+/** Long enough for a cover from the phone or a quick server, too short to pass for the new song's cover. */
+private const val PREVIOUS_SONG_COVER_MS = 600L
 
 /** The cover most recently drawn for a model, so a re-created slot paints it on its first frame. */
 private object RecentArtwork {

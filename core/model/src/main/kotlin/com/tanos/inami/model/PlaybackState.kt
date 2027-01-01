@@ -44,7 +44,12 @@ data class PlaybackPositionState(
     val sampledAtElapsedRealtimeMs: Long = 0L,
     /** Goes up with every seek, so a view that smooths over samples knows a jump from drift. */
     val seekCount: Int = 0,
-)
+    /** The song this position was read from; null when the source doesn't say. */
+    val songId: Long? = null,
+) {
+    /** Song and position reach a screen separately, so the last song's position can still be here when the next one shows. */
+    fun positionIn(song: Long?): Long = if (songId == null || song == null || songId == song) positionMs else 0L
+}
 
 enum class RepeatMode {
     OFF,
@@ -91,4 +96,6 @@ data class MediaItemSpec(
     val streamExpiresAtMillis: Long? = null,
     val albumGainDb: Double? = null,
     val metadataPolished: Boolean = false,
+    /** Shown once when the song starts, for a stream that isn't quite what its title says. */
+    val notice: String? = null,
 )

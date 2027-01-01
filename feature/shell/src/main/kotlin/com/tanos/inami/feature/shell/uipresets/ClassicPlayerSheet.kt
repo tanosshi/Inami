@@ -357,6 +357,7 @@ fun ClassicPlayerSheetContent(
                     modifier = Modifier.fillMaxSize(),
                     shape = ClassicArtworkShape,
                     retainPreviousCover = true,
+                    coverOwner = current?.id,
                     requestSizePx = HERO_ARTWORK_REQUEST_PX,
                 )
             }

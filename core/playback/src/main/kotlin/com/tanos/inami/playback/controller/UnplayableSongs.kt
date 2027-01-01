@@ -8,6 +8,7 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.AiMusicBlockedException
 import com.tanos.inami.data.isAiMusicBlock
 import com.tanos.inami.model.AiMusicFilter
+import com.tanos.inami.model.PlaybackErrorSummary
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.playback.queue.MediaItemMapper
 
@@ -50,6 +51,7 @@ internal class UnplayableSongs(
             return false
         }
         consecutiveSkips++
+        val reason = PlaybackErrorSummary.from(session.state.value.playbackError.orEmpty()).title
         val title = failedItem.mediaMetadata.title?.toString()?.takeIf(String::isNotBlank)
         val nextIndex = player.nextMediaItemIndex
         skippedToMediaId = player.getMediaItemAt(nextIndex).mediaId
@@ -57,9 +59,9 @@ internal class UnplayableSongs(
         session.state.value = session.state.value.copy(
             playbackError = null,
             playbackNotice = if (title != null) {
-                "Skipped \u201c$title\u201d because no source could play it."
+                "Skipped \u201c$title\u201d. $reason."
             } else {
-                "Skipped a song no source could play."
+                "Skipped a song. $reason."
             },
         )
         player.seekTo(nextIndex, 0L)

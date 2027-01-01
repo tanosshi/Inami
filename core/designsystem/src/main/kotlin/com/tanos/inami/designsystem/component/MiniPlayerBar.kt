@@ -454,6 +454,7 @@ private fun MiniPlayerArtwork(song: Song, modifier: Modifier, retainCover: Boole
         shape = shape,
         crossfade = false,
         retainPreviousCover = retainCover,
+        coverOwner = song.id,
     )
 }
 

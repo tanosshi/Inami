@@ -283,6 +283,7 @@ internal fun CoverRegion(
                         ),
                         crossfade = false,
                         retainPreviousCover = true,
+                        coverOwner = model.song.id,
                         requestSizePx = with(density) { side.roundToPx() },
                         modifier = Modifier
                             .size(side)

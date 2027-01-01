@@ -232,6 +232,7 @@ internal fun DockCover(
                 shape = CircleShape,
                 crossfade = false,
                 retainPreviousCover = true,
+                coverOwner = song.id,
             )
         }
         val appear = fadeIn(motion.fastEffects()) + scaleIn(motion.fastSpatial(), initialScale = 0.6f)

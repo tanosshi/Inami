@@ -36,6 +36,7 @@ object MediaItemMapper {
     const val EXTRA_REMOTE_ORIGIN = "com.tanos.inami.REMOTE_ORIGIN"
     const val EXTRA_RESTORED = "com.tanos.inami.RESTORED"
     const val EXTRA_POLISHED = "com.tanos.inami.POLISHED"
+    const val EXTRA_NOTICE = "com.tanos.inami.NOTICE"
 
     fun fromSpec(spec: MediaItemSpec): MediaItem {
         val metadata = MediaMetadata.Builder()
@@ -50,6 +51,7 @@ object MediaItemMapper {
                     putBoolean(EXTRA_PENDING_STREAM, spec.sourceUrl != null && spec.uri == spec.sourceUrl && !isOwnNetwork(spec.uri))
                     putBoolean(EXTRA_PENDING_REMOTE, spec.isUnresolvedRemote())
                     if (spec.metadataPolished) putBoolean(EXTRA_POLISHED, true)
+                    spec.notice?.let { putString(EXTRA_NOTICE, it) }
                 },
             )
             .build()
@@ -167,6 +169,8 @@ object MediaItemMapper {
     fun isOwnNetwork(uri: String?): Boolean = OwnNetwork.isOwn(uri)
 
     fun isOwnNetwork(item: MediaItem): Boolean = isOwnNetwork(item.localConfiguration?.uri?.toString())
+
+    fun noticeOf(item: MediaItem): String? = item.mediaMetadata.extras?.getString(EXTRA_NOTICE)
 
     fun isPendingStream(item: MediaItem): Boolean =
         item.mediaMetadata.extras?.getBoolean(EXTRA_PENDING_STREAM, false) == true

@@ -64,6 +64,7 @@ internal fun LookCover(modifier: Modifier, shared: Boolean = true, requestPx: In
         shape = RectangleShape,
         crossfade = false,
         retainPreviousCover = true,
+        coverOwner = song.id,
         requestSizePx = requestPx,
         pictureModifier = look.model.coverTurn.picture(reach),
         modifier = modifier

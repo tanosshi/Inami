@@ -12,4 +12,10 @@ class PlaybackErrorSummaryTest {
         assertEquals("Couldn't find this song online", summary.title)
         assertTrue(summary.canRetry)
     }
+
+    @Test
+    fun `sources that did not answer are not called a missing song`() {
+        val raw = "Stream URL refresh failed: Couldn't search for “PINKY UP”: your online sources didn't answer."
+        assertEquals("Your online sources didn't answer", PlaybackErrorSummary.from(raw).title)
+    }
 }

@@ -360,6 +360,7 @@ fun DiscodPlayerSheetContent(
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(26.dp),
                     retainPreviousCover = true,
+                    coverOwner = song?.id,
                     requestSizePx = HERO_ARTWORK_REQUEST_PX,
                 )
             }

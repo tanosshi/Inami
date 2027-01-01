@@ -45,6 +45,7 @@ internal class PlaybackStatePublisher(
 
     private var pendingSeekMs: Long? = null
     private var pendingSeekAtMs = 0L
+    private var pendingSeekSongId: Long? = null
     private var seekCount = 0
     private var tickerJob: Job? = null
     private var bufferingIndicatorJob: Job? = null
@@ -55,6 +56,7 @@ internal class PlaybackStatePublisher(
     fun onSeek(player: Player, positionMs: Long) {
         pendingSeekMs = positionMs.coerceAtLeast(0L)
         pendingSeekAtMs = SystemClock.elapsedRealtime()
+        pendingSeekSongId = session.state.value.currentSong?.id
         seekCount++
         publishPosition(player, positionMs)
     }
@@ -112,6 +114,11 @@ internal class PlaybackStatePublisher(
                 durationMs = 0L,
                 playbackError = null,
             )
+            if (displayedItem?.mediaId == pendingId) {
+                publishPosition(player)
+            } else {
+                position.value = PlaybackPositionState(songId = pendingSong?.id, seekCount = seekCount)
+            }
             return
         }
         val playOrder = buildList {
@@ -240,6 +247,8 @@ internal class PlaybackStatePublisher(
 
     private fun publishPosition(player: Player, explicitPositionMs: Long? = null) {
         val nowMs = SystemClock.elapsedRealtime()
+        val songId = session.state.value.currentSong?.id
+        if (pendingSeekSongId != songId) pendingSeekMs = null
         val requested = pendingSeekMs
         val heldPositionMs = if (explicitPositionMs != null || requested == null) {
             null
@@ -264,6 +273,7 @@ internal class PlaybackStatePublisher(
             bufferedPositionMs = if (fadeTarget != null) positionMs else player.bufferedPosition.coerceAtLeast(0L),
             sampledAtElapsedRealtimeMs = nowMs,
             seekCount = seekCount,
+            songId = songId,
         )
     }
 

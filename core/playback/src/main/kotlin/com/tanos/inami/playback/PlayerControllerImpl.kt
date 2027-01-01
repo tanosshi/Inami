@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import com.tanos.inami.common.ApplicationScope
@@ -54,6 +55,7 @@ import com.tanos.inami.playback.controller.StreamLoader
 import com.tanos.inami.playback.controller.StreamPreloader
 import com.tanos.inami.playback.controller.StreamRecovery
 import com.tanos.inami.playback.controller.UnplayableSongs
+import com.tanos.inami.playback.controller.UploadNotice
 import com.tanos.inami.playback.controller.blocks
 import com.tanos.inami.playback.controller.localSongId
 import com.tanos.inami.playback.controller.toPendingSong
@@ -115,6 +117,7 @@ class PlayerControllerImpl @Inject constructor(
     private val preferences = PlayerPreferences()
     private val peerStreams = PeerStreams(preferences, streamingRepository)
     private val unplayable = UnplayableSongs(session, preferences)
+    private val uploadNotice = UploadNotice()
     private val remoteSongs = RemoteSongs(session)
     private val songDetails = QueueSongDetails(
         session, preferences, streamingRepository, musicRepository, artworkPrefetcher, artworkMatcherProvider,
@@ -191,6 +194,8 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) = recovery.onPlayerError(error)
+
+        override fun onTracksChanged(tracks: Tracks) = recovery.onTracksChanged(tracks)
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = onSongChanged(mediaItem, reason)
     }
@@ -275,7 +280,8 @@ class PlayerControllerImpl @Inject constructor(
         if (!keepSkipNotice) unplayable.skippedToMediaId = null
         session.state.value = session.state.value.copy(
             playbackError = null,
-            playbackNotice = session.state.value.playbackNotice.takeIf { keepStandInNotice || keepSkipNotice },
+            playbackNotice = session.state.value.playbackNotice.takeIf { keepStandInNotice || keepSkipNotice }
+                ?: mediaItem?.let(uploadNotice::next),
         )
         songDetails.observeActiveSong(mediaItem)
         session.controller?.let { player ->

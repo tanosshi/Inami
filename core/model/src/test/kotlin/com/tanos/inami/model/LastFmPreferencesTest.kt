@@ -46,7 +46,7 @@ class LastFmPreferencesTest {
             PlaybackErrorSummary.from("Stream URL refresh failed: Unable to resolve host \"youtube.com\"").title,
         )
         assertEquals(
-            "This stream has expired",
+            "Couldn't load this song",
             PlaybackErrorSummary.from("Stream URL refresh failed: ExtractionException: sig function not found").title,
         )
         val remoteCode = PlaybackErrorSummary.from("ERROR_CODE_REMOTE_ERROR: extractor said no")

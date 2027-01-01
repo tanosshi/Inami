@@ -18,6 +18,7 @@ import com.tanos.inami.model.PlaybackRate
 import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.data.message
 import com.tanos.inami.data.TelemetryRepository
+import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
@@ -130,7 +131,7 @@ class PlayerViewModel @Inject constructor(
             suggestionPlaylistTrackIds,
         ) { structural, position, sleepTimer, shown, suggestionIds ->
             playerUiState(
-                structural.copy(positionMs = position.positionMs),
+                structural.copy(positionMs = position.positionIn(structural.currentSong?.id)),
                 sleepTimer,
                 shown,
                 suggestionIds,
@@ -156,10 +157,7 @@ class PlayerViewModel @Inject constructor(
                 initialValue = PlayerUiState(),
             )
 
-    val positionMs: StateFlow<Long> =
-        playerController.positionState
-            .map { it.positionMs }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val position: StateFlow<PlaybackPositionState> = playerController.positionState
 
     private data class ShownSettings(val minimalQuickFilter: Boolean, val rate: PlaybackRate)
 

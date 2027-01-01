@@ -1,12 +1,16 @@
 package com.tanos.inami.feature.library.lastfm
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onClick
 import java.net.URLEncoder
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -274,8 +278,10 @@ private fun SimilarArtists(artists: List<LastFmSimilarArtist>, onOpenArtist: (St
     val haptic = LocalHapticController.current
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 4.dp)) {
         items(artists, key = { it.name }) { artist ->
+            val interaction = remember { MutableInteractionSource() }
             Column(
-                Modifier.width(84.dp).clip(cardShapes.large).clickable {
+                // The ripple sits on the round photo: clipping the whole tile would cut the name at its corners.
+                Modifier.width(84.dp).clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                     haptic.quickClick()
                     onOpenArtist(artist.name)
                 },
@@ -284,7 +290,7 @@ private fun SimilarArtists(artists: List<LastFmSimilarArtist>, onOpenArtist: (St
                 ArtworkImage(
                     model = artist.imageUrl,
                     contentDescription = null,
-                    modifier = Modifier.size(72.dp),
+                    modifier = Modifier.size(72.dp).clip(CircleShape).indication(interaction, LocalIndication.current),
                     shape = CircleShape,
                     fallbackIcon = {
                         Box(

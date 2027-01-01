@@ -3,8 +3,11 @@ package com.tanos.inami.playback.controller
 import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import com.tanos.inami.data.PlayerController
@@ -53,6 +56,22 @@ internal class StreamRecovery(
     fun forgetSong() {
         recoveringMediaId = null
         budget.reset()
+    }
+
+    /** Media3 reports no error for a song without a decoder (Dolby AC-4 on many phones): it plays it as silence. */
+    fun onTracksChanged(tracks: Tracks) {
+        val format = tracks.undecodableAudio() ?: return
+        val player = session.controller ?: return
+        val mediaId = player.currentMediaItem?.mediaId
+        onPlayerError(
+            PlaybackException(
+                "No decoder for ${format.sampleMimeType}",
+                null,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+            ),
+        )
+        val stillCurrent = player.currentMediaItem?.mediaId == mediaId
+        if (stillCurrent && session.state.value.playbackError != null) player.stop()
     }
 
     fun onPlayerError(error: PlaybackException) {
@@ -189,4 +208,12 @@ internal class StreamRecovery(
         const val STREAM_REFRESH_AHEAD_MS = 90_000L
         const val STREAM_REFRESH_RETRY_MS = 60_000L
     }
+}
+
+/** The song's audio format when it has audio but nothing on this phone can decode any of it. */
+@UnstableApi
+internal fun Tracks.undecodableAudio(): Format? {
+    val audio = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    if (audio.isEmpty() || audio.any { it.isSupported(true) }) return null
+    return audio.first().getTrackFormat(0)
 }

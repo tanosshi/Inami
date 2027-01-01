@@ -812,6 +812,7 @@ fun NowPlayingScreen(
                                     pictureModifier = coverTurn.takeUnless { isPreview || artworkPreview }.picture(coverReach),
                                     crossfade = false,
                                     retainPreviousCover = true,
+                                    coverOwner = song.id,
                                     requestSizePx = HERO_ARTWORK_REQUEST_PX,
                                 )
                             }
@@ -1115,6 +1116,7 @@ fun NowPlayingScreen(
                                 pictureModifier = coverTurn.takeUnless { isPreview || artworkPreview }.picture(coverReach),
                                 crossfade = false,
                                 retainPreviousCover = true,
+                                coverOwner = song.id,
                                 requestSizePx = HERO_ARTWORK_REQUEST_PX,
                             )
                         }

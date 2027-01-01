@@ -14,6 +14,7 @@ import androidx.compose.runtime.withFrameMillis
 import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
 
 private const val MAX_EXTRAPOLATION_MS = 1_500L
 private const val SNAP_THRESHOLD_MS = 350L
@@ -31,17 +32,23 @@ fun rememberLivePlaybackFraction(
     livePosition: State<PlaybackPositionState>?,
 ): FloatState {
     val durationMs = state.durationMs
-    val fraction = remember { mutableFloatStateOf(fractionOf(state.positionMs, durationMs)) }
+    val songId = state.currentSong?.id
+    // Starts over with each song, so the last one's progress isn't drawn on the next until the effect below runs.
+    val fraction = remember(songId) {
+        mutableFloatStateOf(fractionOf(livePosition?.value?.positionIn(songId) ?: state.positionMs, durationMs))
+    }
     val advancing = state.isPlaying && !state.isBuffering
-    LaunchedEffect(livePosition, durationMs, advancing, state.positionMs) {
+    LaunchedEffect(songId, livePosition, durationMs, advancing, state.positionMs) {
         if (livePosition == null || durationMs <= 0L) {
             fraction.floatValue = fractionOf(state.positionMs, durationMs)
             return@LaunchedEffect
         }
         if (!advancing) {
-            snapshotFlow { livePosition.value.positionMs }.collect { fraction.floatValue = fractionOf(it, durationMs) }
+            snapshotFlow { livePosition.value.positionIn(songId) }.collect { fraction.floatValue = fractionOf(it, durationMs) }
             return@LaunchedEffect
         }
+        // Until the first sample of this song there is nothing to count on from.
+        snapshotFlow { livePosition.value.songId }.first { it == null || songId == null || it == songId }
         extrapolate(livePosition) { fraction.floatValue = fractionOf(it, durationMs) }
     }
     return fraction

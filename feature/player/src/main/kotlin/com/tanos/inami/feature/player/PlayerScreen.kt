@@ -3,6 +3,7 @@ package com.tanos.inami.feature.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,7 +103,9 @@ fun PlayerScreen(
     val ambience by ambienceViewModel.state.collectAsStateWithLifecycle()
     val queueSaveState by viewModel.queueSaveState.collectAsStateWithLifecycle()
     val uiState = remember(playerState, ambience.isOn) { playerState.copy(ambienceOn = ambience.isOn) }
-    val positionMs = viewModel.positionMs.collectAsStateWithLifecycle()
+    val position = viewModel.position.collectAsStateWithLifecycle()
+    val shownSongId = playerState.playback.currentSong?.id
+    val positionMs = remember(position, shownSongId) { derivedStateOf { position.value.positionIn(shownSongId) } }
     val palette by appearanceViewModel.palette.collectAsStateWithLifecycle()
     val audioQuality by appearanceViewModel.audioQuality.collectAsStateWithLifecycle()
     val outputRoute by appearanceViewModel.outputRoute.collectAsStateWithLifecycle()
