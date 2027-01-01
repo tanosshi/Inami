@@ -1,0 +1,21 @@
+# Real Dolby and DTS files, downloaded into build/ and never committed. FFmpeg's test suite and Media3's test assets.
+https://fate-suite.ffmpeg.org/ac3/millers_crossing_4.0.ac3
+https://fate-suite.ffmpeg.org/ac3/monsters_inc_2.0_192_small.ac3
+https://fate-suite.ffmpeg.org/ac3/monsters_inc_5.1_448_small.ac3
+https://fate-suite.ffmpeg.org/eac3/csi_miami_5.1_256_spx_small.eac3
+https://fate-suite.ffmpeg.org/eac3/csi_miami_stereo_128_spx_small.eac3
+https://fate-suite.ffmpeg.org/eac3/matrix2_commentary1_stereo_192_small.eac3
+https://fate-suite.ffmpeg.org/eac3/serenity_english_5.1_1536_small.eac3
+https://fate-suite.ffmpeg.org/eac3/the_great_wall_7.1.eac3
+https://fate-suite.ffmpeg.org/truehd/atmos.thd
+https://fate-suite.ffmpeg.org/truehd/ticket-1726-monocut.thd
+https://fate-suite.ffmpeg.org/truehd/spdifenc-branch-padding.thd
+https://fate-suite.ffmpeg.org/dts/dts_es.dts
+https://fate-suite.ffmpeg.org/dts/master_audio_7.1_24bit.dts
+https://raw.githubusercontent.com/androidx/media/release/libraries/test_data/src/test/assets/media/mp4/sample_ac3.mp4
+https://raw.githubusercontent.com/androidx/media/release/libraries/test_data/src/test/assets/media/mp4/sample_eac3.mp4
+https://raw.githubusercontent.com/androidx/media/release/libraries/test_data/src/test/assets/media/mp4/sample_eac3joc.mp4
+https://raw.githubusercontent.com/androidx/media/release/libraries/test_data/src/test/assets/media/mp4/sample_ac4.mp4
+https://raw.githubusercontent.com/androidx/media/release/libraries/test_data/src/test/assets/media/ts/sample_eac3joc.ec3
+https://raw.githubusercontent.com/androidx/media/release/libraries/test_data/src/test/assets/media/mkv/sample_with_dts.mkv
+https://raw.githubusercontent.com/androidx/media/release/libraries/test_data/src/test/assets/media/mkv/sample_with_dts_hd_ma.mkv
