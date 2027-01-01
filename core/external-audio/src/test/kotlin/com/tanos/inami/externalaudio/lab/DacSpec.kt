@@ -11,6 +11,11 @@ internal data class DacAlternate(
     val kind: AlternateKind = AlternateKind.PCM,
     /** Its endpoint has no room for higher rates, as on many DACs whose deepest format stops early. */
     val maximumRate: Int = Int.MAX_VALUE,
+    /** Channels when they differ from the rest of the DAC, as on interfaces that give some up at high rates. */
+    val channels: Int? = null,
+    val captureChannels: Int? = null,
+    val onlyRates: Set<Int>? = null,
+    val packetBytes: Int? = null,
 )
 
 internal sealed interface DacFault {
@@ -51,6 +56,8 @@ internal data class DacSpec(
     val fault: DacFault?,
     /** UAC2 firmware that reports one range from lowest to highest rate instead of a list. */
     val continuousRates: Boolean = false,
+    /** Set on DACs that stream over their maker's own USB class. */
+    val vendor: VendorProfile? = null,
 ) {
     /** Firmware that stays silent after a pause in the transfers until its interface is selected again. */
     val mutesAfterStop: Boolean get() = vendorId == 0x001f
@@ -68,11 +75,23 @@ internal data class DacSpec(
             it.kind == AlternateKind.PCM && it.number != (fault as? DacFault.StalledAlternate)?.number
         }
 
-    fun packetPayload(alternate: DacAlternate): Int = packetPayload(rates.filter { it <= alternate.maximumRate }.max(), alternate.subslotBytes)
+    val streamingInterface: Int get() = vendor?.streamingInterface ?: STREAMING_INTERFACE
+    val captureInterface: Int get() = vendor?.captureInterface ?: CAPTURE_INTERFACE
+    val playbackEndpoint: Int get() = vendor?.playbackEndpoint ?: PLAYBACK_ENDPOINT
+    val captureEndpoint: Int get() = vendor?.captureEndpoint ?: CAPTURE_ENDPOINT
+    val feedbackEndpoint: Int get() = if (vendor == null) FEEDBACK_ENDPOINT else -1
+
+    fun channelsOf(alternate: DacAlternate): Int = alternate.channels ?: channels
+
+    fun runs(alternate: DacAlternate, rate: Int): Boolean =
+        rate in rates && rate <= alternate.maximumRate && (alternate.onlyRates == null || rate in alternate.onlyRates)
+
+    fun packetPayload(alternate: DacAlternate, width: Int = channelsOf(alternate)): Int =
+        alternate.packetBytes ?: packetPayload(rates.filter { runs(alternate, it) }.max(), alternate.subslotBytes, width)
 
     /** One spare frame per packet, as real DACs declare, so feedback can ask for more than the nominal rate. */
-    fun packetPayload(rate: Int, subslotBytes: Int): Int =
-        ((rate + intervalsPerSecond - 1) / intervalsPerSecond + 1) * channels * subslotBytes + if (lengthPrefix) 4 else 0
+    fun packetPayload(rate: Int, subslotBytes: Int, width: Int = channels): Int =
+        ((rate + intervalsPerSecond - 1) / intervalsPerSecond + 1) * width * subslotBytes + if (lengthPrefix) 4 else 0
 
     fun fitsBus(rate: Int): Boolean =
         packetPayload(rate, alternates.maxOf(DacAlternate::subslotBytes)) <= if (highSpeed) 3 * 1_024 else 1_023

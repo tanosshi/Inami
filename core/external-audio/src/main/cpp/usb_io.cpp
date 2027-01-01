@@ -29,6 +29,9 @@ constexpr auto kClockSettleTimeout = std::chrono::milliseconds(600);
 constexpr auto kSlowClockSettleTimeout = std::chrono::milliseconds(5000);
 constexpr auto kClockPollInterval = std::chrono::milliseconds(20);
 constexpr auto kInterfaceDelay = std::chrono::milliseconds(50);
+constexpr uint8_t kRolandRateRequest = 3;
+constexpr auto kRolandRatePoll = std::chrono::milliseconds(25);
+constexpr auto kRolandRateTimeout = std::chrono::milliseconds(1000);
 
 thread_local int control_delay_us = 0;
 
@@ -260,6 +263,36 @@ int configure_uac1(int fd, const ClockRoute& route, int sample_rate, ClockOutcom
     return 0;
 }
 
+int roland_rate(int fd) {
+    uint8_t data[4] = {};
+    const int result = control(fd, 0xC0, kRolandRateRequest, 0x0001, 0, data, sizeof(data));
+    return result == static_cast<int>(sizeof(data)) ? data[0] | (data[1] << 8) | (data[2] << 16) : -EIO;
+}
+
+// quirks.c roland_capture_set_rate: OCTA-CAPTURE and QUAD-CAPTURE take the rate in a request of their own.
+int configure_roland(int fd, int sample_rate, ClockOutcome& outcome) {
+    int rate = roland_rate(fd);
+    if (rate != sample_rate) {
+        uint8_t data[4] = {
+            0x40,
+            static_cast<uint8_t>(sample_rate),
+            static_cast<uint8_t>(sample_rate >> 8),
+            static_cast<uint8_t>(sample_rate >> 16),
+        };
+        const int result = control(fd, 0x40, kRolandRateRequest, 0x0008, 0, data, sizeof(data));
+        if (result < 0) return result;
+        const auto deadline = std::chrono::steady_clock::now() + kRolandRateTimeout;
+        while ((rate = roland_rate(fd)) != sample_rate && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(kRolandRatePoll);
+        }
+    }
+    if (rate > 0) {
+        outcome.readback_rate = rate;
+        outcome.readback_mismatch = rate != sample_rate;
+    }
+    return 0;
+}
+
 int select_clock_pin(int fd, const ClockRoute& route, ClockOutcome& outcome) {
     if (route.clock_selector_id <= 0 || route.clock_selector_pin <= 0) return 0;
     const bool described = route.flags & clock_flag::kDescribed;
@@ -352,6 +385,7 @@ int configure_clock(int fd, const ClockRoute& route, int sample_rate, ClockOutco
     ClockOutcome local;
     ClockOutcome& result = outcome != nullptr ? *outcome : local;
     result = ClockOutcome{};
+    if (route.quirks & quirk::kRolandRate) return configure_roland(fd, sample_rate, result);
     if (route.class_version > 0 && route.class_version < 0x0200) return configure_uac1(fd, route, sample_rate, result);
     if (route.class_version < 0x0200) return 0;
     return configure_uac2(fd, route, sample_rate, result);

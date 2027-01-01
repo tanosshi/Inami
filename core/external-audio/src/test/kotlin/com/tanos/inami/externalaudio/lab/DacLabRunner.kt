@@ -200,10 +200,10 @@ internal class DacLabRunner(
         if (processed) {
             val expectedFrames = frames.toLong() * plan.outputRateHz / track.sampleRateHz
             if (plan.channelMixing) {
-                LabAudio.mixProblem(samples, spec.channels, track.channelCount, plan.outputRateHz, expectedFrames)?.let { problems += it }
+                LabAudio.mixProblem(samples, spec.channelsOf(recording.alternate), track.channelCount, plan.outputRateHz, expectedFrames)?.let { problems += it }
                 return
             }
-            LabAudio.toneProblem(samples, spec.channels, plan.outputRateHz, expectedFrames)?.let { problems += it }
+            LabAudio.toneProblem(samples, spec.channelsOf(recording.alternate), plan.outputRateHz, expectedFrames)?.let { problems += it }
             return
         }
         val exact = recording.alternate.bits >= track.encoding.significantBits
@@ -298,6 +298,8 @@ internal class DacLabRunner(
         if (recording.alternate.number != plan.format.alternateSetting) problems += "engine selected alternate ${recording.alternate.number}"
         if (recording.alternate.kind != AlternateKind.PCM) problems += "PCM was sent to a ${recording.alternate.kind} alternate: loud noise"
         if (recording.malformedPackets > 0) problems += "${recording.malformedPackets} packets did not hold whole frames"
+        // A clock that drops by itself is wrong until the app repairs it, which is checked on its own.
+        if (recording.wrongClockPackets > 0 && spec.fault !is DacFault.ClockDrops) problems += "${recording.wrongClockPackets} packets arrived while the clock ran another rate"
         if (recording.mutedPackets > 0) problems += "${recording.mutedPackets} packets sent to a DAC that waits for its interface to be selected"
         if (recording.oversizedPackets > 0) problems += "${recording.oversizedPackets} packets were larger than the endpoint allows"
         val feedbackWorks = spec.fault != DacFault.GarbageFeedback && spec.fault != DacFault.EmptyFeedback
@@ -306,7 +308,7 @@ internal class DacLabRunner(
         if (spec.fault is DacFault.ClockDrops || case.scenario == Scenario.PAUSE_STOP) return
         if (!followsClock || recording.hostGaps > 0) return
         val change = recording.lateLevelChange()
-        val allowed = maxOf(16.0, recording.framesInSecondHalf(spec.channels) * 500 / 1e6)
+        val allowed = maxOf(16.0, recording.framesInSecondHalf(spec.channelsOf(recording.alternate)) * 500 / 1e6)
         if (abs(change) > allowed) {
             problems += "DAC buffer moved %.0f frames with a clock %d ppm off: feedback is not followed".format(change, spec.driftPpm)
         }

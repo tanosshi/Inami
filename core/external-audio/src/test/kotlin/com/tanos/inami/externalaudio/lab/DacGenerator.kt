@@ -64,7 +64,11 @@ internal object DacGenerator {
     /** Seeds above this play mono and surround on DACs with one to twenty outputs. */
     const val SURROUND_SEEDS = 100_000
 
+    /** Seeds above this play on interfaces that speak their maker's own protocol, every known kind in turn. */
+    const val VENDOR_SEEDS = 300_000
+
     fun case(seed: Int): LabCase = when {
+        seed > VENDOR_SEEDS -> vendor(seed)
         seed > FAULT_SEEDS -> faults(seed)
         seed > SURROUND_SEEDS -> surround(seed)
         else -> stereo(seed)
@@ -101,6 +105,19 @@ internal object DacGenerator {
         val scenario = if (spec.fault is DacFault.ClockDrops) Scenario.STEADY else
             listOf(Scenario.PAUSE_STOP, Scenario.PAUSE_STOP, Scenario.ABUSE, Scenario.ABUSE, Scenario.STEADY, Scenario.NEXT_SONG).random(random)
         val tracks = List(if (scenario == Scenario.NEXT_SONG) 3 else 1) { request(random, spec).copy(dop = false) }
+        return LabCase(seed, spec, scenario, tracks, UsbBufferProfile.entries.random(random))
+    }
+
+    private fun vendor(seed: Int): LabCase {
+        val random = Random(seed)
+        val dac = VendorProfile.all[(seed - VENDOR_SEEDS - 1) % VendorProfile.all.size]
+        val drift = if (dac.sync == DacSync.ASYNC_IMPLICIT) listOf(0, 100, -1_000, 1_000, 3_000, -3_000).random(random) else 0
+        val spec = dac.copy(driftPpm = drift)
+        val scenario = listOf(Scenario.STEADY, Scenario.PAUSE_RESUME, Scenario.SEEK, Scenario.NEXT_SONG, Scenario.PAUSE_STOP, Scenario.ABUSE).random(random)
+        val native = (spec.rates + sourceRates).random(random)
+        val tracks = List(if (scenario == Scenario.NEXT_SONG) 3 else 1) {
+            UsbPcmRequest(if (it == 0) native else sourceRates.random(random), 2, UsbPcmEncoding.entries.random(random))
+        }
         return LabCase(seed, spec, scenario, tracks, UsbBufferProfile.entries.random(random))
     }
 

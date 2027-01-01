@@ -21,14 +21,19 @@ object UsbOutputPlanner {
         if (request.channelCount !in 1..8 || request.sampleRateHz <= 0 || targetRateHz <= 0) return null
         val eligible = capabilities.formats.filter { !request.dop || it.bitDepth >= 24 }
         val target = Target(capabilities, request, targetRateHz, allowResampling, maxRateHz)
-        planOn(target, eligible.filter { it.channelCount == request.channelCount })?.let { return it }
-        // Without a matching layout that works, surround and mono are mixed to the DAC's stereo output, or to the first
-        // pair of an audio interface that only has wider ones. DoP must never be mixed.
-        if (!allowChannelMixing || request.dop) return null
+        val matching = eligible.filter { it.channelCount == request.channelCount }
+        // DoP must never be mixed.
+        if (!allowChannelMixing || request.dop) return planOn(target, matching)
+        nativePlan(target, rankFormats(matching, request))?.let { return it }
         val byWidth = eligible.filter { it.channelCount >= 2 && it.channelCount != request.channelCount }
             .groupBy { it.channelCount }
             .toSortedMap()
             .values
+        // Stereo stays untouched on the first pair of a wider layout, so that beats resampling in a matching one.
+        if (request.channelCount <= 2) byWidth.firstNotNullOfOrNull { nativePlan(target, rankFormats(it, request)) }?.let { return it }
+        planOn(target, matching)?.let { return it }
+        // Without a matching layout that works, surround and mono are mixed to the DAC's stereo output, or to the first
+        // pair of an audio interface that only has wider ones.
         // Interfaces give up channels at high rates, so the narrowest layout may not run the song's own rate.
         return byWidth.firstNotNullOfOrNull { nativePlan(target, rankFormats(it, request)) }
             ?: byWidth.firstNotNullOfOrNull { planOn(target, it) }

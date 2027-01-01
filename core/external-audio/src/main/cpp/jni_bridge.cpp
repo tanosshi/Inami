@@ -98,7 +98,8 @@ inami::usb::ClockRoute make_route(const std::vector<jint>& config) {
     route.clock_selector_id = config[kClockSelector];
     route.clock_selector_pin = config[kClockSelectorPin];
     route.clock_selector_pins = config[kClockSelectorPins];
-    route.endpoint_address = config[kEndpoint];
+    const bool on_capture = (config[kQuirks] & inami::usb::quirk::kRateOnCaptureEndpoint) && config[kImplicitEndpoint] > 0;
+    route.endpoint_address = config[on_capture ? kImplicitEndpoint : kEndpoint];
     route.flags = config[kClockFlags];
     route.quirks = config[kQuirks];
     return route;

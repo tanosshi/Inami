@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -1217,7 +1218,14 @@ internal class ExternalAudioManagerImpl @Inject constructor(
 
     private fun UsbDevice.isAudioDevice(): Boolean =
         deviceClass == UsbConstants.USB_CLASS_AUDIO ||
-            (0 until interfaceCount).any { getInterface(it).interfaceClass == UsbConstants.USB_CLASS_AUDIO }
+            (0 until interfaceCount).any { getInterface(it).interfaceClass == UsbConstants.USB_CLASS_AUDIO } ||
+            (VendorUsbDacs.isKnown(vendorId, productId) && (0 until interfaceCount).any { getInterface(it).playsVendorAudio() })
+
+    private fun UsbInterface.playsVendorAudio(): Boolean = interfaceClass == VendorUsbDacs.CLASS_VENDOR &&
+        (0 until endpointCount).any {
+            val endpoint = getEndpoint(it)
+            endpoint.type == UsbConstants.USB_ENDPOINT_XFER_ISOC && endpoint.direction == UsbConstants.USB_DIR_OUT
+        }
 
     private fun logicalId(device: UsbDevice, permission: Boolean): Pair<String, UsbDeviceIdentityStrength> {
         val serial = if (permission) runCatching { device.serialNumber }.getOrNull() else null

@@ -24,6 +24,7 @@ internal object UsbAudioNativeBridge {
         val config = Config.describe(capabilities, format, clockPath)
         config[Config.CHANNELS] = format.channelCount
         config[Config.SLOT_BYTES] = format.subslotSizeBytes
+        config[Config.IMPLICIT_ENDPOINT] = format.implicitFeedback?.endpointAddress ?: 0
         val result = nativeProbe(fileDescriptor, config, clockSourceIds, sampleRateHz)
         val rangeCount = result.getOrElse(PROBE_RANGE_COUNT) { 0 }
         val ranges = (0 until rangeCount).mapNotNull { index ->

@@ -13,7 +13,7 @@ class DacPlanningMatrixTest {
     @Test
     fun everyGeneratedDacIsReadAndPlannedCorrectly() {
         val failures = mutableListOf<String>()
-        for (seed in (1..CASES) + (1..CASES / 4).flatMap { listOf(DacGenerator.SURROUND_SEEDS + it, DacGenerator.FAULT_SEEDS + it) }) {
+        for (seed in (1..CASES) + (1..CASES / 4).flatMap { listOf(DacGenerator.SURROUND_SEEDS + it, DacGenerator.FAULT_SEEDS + it, DacGenerator.VENDOR_SEEDS + it) }) {
             val case = DacGenerator.case(seed)
             val dac = FakeDac(case.spec)
             val problems = UsbAudioDescriptorParser.parse(dac.descriptors.raw, 1).fold(

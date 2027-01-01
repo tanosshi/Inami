@@ -13,11 +13,13 @@ internal object UsbAudioDescriptorParser {
     private const val DESCRIPTOR_CS_INTERFACE = 0x24
     private const val DESCRIPTOR_CS_ENDPOINT = 0x25
     private const val CLASS_AUDIO = 0x01
-    private const val CLASS_VENDOR = 0xff
+    private const val CLASS_VENDOR = VendorUsbDacs.CLASS_VENDOR
     private const val SUBCLASS_CONTROL = 0x01
     private const val SUBCLASS_STREAMING = 0x02
     private const val PROTOCOL_UAC2 = 0x20
+    private const val UAC1 = 0x0100
     private const val UAC2 = 0x0200
+    private const val VENDOR_ROLAND = 0x0582
     private const val AC_HEADER = 0x01
     private const val AC_INPUT_TERMINAL = 0x02
     private const val AC_CLOCK_SOURCE = 0x0A
@@ -39,6 +41,7 @@ internal object UsbAudioDescriptorParser {
     private const val USAGE_IMPLICIT_FEEDBACK = 2
     private const val DIRECTION_IN = 0x80
     private const val MAX_CLOCK_DEPTH = 6
+    private const val ROLAND_STREAM_PROTOCOL = 2
 
     /**
      * [activeConfiguration] is the bConfigurationValue in use; raw descriptors from usbfs list every
@@ -46,20 +49,24 @@ internal object UsbAudioDescriptorParser {
      */
     fun parse(raw: ByteArray, activeConfiguration: Int? = null): Result<UsbAudioCapabilities> = runCatching {
         val layout = Layout.read(raw, activeConfiguration)
-        val tree = DescriptorTree.read(raw, layout.configurationStart, layout.configurationEnd)
+        val vendorClass = VendorUsbDacs.describesVendorClass(layout.vendorId, layout.productId)
+        val tree = DescriptorTree.read(raw, layout.configurationStart, layout.configurationEnd, vendorClass)
         val quirks = UsbAudioQuirks.flagsFor(layout.vendorId, layout.productId)
-        val formats = mutableListOf<UsbAudioFormat>()
+        val fixedFormats = VendorUsbDacs.fixedFormats(layout.vendorId, layout.productId)
+        val formats = fixedFormats.mapNotNullTo(mutableListOf()) { fixedFormat(tree, it) }
+        if (VendorUsbDacs.isEdirolUa(layout.vendorId, layout.productId)) formats += edirolUaFormats(tree)
+        val takenInterfaces = formats.map { it.interfaceNumber }.toSet()
         val nonPcm = mutableListOf<UsbNonPcmAlternate>()
         val alternateCounts = tree.alternates.groupingBy { it.interfaceNumber }.eachCount()
 
         for (alternate in tree.alternates) {
-            if (alternate.interfaceClass != CLASS_AUDIO || alternate.subclass != SUBCLASS_STREAMING) continue
+            if (!alternate.isStreaming || alternate.interfaceNumber in takenInterfaces) continue
             val endpoint = alternate.dataEndpoint() ?: continue
             if (endpoint.direction == DIRECTION_IN || endpoint.transferType != TRANSFER_ISOCHRONOUS) continue
             val control = tree.controls[alternate.controlInterface]
             val classVersion = when {
                 alternate.protocol == PROTOCOL_UAC2 -> UAC2
-                else -> control?.classVersion?.takeIf { it < UAC2 } ?: 0x0100
+                else -> control?.classVersion?.takeIf { it < UAC2 } ?: UAC1
             }
             val uac2 = classVersion >= UAC2
             val format = alternate.typeIFormat(uac2) ?: continue
@@ -112,7 +119,7 @@ internal object UsbAudioDescriptorParser {
         }
         if (formats.isEmpty()) {
             throw UsbDescriptorException(
-                if (tree.alternates.none { it.interfaceClass == CLASS_AUDIO && it.subclass == SUBCLASS_STREAMING }) {
+                if (tree.alternates.none(Alternate::isStreaming)) {
                     ExternalAudioError.AudioStreamingInterfaceMissing
                 } else {
                     ExternalAudioError.UnsupportedPcmFormat
@@ -127,9 +134,7 @@ internal object UsbAudioDescriptorParser {
             usbAudioClassVersion = sorted.maxOf { it.usbAudioClassVersion ?: 0 },
             formats = sorted,
             audioControlInterfaceCount = tree.controls.size,
-            audioStreamingInterfaceCount = tree.alternates
-                .filter { it.interfaceClass == CLASS_AUDIO && it.subclass == SUBCLASS_STREAMING }
-                .map { it.interfaceNumber }
+            audioStreamingInterfaceCount = (tree.alternates.filter(Alternate::isStreaming).map { it.interfaceNumber } + takenInterfaces)
                 .distinct()
                 .size,
             supportsDirectPcmExperimental = false,
@@ -151,7 +156,74 @@ internal object UsbAudioDescriptorParser {
             .joinToString("") { "%02x".format(it) }
     }
 
-    // implicit.c: fixed quirk entries, then generic UAC2 implicit feedback, then the vendor generic rule.
+    private fun fixedFormat(tree: DescriptorTree, fixed: VendorUsbDacs.FixedFormat): UsbAudioFormat? {
+        val alternate = tree.alternate(fixed.interfaceNumber, fixed.alternateSetting) ?: return null
+        val endpoint = alternate.endpoints.firstOrNull {
+            it.address == fixed.endpointAddress && it.transferType == TRANSFER_ISOCHRONOUS && it.maximumPacketSize > 0
+        } ?: return null
+        val implicit = fixed.capture?.let { capture ->
+            val source = tree.alternate(capture.interfaceNumber, fixed.alternateSetting)?.endpoints
+                ?.firstOrNull { it.address == capture.endpointAddress && it.isIsochronousIn }
+                ?.takeIf { capture.always || (endpoint.syncType == SYNC_ASYNC && it.syncType == SYNC_ASYNC) }
+                ?: return@let null
+            UsbImplicitFeedback(
+                interfaceNumber = capture.interfaceNumber,
+                alternateSetting = fixed.alternateSetting,
+                endpointAddress = source.address,
+                maximumPacketSize = source.maximumPacketSize,
+                interval = source.interval,
+                frameBytes = capture.frameBytes,
+            )
+        }
+        return vendorFormat(
+            alternate, endpoint, fixed.channelCount, fixed.subslotBytes, fixed.bitDepth, fixed.ratesHz, fixed.rateControl, implicit,
+        ).copy(
+            usbAudioClassVersion = if (fixed.clockSourceId != null) UAC2 else UAC1,
+            audioControlInterfaceNumber = tree.controls.keys.firstOrNull() ?: fixed.clockSourceId?.let { 0 },
+            clockPaths = listOfNotNull(fixed.clockSourceId?.let { UsbClockPath(it) }),
+        )
+    }
+
+    private fun edirolUaFormats(tree: DescriptorTree): List<UsbAudioFormat> = tree.alternates.mapNotNull { alternate ->
+        val endpoint = alternate.endpoints.singleOrNull()
+            ?.takeIf { it.direction != DIRECTION_IN && it.transferType == TRANSFER_ISOCHRONOUS }
+        val rate = endpoint?.let { VendorUsbDacs.edirolUaRateHz(it.maximumPacketSize) }
+        if (alternate.alternateSetting != 1 || rate == null) return@mapNotNull null
+        vendorFormat(alternate, endpoint, 2, 3, 24, setOf(rate), rateControl = false, implicit = null)
+    }
+
+    private fun vendorFormat(
+        alternate: Alternate,
+        endpoint: Endpoint,
+        channels: Int,
+        subslotBytes: Int,
+        bits: Int,
+        rates: Set<Int>,
+        rateControl: Boolean,
+        implicit: UsbImplicitFeedback?,
+    ): UsbAudioFormat {
+        val explicit = if (implicit == null) explicitFeedbackFor(alternate, endpoint) else null
+        return UsbAudioFormat(
+            interfaceNumber = alternate.interfaceNumber,
+            alternateSetting = alternate.alternateSetting,
+            endpointAddress = endpoint.address,
+            maximumPacketSize = endpoint.maximumPacketSize,
+            interval = endpoint.interval,
+            channelCount = channels,
+            subslotSizeBytes = subslotBytes,
+            bitDepth = bits,
+            sampleRatesHz = rates,
+            usbAudioClassVersion = UAC1,
+            endpointAttributes = endpoint.attributes,
+            feedbackEndpointAddress = explicit?.address,
+            feedbackMaximumPacketSize = explicit?.maximumPacketSize ?: 0,
+            feedbackInterval = explicit?.interval ?: 0,
+            implicitFeedback = implicit,
+            sampleRateControl = rateControl,
+        )
+    }
+
+    // implicit.c: fixed quirk entries, then generic UAC2 implicit feedback, then the Roland and vendor generic rules.
     private fun implicitFeedbackFor(
         tree: DescriptorTree,
         alternate: Alternate,
@@ -174,6 +246,13 @@ internal object UsbAudioDescriptorParser {
                 source.protocol == PROTOCOL_UAC2 &&
                 sourceEndpoint.isIsochronousIn && sourceEndpoint.usage == USAGE_IMPLICIT_FEEDBACK
             ) {
+                source.implicitSource(sourceEndpoint)?.let { return it }
+            }
+        }
+        if (layout.vendorId == VENDOR_ROLAND && alternate.isRolandStream) {
+            val source = tree.alternate(alternate.interfaceNumber + 1, alternate.alternateSetting)?.takeIf { it.isRolandStream }
+            val sourceEndpoint = source?.endpoints?.firstOrNull()
+            if (sourceEndpoint != null && sourceEndpoint.isIsochronousIn && sourceEndpoint.syncType == SYNC_ASYNC) {
                 source.implicitSource(sourceEndpoint)?.let { return it }
             }
         }
@@ -267,6 +346,7 @@ internal object UsbAudioDescriptorParser {
         val subclass: Int,
         val protocol: Int,
         val controlInterface: Int?,
+        private val vendorClassDescribed: Boolean,
     ) {
         val endpoints = mutableListOf<Endpoint>()
         var terminalLink: Int? = null
@@ -275,6 +355,14 @@ internal object UsbAudioDescriptorParser {
         var validAlternatesReadable = false
         var uac1FormatTag: Int? = null
         var formatDescriptor: ByteArray? = null
+
+        /** Vendor-class interfaces also hold MIDI and controls, so only those with a whole audio format count. */
+        val isStreaming: Boolean
+            get() = (interfaceClass == CLASS_AUDIO && subclass == SUBCLASS_STREAMING) ||
+                (vendorClassDescribed && interfaceClass == CLASS_VENDOR && terminalLink != null && formatDescriptor != null)
+
+        val isRolandStream: Boolean
+            get() = interfaceClass == CLASS_VENDOR && (subclass == SUBCLASS_STREAMING || protocol == ROLAND_STREAM_PROTOCOL)
 
         fun dataEndpoint(): Endpoint? = endpoints.firstOrNull()?.takeIf { it.transferType == TRANSFER_ISOCHRONOUS }
             ?: endpoints.firstOrNull { it.transferType == TRANSFER_ISOCHRONOUS && it.direction != DIRECTION_IN }
@@ -386,7 +474,7 @@ internal object UsbAudioDescriptorParser {
             alternates.firstOrNull { it.interfaceNumber == interfaceNumber && it.alternateSetting == alternateSetting }
 
         companion object {
-            fun read(raw: ByteArray, start: Int, end: Int): DescriptorTree {
+            fun read(raw: ByteArray, start: Int, end: Int, vendorClassDescribed: Boolean): DescriptorTree {
                 val alternates = mutableListOf<Alternate>()
                 val controls = linkedMapOf<Int, AudioControl>()
                 var current: Alternate? = null
@@ -401,7 +489,8 @@ internal object UsbAudioDescriptorParser {
                             val number = descriptor.u8(2)
                             val interfaceClass = descriptor.u8(5)
                             val subclass = descriptor.u8(6)
-                            if (interfaceClass == CLASS_AUDIO && subclass == SUBCLASS_CONTROL) {
+                            val audio = interfaceClass == CLASS_AUDIO || (vendorClassDescribed && interfaceClass == CLASS_VENDOR)
+                            if (audio && subclass == SUBCLASS_CONTROL) {
                                 currentControl = controls.getOrPut(number) { AudioControl(number) }
                             }
                             current = Alternate(
@@ -412,6 +501,7 @@ internal object UsbAudioDescriptorParser {
                                 subclass = subclass,
                                 protocol = descriptor.u8(7),
                                 controlInterface = currentControl?.interfaceNumber,
+                                vendorClassDescribed = vendorClassDescribed,
                             ).also(alternates::add)
                         }
                         DESCRIPTOR_ENDPOINT -> if (length >= 7) {
@@ -424,10 +514,12 @@ internal object UsbAudioDescriptorParser {
                         }
                         DESCRIPTOR_CS_INTERFACE -> if (length >= 3) {
                             val alternate = current
-                            if (alternate?.interfaceClass == CLASS_AUDIO) {
-                                when (alternate.subclass) {
-                                    SUBCLASS_CONTROL -> controls[alternate.interfaceNumber]?.let { readControl(it, descriptor) }
-                                    SUBCLASS_STREAMING -> readStreaming(alternate, descriptor)
+                            val vendor = vendorClassDescribed && alternate?.interfaceClass == CLASS_VENDOR
+                            if (alternate != null && (vendor || alternate.interfaceClass == CLASS_AUDIO)) {
+                                when {
+                                    alternate.subclass == SUBCLASS_CONTROL ->
+                                        controls[alternate.interfaceNumber]?.let { readControl(it, descriptor) }
+                                    vendor || alternate.subclass == SUBCLASS_STREAMING -> readStreaming(alternate, descriptor)
                                 }
                             }
                         }

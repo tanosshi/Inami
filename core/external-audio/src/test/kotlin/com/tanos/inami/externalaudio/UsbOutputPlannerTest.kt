@@ -46,6 +46,19 @@ class UsbOutputPlannerTest {
     }
 
     @Test
+    fun stereoUsesAWiderLayoutBeforeItIsResampled() {
+        val narrow = format(4, 32, 4, emptyList()).copy(sampleRatesHz = setOf(192_000))
+        val wide = format(1, 32, 4, emptyList()).copy(channelCount = 4, sampleRatesHz = setOf(44_100))
+        val caps = capabilities(listOf(narrow, wide), emptyMap())
+        val song = UsbPcmRequest(44_100, 2, UsbPcmEncoding.PCM_24)
+
+        val mixed = UsbOutputPlanner.plan(caps, song, allowResampling = true, allowChannelMixing = true)!!
+        assertEquals(44_100, mixed.outputRateHz)
+        assertEquals(4, mixed.format.channelCount)
+        assertEquals(192_000, UsbOutputPlanner.plan(caps, song, allowResampling = true)!!.outputRateHz)
+    }
+
+    @Test
     fun singleCrystalDac_resamplesToLowestRateAboveSourceWhenFamilyMissing() {
         val caps = capabilities(listOf(format(1, 24, 3)), mapOf(9 to setOf(48_000, 96_000, 192_000)))
         val plan = UsbOutputPlanner.plan(caps, UsbPcmRequest(44_100, 2, UsbPcmEncoding.PCM_16), allowResampling = true)!!

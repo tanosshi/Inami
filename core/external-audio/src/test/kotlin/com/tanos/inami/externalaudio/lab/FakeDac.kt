@@ -7,6 +7,8 @@ internal class DacRecording(val alternate: DacAlternate, val rateHz: Int) {
         private set
     var malformedPackets = 0
     var oversizedPackets = 0
+    /** Packets that arrived while the clock ran a rate this alternate setting does not carry. */
+    var wrongClockPackets = 0
     /** Packets the firmware ignored because the host did not select the interface again after a stop. */
     var mutedPackets = 0
     /** Times the host left the bus empty while streaming: audible on real hardware, but caused by a slow test PC. */
@@ -69,6 +71,8 @@ internal class FakeDac(val spec: DacSpec) {
     private var packetsSeen = 0
     private var mutedSince = false
     private var clockDropped = false
+    private var rolandRate = 0
+    private var rolandReadyAt = 0L
 
     /** Rate reads that would hang real firmware. */
     var hangingReads = 0
@@ -123,7 +127,11 @@ internal class FakeDac(val spec: DacSpec) {
         val value = setup.u8(2) or (setup.u8(3) shl 8)
         val index = setup.u8(4) or (setup.u8(5) shl 8)
         val length = setup.u8(6) or (setup.u8(7) shl 8)
-        val answer = if ((type and 0x60) == 0) standard(type, request, value, index) else audioClass(type, request, value, index, data)
+        val answer = when (type and 0x60) {
+            0 -> standard(type, request, value, index)
+            0x40 -> vendorRequest((type and 0x80) != 0, request, value, data)
+            else -> audioClass(type, request, value, index, data)
+        }
         val delay = if ((type and 0x60) != 0) (spec.fault as? DacFault.SlowControl)?.milliseconds ?: 0 else 0
         Reply(answer?.let { if (it.size > length) it.copyOf(length) else it }, delay)
     }
@@ -139,25 +147,29 @@ internal class FakeDac(val spec: DacSpec) {
         }
         GET_CONFIGURATION -> DacDescriptors.bytes(configured)
         SET_CONFIGURATION -> EMPTY.also { configured = value and 0xff }
-        GET_INTERFACE -> DacDescriptors.bytes(if (index == DacSpec.CAPTURE_INTERFACE) captureAlternate else if (index == DacSpec.STREAMING_INTERFACE) alternate else 0)
+        GET_INTERFACE -> DacDescriptors.bytes(if (index == spec.streamingInterface) alternate else if (index == spec.captureInterface) captureAlternate else 0)
         SET_INTERFACE -> if ((type and 0x1f) == 1) selectAlternate(index, value) else null
         else -> null
     }
 
     private fun selectAlternate(interfaceNumber: Int, number: Int): ByteArray? {
-        if (interfaceNumber == DacSpec.CONTROL_INTERFACE) return if (number == 0) EMPTY else null
+        if (interfaceNumber != spec.streamingInterface && interfaceNumber != spec.captureInterface) return if (number == 0) EMPTY else null
         val chosen = spec.alternates.firstOrNull { it.number == number }
         if (number != 0 && chosen == null) return null
-        if (interfaceNumber == DacSpec.CAPTURE_INTERFACE && spec.sync == DacSync.ASYNC_IMPLICIT) {
+        if (interfaceNumber == spec.captureInterface && spec.sync == DacSync.ASYNC_IMPLICIT) {
             captureAlternate = number
-            return EMPTY
+            if (interfaceNumber != spec.streamingInterface) return EMPTY
         }
-        if (interfaceNumber != DacSpec.STREAMING_INTERFACE) return null
+        if (interfaceNumber != spec.streamingInterface) return null
         if (number != 0 && number == (spec.fault as? DacFault.StalledAlternate)?.number) return null
         alternate = number
         level = 0.0
         if (chosen != null) {
-            if (!spec.uac2) clockRates[DacSpec.CLOCK_A] = spec.rates.last()
+            when (spec.vendor?.rateCommand) {
+                RateCommand.NONE -> clockRates[DacSpec.CLOCK_A] = chosen.onlyRates?.single() ?: spec.rates.single()
+                RateCommand.ROLAND, RateCommand.CLOCK -> Unit
+                else -> if (!spec.uac2) clockRates[DacSpec.CLOCK_A] = spec.rates.last()
+            }
             val resumed = spec.mutesAfterStop && armed && idle() && recordings.lastOrNull()?.alternate == chosen
             if (!resumed) recordings += DacRecording(chosen, rate())
             mutedSince = false
@@ -169,7 +181,22 @@ internal class FakeDac(val spec: DacSpec) {
     private fun audioClass(type: Int, request: Int, value: Int, index: Int, data: ByteArray): ByteArray? {
         val input = (type and 0x80) != 0
         val selector = value shr 8
-        if ((type and 0x1f) == 2) return if (spec.uac2 || selector != 1) null else endpointRate(input, request, data)
+        if ((type and 0x1f) == 2) {
+            val expected = when (spec.vendor?.rateCommand) {
+                null, RateCommand.ENDPOINT -> spec.playbackEndpoint
+                RateCommand.CAPTURE_ENDPOINT -> spec.captureEndpoint
+                else -> return null
+            }
+            if (spec.vendor != null && index != expected) return null
+            return if (spec.uac2 || selector != 1) null else endpointRate(input, request, data)
+        }
+        spec.vendor?.let { vendor ->
+            return if (vendor.rateCommand == RateCommand.CLOCK && index shr 8 == vendor.clockId) {
+                clockSource(DacSpec.CLOCK_A, input, request, selector, data)
+            } else {
+                null
+            }
+        }
         val entity = index shr 8
         return when (entity) {
             DacSpec.CLOCK_A, DacSpec.CLOCK_B -> if (spec.uac2) clockSource(entity, input, request, selector, data) else null
@@ -187,9 +214,24 @@ internal class FakeDac(val spec: DacSpec) {
         }
     }
 
+    /** Roland's rate request; the clock takes a moment and reports the old rate until then. */
+    private fun vendorRequest(input: Boolean, request: Int, value: Int, data: ByteArray): ByteArray? {
+        if (spec.vendor?.rateCommand != RateCommand.ROLAND || request != 3) return null
+        if (rolandRate != 0 && System.nanoTime() >= rolandReadyAt) {
+            setRate(DacSpec.CLOCK_A, rolandRate)
+            rolandRate = 0
+        }
+        if (input) return if (value == 1) littleEndian(rate(), 4) else null
+        val wanted = if (data.size == 4 && value == 8 && data.u8(0) == 0x40) readLittleEndian(data.copyOfRange(1, 4), 3) else 0
+        if (wanted !in spec.rates) return null
+        rolandRate = wanted
+        rolandReadyAt = System.nanoTime() + ROLAND_SWITCH_NS
+        return EMPTY
+    }
+
     private fun endpointRate(input: Boolean, request: Int, data: ByteArray): ByteArray? {
         if (input) {
-            if (spec.hangsOnRateRead) hangingReads++
+            if (spec.hangsOnRateRead || spec.vendor?.rateCommand == RateCommand.CAPTURE_ENDPOINT) hangingReads++
             if (request != UAC1_GET_CUR || spec.fault == DacFault.StalledRateReadback) return null
             return littleEndian(reportedRate(rate()), 3)
         }
@@ -267,7 +309,8 @@ internal class FakeDac(val spec: DacSpec) {
             if (alternate == 0) return
             val prefix = if (spec.lengthPrefix) 4 else 0
             val payload = length - prefix
-            val frameBytes = spec.channels * recording.alternate.subslotBytes
+            val frameBytes = spec.channelsOf(recording.alternate) * recording.alternate.subslotBytes
+            if (!spec.runs(recording.alternate, rate())) recording.wrongClockPackets++
             val prefixWrong = prefix > 0 && (payload < 0 || readLittleEndian(source.copyOfRange(offset, offset + 4), 4) != payload)
             if (payload < 0 || payload % frameBytes != 0 || prefixWrong) {
                 recording.malformedPackets++
@@ -334,7 +377,7 @@ internal class FakeDac(val spec: DacSpec) {
         captureRemainder += actualRate() / spec.intervalsPerSecond
         val frames = captureRemainder.toInt()
         captureRemainder -= frames
-        frames * spec.channels * chosen.subslotBytes
+        frames * (chosen.captureChannels ?: spec.channels) * chosen.subslotBytes
     }
 
     companion object {
@@ -352,6 +395,7 @@ internal class FakeDac(val spec: DacSpec) {
         const val UAC1_GET_CUR = 0x81
         const val MIN_VOLUME = -12_800
         const val IDLE_NS = 100_000_000L
+        const val ROLAND_SWITCH_NS = 80_000_000L
 
         fun swapped(rate: Int): Int = if (rate % 11_025 == 0) rate / 44_100 * 48_000 else rate / 48_000 * 44_100
 

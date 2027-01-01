@@ -15,7 +15,7 @@ internal class DacDescriptors(private val spec: DacSpec) {
 
     private val interfaceCount = if (spec.sync == DacSync.ASYNC_IMPLICIT) 3 else 2
 
-    val configuration: ByteArray = run {
+    val configuration: ByteArray = spec.vendor?.let(::vendorConfiguration) ?: run {
         val body = ByteArrayOutputStream()
         if (spec.uac2) body.write(bytes(8, 0x0B, 0, interfaceCount, 0x01, 0x00, 0x20, 0))
         body.write(control())
@@ -23,6 +23,34 @@ internal class DacDescriptors(private val spec: DacSpec) {
         if (spec.sync == DacSync.ASYNC_IMPLICIT) body.write(streaming(DacSpec.CAPTURE_INTERFACE, capture = true))
         val total = body.size() + 9
         bytes(9, 0x02, lo(total), hi(total), interfaceCount, 1, 0, 0x80, 50) + body.toByteArray()
+    }
+
+    private fun vendorConfiguration(vendor: VendorProfile): ByteArray {
+        val body = ByteArrayOutputStream()
+        val interfaces = maxOf(vendor.streamingInterface, vendor.captureInterface) + 1
+        for (number in 0 until interfaces) {
+            body.write(bytes(9, 0x04, number, 0, 0, 0xFF, 0x02, 0x02, 0))
+            val plays = number == vendor.streamingInterface
+            val records = number == vendor.captureInterface && spec.sync == DacSync.ASYNC_IMPLICIT
+            if (!plays && !records) continue
+            for (alternate in spec.alternates) {
+                body.write(bytes(9, 0x04, number, alternate.number, if (plays && records) 2 else 1, 0xFF, 0x02, 0x02, 0))
+                if (vendor.described) body.write(format1(1, alternate))
+                if (plays) body.write(vendorEndpoint(vendor.playbackEndpoint, spec.packetPayload(alternate), capture = false))
+                if (records) {
+                    val payload = spec.packetPayload(alternate, alternate.captureChannels ?: spec.channels)
+                    body.write(vendorEndpoint(vendor.captureEndpoint, payload, capture = true))
+                }
+            }
+        }
+        val total = body.size() + 9
+        return bytes(9, 0x02, lo(total), hi(total), interfaces, 1, 0, 0x80, 50) + body.toByteArray()
+    }
+
+    private fun vendorEndpoint(address: Int, payload: Int, capture: Boolean): ByteArray {
+        val asynchronous = capture || spec.sync == DacSync.ASYNC_IMPLICIT
+        val endpoint = bytes(7, 0x05, address, if (asynchronous) 0x05 else 0x0D, lo(payload), hi(payload), spec.interval)
+        return if (spec.vendor?.described == true) endpoint + bytes(7, 0x25, 0x01, 0x01, 0, 0, 0) else endpoint
     }
 
     val raw: ByteArray get() = device + configuration

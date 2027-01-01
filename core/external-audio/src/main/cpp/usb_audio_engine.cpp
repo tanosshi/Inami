@@ -154,7 +154,8 @@ int UsbAudioEngine::initialize() {
 
     const bool interface_first = !uac2 || (quirks & usb::quirk::kInterfaceFirst);
     usb::ClockRoute route = config_.clock;
-    route.endpoint_address = config_.endpoint_address;
+    const bool on_capture = (quirks & usb::quirk::kRateOnCaptureEndpoint) && config_.implicit_endpoint_address > 0;
+    route.endpoint_address = on_capture ? config_.implicit_endpoint_address : config_.endpoint_address;
     clock_route_ = route;
     if (!interface_first) {
         if (!(quirks & usb::quirk::kKeepInterfaceOnRateChange)) {

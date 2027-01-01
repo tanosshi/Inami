@@ -136,7 +136,7 @@ internal class UsbIpDacServer(private val dac: FakeDac) : Closeable {
             val start = if (tail == null) {
                 now
             } else {
-                if (tail < now && address == DacSpec.PLAYBACK_ENDPOINT) dac.noteHostGap()
+                if (tail < now && address == dac.spec.playbackEndpoint) dac.noteHostGap()
                 maxOf(tail, now)
             }
             (start + request.packetCount * serviceIntervalNs(address)).also { busTail[address] = it }
@@ -147,7 +147,7 @@ internal class UsbIpDacServer(private val dac: FakeDac) : Closeable {
 
     private fun serviceIntervalNs(address: Int): Long {
         if (!dac.spec.highSpeed) return 1_000_000L
-        val interval = if (address == DacSpec.FEEDBACK_ENDPOINT) DacDescriptors.FEEDBACK_INTERVAL else dac.spec.interval
+        val interval = if (address == dac.spec.feedbackEndpoint) DacDescriptors.FEEDBACK_INTERVAL else dac.spec.interval
         return 125_000L shl (interval - 1)
     }
 
@@ -200,7 +200,7 @@ internal class UsbIpDacServer(private val dac: FakeDac) : Closeable {
     }
 
     private fun completeNext(address: Int) = synchronized(writeLock) {
-        if (address == DacSpec.PLAYBACK_ENDPOINT && dac.frozen) return
+        if (address == dac.spec.playbackEndpoint && dac.frozen) return
         val request = synchronized(pendingLock) { queues[address]?.removeFirstOrNull() } ?: return
         if (claim(request.sequence)) completeIsochronous(request, address)
     }
@@ -213,17 +213,17 @@ internal class UsbIpDacServer(private val dac: FakeDac) : Closeable {
         for (index in 0 until count) {
             val length = request.packets[index * 2 + 1]
             when (address) {
-                DacSpec.PLAYBACK_ENDPOINT -> {
+                dac.spec.playbackEndpoint -> {
                     dac.playbackPacket(request.data, request.packets[index * 2], length)
                     actual[index] = length
                     if (dac.losesPacket()) status[index] = -EXDEV
                 }
-                DacSpec.FEEDBACK_ENDPOINT -> {
+                dac.spec.feedbackEndpoint -> {
                     val value = dac.feedbackPacket()
                     payloads[index] = value
                     actual[index] = minOf(length, value.size)
                 }
-                DacSpec.CAPTURE_ENDPOINT -> {
+                dac.spec.captureEndpoint -> {
                     actual[index] = minOf(length, dac.capturePacketBytes())
                     payloads[index] = ByteArray(actual[index])
                 }

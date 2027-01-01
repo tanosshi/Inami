@@ -29,6 +29,8 @@ internal object UsbAudioQuirks {
     const val SNAP_FEEDBACK = 1 shl 20
     const val SKIP_FIRST_FEEDBACK = 1 shl 21
     const val SLOW_CLOCK = 1 shl 22
+    const val RATE_ON_CAPTURE_ENDPOINT = 1 shl 23
+    const val ROLAND_RATE = 1 shl 24
 
     private class Row(val vendorId: Int, val productId: Int?, val flags: Int)
 
@@ -107,6 +109,11 @@ internal object UsbAudioQuirks {
         device(0x0c45, 0x6340, SKIP_RATE_READBACK),
         device(0x0c45, 0x636b, SKIP_RATE_READBACK),
         device(0x0d8c, 0x0014, CONTROL_DELAY_1MS),
+        device(0x0582, 0x0120, ROLAND_RATE or SKIP_RATE_READBACK),
+        device(0x0582, 0x012f, ROLAND_RATE or SKIP_RATE_READBACK),
+        device(0x08e4, 0x0163, RATE_ON_CAPTURE_ENDPOINT or SKIP_RATE_READBACK),
+        device(0x08e4, 0x017f, RATE_ON_CAPTURE_ENDPOINT or SKIP_RATE_READBACK),
+        device(0x08e4, 0x0191, RATE_ON_CAPTURE_ENDPOINT or SKIP_RATE_READBACK),
         device(0x0d8c, 0x0102, SKIP_RATE_READBACK),
         device(0x0e0b, 0xfa01, SKIP_RATE_READBACK),
         device(0x0ecb, 0x205c, FIXED_RATE),
@@ -161,6 +168,9 @@ internal object UsbAudioQuirks {
         device(0x2b53, 0x0023, GENERIC_IMPLICIT_FEEDBACK),
         device(0x2b53, 0x0024, GENERIC_IMPLICIT_FEEDBACK),
         device(0x2b53, 0x0031, GENERIC_IMPLICIT_FEEDBACK),
+        device(0x2b73, 0x000a, RATE_ON_CAPTURE_ENDPOINT or SKIP_RATE_READBACK),
+        device(0x2b73, 0x0013, RATE_ON_CAPTURE_ENDPOINT or SKIP_RATE_READBACK),
+        device(0x2b73, 0x0034, RATE_ON_CAPTURE_ENDPOINT or SKIP_RATE_READBACK),
         device(0x2b73, 0x0047, GENERIC_IMPLICIT_FEEDBACK),
         device(0x2bdf, 0x0280, CONTROL_DELAY_1MS),
         device(0x2d95, 0x8011, CONTROL_DELAY_1MS),
