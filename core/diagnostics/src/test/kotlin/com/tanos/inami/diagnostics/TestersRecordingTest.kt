@@ -1,7 +1,9 @@
 package com.tanos.inami.diagnostics
 
 import android.app.Application
+import android.net.Uri
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -27,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -87,6 +90,19 @@ class TestersRecordingTest {
         compose.onNodeWithText("Save").performSemanticsAction(SemanticsActions.OnClick)
         waitFor("the bug to be saved") { ProfiledDiagnostics.draft.value == null && ProfiledDiagnostics.snapshot.value.bugs.isNotEmpty() }
         assertEquals("Nothing played", ProfiledDiagnostics.snapshot.value.bugs.single().note)
+
+        val pulled = File.createTempFile("bugs", ".zip")
+        Robolectric.setupContentProvider(BugReportsProvider::class.java, "bugs")
+            .openFile(Uri.parse("content://bugs"), "r")
+            .let { ParcelFileDescriptor.AutoCloseInputStream(it) }
+            .use { from -> pulled.outputStream().use(from::copyTo) }
+        ZipFile(pulled).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toList()
+            val note = names.single { it.endsWith("/bug.md") }
+            assertTrue(zip.getInputStream(zip.getEntry(note)).bufferedReader().readText().contains("Nothing played"))
+            assertTrue("$names", listOf("screen.webp", "screen.txt", "timeline.txt").all { "${note.substringBeforeLast('/')}/$it" in names })
+        }
+        pulled.delete()
 
         ProfiledDiagnostics.export()
         waitFor("the archive") { ProfiledDiagnostics.snapshot.value.export.let { it is ExportState.Done || it is ExportState.Failed } }

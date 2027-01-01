@@ -323,6 +323,15 @@ class ProfiledRuntime(private val app: Application, private val options: Diagnos
         }
     }
 
+    /** Any thread but the main one. Every bug still kept, zipped into [target]. */
+    fun writeBugs(target: File) {
+        actions.submit {
+            val current = meta ?: throw IOException("Nothing is being recorded")
+            flushAndPersist(current)
+            exporter().exportBugs(files.sessionDir(current.id), target)
+        }.get()
+    }
+
     fun dropBug() {
         val draft = _draft.value ?: return
         _draft.value = null

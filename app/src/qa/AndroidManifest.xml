@@ -12,5 +12,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/diagnostic_file_paths" />
         </provider>
+        <!-- Marked bugs for a connected computer. Only adb holds DUMP. -->
+        <provider
+            android:name="com.tanos.inami.diagnostics.BugReportsProvider"
+            android:authorities="${applicationId}.bugs"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

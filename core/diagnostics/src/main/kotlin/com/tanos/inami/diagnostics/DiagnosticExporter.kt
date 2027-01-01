@@ -6,6 +6,7 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -234,6 +235,29 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             verified = verified,
             rows = rows,
         )
+    }
+
+    /** Only the marked bugs, each folder explaining itself: seconds instead of the whole recording. */
+    fun exportBugs(sessionDir: File, output: File) {
+        val testers = environment.testers ?: throw IOException("Only the testers build keeps bugs")
+        val staging = File(sessionDir, STAGING).apply { deleteRecursively(); mkdirs() }
+        val snapshot = File(sessionDir, SNAPSHOT).apply { deleteRecursively(); mkdirs() }
+        try {
+            copyEvidence(sessionDir, snapshot)
+            testers.earlierSessions.forEach { BugArchive.write(it, File(it, SCREENS), ::readEvents, staging) }
+            BugArchive.write(snapshot, File(sessionDir, SCREENS), ::readEvents, staging)
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(output), 64 * 1024)).use { zip ->
+                staging.walkTopDown().filter { it.isFile && it.length() > 0 }
+                    .forEach { addEntry(zip, it.relativeTo(staging).invariantSeparatorsPath, it) }
+                if (staging.listFiles().isNullOrEmpty()) {
+                    zip.putNextEntry(ZipEntry("no-bugs-marked.txt"))
+                    zip.closeEntry()
+                }
+            }
+        } finally {
+            staging.deleteRecursively()
+            snapshot.deleteRecursively()
+        }
     }
 
     private fun copyEvidence(sessionDir: File, target: File) {

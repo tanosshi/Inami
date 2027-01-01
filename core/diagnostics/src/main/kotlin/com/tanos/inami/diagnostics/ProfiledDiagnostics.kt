@@ -4,6 +4,8 @@ import android.app.Application
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.io.IOException
 
 /** [testing] is the testers build: it records by itself, and also the app log, taps, pictures and marked bugs. */
 data class DiagnosticOptions(
@@ -51,6 +53,11 @@ object ProfiledDiagnostics {
 
     /** [closing] means nobody is looking at the sheet any more, so a failure is told in a message. */
     fun saveBug(kind: BugKind, time: BugTime, note: String, closing: Boolean = false) = runtime?.saveBug(kind, time, note, closing)
+
+    /** Any thread but the main one. */
+    fun writeBugs(target: File) {
+        (runtime ?: throw IOException("The recorder isn't running yet")).writeBugs(target)
+    }
 
     fun dropBug() = runtime?.dropBug()
 
